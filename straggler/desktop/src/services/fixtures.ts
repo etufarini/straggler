@@ -214,6 +214,7 @@ export function createFixture(scenario: Scenario) {
         chatTemplateFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
         mtp: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
         mtpFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
+        dspark: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
         templateOverride: localStorage.getItem('straggler-fixture-template-override') || '',
         mtpOverride: localStorage.getItem('straggler-fixture-mtp-override') || '',
         buildNote: 'Available features are advertised by the selected llama-server.',
@@ -313,7 +314,9 @@ export function createFixture(scenario: Scenario) {
         if (choice === 'error') throw new Error('Cannot read the selected model file.');
         return (
           choice ||
-          (args.kind === 'template' ? '/fixture/models/custom.jinja' : '/fixture/models/mtp.gguf')
+          (args.kind === 'template'
+            ? '/fixture/models/custom.jinja'
+            : `/fixture/models/${args.kind}.gguf`)
         );
       }
       case 'choose_models_folder': {

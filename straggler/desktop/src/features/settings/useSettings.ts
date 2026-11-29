@@ -68,18 +68,18 @@ export function useSettings({
   const change = (key: keyof Values, value: string) => {
     setDraft(key === 'model' ? settingsForModel(draft, value) : { ...draft, [key]: value });
     if (key === 'model' && draft.model !== value) {
-      setMessage('Chat template and MTP reset for the selected model.');
+      setMessage('Chat template and speculative decoding reset for the selected model.');
     }
   };
 
-  async function chooseModelFile(kind: 'template' | 'mtp') {
+  async function chooseModelFile(kind: 'template' | 'mtp' | 'dspark') {
     await run(async () => {
       const path = await invoke<string | null>('choose_model_file', { kind });
       if (path === null) return;
       setDraft(
         kind === 'template'
           ? { ...draft, chat_template_file: path }
-          : { ...draft, mtp: 'file', mtp_file: path },
+          : { ...draft, mtp: kind === 'dspark' ? 'dspark' : 'file', mtp_file: path },
       );
     });
   }

@@ -244,8 +244,11 @@ impl NativeConfiguration {
                     capabilities::supports(&discovery.help, "--jinja")
                         && capabilities::supports(&discovery.help, "--chat-template-file")
                 );
-                capabilities["mtp"] = json!(speculation::supported(&discovery.help));
-                capabilities["mtpFile"] = json!(speculation::file_flag(&discovery.help).is_some());
+                let draft_file = speculation::file_flag(&discovery.help).is_some();
+                capabilities["mtp"] = json!(speculation::supported(&discovery.help, "draft-mtp"));
+                capabilities["mtpFile"] = json!(draft_file);
+                capabilities["dspark"] =
+                    json!(draft_file && speculation::supported(&discovery.help, "draft-dspark"));
                 capabilities["templateOverride"] =
                     json!(templates::native_override(&self.store.environment));
                 capabilities["mtpOverride"] =
@@ -337,22 +340,22 @@ impl NativeConfiguration {
                 args.extend(["--mmproj".into(), projector]);
             }
         }
-        let mtp_arguments =
+        let speculative_arguments =
             speculation::arguments(settings, &discovery.help, &self.store.environment)?;
-        if settings.mtp == "file"
+        if speculation::file_kind(settings).is_some()
             && speculation::native_override(&self.store.environment).is_empty()
         {
             let path = Path::new(&settings.mtp_file)
                 .canonicalize()
-                .map_err(|error| format!("Cannot resolve MTP file: {error}"))?;
+                .map_err(|error| format!("Cannot resolve draft model file: {error}"))?;
             if !self.model_access.permits(&path) {
                 return Err(
-                    "Choose the MTP file again in Settings to grant access before launching."
+                    "Choose the draft model file again in Settings to grant access before launching."
                         .into(),
                 );
             }
         }
-        args.extend(mtp_arguments);
+        args.extend(speculative_arguments);
         let inspected = platform::inspect_port(
             settings
                 .port

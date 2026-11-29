@@ -14,7 +14,7 @@ export interface Settings {
   chat_auto_compact: 'on' | 'off';
   model: string;
   chat_template_file: string;
-  mtp: 'off' | 'model' | 'file';
+  mtp: 'off' | 'model' | 'file' | 'dspark';
   mtp_file: string;
   context: string;
   port: string;
@@ -88,6 +88,7 @@ export interface Configuration {
     chatTemplateFile: boolean;
     mtp: boolean;
     mtpFile: boolean;
+    dspark: boolean;
     templateOverride: string;
     mtpOverride: string;
     buildNote: string;

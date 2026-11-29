@@ -41,7 +41,73 @@ test('template suggestion needs activation and picker cancellation preserves sel
   await expect(page.getByText('patched.j2', { exact: true })).toHaveCount(0);
 });
 
-test('template and MTP are restored together by profiles and require restart when changed', async ({
+for (const { mode, kind, label } of [
+  { mode: 'file', kind: 'mtp', label: 'Use external MTP file…' },
+  { mode: 'dspark', kind: 'dspark', label: 'DSpark draft file…' },
+]) {
+  test(`template and ${kind} are restored by profiles and require restart when changed`, async ({
+    page,
+  }) => {
+    await page.goto('/?scenario=normal');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await settingsSection(page, 'Model settings');
+    await selectValue(page.getByRole('combobox', { name: 'Chat template', exact: true }), 'custom');
+    await settingsSection(page, 'Model settings');
+    const speculation = page.getByRole('combobox', { name: 'Speculative decoding', exact: true });
+    await page.evaluate(
+      (kind) => localStorage.setItem(`straggler-fixture-${kind}-choice`, 'cancel'),
+      kind,
+    );
+    await selectValue(speculation, mode);
+    await expect(speculation).toHaveText('Off');
+    await selectValue(speculation, 'model');
+    await expect(speculation).toHaveText("Use model's MTP");
+    await selectValue(speculation, mode);
+    await expect(speculation).toHaveText("Use model's MTP");
+    await page.evaluate(
+      (kind) => localStorage.removeItem(`straggler-fixture-${kind}-choice`),
+      kind,
+    );
+    await selectValue(speculation, mode);
+    await expect(page.getByText(`${kind}.gguf`, { exact: true })).toBeVisible();
+    await manageConfigurations(page);
+    await page
+      .getByRole('textbox', { name: 'New configuration name', exact: true })
+      .fill('Draft setup');
+    await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
+    await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
+    await settingsSection(page, 'Model settings');
+    await selectValue(speculation, 'off');
+    await expect(page.getByText('Modified', { exact: true })).toBeVisible();
+    await manageConfigurations(page);
+    await loadSelectedConfiguration(page);
+    await expect(page.getByRole('alertdialog')).toContainText('Replaces your unapplied changes.');
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Load configuration', exact: true })
+      .click();
+    await expect(page.locator('.local-badge')).toHaveText('Stopped');
+    await settingsSection(page, 'Model settings');
+    await expect(speculation).toHaveText(label);
+    await expect(page.getByText(`${kind}.gguf`, { exact: true })).toBeVisible();
+    await settingsSection(page, 'Model settings');
+    await expect(page.getByText('custom.jinja', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to chat', exact: true }).click();
+    await page.getByRole('button', { name: /^Choose model · / }).click();
+    await page.getByRole('button', { name: 'Use model', exact: true }).click();
+    await expect(page.locator('.local-badge')).toHaveText('Ready');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await settingsSection(page, 'Model settings');
+    await selectValue(speculation, 'off');
+    await expect(
+      page
+        .getByRole('region', { name: 'Settings', exact: true })
+        .getByText('Restart required', { exact: true }),
+    ).toBeVisible();
+  });
+}
+
+test('changing the model clears its template and speculative decoding choices', async ({
   page,
 }) => {
   await page.goto('/?scenario=normal');
@@ -49,73 +115,23 @@ test('template and MTP are restored together by profiles and require restart whe
   await settingsSection(page, 'Model settings');
   await selectValue(page.getByRole('combobox', { name: 'Chat template', exact: true }), 'custom');
   await settingsSection(page, 'Model settings');
-  const mtp = page.getByRole('combobox', { name: 'Multi-token prediction (MTP)', exact: true });
-  await page.evaluate(() => localStorage.setItem('straggler-fixture-mtp-choice', 'cancel'));
-  await selectValue(mtp, 'file');
-  await expect(mtp).toHaveText('Off');
-  await selectValue(mtp, 'model');
-  await expect(mtp).toHaveText("Use model's MTP");
-  await selectValue(mtp, 'file');
-  await expect(mtp).toHaveText("Use model's MTP");
-  await page.evaluate(() => localStorage.removeItem('straggler-fixture-mtp-choice'));
-  await selectValue(mtp, 'file');
-  await expect(page.getByText('mtp.gguf', { exact: true })).toBeVisible();
-  await manageConfigurations(page);
-  await page
-    .getByRole('textbox', { name: 'New configuration name', exact: true })
-    .fill('MTP setup');
-  await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
-  await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
-  await settingsSection(page, 'Model settings');
-  await selectValue(mtp, 'off');
-  await expect(page.getByText('Modified', { exact: true })).toBeVisible();
-  await manageConfigurations(page);
-  await loadSelectedConfiguration(page);
-  await expect(page.getByRole('alertdialog')).toContainText('Replaces your unapplied changes.');
-  await page
-    .getByRole('alertdialog')
-    .getByRole('button', { name: 'Load configuration', exact: true })
-    .click();
-  await expect(page.locator('.local-badge')).toHaveText('Stopped');
-  await settingsSection(page, 'Model settings');
-  await expect(mtp).toHaveText('Use external MTP file…');
-  await settingsSection(page, 'Model settings');
-  await expect(page.getByText('custom.jinja', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Back to chat', exact: true }).click();
-  await page.getByRole('button', { name: /^Choose model · / }).click();
-  await page.getByRole('button', { name: 'Use model', exact: true }).click();
-  await expect(page.locator('.local-badge')).toHaveText('Ready');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Model settings');
-  await selectValue(mtp, 'off');
-  await expect(
-    page
-      .getByRole('region', { name: 'Settings', exact: true })
-      .getByText('Restart required', { exact: true }),
-  ).toBeVisible();
-});
-
-test('changing the model clears its template and MTP choices', async ({ page }) => {
-  await page.goto('/?scenario=normal');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Model settings');
-  await selectValue(page.getByRole('combobox', { name: 'Chat template', exact: true }), 'custom');
-  await settingsSection(page, 'Model settings');
   await selectValue(
-    page.getByRole('combobox', { name: 'Multi-token prediction (MTP)', exact: true }),
-    'file',
+    page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
+    'dspark',
   );
   await settingsSection(page, 'Model settings');
   await selectValue(page.getByRole('combobox', { name: 'Model', exact: true }), '');
   await expect(page.getByRole('combobox', { name: 'Chat template', exact: true })).toHaveText(
     'Default',
   );
-  await expect(page.getByText('Chat template and MTP reset for the selected model.')).toBeVisible();
+  await expect(
+    page.getByText('Chat template and speculative decoding reset for the selected model.'),
+  ).toBeVisible();
   await settingsSection(page, 'Model settings');
   await expect(
-    page.getByRole('combobox', { name: 'Multi-token prediction (MTP)', exact: true }),
+    page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
   ).toHaveText('Off');
-  await expect(page.getByText('mtp.gguf', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('dspark.gguf', { exact: true })).toHaveCount(0);
 });
 
 test('unsupported options and native overrides explain why activation is unavailable', async ({
@@ -137,9 +153,15 @@ test('unsupported options and native overrides explain why activation is unavail
   );
   await page.keyboard.press('Escape');
   await settingsSection(page, 'Model settings');
-  await expect(page.getByText('This backend does not advertise MTP support.')).toBeVisible();
-  await page.getByRole('combobox', { name: 'Multi-token prediction (MTP)', exact: true }).click();
+  await expect(
+    page.getByText('This backend does not advertise a supported speculative decoding mode.'),
+  ).toBeVisible();
+  await page.getByRole('combobox', { name: 'Speculative decoding', exact: true }).click();
   await expect(page.getByRole('option', { name: "Use model's MTP" })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await expect(page.getByRole('option', { name: 'DSpark draft file…' })).toHaveAttribute(
     'aria-disabled',
     'true',
   );
@@ -157,7 +179,7 @@ test('unsupported options and native overrides explain why activation is unavail
   ).toBeVisible();
   await settingsSection(page, 'Model settings');
   await expect(
-    page.getByRole('combobox', { name: 'Multi-token prediction (MTP)', exact: true }),
+    page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
   ).toBeDisabled();
   await expect(
     page.getByText('Native environment overrides this setting: LLAMA_ARG_SPEC_TYPE.'),

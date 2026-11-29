@@ -7,6 +7,7 @@ use std::{fs::File, io::Read, path::Path};
 pub enum ModelFileKind {
     Template,
     Mtp,
+    Dspark,
 }
 
 impl ModelFileKind {
@@ -14,20 +15,22 @@ impl ModelFileKind {
         match self {
             Self::Template => "Choose chat template",
             Self::Mtp => "Choose MTP file",
+            Self::Dspark => "Choose DSpark draft file",
         }
     }
 
     pub fn extension(self) -> &'static str {
         match self {
             Self::Template => "jinja",
-            Self::Mtp => "gguf",
+            Self::Mtp | Self::Dspark => "gguf",
         }
     }
 
     pub fn validate(self, path: &Path) -> Result<()> {
         match self {
             Self::Template => super::templates::validate(path),
-            Self::Mtp => validate_mtp(path),
+            Self::Mtp => validate_draft(path, "MTP file"),
+            Self::Dspark => validate_draft(path, "DSpark draft file"),
         }
     }
 }
@@ -50,11 +53,11 @@ pub fn readable(path: &Path, label: &str) -> Result<File> {
     File::open(path).map_err(|error| format!("Cannot read {label} {}: {error}", path.display()))
 }
 
-pub fn validate_mtp(path: &Path) -> Result<()> {
-    let mut file = readable(path, "MTP file")?;
+fn validate_draft(path: &Path, label: &str) -> Result<()> {
+    let mut file = readable(path, label)?;
     let mut magic = [0; 4];
     if file.read_exact(&mut magic).is_err() || magic != *b"GGUF" {
-        return Err(format!("MTP file must be a GGUF file: {}", path.display()));
+        return Err(format!("{label} must be a GGUF file: {}", path.display()));
     }
     // llama.cpp owns architecture and target-model compatibility checks.
     Ok(())

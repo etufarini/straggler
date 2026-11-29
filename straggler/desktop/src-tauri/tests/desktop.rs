@@ -163,24 +163,45 @@ fn model_file_picker_validates_files_without_applying_settings() {
     assert!(runtime
         .select_model_file(ModelFileKind::Mtp, &template)
         .is_err());
+    assert!(runtime
+        .select_model_file(ModelFileKind::Dspark, &template)
+        .unwrap_err()
+        .contains("GGUF"));
+    let draft = fixture._directory.path().join("draft.gguf");
+    fs::write(&draft, b"GGUFfake").unwrap();
+    assert_eq!(
+        runtime
+            .select_model_file(ModelFileKind::Dspark, &draft)
+            .unwrap(),
+        draft.canonicalize().unwrap().to_str().unwrap()
+    );
     assert_eq!(runtime.inspect().unwrap().settings, original);
 }
 
 #[tokio::test]
-async fn supervised_launch_uses_saved_template_and_mtp_choices() {
+async fn supervised_launch_uses_saved_template_and_speculative_choices() {
     let fixture = Fixture::new();
     let runtime = fixture.runtime();
     let template = PathBuf::from(&fixture.model).with_file_name("chat_template.jinja");
     let mtp = fixture._directory.path().join("external-mtp.gguf");
+    let dspark = fixture._directory.path().join("external-dspark.gguf");
     fs::write(&template, "{{ messages[0].content }}").unwrap();
     fs::write(&mtp, b"GGUFfake MTP fixture").unwrap();
-    let defaults = runtime.inspect().unwrap().settings;
-    for mode in ["off", "model", "file"] {
+    fs::write(&dspark, b"GGUFfake DSpark fixture").unwrap();
+    let configuration = runtime.inspect().unwrap();
+    assert_eq!(configuration.capabilities["dspark"], true);
+    let defaults = configuration.settings;
+    for (mode, spec_type, draft) in [
+        ("off", "none", None),
+        ("model", "draft-mtp", None),
+        ("file", "draft-mtp", Some(&mtp)),
+        ("dspark", "draft-dspark", Some(&dspark)),
+    ] {
         let mut settings = defaults.clone();
         settings.mtp = mode.into();
-        if mode == "file" {
+        if let Some(draft) = draft {
             settings.chat_template_file = template.to_str().unwrap().into();
-            settings.mtp_file = mtp.to_str().unwrap().into();
+            settings.mtp_file = draft.to_str().unwrap().into();
         }
         runtime.configure(settings.clone()).unwrap();
         runtime
@@ -202,23 +223,24 @@ async fn supervised_launch_uses_saved_template_and_mtp_choices() {
         )
         .unwrap();
         assert_eq!(launch["jinja"], true);
-        assert_eq!(
-            launch["spec_type"],
-            if mode == "off" { "none" } else { "draft-mtp" }
-        );
-        if mode == "file" {
+        assert_eq!(launch["spec_type"], spec_type);
+        if let Some(draft) = draft {
             assert_eq!(launch["chat_template_file"], template.to_str().unwrap());
-            assert_eq!(launch["spec_draft_model"], mtp.to_str().unwrap());
+            assert_eq!(launch["spec_draft_model"], draft.to_str().unwrap());
         } else {
             assert!(launch["chat_template_file"].is_null());
             assert!(launch["spec_draft_model"].is_null());
         }
         let mut changed = settings.clone();
-        changed.chat_template_file = if mode == "file" {
-            "".into()
+        if mode == "dspark" {
+            changed.mtp = "off".into();
         } else {
-            template.to_str().unwrap().into()
-        };
+            changed.chat_template_file = if mode == "file" {
+                "".into()
+            } else {
+                template.to_str().unwrap().into()
+            };
+        }
         let modified = runtime.configure(changed).unwrap();
         assert!(modified.modified);
         assert!(modified.restart_required);

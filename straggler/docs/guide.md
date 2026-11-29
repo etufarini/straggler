@@ -652,7 +652,7 @@ invalid selected file stops launch instead of silently using another template.
 Reasoning, effort and tool controls still use the loaded template's
 backend-reported capabilities.
 
-Template and MTP selections are saved in configurations and participate in
+Template and speculative decoding selections are saved in configurations and participate in
 **Modified** and **Restart required**. Selecting a different model manually
 resets both to their defaults; loading a saved configuration restores the model
 and its selections together, without launching. Stop and launch the server to
@@ -786,31 +786,34 @@ is missing, not that capacity is zero. Missing measurements never block server
 controls. Device support depends on the backend and drivers; a backend label does
 not establish hardware identity or guarantee a model will fit.
 
-#### Multi-token prediction (MTP)
+#### Speculative decoding
 
-Under **Model settings → Speed**, **Multi-token prediction (MTP)** offers:
+**Model settings → Speed → Speculative decoding** offers these choices.
 
 | Choice | Behavior |
 | --- | --- |
-| **Off** (default) | Disables speculative decoding when the backend advertises `--spec-type`. Does not load an MTP file. |
-| **Use model's MTP** | Enables `--spec-type draft-mtp` using MTP components included in the selected model. |
-| **Use external MTP file…** | Opens the native file picker and enables MTP with the selected compatible GGUF, passed using the advertised `--spec-draft-model` or `--model-draft` option. Canceling preserves the previous selection. |
+| **Off** (default) | Disables speculative decoding when the backend advertises `--spec-type`. |
+| **Use model's MTP** | Enables `--spec-type draft-mtp` using multi-token prediction components included in the selected model. |
+| **Use external MTP file…** | Enables `--spec-type draft-mtp` with the selected MTP GGUF. |
+| **DSpark draft file…** | Enables `--spec-type draft-dspark` with the selected DSpark GGUF. Choose a draft trained for the selected model and supported by your backend build. |
 
-MTP can improve generation speed, but requires compatible model components and
-can use additional memory. Backend support is detected from its advertised
-`--spec-type` choices; it does not establish support in an individual model.
-llama.cpp validates model compatibility and determines device placement and
-other MTP defaults. No model-name or hardware heuristics are used. Unsupported
-choices are disabled, and launch reports unsupported options or missing files
-explicitly. The filename and expandable path remain visible while external MTP
-is selected; **Change MTP file…** replaces it.
+File-based modes use the native file picker and pass the selected GGUF using the
+advertised `--spec-draft-model` or `--model-draft` option. Canceling preserves the
+previous selection. The filename and expandable path remain visible and the
+change-file button replaces the draft. Changes apply when the server restarts.
+
+Speculative decoding can improve generation speed and can use additional memory.
+The available choices come from the backend's advertised options. llama.cpp
+validates the model and draft pair and determines device placement and other
+defaults. If a draft fails to initialize, check the server log for the backend's
+diagnostic.
 
 Native speculative type or draft-model overrides, including
 `LLAMA_ARG_SPEC_TYPE` and `LLAMA_ARG_SPEC_DRAFT_MODEL` (and legacy draft-model
-aliases), take precedence even when empty. The MTP control names these variables
-and is disabled while they are present. Custom draft tuning variables continue
-through to llama.cpp unchanged. The application does not download an MTP file
-or template automatically.
+aliases), take precedence even when empty. The speculative decoding control names
+these variables and is disabled while they are present. Custom draft tuning
+variables continue through to llama.cpp unchanged. Draft files are selected
+explicitly.
 
 ### Server in Model settings
 
@@ -1109,7 +1112,7 @@ for `reasoning_content`. Invalid imports leave stored history unchanged.
 Profiles are literal `key=value` data and are never executed. Only the model field
 is required on load. Missing fields use independent defaults rather than values
 from the current session: port 9931, `q4_0` caches, an empty system prompt, no
-custom template, MTP Off with no external file, and Auto for other controls. Auto
+custom template, speculative decoding Off, and Auto for other controls. Auto
 sampling corresponds to the Default preset.
 
 Unknown or removed keys are ignored. Invalid recognized fields, duplicate
@@ -1132,8 +1135,8 @@ values are reported rather than replaced. The supervised server stays on loopbac
 | `STRAGGLER_LLAMA_CPP_DIR` | `LLAMA_CPP_DIR` / saved external path or bundled backend |
 | `STRAGGLER_MODELS_DIR` | `LLAMA_MODELS_DIR` / saved path |
 | `STRAGGLER_CHAT_TEMPLATE_FILE` | `LLAMA_CHAT_TEMPLATE_FILE` / empty (model template) |
-| `STRAGGLER_MTP` | `LLAMA_MTP` / off (`off`, `model` or `file`) |
-| `STRAGGLER_MTP_FILE` | `LLAMA_MTP_FILE` / empty |
+| `STRAGGLER_MTP` | `LLAMA_MTP` / `off`. Use `model` for embedded MTP, `file` for external MTP or `dspark` for a DSpark draft. |
+| `STRAGGLER_MTP_FILE` | `LLAMA_MTP_FILE` / empty. Absolute GGUF path for `file` or `dspark`. |
 | `STRAGGLER_CTX_SIZE` | `LLAMA_CTX_SIZE` / auto |
 | `STRAGGLER_PORT` | `LLAMA_PORT` / 9931 |
 | `STRAGGLER_DEVICE`, `STRAGGLER_THREADS`, `STRAGGLER_GPU_LAYERS` | Corresponding `LLAMA_*` / auto |
@@ -1147,7 +1150,7 @@ Individual sampling controls use `STRAGGLER_TEMPERATURE`, `STRAGGLER_TOP_P`,
 `STRAGGLER_PRESENCE_PENALTY`, `STRAGGLER_FREQUENCY_PENALTY`, `STRAGGLER_SEED` and
 `STRAGGLER_MAX_TOKENS`, with corresponding legacy `LLAMA_*` aliases.
 
-Native `LLAMA_ARG_*` variables pass through unchanged. Template and MTP native
+Native `LLAMA_ARG_*` variables pass through unchanged. Template and speculative decoding native
 overrides disable their GUI controls as described above; other explicit GUI
 launch arguments take precedence according to llama.cpp's parser. Requests can
 override server sampling defaults without changing another client's stored preferences.
