@@ -340,12 +340,10 @@ impl NativeConfiguration {
                 args.extend(["--mmproj".into(), projector]);
             }
         }
-        let speculative_arguments =
-            speculation::arguments(settings, &discovery.help, &self.store.environment)?;
-        if speculation::file_kind(settings).is_some()
-            && speculation::native_override(&self.store.environment).is_empty()
-        {
-            let path = Path::new(&settings.mtp_file)
+        let (speculative_arguments, draft) =
+            speculation::launch_options(settings, &discovery.help, &self.store.environment)?;
+        if let Some(draft) = draft {
+            let path = draft
                 .canonicalize()
                 .map_err(|error| format!("Cannot resolve draft model file: {error}"))?;
             if !self.model_access.permits(&path) {

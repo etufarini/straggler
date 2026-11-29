@@ -1,5 +1,9 @@
-import type { OrbPalette } from '../renderer';
 import type { PresenceState } from '../../../domain/presence';
+
+export interface OrbPalette {
+  primary: string;
+  secondary: string;
+}
 
 export default class HoloOrb {
   constructor(

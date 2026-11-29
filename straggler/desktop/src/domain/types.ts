@@ -144,7 +144,7 @@ export interface Attachment {
   size: number;
   text: string;
 }
-export interface ChatSummary {
+interface ChatSummary {
   throughMessageId: string;
   text: string;
   model: string;
@@ -202,19 +202,6 @@ export function settingsForModel(settings: Settings, model: string): Settings {
 
 export const equalSettings = (a: Settings, b: Settings) =>
   Object.keys(a).every((key) => a[key as keyof Settings] === b[key as keyof Settings]);
-export const chatSettingKeys = [
-  'chat_system_prompt',
-  'chat_reasoning',
-  'chat_reasoning_effort',
-  'chat_auto_compact',
-] as const;
-export const sameServerConfiguration = (a: Settings, b: Settings) =>
-  Object.keys(a).every(
-    (key) =>
-      (chatSettingKeys as readonly string[]).includes(key) ||
-      (generationKeys as readonly string[]).includes(key) ||
-      a[key as keyof Settings] === b[key as keyof Settings],
-  );
 export const samplingKeys = [
   'temperature',
   'top_p',
@@ -225,6 +212,19 @@ export const samplingKeys = [
   'frequency_penalty',
 ] as const;
 export const generationKeys = [...samplingKeys, 'seed', 'max_tokens'] as const;
+export const chatDefaultKeys = [
+  'chat_system_prompt',
+  'chat_reasoning',
+  'chat_auto_compact',
+  ...generationKeys,
+] as const;
+export const sameServerConfiguration = (a: Settings, b: Settings) =>
+  Object.keys(a).every(
+    (key) =>
+      key === 'chat_reasoning_effort' ||
+      (chatDefaultKeys as readonly string[]).includes(key) ||
+      a[key as keyof Settings] === b[key as keyof Settings],
+  );
 export function samplingPreset(settings: Settings, presets: Record<string, string[]>) {
   return (
     Object.keys(presets).find((name) =>

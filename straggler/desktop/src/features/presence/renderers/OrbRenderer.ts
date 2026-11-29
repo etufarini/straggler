@@ -1,8 +1,7 @@
-import HoloOrb from './orb-engine.js';
-import type { PresenceRenderer, OrbPalette } from '../renderer';
+import HoloOrb, { type OrbPalette } from './orb-engine.js';
 import type { PresenceState } from '../../../domain/presence';
 
-export class OrbRenderer implements PresenceRenderer {
+export class OrbRenderer {
   private engine: HoloOrb | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private state: PresenceState = 'offline';

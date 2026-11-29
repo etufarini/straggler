@@ -85,21 +85,17 @@ pub fn supports(help: &str, flag: &str) -> bool {
         .any(|word| word == flag)
 }
 
+pub(super) fn option_lines<'a>(help: &'a str, flag: &'a str) -> impl Iterator<Item = &'a str> {
+    let is_option = |line: &str| line.trim_start().starts_with('-');
+    help.lines()
+        .skip_while(move |line| !is_option(line) || !supports(line, flag))
+        .take_while(move |line| !is_option(line) || supports(line, flag))
+}
+
 pub fn cache_types(help: &str, flag: &str) -> Vec<String> {
-    let mut active = false;
     let mut values = false;
     let mut result = Vec::new();
-    for line in help.lines() {
-        if line.trim_start().starts_with('-') {
-            if supports(line, flag) {
-                active = true;
-            } else if active {
-                break;
-            }
-        }
-        if !active {
-            continue;
-        }
+    for line in option_lines(help, flag) {
         let words = if let Some((_, words)) = line.split_once("allowed values:") {
             values = true;
             words
@@ -181,51 +177,48 @@ pub fn arguments(
     devices: Option<&[Device]>,
     environment: &Environment,
 ) -> Result<Vec<String>> {
-    let mut pairs: Vec<(String, String)> = vec![
-        ("model".into(), settings.model.clone()),
-        ("port".into(), settings.port.clone()),
+    let mut pairs = vec![
+        ("--model", settings.model.as_str()),
+        ("--port", settings.port.as_str()),
     ];
-    let fields = settings.fields();
-    for (field, flag) in [
-        ("cache_type_k", "cache-type-k"),
-        ("cache_type_v", "cache-type-v"),
-        ("context", "ctx-size"),
-        ("threads", "threads"),
-        ("device", "device"),
+    for (flag, value) in [
+        ("--cache-type-k", &settings.cache_type_k),
+        ("--cache-type-v", &settings.cache_type_v),
+        ("--ctx-size", &settings.context),
+        ("--threads", &settings.threads),
+        ("--device", &settings.device),
     ] {
-        if fields[field] != "auto" {
-            pairs.push((flag.into(), fields[field].clone()));
+        if value != "auto" {
+            pairs.push((flag, value));
         }
     }
     if settings.device == "none" {
-        pairs.push(("gpu-layers".into(), "0".into()));
+        pairs.push(("--gpu-layers", "0"));
     } else {
-        for (field, flag) in [
-            ("gpu_layers", "gpu-layers"),
-            ("split_mode", "split-mode"),
-            ("tensor_split", "tensor-split"),
-            ("fit_target", "fit-target"),
+        for (flag, value) in [
+            ("--gpu-layers", &settings.gpu_layers),
+            ("--split-mode", &settings.split_mode),
+            ("--tensor-split", &settings.tensor_split),
+            ("--fit-target", &settings.fit_target),
         ] {
-            if fields[field] != "auto" {
-                pairs.push((flag.into(), fields[field].clone()));
+            if value != "auto" {
+                pairs.push((flag, value));
             }
         }
     }
     match settings.prompt_processing.as_str() {
         "low-memory" => {
-            pairs.push(("batch-size".into(), "512".into()));
-            pairs.push(("ubatch-size".into(), "128".into()));
+            pairs.extend([("--batch-size", "512"), ("--ubatch-size", "128")]);
         }
         "large-batch" => {
-            pairs.push(("batch-size".into(), "2048".into()));
-            pairs.push(("ubatch-size".into(), "1024".into()));
+            pairs.extend([("--batch-size", "2048"), ("--ubatch-size", "1024")]);
         }
         _ => {}
     }
     if !help.is_empty() {
         for (flag, _) in &pairs {
-            if !supports(help, &format!("--{flag}")) {
-                return Err(format!("This llama-server does not advertise --{flag}. Use Auto/Default for that setting or select a supported build."));
+            if !supports(help, flag) {
+                return Err(format!("This llama-server does not advertise {flag}. Use Auto/Default for that setting or select a supported build."));
             }
         }
     }
@@ -274,7 +267,7 @@ pub fn arguments(
     }
     let mut arguments: Vec<String> = pairs
         .into_iter()
-        .flat_map(|(flag, value)| [format!("--{flag}"), value])
+        .flat_map(|(flag, value)| [flag.to_owned(), value.to_owned()])
         .collect();
     if supports(help, "--jinja") {
         arguments.push("--jinja".into());

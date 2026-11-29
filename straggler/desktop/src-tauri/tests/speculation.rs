@@ -102,11 +102,16 @@ fn speculative_modes_are_detected_in_the_spec_type_option() {
     for method in ["draft-mtp", "draft-dspark"] {
         assert!(speculation::supported(HELP, method));
         assert!(speculation::supported(
+            &format!("--spec-type={method}"),
+            method
+        ));
+        assert!(speculation::supported(
             &format!("--spec-type [none|draft-simple|\n {method}]"),
             method
         ));
         for help in [
             format!("--spec-type [none|{method}-other]"),
+            format!("--spec-type={method}-other"),
             format!("--other {method}"),
             format!("--spec-type none\n--other {method}"),
             format!("--spec-type-other {method}"),

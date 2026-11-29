@@ -1307,9 +1307,9 @@ Keep Linux builds independent of macOS files and Homebrew.
 Frontend modules separate app composition, features, shared controls and domain
 logic. All Tauri IPC passes through `src/services/desktop.ts`. Native defaults in
 `src-tauri/src/configuration/defaults.json` are also imported by development fixtures.
-Assistant presence instantiates `OrbRenderer` directly. The adapter owns reduced-motion,
-visibility and cleanup handling through the renderer contract; animation is
-presentation rather than inference telemetry.
+Assistant presence instantiates `OrbRenderer` directly. The component tracks
+window visibility and the renderer handles animation, reduced motion and canvas
+cleanup.
 
 | Responsibility | Owning modules and flow |
 | --- | --- |

@@ -3,7 +3,7 @@ export interface HubFile {
   size: number;
   sha256: string | null;
 }
-export interface HubVariant {
+interface HubVariant {
   path: string;
   label: string;
   size: number;

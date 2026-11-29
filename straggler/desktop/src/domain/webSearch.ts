@@ -18,7 +18,7 @@ export interface WebQuota {
   limit: number | null;
   resets_on: string | null;
 }
-export interface SearchProviderInfo {
+interface SearchProviderInfo {
   id: string;
   name: string;
   signupUrl: string;

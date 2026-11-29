@@ -246,6 +246,16 @@ async fn supervised_launch_uses_saved_template_and_speculative_choices() {
         assert!(modified.restart_required);
         runtime.stop().unwrap();
     }
+    let mut missing_draft = defaults.clone();
+    missing_draft.mtp = "dspark".into();
+    missing_draft.mtp_file = dspark.to_str().unwrap().into();
+    runtime.configure(missing_draft).unwrap();
+    fs::remove_file(&dspark).unwrap();
+    assert!(runtime
+        .start(fixture.model.clone())
+        .unwrap_err()
+        .contains("external-dspark.gguf"));
+
     // A selected file disappearing is an error; the embedded template is never substituted.
     let mut missing = defaults;
     missing.chat_template_file = template.to_str().unwrap().into();
