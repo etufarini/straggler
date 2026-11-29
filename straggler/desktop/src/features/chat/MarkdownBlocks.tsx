@@ -33,7 +33,7 @@ highlighter.registerAlias({
   xml: ['html'],
 });
 
-export function CopyContent({ text, label }: { text: string; label: string }) {
+function CopyContent({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(false);
   async function copy() {
@@ -63,7 +63,7 @@ export function CopyContent({ text, label }: { text: string; label: string }) {
   );
 }
 
-export function nodeText(node: RootContent): string {
+function nodeText(node: RootContent): string {
   return node.type === 'text'
     ? node.value
     : 'children' in node

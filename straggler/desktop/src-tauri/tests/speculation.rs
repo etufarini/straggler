@@ -4,10 +4,10 @@ use straggler_desktop::{
     Settings,
 };
 
-const HELP: &str = "--spec-type [none|draft-simple|draft-mtp]\n--spec-draft-model FNAME";
+const HELP: &str = "--spec-type none,draft-simple,draft-mtp,draft-dspark\n--spec-draft-model FNAME";
 
 #[test]
-fn mtp_modes_select_no_draft_embedded_heads_or_an_explicit_gguf() {
+fn speculative_modes_select_no_draft_embedded_heads_or_an_explicit_gguf() {
     let work = tempfile::tempdir().unwrap();
     let environment = Environment::from_variables(
         BTreeMap::from([("HOME".into(), work.path().as_os_str().to_owned())]),
@@ -47,29 +47,77 @@ fn mtp_modes_select_no_draft_embedded_heads_or_an_explicit_gguf() {
         speculation::arguments(&settings, &legacy, &environment).unwrap()[2],
         "--model-draft"
     );
+    settings.mtp = "dspark".into();
+    let dspark_only = HELP.replace(",draft-mtp", "");
+    assert_eq!(
+        speculation::arguments(&settings, &dspark_only, &environment).unwrap(),
+        [
+            "--spec-type",
+            "draft-dspark",
+            "--spec-draft-model",
+            path.to_str().unwrap()
+        ]
+    );
+    let legacy = dspark_only.replace("--spec-draft-model", "--model-draft");
+    assert_eq!(
+        speculation::arguments(&settings, &legacy, &environment).unwrap()[2],
+        "--model-draft"
+    );
+    for (help, error) in [
+        (
+            HELP.replace(",draft-dspark", ""),
+            "does not advertise draft-dspark",
+        ),
+        (
+            HELP.replace("\n--spec-draft-model FNAME", ""),
+            "external draft-model option",
+        ),
+    ] {
+        assert!(speculation::arguments(&settings, &help, &environment)
+            .unwrap_err()
+            .contains(error));
+    }
+    let missing = Settings {
+        mtp_file: String::new(),
+        ..settings.clone()
+    };
+    assert!(speculation::arguments(&missing, HELP, &environment)
+        .unwrap_err()
+        .contains("Choose DSpark draft file"));
     fs::write(&path, b"not a GGUF").unwrap();
     assert!(ModelFileKind::Mtp
         .validate(&path)
         .unwrap_err()
         .contains("GGUF"));
+    assert!(speculation::arguments(&settings, HELP, &environment)
+        .unwrap_err()
+        .contains("DSpark draft file must be a GGUF file"));
     fs::remove_file(&path).unwrap();
     assert!(speculation::arguments(&settings, HELP, &environment).is_err());
     assert!(!work.path().join("unsafe").exists());
 }
 
 #[test]
-fn mtp_support_comes_from_the_spec_type_option_not_other_help_text() {
-    assert!(speculation::supported(HELP));
-    assert!(speculation::supported(
-        "--spec-type [none|draft-simple|\n draft-mtp]"
-    ));
-    for help in [
-        "--spec-type [none|draft-mtp-other]",
-        "--other draft-mtp",
-        "--spec-type none\n--other draft-mtp",
-        "--spec-type-other draft-mtp",
-    ] {
-        assert!(!speculation::supported(help), "{help}");
+fn speculative_modes_are_detected_in_the_spec_type_option() {
+    for method in ["draft-mtp", "draft-dspark"] {
+        assert!(speculation::supported(HELP, method));
+        assert!(speculation::supported(
+            &format!("--spec-type={method}"),
+            method
+        ));
+        assert!(speculation::supported(
+            &format!("--spec-type [none|draft-simple|\n {method}]"),
+            method
+        ));
+        for help in [
+            format!("--spec-type [none|{method}-other]"),
+            format!("--spec-type={method}-other"),
+            format!("--other {method}"),
+            format!("--spec-type none\n--other {method}"),
+            format!("--spec-type-other {method}"),
+        ] {
+            assert!(!speculation::supported(&help, method), "{help}");
+        }
     }
     let work = tempfile::tempdir().unwrap();
     let mut environment = Environment::from_variables(
@@ -78,7 +126,7 @@ fn mtp_support_comes_from_the_spec_type_option_not_other_help_text() {
     )
     .unwrap();
     let settings = Settings {
-        mtp: "file".into(),
+        mtp: "dspark".into(),
         mtp_file: "/missing.gguf".into(),
         ..Settings::default()
     };
@@ -106,7 +154,7 @@ fn profiles_preserve_options_and_model_changes_reset_only_model_specific_fields(
         model: "/main.gguf".into(),
         chat_template_file: "/custom.jinja".into(),
         mtp: "file".into(),
-        mtp_file: "/mtp.gguf".into(),
+        mtp_file: "/draft.gguf".into(),
         context: "8192".into(),
         ..Settings::default()
     };
@@ -139,13 +187,13 @@ fn model_option_environment_controls_preserve_alias_and_empty_precedence() {
         ("MIR_CHAT_TEMPLATE_FILE".into(), "/mir.jinja".into()),
         ("STRAGGLER_CHAT_TEMPLATE_FILE".into(), "".into()),
         ("MIR_MTP".into(), "model".into()),
-        ("STRAGGLER_MTP".into(), "file".into()),
+        ("STRAGGLER_MTP".into(), "dspark".into()),
         ("STRAGGLER_MTP_FILE".into(), "/selected.gguf".into()),
     ]);
     let environment = Environment::from_variables(variables.clone(), None).unwrap();
     let settings = Settings::from_environment(&environment).unwrap();
     assert_eq!(settings.chat_template_file, "");
-    assert_eq!(settings.mtp, "file");
+    assert_eq!(settings.mtp, "dspark");
     assert_eq!(settings.mtp_file, "/selected.gguf");
     variables.insert("STRAGGLER_MTP".into(), "".into());
     let environment = Environment::from_variables(variables, None).unwrap();

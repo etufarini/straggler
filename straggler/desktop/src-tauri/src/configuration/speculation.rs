@@ -1,4 +1,8 @@
-use super::{capabilities::supports, environment::Environment, model_files};
+use super::{
+    capabilities::{option_lines, supports},
+    environment::Environment,
+    model_files::ModelFileKind,
+};
 use crate::{workspace::Settings, Result};
 use std::path::Path;
 
@@ -16,25 +20,11 @@ pub fn native_override(environment: &Environment) -> String {
     .join(", ")
 }
 
-pub fn supported(help: &str) -> bool {
-    let mut active = false;
-    for line in help.lines() {
-        if line.trim_start().starts_with('-') {
-            if supports(line, "--spec-type") {
-                active = true;
-            } else if active {
-                break;
-            }
-        }
-        if active
-            && line
-                .split(|character: char| character.is_whitespace() || "[]{}|,".contains(character))
-                .any(|word| word == "draft-mtp")
-        {
-            return true;
-        }
-    }
-    false
+pub fn supported(help: &str, method: &str) -> bool {
+    option_lines(help, "--spec-type").any(|line| {
+        line.split(|character: char| character.is_whitespace() || "[]{}|,".contains(character))
+            .any(|word| word == method || word.strip_prefix("--spec-type=") == Some(method))
+    })
 }
 
 pub fn file_flag(help: &str) -> Option<&'static str> {
@@ -43,33 +33,57 @@ pub fn file_flag(help: &str) -> Option<&'static str> {
         .find(|flag| supports(help, flag))
 }
 
+pub fn file_kind(settings: &Settings) -> Option<ModelFileKind> {
+    match settings.mtp.as_str() {
+        "file" => Some(ModelFileKind::Mtp),
+        "dspark" => Some(ModelFileKind::Dspark),
+        _ => None,
+    }
+}
+
 pub fn arguments(
     settings: &Settings,
     help: &str,
     environment: &Environment,
 ) -> Result<Vec<String>> {
+    launch_options(settings, help, environment).map(|(arguments, _)| arguments)
+}
+
+pub(super) fn launch_options<'a>(
+    settings: &'a Settings,
+    help: &str,
+    environment: &Environment,
+) -> Result<(Vec<String>, Option<&'a Path>)> {
     if !native_override(environment).is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     }
     if settings.mtp == "off" {
-        return Ok(if supports(help, "--spec-type") {
+        let arguments = if supports(help, "--spec-type") {
             vec!["--spec-type".into(), "none".into()]
         } else {
             Vec::new()
-        });
+        };
+        return Ok((arguments, None));
     }
-    if !supported(help) {
-        return Err("This llama-server does not advertise draft-mtp. Turn MTP off or select a supported build.".into());
+    let method = if settings.mtp == "dspark" {
+        "draft-dspark"
+    } else {
+        "draft-mtp"
+    };
+    if !supported(help, method) {
+        return Err(format!("This llama-server does not advertise {method}. Turn speculative decoding off or select a supported build."));
     }
-    let mut arguments = vec!["--spec-type".into(), "draft-mtp".into()];
-    if settings.mtp == "file" {
-        if settings.mtp_file.is_empty() {
-            return Err("Choose a compatible external MTP GGUF file before launching.".into());
-        }
-        let flag = file_flag(help)
-            .ok_or("This llama-server does not advertise an external draft-model option.")?;
-        model_files::validate_mtp(Path::new(&settings.mtp_file))?;
-        arguments.extend([flag.into(), settings.mtp_file.clone()]);
+    let mut arguments = vec!["--spec-type".into(), method.into()];
+    let Some(kind) = file_kind(settings) else {
+        return Ok((arguments, None));
+    };
+    if settings.mtp_file.is_empty() {
+        return Err(format!("{} before launching.", kind.title()));
     }
-    Ok(arguments)
+    let flag = file_flag(help)
+        .ok_or("This llama-server does not advertise an external draft-model option.")?;
+    let draft = Path::new(&settings.mtp_file);
+    kind.validate(draft)?;
+    arguments.extend([flag.into(), settings.mtp_file.clone()]);
+    Ok((arguments, Some(draft)))
 }

@@ -1,14 +1,8 @@
-import { generationKeys } from './types';
-export { generationKeys } from './types';
+import { chatDefaultKeys, generationKeys } from './types';
+export { chatDefaultKeys, generationKeys } from './types';
 import type { Settings } from './types';
 import type { CloudProvider, CloudStatus } from './cloudModels';
 
-export const chatDefaultKeys = [
-  'chat_system_prompt',
-  'chat_reasoning',
-  'chat_auto_compact',
-  ...generationKeys,
-] as const;
 export type GenerationKey = (typeof generationKeys)[number];
 export type ChatDefaultKey = (typeof chatDefaultKeys)[number];
 export type ChatDefaultValues = Pick<Settings, ChatDefaultKey>;

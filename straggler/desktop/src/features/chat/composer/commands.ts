@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { parseMarkdown, serializeMarkdown } from './markdown';
 
-export type FormattingAction =
+type FormattingAction =
   | 'bold'
   | 'italic'
   | 'strike'

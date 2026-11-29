@@ -213,11 +213,13 @@ pinned server context/slot code when changing privacy flags: `cache_prompt: fals
 alone does not disable global RAM cache. Tests need no model or real inference.
 
 Model-option fixtures advertise `--jinja`, `--chat-template-file`,
-`--spec-type [none|draft-mtp]` and `--spec-draft-model FNAME`. The contracts are
+`--spec-type none,draft-mtp,draft-dspark` and `--spec-draft-model FNAME`. The contracts are
 pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/arg.cpp)
 and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/docs/speculative.md).
+Discovery reads methods within the advertised `--spec-type` help block,
+including wrapped lists and methods that follow `--spec-type=` directly.
 Tests verify explicit template selection, sidecar suggestions without automatic
-loading, native override precedence (including empty values), MTP modes, file
+loading, native override precedence (including empty values), MTP and DSpark modes, file
 errors, profile compatibility and supervised-child arguments. Browser fixtures
 return the same nullable path as the native picker: cancel changes no settings.
 Native window checks exercise applied options against local files and the fake

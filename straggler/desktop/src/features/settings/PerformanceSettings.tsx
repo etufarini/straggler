@@ -1,5 +1,5 @@
 import ChangedSetting from './ChangedSetting';
-import MtpSettings from './MtpSettings';
+import SpeculativeDecodingSettings from './SpeculativeDecodingSettings';
 import type { SettingsController } from './useSettings';
 import NumberField from '../../components/NumberField';
 import FieldError from '../../components/FieldError';
@@ -66,7 +66,7 @@ export default function PerformanceSettings({ controller }: { controller: Settin
         <ChangedSetting field="prompt_processing" />
         <FieldError id="prompt-processing-error" message={fieldError('prompt_processing')} />
       </label>
-      <MtpSettings controller={controller} />
+      <SpeculativeDecodingSettings controller={controller} />
       {(config.capabilities.multipleDevices ||
         fieldError('tensor_split') ||
         fieldError('fit_target') ||

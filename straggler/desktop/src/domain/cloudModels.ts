@@ -1,7 +1,7 @@
 import type { GenerationKey } from './chatDefaults';
 import type { ServerDetails } from './types';
 
-export type CloudKind = 'deepseek' | 'openrouter' | 'mistral' | 'custom';
+type CloudKind = 'deepseek' | 'openrouter' | 'mistral' | 'custom';
 export interface CloudModel {
   id: string;
   name: string;

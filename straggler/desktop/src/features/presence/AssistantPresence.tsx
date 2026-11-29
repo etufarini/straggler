@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { OrbRenderer } from './renderers/OrbRenderer';
-import type { PresenceRenderer } from './renderer';
 import type { PresenceState } from '../../domain/presence';
 import type { GenerationMetrics } from '../../domain/types';
 import { presenceLabels } from '../../domain/presence';
@@ -20,7 +19,7 @@ export default function AssistantPresence({
   cloud?: boolean;
 }) {
   const stage = useRef<HTMLDivElement>(null);
-  const renderer = useRef<PresenceRenderer | null>(null);
+  const renderer = useRef<OrbRenderer | null>(null);
   const [visualError, setVisualError] = useState('');
   useEffect(() => {
     const host = stage.current;

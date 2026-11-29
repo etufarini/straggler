@@ -1,6 +1,6 @@
 import type { Attachment, Conversation } from './types';
 
-export interface ProjectFile extends Attachment {
+interface ProjectFile extends Attachment {
   included: boolean;
   tokens?: number;
   tokenSource?: 'server' | 'approximate';

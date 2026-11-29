@@ -12,7 +12,7 @@ if '--version' in sys.argv:
     print(os.environ.get('TEST_BACKEND_VERSION', 'version: 0.9.0-test (build 42, commit abc1234)'), file=sys.stderr)
     sys.exit()
 if '--help' in sys.argv:
-    print('--spec-type [none|draft-mtp]\n--spec-draft-model FNAME')
+    print('--spec-type none,draft-mtp,draft-dspark\n--spec-draft-model FNAME')
     print('--slots\n--cache-ram N\n--log-disable\n--jinja\n--chat-template-file JINJA_TEMPLATE_FILE')
     print('--mmproj FNAME\n--model FNAME\n--port PORT\n--host HOST\n--ctx-size N\n--cache-type-k TYPE\n--cache-type-v TYPE\n--split-mode MODE\n--tensor-split N\n--fit-target N\n--device DEV\n--threads N\n--gpu-layers N\n--batch-size N\n--ubatch-size N\n--temperature N\n--top-p N\n--top-k N\n--min-p N\n--repeat-penalty N\n--presence-penalty N\n--frequency-penalty N\n--seed N\n--n-predict N')
     sys.exit()
