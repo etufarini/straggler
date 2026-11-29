@@ -713,8 +713,8 @@ its current endpoint documentation also deprecates penalties. Services may impos
 additional value ranges. Custom-service support follows the OpenAI-compatible
 contract and must be verified with the selected service.
 
-The contract was checked against the pinned llama.cpp **b12248** API parser and
-request task source, [Mistral Chat Completion](https://docs.mistral.ai/api/endpoint/chat)
+The contract follows the pinned llama.cpp API and request task source,
+[Mistral Chat Completion](https://docs.mistral.ai/api/endpoint/chat)
 (including `top_k`), [OpenRouter parameters](https://openrouter.ai/docs/api/reference/parameters)
 and [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/).
 No inference service is contacted by automated checks.
@@ -1373,10 +1373,17 @@ platform setup. Build on the matching target operating system and architecture.
 Plain `npm run bundle` builds the Tauri app without preparing the pinned backend;
 use the packaging tools to produce a package containing that backend.
 
-`packaging/llama-runtime.json` pins backend release `b12248`, its source commit and
-per-architecture SHA-256 digests, version, build number and release date.
-The release date is the GitHub `published_at` of the pinned `bNNNN` release,
-recorded during packaging rather than fetched by the installed app. To refresh
+Use llama.cpp's semantic releases as candidates when a new model or a relevant
+fix warrants a backend update. Use a later numbered build when it contains a
+needed fix ahead of the next semantic release. Verify the `llama-server` flags and
+HTTP contracts that Straggler uses on each update, and ship the validated pin with
+the next Straggler package.
+
+`packaging/llama-runtime.json` pins the precompiled `b12774` build from the same
+commit as [llama.cpp v1.1.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.0),
+which adds Inkling 2 Mini. The manifest records the exact source commit, each
+archive's SHA-256 digest, the version reported by `llama-server --version`, the
+build number and the GitHub `published_at` of the pinned `bNNNN` release. To refresh
 metadata while deliberately updating a pin, run
 `python3 packaging/backend.py --refresh-release-metadata --version VERSION`
 from the desktop directory and review the changed JSON. Preparation verifies

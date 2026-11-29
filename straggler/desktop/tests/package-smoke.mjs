@@ -7,6 +7,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import manifest from '../packaging/llama-runtime.json' with { type: 'json' };
 
 const store = process.platform === 'darwin';
 let binary = process.env.STRAGGLER_PACKAGE_TEST_BINARY;
@@ -116,7 +117,7 @@ try {
   assert.equal(config.serverAvailable, true, config.warning);
   assert.equal(config.llamaDir, '');
   assert.equal(config.build.backend, 'bundled');
-  assert.equal(config.build.commit, '3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8');
+  assert.equal(config.build.commit, manifest.commit);
   const data = await invoke('test_data_dir');
   if (store) {
     assert.ok(data.includes(`/.straggler-tests/${sessionName}/`), data);

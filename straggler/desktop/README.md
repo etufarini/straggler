@@ -192,11 +192,11 @@ fixture services are excluded from production transport.
 The backend pin is `packaging/llama-runtime.json`. Review these contracts when
 changing the pin or fake server; keep fixtures aligned with native services:
 
-- [HTTP errors, tokenization and chat API](https://github.com/ggml-org/llama.cpp/blob/3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8/tools/server/README.md)
-- [Template capabilities](https://github.com/ggml-org/llama.cpp/blob/3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8/common/jinja/caps.cpp)
-- [Stream serialization](https://github.com/ggml-org/llama.cpp/blob/3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8/tools/server/server-task.cpp)
-- [Context limits and request rejection](https://github.com/ggml-org/llama.cpp/blob/3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8/tools/server/server-context.cpp)
-- [Fatal Metal diagnostic](https://github.com/ggml-org/llama.cpp/blob/3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8/ggml/src/ggml-metal/ggml-metal-context.m)
+- [HTTP errors, tokenization and chat API](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/README.md)
+- [Template capabilities](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/jinja/caps.cpp)
+- [Stream serialization](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/server-task.cpp)
+- [Context limits and request rejection](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/server-context.cpp)
+- [Fatal Metal diagnostic](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/ggml/src/ggml-metal/ggml-metal-context.m)
 - [Select-only combobox keyboard contract](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)
 - [Hub repository API and tree/LFS metadata](https://huggingface.co/docs/hub/api)
 - [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html)
@@ -214,8 +214,8 @@ alone does not disable global RAM cache. Tests need no model or real inference.
 
 Model-option fixtures advertise `--jinja`, `--chat-template-file`,
 `--spec-type [none|draft-mtp]` and `--spec-draft-model FNAME`. The contracts are
-pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8/common/arg.cpp)
-and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8/docs/speculative.md).
+pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/arg.cpp)
+and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/docs/speculative.md).
 Tests verify explicit template selection, sidecar suggestions without automatic
 loading, native override precedence (including empty values), MTP modes, file
 errors, profile compatibility and supervised-child arguments. Browser fixtures
