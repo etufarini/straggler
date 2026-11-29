@@ -1,27 +1,27 @@
 {
   "repository": "ggml-org/llama.cpp",
-  "tag": "b12248",
-  "commit": "3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8",
+  "tag": "b12774",
+  "commit": "171527522610996f5f0acf12334e185156ca8f44",
   "purpose": "Pinned llama.cpp backend bundled with Straggler desktop packages",
   "artifacts": {
     "aarch64-apple-darwin": {
-      "name": "llama-b12248-bin-macos-arm64.tar.gz",
-      "sha256": "7f643b4d35803ccc69270302f3368d9e8a40f56f74ef5a266e6f686d9dc7d3c6"
+      "name": "llama-b12774-bin-macos-arm64.tar.gz",
+      "sha256": "70311c4751ed3221e63f47769327dd088d7400f76dcfb81c66ec843db165814d"
     },
     "x86_64-apple-darwin": {
-      "name": "llama-b12248-bin-macos-x64.tar.gz",
-      "sha256": "08824b35d82994979835fc40bf07ebd03a903866cba76440848e8f52f6bd03e6"
+      "name": "llama-b12774-bin-macos-x64.tar.gz",
+      "sha256": "0368e3dbdae70065a928c130aa235efc84090bb7817c3267998f00df4e6ed862"
     },
     "x86_64-unknown-linux-gnu": {
-      "name": "llama-b12248-bin-ubuntu-x64.tar.gz",
-      "sha256": "6b3a530b44f6b0a4ae4872d3b3c8d1edc2ac6bba7d8bd211329a4ba644c0dc65"
+      "name": "llama-b12774-bin-ubuntu-x64.tar.gz",
+      "sha256": "ab5837cca2317cfb7ecb5f85b550934e7355cd9df74cdde6e106581457034dbb"
     },
     "aarch64-unknown-linux-gnu": {
-      "name": "llama-b12248-bin-ubuntu-arm64.tar.gz",
-      "sha256": "edf412b7b33736920f3702e523b3a875083796ed7d7544a75cf73a404bcdfc8f"
+      "name": "llama-b12774-bin-ubuntu-arm64.tar.gz",
+      "sha256": "068e15b27cfaf2733855c313baad26fbce84952cbb770500e806073c41aa4214"
     }
   },
-  "version": "0.9.0-dev",
-  "buildNumber": 12248,
-  "releaseDate": "2026-11-10T16:08:46Z"
+  "version": "1.1.0-dev",
+  "buildNumber": 12774,
+  "releaseDate": "2026-11-26T09:13:58Z"
 }
