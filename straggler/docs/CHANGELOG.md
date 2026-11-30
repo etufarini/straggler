@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.1.0 — Unreleased
+
+### Chat context and recovery
+
+- Opt-in automatic compaction before sending at 75% of known context capacity,
+  plus manual summarization of additional older exchanges. The option is off by
+  default and does not start requests when a chat is opened or settings change.
+- Adaptive, bounded summaries preserve recent exchanges and original messages.
+  A summary is applied only when it saves tokens. The Context popover reports
+  usage, available reply space and the latest compaction savings.
+- Draft recovery can summarize before sending or allow a shorter reply when
+  space is limited. Context rejections preserve drafts and partial responses;
+  failed summary saves preserve the previous conversation and received replies.
+- Clearer compaction progress, cancellation and context status. Cloud summaries
+  respect service consent and require support for a response token limit.
+
+### Models and interface
+
+- DSpark speculative decoding alongside MTP, offered only when the selected
+  backend advertises the method. External draft GGUF files are validated before
+  launch; existing profiles and native overrides remain supported.
+- Bundled llama.cpp updated from `b12248` to `b12774`, source commit
+  `171527522610996f5f0acf12334e185156ca8f44`, with verified precompiled archives
+  and recorded provenance. Model compatibility remains the backend's responsibility.
+- The first local model launch focuses the message field when focus remains on
+  its launch control. Context status colors stay on the composer ring.
+- Simpler backend capability discovery and model settings, plus composer drag
+  feedback and attachment counts.
+
+### Distribution and compatibility
+
+- Release preparation targets macOS 13.5+ Apple Silicon (DMG, CPU/Metal) and Ubuntu
+  24.04+ x86-64 (DEB, CPU-only), with the pinned backend included. Models and GPU
+  drivers remain separate; existing external backends can still be selected.
+- Existing settings, conversations, legacy data roots and version 1 conversation
+  exports are preserved. Automatic compaction remains disabled until enabled.
+- The macOS distribution uses ad hoc signing, without Developer ID signing or
+  notarization. Validation and package provenance are recorded in the release notes.
+
 ## 1.0.0 — 2026-11-22
 
 The first Straggler desktop release is available for macOS 13.5+ on Apple Silicon

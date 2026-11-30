@@ -29,7 +29,7 @@ question, use the sections below:
 
 ### What you need
 
-Straggler 1.0.0 has published packages for macOS 13.5+ on Apple Silicon (ARM64)
+Straggler 1.1.0 packages target macOS 13.5+ on Apple Silicon (ARM64)
 and Ubuntu 24.04+ on x86-64 (amd64), with a graphical session. The Ubuntu package
 requires glibc 2.39 and its declared GTK/WebKitGTK libraries; a DEB package does
 not imply compatibility with every Debian-based distribution. Other build targets
@@ -41,7 +41,7 @@ enough memory to load it. GGUF is the model file format Straggler looks for in
 your models folder. Model weights are supplied separately. You can open the app,
 review its settings and develop it without a model or a running inference service.
 
-Both published packages support CPU inference. The macOS Apple Silicon backend
+Both packages support CPU inference. The macOS Apple Silicon backend
 also includes Metal; the Ubuntu backend is CPU-only. GPU support depends on the
 selected backend and its drivers. See [CPU and GPU support](#cpu-and-gpu-support)
 for external builds on Linux. Memory estimates cannot guarantee that a model
@@ -49,7 +49,7 @@ will fit.
 
 ### Open the app
 
-Download a package from [Straggler 1.0.0](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.0.0)
+Download a package from [Straggler 1.1.0](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.1.0)
 and verify it against the accompanying `SHA256SUMS`. The macOS download is ad hoc
 signed, without Developer ID signing or notarization; Gatekeeper may block opening
 it. See [Published downloads](#published-downloads) for direct links and verification.
@@ -127,10 +127,10 @@ models and external backends are separate from the application payload. See
 ## CPU and GPU support
 
 Straggler manages the backend process; llama.cpp discovers devices and performs
-inference. The published 1.0.0 packages include llama.cpp `b12248`, source commit
-`3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8`.
+inference. The 1.1.0 packages include llama.cpp `b12774`, source commit
+`171527522610996f5f0acf12334e185156ca8f44`.
 
-| Published package | Included backend | GPU setup |
+| Package | Included backend | GPU setup |
 | --- | --- | --- |
 | macOS Apple Silicon | CPU and Metal | Metal support is included; select from the devices advertised by the backend. |
 | Ubuntu x86-64 | CPU-only | Select an existing external CUDA or Vulkan build for compatible hardware and drivers. |
@@ -167,8 +167,9 @@ Straggler. The installed app does not install drivers, SDKs or compilers.
 
 Install Git, CMake and a C/C++ build toolchain, plus the prerequisites for the
 chosen backend. The [upstream build guide](https://github.com/ggml-org/llama.cpp/blob/b12248/docs/build.md)
-is the reference for platform dependencies. The examples below use the same
-`b12248` release as Straggler 1.0.0 and separate directories for each backend.
+is the reference for platform dependencies. The examples below retain the
+`b12248` backend used by Straggler 1.0.0, with separate directories for each backend.
+Straggler 1.1.0 bundles the newer `b12774` pin described under [Building packages](#building-packages).
 Choose one example.
 
 For CUDA, after installing a compatible driver, Toolkit and compiler:
@@ -1332,23 +1333,23 @@ are absent from a static application import graph.
 
 ### Published downloads
 
-[Straggler 1.0.0](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.0.0)
-was published on November 22, 2026, with these desktop packages:
+[Straggler 1.1.0](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.1.0)
+desktop packages target the following platforms:
 
 | Platform | Download |
 | --- | --- |
-| macOS 13.5+ Apple Silicon (ARM64) | [Straggler-1.0.0-macos-arm64.dmg](https://github.com/etufarini/Straggler/releases/download/straggler-v1.0.0/Straggler-1.0.0-macos-arm64.dmg) |
-| Ubuntu 24.04+ x86-64 (amd64) | [straggler_1.0.0_amd64.deb](https://github.com/etufarini/Straggler/releases/download/straggler-v1.0.0/straggler_1.0.0_amd64.deb) |
+| macOS 13.5+ Apple Silicon (ARM64) | [Straggler-1.1.0-macos-arm64.dmg](https://github.com/etufarini/Straggler/releases/download/straggler-v1.1.0/Straggler-1.1.0-macos-arm64.dmg) |
+| Ubuntu 24.04+ x86-64 (amd64) | [straggler_1.1.0_amd64.deb](https://github.com/etufarini/Straggler/releases/download/straggler-v1.1.0/straggler_1.1.0_amd64.deb) |
 
-Download [SHA256SUMS](https://github.com/etufarini/Straggler/releases/download/straggler-v1.0.0/SHA256SUMS)
+Download [SHA256SUMS](https://github.com/etufarini/Straggler/releases/download/straggler-v1.1.0/SHA256SUMS)
 and compare the digest for your package before installing. On macOS:
 
 ```bash
-shasum -a 256 Straggler-1.0.0-macos-arm64.dmg
+shasum -a 256 Straggler-1.1.0-macos-arm64.dmg
 ```
 
 Open the disk image, drag Straggler to Applications and launch it there. Close
-an existing installation before replacing it. The 1.0.0 download is ad hoc signed;
+an existing installation before replacing it. The 1.1.0 download is ad hoc signed;
 it is not Developer ID signed or notarized. Gatekeeper may block opening it.
 Ad hoc signing checks bundle integrity but does not identify a Developer ID
 publisher. Users who require a notarized publisher identity should wait for a
@@ -1357,15 +1358,15 @@ signed distribution.
 On Ubuntu 24.04+ x86-64:
 
 ```bash
-sha256sum straggler_1.0.0_amd64.deb
-sudo apt install ./straggler_1.0.0_amd64.deb
+sha256sum straggler_1.1.0_amd64.deb
+sudo apt install ./straggler_1.1.0_amd64.deb
 ```
 
 Using `apt` installs the declared system dependencies. Open Straggler from the
 application menu. Installed startup does not compile code or install tools.
 Models and any external GPU-enabled backend remain separate.
 
-There are no macOS Intel or Linux ARM64 desktop packages in the 1.0.0 release.
+The 1.1.0 release targets do not include macOS Intel or Linux ARM64 desktop packages.
 The build targets below do not establish published download availability. GitHub's
 source archives and Actions artifacts are not published desktop installers.
 
