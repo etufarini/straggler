@@ -14,21 +14,21 @@ stars that appear bluer and younger than their neighbors in a star cluster.
 
 ## Download
 
-Straggler 1.0.0 is available for these platforms:
+Straggler 1.1.0 packages target these platforms:
 
 | Platform | Download |
 | --- | --- |
-| macOS 13.5+ · Apple Silicon (ARM64) | [Download for Mac](https://github.com/etufarini/Straggler/releases/download/straggler-v1.0.0/Straggler-1.0.0-macos-arm64.dmg) |
-| Linux · Ubuntu 24.04+ · x86-64 (amd64) | [Download for Ubuntu](https://github.com/etufarini/Straggler/releases/download/straggler-v1.0.0/straggler_1.0.0_amd64.deb) |
+| macOS 13.5+ · Apple Silicon (ARM64) | [Download for Mac](https://github.com/etufarini/Straggler/releases/download/straggler-v1.1.0/Straggler-1.1.0-macos-arm64.dmg) |
+| Linux · Ubuntu 24.04+ · x86-64 (amd64) | [Download for Ubuntu](https://github.com/etufarini/Straggler/releases/download/straggler-v1.1.0/straggler_1.1.0_amd64.deb) |
 
-Verify your download against [SHA256SUMS](https://github.com/etufarini/Straggler/releases/download/straggler-v1.0.0/SHA256SUMS)
+Verify your download against [SHA256SUMS](https://github.com/etufarini/Straggler/releases/download/straggler-v1.1.0/SHA256SUMS)
 using `shasum -a 256 <file>` on macOS or `sha256sum <file>` on Ubuntu.
-See the [release notes](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.0.0)
+See the [release notes](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.1.0)
 for package details. **The macOS download is ad hoc signed and is not notarized;
 Gatekeeper may block opening it.**
 
 On macOS, open the DMG, drag Straggler to Applications, then open it there. On
-Ubuntu, run `sudo apt install ./straggler_1.0.0_amd64.deb`, then open Straggler from
+Ubuntu, run `sudo apt install ./straggler_1.1.0_amd64.deb`, then open Straggler from
 the application menu.
 
 llama.cpp is included. Models are separate: download a GGUF model in the app or
