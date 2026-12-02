@@ -12,8 +12,6 @@
   --ui-edge: #263464;
   --ui-composer-surface: #19234a;
   --ui-inline-code: #b9d0ff;
-  --ui-quote-edge: #667fae;
-  --ui-reasoning-edge: #3b4c71;
   --ui-accent-edge: #4f86ff;
   --ui-chip-active: #22306a;
   --ui-list-hover: #5b74c4;
@@ -1228,11 +1226,10 @@ textarea:disabled {
   white-space: pre;
   overflow: auto;
   padding: 14px 16px;
-  border: 1px solid #31384a;
+  border: 1px solid var(--ui-section-line);
   background: var(--ui-code);
   border-radius: var(--ui-radius);
   font-size: var(--ui-fs-label);
-  border-color: var(--ui-section-line);
 }
 .markdown :not(pre) > code {
   color: var(--ui-inline-code);
@@ -1243,9 +1240,8 @@ textarea:disabled {
 .markdown blockquote {
   margin-left: 0;
   padding-left: 15px;
-  border-left: 2px solid var(--ui-quote-edge);
+  border-left: 2px solid var(--ui-accent-edge);
   color: var(--ui-muted);
-  border-left-color: var(--ui-accent-edge);
 }
 .markdown table,
 details.reasoning table {
@@ -1269,12 +1265,11 @@ details.reasoning :is(th, td) {
   font-style: italic;
 }
 .reasoning {
-  border-left: 2px solid var(--ui-reasoning-edge);
+  border-left: 2px solid var(--ui-accent-edge);
   padding-left: 12px;
   color: var(--ui-muted);
   margin: 0 0 15px;
   font-size: var(--ui-fs-label);
-  border-left-color: var(--ui-accent-edge);
 }
 .reasoning summary {
   cursor: pointer;
@@ -4540,8 +4535,6 @@ body[data-model='cloud'] {
   --ui-marker-shadow: none;
   --ui-check-shadow: none;
   --ui-accent-edge: #b67ca9;
-  --ui-quote-edge: #97738f;
-  --ui-reasoning-edge: #886480;
   --ui-chip-border: #7c5473;
   --ui-select-check: #e5c6dd;
   --ui-inline-code: #e2c8dc;

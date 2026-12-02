@@ -1,7 +1,17 @@
 use crate::Result;
 #[cfg(not(all(feature = "app-store", target_os = "macos")))]
 use std::io::Write;
-use std::path::Path;
+use std::{
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub(crate) fn timestamp_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
 
 pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     if !path.is_absolute() {

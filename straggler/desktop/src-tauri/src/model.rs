@@ -1,7 +1,7 @@
 use crate::{Result, Runtime};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -15,6 +15,21 @@ pub struct ServerDetails {
     pub effort_levels: Vec<String>,
     pub system_role_supported: Option<bool>,
     pub error: Option<String>,
+}
+
+impl ServerDetails {
+    pub(crate) fn unknown(run_id: Uuid) -> Self {
+        Self {
+            run_id,
+            context_size: None,
+            tools_supported: None,
+            vision_supported: None,
+            reasoning_supported: None,
+            effort_levels: Vec::new(),
+            system_role_supported: None,
+            error: None,
+        }
+    }
 }
 
 impl Runtime {
@@ -42,16 +57,7 @@ impl Runtime {
                 return Ok(cached.clone());
             }
         }
-        let mut details = ServerDetails {
-            run_id: run,
-            context_size: None,
-            tools_supported: None,
-            vision_supported: None,
-            reasoning_supported: None,
-            effort_levels: Vec::new(),
-            system_role_supported: None,
-            error: None,
-        };
+        let mut details = ServerDetails::unknown(run);
         if let Err(error) = self.read_model_details(&url, &mut details).await {
             details.error = Some(error);
         }
@@ -90,17 +96,18 @@ impl Runtime {
         details.effort_levels = capabilities["reasoning_effort_levels"]
             .as_array()
             .map(|levels| {
+                let mut seen = HashSet::new();
                 levels
                     .iter()
                     .filter_map(Value::as_str)
                     .filter(|value| {
                         valid_effort(value) && !matches!(*value, "none" | "auto" | "default")
                     })
+                    .filter(|&value| seen.insert(value))
                     .map(str::to_owned)
                     .collect()
             })
             .unwrap_or_default();
-        details.effort_levels.dedup();
         // Ask the server to render its actual template, without inference. Different
         // prompts establish that this template honors the request-time switch.
         // Missing/failed probes remain unknown; no model-name heuristics are used.
