@@ -57,7 +57,7 @@ impl WebSearchService {
     fn keys(&self, id: &ProviderId) -> Arc<dyn TokenStore> {
         self.key_override
             .clone()
-            .unwrap_or_else(|| Arc::new(registry::SearchKeyStore(id.clone())))
+            .unwrap_or_else(|| Arc::new(registry::SearchKeyStore::new(id)))
     }
     pub fn clear_cache(&self) -> Result<()> {
         self.budget.lock().map_err(|e| e.to_string())?.clear_cache();
@@ -92,17 +92,32 @@ impl WebSearchService {
             error_kind: None,
             quota: self.budget.lock().ok().and_then(|b| b.quota.clone()),
         };
+        if self.provider_override.is_some() && self.key_override.is_none() {
+            status.saved = true;
+        } else {
+            let store = self.keys(id);
+            let credential_status = tokio::task::spawn_blocking(move || store.status())
+                .await
+                .map_err(|_| "The system keychain task failed.".to_owned())
+                .and_then(|result| result);
+            (status.saved, status.error) = crate::credentials::status_details(credential_status);
+        }
+        if !refresh {
+            return status;
+        }
         match self.configured_provider(id).await {
             Ok(provider) => {
                 status.saved = true;
-                if refresh {
-                    match self.refresh_quota(provider.as_ref()).await {
-                        Ok(quota) => status.quota = quota,
-                        Err(error) => status.error_kind = Some(error.kind().into()),
-                    }
+                status.error = None;
+                match self.refresh_quota(provider.as_ref()).await {
+                    Ok(quota) => status.quota = quota,
+                    Err(error) => status.error_kind = Some(error.kind().into()),
                 }
             }
-            Err(error) if error == "not_configured" => {}
+            Err(error) if error == "not_configured" => {
+                status.saved = false;
+                status.error = None;
+            }
             Err(error) => status.error = Some(error),
         }
         status
@@ -310,6 +325,9 @@ mod service_tests {
 
     struct LockedStore;
     impl TokenStore for LockedStore {
+        fn status(&self) -> Result<crate::credentials::CredentialStatus> {
+            Ok(crate::credentials::CredentialStatus::Saved)
+        }
         fn read(&self) -> Result<Option<String>> {
             Err("The system keychain is locked.".into())
         }
@@ -324,8 +342,13 @@ mod service_tests {
             Arc::new(LockedStore),
         );
         let id = registry::default_provider();
+        let status = service.status(&id, false).await;
+        assert!(status.saved);
+        assert!(status.error.is_none());
+        let status = service.status(&id, true).await;
+        assert!(status.saved);
         assert_eq!(
-            service.status(&id, false).await.error.as_deref(),
+            status.error.as_deref(),
             Some("The system keychain is locked.")
         );
         assert_eq!(

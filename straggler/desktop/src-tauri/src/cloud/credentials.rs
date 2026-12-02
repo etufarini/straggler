@@ -1,17 +1,25 @@
-use crate::{credentials, huggingface::credentials::TokenStore, Result};
+use crate::{
+    credentials, credentials::CredentialStatus, huggingface::credentials::TokenStore, Result,
+};
 use std::sync::Arc;
 
-struct CloudTokenStore(String);
+struct CloudTokenStore {
+    account: String,
+}
 impl TokenStore for CloudTokenStore {
+    fn status(&self) -> Result<CredentialStatus> {
+        credentials::status(&self.account)
+    }
+
     fn read(&self) -> Result<Option<String>> {
         credentials::read_password(
-            &credentials::entry(&format!("straggler.cloud.{}", self.0))?,
+            &credentials::entry(&self.account)?,
             "The system keychain could not read the cloud key.",
         )
     }
     fn write(&self, key: Option<&str>) -> Result<()> {
         credentials::write_password(
-            &credentials::entry(&format!("straggler.cloud.{}", self.0))?,
+            &credentials::entry(&self.account)?,
             key,
             "The system keychain did not confirm the cloud key update.",
         )
@@ -25,7 +33,9 @@ pub trait CloudKeys: Send + Sync {
 pub struct SystemCloudKeys;
 impl CloudKeys for SystemCloudKeys {
     fn store(&self, id: &str) -> Arc<dyn TokenStore> {
-        Arc::new(CloudTokenStore(id.into()))
+        Arc::new(CloudTokenStore {
+            account: format!("straggler.cloud.{id}"),
+        })
     }
 }
 

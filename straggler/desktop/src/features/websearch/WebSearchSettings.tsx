@@ -20,11 +20,20 @@ export default function WebSearchSettings({
   const [key, setKey] = useState('');
   const [message, setMessage] = useState('');
   const [linkError, setLinkError] = useState('');
-  const canSaveKey = !busy && !!key.trim() && !!provider;
+  const [refreshingUsage, setRefreshingUsage] = useState(false);
+  const canSaveKey = !busy && !refreshingUsage && !!key.trim() && !!provider;
   usePagePrimaryAction(canSaveKey, onPrimaryActionChange);
   useEffect(() => {
-    void refresh(true);
+    void refresh();
   }, [refresh]);
+  async function refreshUsage() {
+    setRefreshingUsage(true);
+    try {
+      await refresh(true);
+    } finally {
+      setRefreshingUsage(false);
+    }
+  }
   async function save(remove: boolean) {
     setMessage('');
     if (await controller.saveKey(remove ? null : key.trim())) {
@@ -54,7 +63,7 @@ export default function WebSearchSettings({
             value: provider.id,
             label: provider.name,
           }))}
-          disabled={busy}
+          disabled={busy || refreshingUsage}
           onChange={(value) => void controller.selectProvider(value)}
         />
       )}
@@ -62,8 +71,12 @@ export default function WebSearchSettings({
         {provider?.name ?? 'Loading service…'} <small>{provider?.planDescription}</small>
       </p>
       <h3>API key</h3>
-      <StatusChip live tone={status?.saved ? 'positive' : 'neutral'}>
-        {status?.saved ? 'Key saved' : 'No key yet. Web search stays off until you add one.'}
+      <StatusChip live tone={status?.error ? 'attention' : status?.saved ? 'positive' : 'neutral'}>
+        {status?.saved
+          ? 'Key saved'
+          : status?.error
+            ? 'Couldn’t check key'
+            : 'No key yet. Web search stays off until you add one.'}
       </StatusChip>
       <label className="setting-field">
         <span>{provider?.name} API key</span>
@@ -101,7 +114,11 @@ export default function WebSearchSettings({
         >
           {busy ? 'Verifying…' : 'Save and verify'}
         </button>
-        <button type="button" disabled={busy || !status?.saved} onClick={() => void save(true)}>
+        <button
+          type="button"
+          disabled={busy || refreshingUsage || !status?.saved}
+          onClick={() => void save(true)}
+        >
           Remove key
         </button>
       </div>
@@ -115,9 +132,16 @@ export default function WebSearchSettings({
           {message}
         </p>
       )}
-      {status?.saved && (
+      {(status?.saved || status?.error) && (
         <>
           <h3>Usage this month</h3>
+          <button
+            type="button"
+            disabled={busy || refreshingUsage}
+            onClick={() => void refreshUsage()}
+          >
+            {refreshingUsage ? 'Refreshing usage…' : 'Refresh usage'}
+          </button>
           {quota ? (
             <>
               {quota.limit !== null && (

@@ -178,14 +178,29 @@ test('temporary chat permits search without browser conversation persistence', a
 
 test('low quota is visible with an accessible usage meter', async ({ page }) => {
   await ready(page, 'web-low');
+  await page.evaluate(() => {
+    const checks: boolean[] = [];
+    window.addEventListener('straggler-fixture-event:web_search:status-checked', (event) => {
+      checks.push((event as CustomEvent<boolean>).detail);
+    });
+    Object.assign(window, { webSearchStatusChecks: checks });
+  });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Chat defaults');
   await chip(page).click();
+  const checks = () =>
+    page.evaluate(
+      () => (window as Window & { webSearchStatusChecks?: boolean[] }).webSearchStatusChecks ?? [],
+    );
   await expect(page.getByRole('meter', { name: 'Credits used this month' })).toHaveAttribute(
     'value',
     '850',
   );
   await expect(page.getByText('80% of this month’s credits used.', { exact: true })).toBeVisible();
+  await expect.poll(async () => (await checks()).length).toBeGreaterThan(0);
+  expect(await checks()).not.toContain(true);
+  await page.getByRole('button', { name: 'Refresh usage', exact: true }).click();
+  await expect.poll(async () => (await checks()).filter(Boolean)).toEqual([true]);
 });
 
 test('web search and send controls remain inside a small desktop composer', async ({ page }) => {

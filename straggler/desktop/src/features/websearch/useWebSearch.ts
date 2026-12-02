@@ -38,7 +38,7 @@ export function useWebSearch(
     try {
       await onPreferences({ webSearchProvider: provider });
       onKeyChanged();
-      await refresh(true);
+      await refresh();
     } catch (failure) {
       setError(errorDetail(failure).message);
     } finally {
