@@ -461,8 +461,9 @@ Save temporary chats before exporting them.
   files and metadata, statistics, and other request options.
 - **Export Markdown transcript…** saves a UTF-8 `.md` file for reading or sharing.
   It contains the chat title and the original Markdown of each message in order,
-  under **User** and **Assistant** headings. The transcript omits the system
-  prompt, reasoning and attachments.
+  under **User** and **Assistant** headings. An unfinished code block is closed
+  before the next heading so later messages stay readable. The transcript omits
+  the system prompt, reasoning and attachments.
 
 Use a [full data backup](#back-up-your-data) to preserve stored files and records.
 

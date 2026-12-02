@@ -1,9 +1,13 @@
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
 import { resolveProjectSystemPrompt } from './projectContext';
 import type { Project } from './projects';
 import type { Conversation, Settings } from './types';
 
 export type ConversationExportKind = 'json' | 'json-with-reasoning' | 'markdown';
 export type ConversationExportExtension = 'json' | 'md';
+
+const markdownParser = unified().use(remarkParse);
 
 export function exportFileName(
   title: string,
@@ -28,6 +32,17 @@ export function exportFileName(
   return `${stem || 'conversation'}${suffix}`;
 }
 
+function closeFenceBeforeHeading(content: string): string {
+  if (!/`{3}|~{3}/.test(content)) return content;
+  // A following heading remains part of the last code block if its fence is open.
+  const lastBlock = markdownParser.parse(`${content}\n\n##`).children.at(-1);
+  if (lastBlock?.type !== 'code' || lastBlock.position?.start.offset === undefined) return content;
+  const fence = /^(?:`{3,}|~{3,})/.exec(content.slice(lastBlock.position.start.offset))?.[0];
+  if (!fence) return content;
+  const lineBreak = /[\r\n]$/.test(content) ? '' : '\n';
+  return `${content}${lineBreak}${fence}`;
+}
+
 export function serializeConversationMarkdown(conversation: Conversation): string {
   // Titles are plain text. Keep them on one line and escape Markdown within the heading.
   const title = conversation.title
@@ -35,9 +50,13 @@ export function serializeConversationMarkdown(conversation: Conversation): strin
     .trim()
     .replace(/[\\`*_#[\]<>~$&]/g, '\\$&');
   const sections = [`# ${title || 'Conversation'}`];
-  for (const message of conversation.messages) {
+  for (const [index, message] of conversation.messages.entries()) {
     const role = message.role === 'user' ? 'User' : 'Assistant';
-    sections.push(message.content ? `## ${role}\n\n${message.content}` : `## ${role}`);
+    const content =
+      index + 1 < conversation.messages.length
+        ? closeFenceBeforeHeading(message.content)
+        : message.content;
+    sections.push(content ? `## ${role}\n\n${content}` : `## ${role}`);
   }
   return sections.join('\n\n') + '\n';
 }

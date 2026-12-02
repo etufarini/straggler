@@ -22,7 +22,8 @@ export default function ProjectMenu({
   busyReason?: string;
   controlId?: string;
 }) {
-  const items: ActionMenuItem[] = project.archived
+  const { archived } = project;
+  const items: ActionMenuItem[] = archived
     ? [
         {
           label: 'Restore',
@@ -31,16 +32,6 @@ export default function ProjectMenu({
           disabled: !!busyReason,
           disabledReason: busyReason,
           onSelect: onRestore,
-        },
-        {
-          label: 'Delete',
-          controlId: 'button-delete-project-menu',
-          icon: <Trash2 size={15} />,
-          destructive: true,
-          separatorBefore: true,
-          disabled: true,
-          disabledReason: 'Restore the project to delete it.',
-          onSelect: onDelete,
         },
       ]
     : [
@@ -64,17 +55,17 @@ export default function ProjectMenu({
           disabledReason: busyReason,
           onSelect: onArchive,
         },
-        {
-          label: 'Delete',
-          controlId: 'button-delete-project-menu',
-          icon: <Trash2 size={15} />,
-          destructive: true,
-          separatorBefore: true,
-          disabled: !!busyReason,
-          disabledReason: busyReason,
-          onSelect: onDelete,
-        },
       ];
+  items.push({
+    label: 'Delete',
+    controlId: 'button-delete-project-menu',
+    icon: <Trash2 size={15} />,
+    destructive: true,
+    separatorBefore: true,
+    disabled: archived || !!busyReason,
+    disabledReason: archived ? 'Restore the project to delete it.' : busyReason,
+    onSelect: onDelete,
+  });
   return (
     <ActionMenu
       label={`Options for project ${project.name}`}

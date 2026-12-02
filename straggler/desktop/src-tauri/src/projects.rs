@@ -1,7 +1,7 @@
 use crate::{
     attachments,
     history::{Conversation, History},
-    Result, Runtime,
+    unix_timestamp_ms, Result, Runtime,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -353,7 +353,7 @@ impl Projects {
         } else if !project.files.is_empty() || project.archived {
             return Err("A new project must be active and have no files.".into());
         }
-        project.updated_at = timestamp();
+        project.updated_at = unix_timestamp_ms();
         if previous.is_none() {
             project.created_at = project.updated_at;
         }
@@ -450,7 +450,7 @@ impl Projects {
         } else {
             project.files.push(file);
         }
-        project.updated_at = timestamp();
+        project.updated_at = unix_timestamp_ms();
         if let Err(error) = self.write(&project) {
             return match fs::remove_file(&path) {
                 Ok(()) => Err(error),
@@ -486,7 +486,7 @@ impl Projects {
             .map(|file| file.id)
             .collect();
         let file = project.files.remove(index);
-        project.updated_at = timestamp();
+        project.updated_at = unix_timestamp_ms();
         self.write(&project)?;
         let undo_token = self.add_undo(UndoAction::File {
             project_id,
@@ -682,7 +682,7 @@ impl Projects {
                 }
                 ensure_project_idle(history, *project_id, generating)?;
                 project.archived = !expected;
-                project.updated_at = timestamp();
+                project.updated_at = unix_timestamp_ms();
                 self.write(&project)?;
                 ProjectMutation {
                     project: Some(project.into()),
@@ -739,7 +739,7 @@ impl Projects {
                     })
                     .unwrap_or(0);
                 project.files.insert(index, file.clone());
-                project.updated_at = timestamp();
+                project.updated_at = unix_timestamp_ms();
                 self.write(&project)?;
                 ProjectMutation {
                     project: Some(project.into()),
@@ -802,7 +802,7 @@ fn change_membership(chat: &mut Conversation, project_id: Option<Uuid>) {
         }
     }
     chat.project_id = project_id;
-    chat.updated_at = timestamp();
+    chat.updated_at = unix_timestamp_ms();
 }
 
 fn ensure_chat_idle(id: Uuid, generating: Option<Uuid>) -> Result<()> {
@@ -877,13 +877,6 @@ fn validate(project: &Project) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn timestamp() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 fn private_directory(path: &Path) -> Result<()> {
