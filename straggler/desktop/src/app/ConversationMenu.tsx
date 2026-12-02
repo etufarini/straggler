@@ -6,10 +6,13 @@ import {
   Star,
   Pencil,
   FileArchive,
+  FileJson,
+  FileText,
 } from 'lucide-react';
 import ActionMenu, { controlSlug } from '../components/ActionMenu';
 import type { ActionMenuItem } from '../components/ActionMenu';
 import { summarizeMessagesLabel } from '../domain/compaction';
+import type { ConversationExportKind } from '../domain/conversationExport';
 import type { Conversation } from '../domain/types';
 
 export default function ConversationMenu({
@@ -37,7 +40,7 @@ export default function ConversationMenu({
   onStar?: () => void;
   onRename?: () => void;
   onDelete: () => void;
-  onExport?: (includesReasoning: boolean) => void;
+  onExport?: (kind: ConversationExportKind) => void;
   onMove?: () => void;
   onRemove?: () => void;
   onCompact?: () => void;
@@ -73,25 +76,34 @@ export default function ConversationMenu({
         ]
       : []),
     {
-      label: 'Export chat…',
+      label: 'Export',
+      controlId: 'menu-export-chat',
       separatorBefore: !!onStar || !!onRename,
-      controlId: 'button-export-chat',
       icon: <Download size={15} />,
       disabled: !onExport,
       disabledReason: !onExport ? 'Export is unavailable.' : undefined,
-      onSelect: () => onExport?.(false),
-    },
-    {
-      label: 'Export with reasoning…',
-      controlId: 'button-export-with-reasoning',
-      icon: <Download size={15} />,
-      disabled: !onExport || !hasReasoning,
-      disabledReason: !hasReasoning
-        ? 'This chat contains no reasoning.'
-        : !onExport
-          ? 'Export is unavailable.'
-          : undefined,
-      onSelect: () => onExport?.(true),
+      submenu: [
+        {
+          label: 'JSON…',
+          controlId: 'button-export-chat',
+          icon: <FileJson size={15} />,
+          onSelect: () => onExport?.('json'),
+        },
+        {
+          label: 'JSON with reasoning…',
+          controlId: 'button-export-with-reasoning',
+          icon: <FileJson size={15} />,
+          disabled: !hasReasoning,
+          disabledReason: !hasReasoning ? 'This chat contains no reasoning.' : undefined,
+          onSelect: () => onExport?.('json-with-reasoning'),
+        },
+        {
+          label: 'Markdown transcript…',
+          controlId: 'button-export-markdown',
+          icon: <FileText size={15} />,
+          onSelect: () => onExport?.('markdown'),
+        },
+      ],
     },
   ];
   if (onMove) {

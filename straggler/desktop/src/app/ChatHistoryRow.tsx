@@ -158,7 +158,7 @@ export default function ChatHistoryRow({
           }}
           onCompact={() => void controller.compact(value)}
           compactReason={controller.compactReason(value)}
-          onExport={(reasoning) => void controller.exportChat(value, reasoning)}
+          onExport={(kind) => void controller.exportChat(value, kind)}
           onMove={() => controller.setProjectDialog({ kind: 'move', conversationId: value.id })}
           onRemove={() =>
             void controller

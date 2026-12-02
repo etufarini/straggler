@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { exportFileName, serializeConversation } from '../src/domain/conversationExport';
+import {
+  exportFileName,
+  serializeConversation,
+  serializeConversationMarkdown,
+} from '../src/domain/conversationExport';
 import type { Conversation } from '../src/domain/types';
 import { newConversation } from '../src/domain/types';
 import { defaultSettings } from '../src/services/fixtures';
@@ -77,6 +81,64 @@ describe('Straggler conversation export version 1', () => {
     expect(exportFileName('☕'.repeat(200))).toBe('☕'.repeat(66) + '.json');
     expect(new TextEncoder().encode(exportFileName('😀'.repeat(200))).length).toBeLessThanOrEqual(
       205,
+    );
+  });
+});
+
+describe('Markdown conversation export', () => {
+  it('keeps the original message Markdown and excludes private chat data', () => {
+    const chat = conversation();
+    chat.title = 'Caffè [notes]\n# Follow-up';
+    chat.options = { systemPrompt: 'Private prompt', reasoning: null, effort: null };
+    chat.attachments = [
+      {
+        id: 'image',
+        name: 'private.png',
+        extension: 'png',
+        size: 42,
+        text: 'Private attachment text',
+        image: {
+          width: 30,
+          height: 20,
+          resized: false,
+          thumbnail: 'data:image/png;base64,private',
+        },
+      },
+    ];
+    const answer = '**Partial** answer\n\n```ts\n  const n = 2;\n```\n\n| n |\n| --- |\n| $2$ |  ';
+    chat.messages[1].content = answer;
+
+    expect(serializeConversationMarkdown(chat)).toBe(
+      `# Caffè \\[notes\\] \\# Follow-up\n\n## User\n\nQuestion ☕\n\n## Assistant\n\n${answer}\n`,
+    );
+  });
+
+  it('suggests a safe Markdown filename with a single extension', () => {
+    expect(exportFileName('../A/B: café.MD', 'md')).toBe('A B  café.md');
+    expect(exportFileName('...', 'md')).toBe('conversation.md');
+    expect(exportFileName('😀'.repeat(200), 'md')).toBe(`${'😀'.repeat(50)}.md`);
+  });
+
+  it.each([
+    ['backticks', '````ts\nconst n = 2;\n```\n', '````'],
+    ['tildes', '  ~~~text\r\nAn unfinished reply', '\n~~~'],
+  ])('closes an unfinished %s fence before a later message', (_style, partial, closing) => {
+    const chat = conversation();
+    chat.messages[1].content = partial;
+    chat.messages.push({ ...chat.messages[0], id: 'follow-up', content: 'Follow-up' });
+
+    expect(serializeConversationMarkdown(chat)).toContain(
+      `## Assistant\n\n${partial}${closing}\n\n## User\n\nFollow-up\n`,
+    );
+  });
+
+  it('leaves completed fences and the final message unchanged', () => {
+    const chat = conversation();
+    chat.messages[0].content = '```text\nQuestion\n```';
+    chat.messages[1].content = '~~~text\nPartial answer';
+
+    expect(serializeConversationMarkdown(chat)).toBe(
+      '# A local chat\n\n## User\n\n```text\nQuestion\n```\n\n## Assistant\n\n~~~text\nPartial answer\n',
     );
   });
 });

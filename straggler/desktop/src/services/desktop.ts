@@ -2,6 +2,7 @@ import { chatDefaults } from '../domain/chatDefaults';
 import type { ChatDefaultValues } from '../domain/chatDefaults';
 import type { Configuration, Settings } from '../domain/types';
 import { exportFileName } from '../domain/conversationExport';
+import type { ConversationExportExtension } from '../domain/conversationExport';
 import type { PresetText, SystemPromptPreset } from '../domain/systemPrompts';
 import { documentTypes } from '../domain/attachments';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -18,6 +19,7 @@ import type {
   ProjectUndo,
 } from '../domain/projects';
 import { save as nativeSave, open as nativeOpen } from '@tauri-apps/plugin-dialog';
+import type { SaveDialogOptions } from '@tauri-apps/plugin-dialog';
 import {
   Channel as NativeChannel,
   invoke as nativeInvoke,
@@ -213,17 +215,20 @@ export async function watchWindowVisibility(
   };
 }
 
+async function chooseSavePath(options: SaveDialogOptions & { defaultPath: string }) {
+  return fixture ? (await fixture).chooseSavePath(options.defaultPath) : nativeSave(options);
+}
+
 export async function saveConversationExport(
-  defaultPath: string,
+  title: string,
+  extension: ConversationExportExtension,
   contents: string,
 ): Promise<boolean> {
-  const path = fixture
-    ? (await fixture).chooseSavePath(defaultPath)
-    : await nativeSave({
-        title: 'Export chat',
-        defaultPath,
-        filters: [{ name: 'JSON chat', extensions: ['json'] }],
-      });
+  const path = await chooseSavePath({
+    title: extension === 'md' ? 'Export Markdown transcript' : 'Export chat as JSON',
+    defaultPath: exportFileName(title, extension),
+    filters: [{ name: extension === 'md' ? 'Markdown' : 'JSON chat', extensions: [extension] }],
+  });
   if (!path) return false;
   await invoke('write_export', { path, contents });
   return true;
@@ -232,7 +237,7 @@ export async function saveConversationExport(
 export async function chooseConversationImport(): Promise<string | null> {
   if (fixture) return (await fixture).chooseImportPath();
   return nativeOpen({
-    title: 'Import chat',
+    title: 'Import JSON chat',
     multiple: false,
     directory: false,
     filters: [{ name: 'JSON chat', extensions: ['json'] }],
@@ -246,9 +251,10 @@ export async function removeAttachment(id: string, attachmentId: string) {
   return invoke<Conversation>('attachment_remove', { id, attachmentId });
 }
 export async function downloadAttachment(id: string, attachment: Attachment): Promise<boolean> {
-  const destination = fixture
-    ? (await fixture).chooseSavePath(attachment.name)
-    : await nativeSave({ title: 'Download attachment', defaultPath: attachment.name });
+  const destination = await chooseSavePath({
+    title: 'Download attachment',
+    defaultPath: attachment.name,
+  });
   if (!destination) return false;
   await invoke('attachment_download', { id, attachmentId: attachment.id, destination });
   return true;
@@ -349,13 +355,11 @@ export async function exportPromptPresets(presets: SystemPromptPreset[]): Promis
     presets.length === 1
       ? exportFileName(presets[0].name).replace(/\.json$/, '.straggler-prompts.json')
       : 'straggler-prompts.json';
-  const path = fixture
-    ? (await fixture).chooseSavePath(defaultPath)
-    : await nativeSave({
-        title: 'Export system prompts',
-        defaultPath,
-        filters: [{ name: 'System prompt presets', extensions: ['json'] }],
-      });
+  const path = await chooseSavePath({
+    title: 'Export system prompts',
+    defaultPath,
+    filters: [{ name: 'System prompt presets', extensions: ['json'] }],
+  });
   if (!path) return false;
   const contents = await invoke<string>('system_prompts_export', {
     ids: presets.map((preset) => preset.id),

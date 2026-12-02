@@ -1,23 +1,64 @@
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
 import { resolveProjectSystemPrompt } from './projectContext';
 import type { Project } from './projects';
 import type { Conversation, Settings } from './types';
 
-export function exportFileName(title: string): string {
+export type ConversationExportKind = 'json' | 'json-with-reasoning' | 'markdown';
+export type ConversationExportExtension = 'json' | 'md';
+
+const markdownParser = unified().use(remarkParse);
+
+export function exportFileName(
+  title: string,
+  extension: ConversationExportExtension = 'json',
+): string {
   const safe = title
     .replace(/[\p{Cc}/\\:*?"<>|]/gu, ' ')
     .trim()
     .replace(/^\.+|[. ]+$/g, '');
+  const suffix = `.${extension}`;
+  const base = safe.toLowerCase().endsWith(suffix) ? safe.slice(0, -suffix.length) : safe;
   const encoder = new TextEncoder();
   let stem = '';
   let bytes = 0;
-  for (const character of safe.replace(/\.json$/i, '')) {
+  for (const character of base) {
     const characterBytes = encoder.encode(character).length;
     if (bytes + characterBytes > 200) break;
     stem += character;
     bytes += characterBytes;
   }
   stem = stem.trim();
-  return `${stem || 'conversation'}.json`;
+  return `${stem || 'conversation'}${suffix}`;
+}
+
+function closeFenceBeforeHeading(content: string): string {
+  if (!/`{3}|~{3}/.test(content)) return content;
+  // A following heading remains part of the last code block if its fence is open.
+  const lastBlock = markdownParser.parse(`${content}\n\n##`).children.at(-1);
+  if (lastBlock?.type !== 'code' || lastBlock.position?.start.offset === undefined) return content;
+  const fence = /^(?:`{3,}|~{3,})/.exec(content.slice(lastBlock.position.start.offset))?.[0];
+  if (!fence) return content;
+  const lineBreak = /[\r\n]$/.test(content) ? '' : '\n';
+  return `${content}${lineBreak}${fence}`;
+}
+
+export function serializeConversationMarkdown(conversation: Conversation): string {
+  // Titles are plain text. Keep them on one line and escape Markdown within the heading.
+  const title = conversation.title
+    .replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+    .trim()
+    .replace(/[\\`*_#[\]<>~$&]/g, '\\$&');
+  const sections = [`# ${title || 'Conversation'}`];
+  for (const [index, message] of conversation.messages.entries()) {
+    const role = message.role === 'user' ? 'User' : 'Assistant';
+    const content =
+      index + 1 < conversation.messages.length
+        ? closeFenceBeforeHeading(message.content)
+        : message.content;
+    sections.push(content ? `## ${role}\n\n${content}` : `## ${role}`);
+  }
+  return sections.join('\n\n') + '\n';
 }
 
 export function serializeConversation(

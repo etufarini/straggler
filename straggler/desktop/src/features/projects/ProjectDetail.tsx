@@ -286,7 +286,7 @@ export default function ProjectDetail({
                     }
                     onRemove={() => void controller.moveChat(chat, null).catch(() => {})}
                     onDelete={() => controller.requestDeleteChat(chat)}
-                    onExport={(reasoning) => void controller.exportChat(chat, reasoning)}
+                    onExport={(kind) => void controller.exportChat(chat, kind)}
                   />
                 </li>
               ))}

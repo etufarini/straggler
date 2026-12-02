@@ -47,6 +47,13 @@ test('Save chat converts memory to an ordinary chat and retains attachments acro
   await page.getByRole('button', { name: 'Save chat', exact: true }).click();
   await expect(page.locator('.temp-status')).toHaveCount(0);
   await expect(page.locator('.conversation-row')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Options for Keep this conversation' }).click();
+  await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Markdown transcript…', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Chat exported.' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-export'))).toContain(
+    '## User\n\nKeep this conversation',
+  );
   await page.reload();
   await page.locator('.conversation-row > button').first().click();
   await expect(page.locator('.user .markdown')).toHaveText('Keep this conversation');
