@@ -1157,7 +1157,19 @@ textarea:disabled {
   width: var(--chat-column-width);
   /* Match the composer even when the scroller reserves scrollbar gutters. */
   margin-inline: calc((100% - var(--chat-column-width)) / 2);
+  margin-block: var(--ui-space-3);
   padding: 25px calc(var(--ui-composer-text-inset) + 1px) 10px;
+  background-color: var(--ui-surface);
+  border-radius: var(--ui-radius-xl);
+  box-shadow: inset 0 0 0 1px var(--ui-line-soft);
+}
+@supports (backdrop-filter: blur(7px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .message-column {
+      background-color: color-mix(in srgb, var(--ui-surface) 90%, transparent);
+      backdrop-filter: blur(7px);
+    }
+  }
 }
 .message {
   margin: 15px 0 33px;
@@ -1270,6 +1282,11 @@ details.reasoning :is(th, td) {
   color: var(--ui-accent-text);
 }
 details.reasoning {
+  padding-block: 5px;
+  padding-inline-end: 10px;
+  background-color: var(--ui-raised);
+  background-color: color-mix(in srgb, var(--ui-raised) 40%, transparent);
+  border-radius: 0 var(--ui-radius) var(--ui-radius) 0;
   overflow-wrap: anywhere;
 }
 .typing-indicator,

@@ -423,6 +423,8 @@ not be available for every model or backend. Changes apply to the next message.
 Expand **Reasoning** above the reply to read it. The reasoning block and the full
 reply use the same column width and align with the message field. Wide code,
 tables and display formulas scroll horizontally within their blocks.
+The frosted conversation surface softens the stars behind the text. It uses a
+solid fill when reduced transparency is requested or backdrop blur is unavailable.
 
 Dragging files into the window highlights the composer with **Drop to attach**, as
 well as the existing right-panel dropzone. The composer remains visible when that
