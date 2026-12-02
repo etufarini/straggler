@@ -44,12 +44,10 @@ for (const width of [960, 1440]) {
     await expect(page.getByRole('button', { name: 'Save response' })).toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Edit response', exact: true })).toBeFocused();
-    if (width === 960) {
-      await page.setViewportSize({ width: 760, height: 560 });
+    if (width === 960)
       await page.addStyleTag({
         content: '.chat-menu { --ui-fs-label: 26px; --ui-fs-badge: 22px; }',
       });
-    }
     await page.getByRole('button', { name: /^Options for A long question/ }).focus();
     await page.keyboard.press('Enter');
     expect(
