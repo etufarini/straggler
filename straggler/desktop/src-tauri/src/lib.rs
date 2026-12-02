@@ -44,13 +44,6 @@ use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, String>;
 
-fn unix_timestamp_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
-
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {

@@ -1,6 +1,7 @@
 use crate::{
     attachments::{self, Attachment},
-    unix_timestamp_ms, Result,
+    files::timestamp_millis,
+    Result,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -254,7 +255,7 @@ impl History {
             conversation_id: id,
             message_id,
         });
-        branch.created_at = unix_timestamp_ms();
+        branch.created_at = timestamp_millis();
         branch.updated_at = branch.created_at;
         self.create_with_attachments(&branch, |attachment, target| {
             let bytes = fs::read(self.original_path(id, attachment))
@@ -360,7 +361,7 @@ impl History {
         file.persist_noclobber(&original_path)
             .map_err(|e| format!("Cannot store the original attachment: {e}"))?;
         conversation.attachments.push(extracted.attachment);
-        conversation.updated_at = unix_timestamp_ms();
+        conversation.updated_at = timestamp_millis();
         if let Err(error) = self.write(&conversation, false) {
             return match fs::remove_file(&original_path) {
                 Ok(()) => Err(error),
@@ -384,7 +385,7 @@ impl History {
             .position(|item| item.id == attachment_id)
             .ok_or("This attachment is no longer in the chat.")?;
         let attachment = conversation.attachments.remove(index);
-        conversation.updated_at = unix_timestamp_ms();
+        conversation.updated_at = timestamp_millis();
         self.write(&conversation, false)?;
         let path = self.original_path(id, &attachment);
         if path.exists() {

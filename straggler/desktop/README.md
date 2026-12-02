@@ -223,8 +223,10 @@ loading, native override precedence (including empty values), MTP and DSpark mod
 errors, profile compatibility and supervised-child arguments. Browser fixtures
 return the same nullable path as the native picker: cancel changes no settings.
 Native window checks exercise applied options against local files and the fake
-server. Tests do not render Jinja or infer model compatibility; those remain
-llama.cpp responsibilities. No weights, GPU or inference service are needed.
+server. The fake server repeats a reasoning effort after another level to verify
+that native discovery returns each advertised level once, in first-seen order.
+llama.cpp remains responsible for rendering Jinja and determining model
+compatibility. The fixture runs without weights, a GPU or an inference service.
 
 `src-tauri/src/huggingface/tests.rs` and `tests/fixtures/huggingface.py` serve Hub-shaped
 search, immutable repository/tree metadata with LFS SHA-256, Range responses and

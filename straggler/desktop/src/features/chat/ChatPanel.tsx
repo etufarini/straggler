@@ -291,15 +291,15 @@ export default function ChatPanel({
             {!hasBranchPoint && divider}
             {chat.messages.map((message) => (
               <article className={`message ${message.role}`} key={message.id}>
-                <div className="message-avatar">
-                  {message.role === 'user' ? (
-                    'Y'
-                  ) : (
-                    <img src={brandMark} width={22} height={22} alt="" />
-                  )}
-                </div>
                 <div className="message-body">
                   <div className="message-heading">
+                    <div className="message-avatar" aria-hidden="true">
+                      {message.role === 'user' ? (
+                        'Y'
+                      ) : (
+                        <img src={brandMark} width={22} height={22} alt="" />
+                      )}
+                    </div>
                     {message.role === 'user' ? 'You' : 'Straggler'}
                     {message.role === 'assistant' && (
                       <span>

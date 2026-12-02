@@ -4,16 +4,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 pub fn unknown_details() -> ServerDetails {
-    ServerDetails {
-        run_id: Uuid::nil(),
-        context_size: None,
-        tools_supported: None,
-        vision_supported: None,
-        reasoning_supported: None,
-        effort_levels: Vec::new(),
-        system_role_supported: None,
-        error: None,
-    }
+    ServerDetails::unknown(Uuid::nil())
 }
 
 pub fn parse(kind: ProviderKind, body: Value) -> Result<Vec<CloudModel>> {

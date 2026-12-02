@@ -1,7 +1,8 @@
 use crate::{
     attachments,
+    files::timestamp_millis,
     history::{Conversation, History},
-    unix_timestamp_ms, Result, Runtime,
+    Result, Runtime,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -353,7 +354,7 @@ impl Projects {
         } else if !project.files.is_empty() || project.archived {
             return Err("A new project must be active and have no files.".into());
         }
-        project.updated_at = unix_timestamp_ms();
+        project.updated_at = timestamp_millis();
         if previous.is_none() {
             project.created_at = project.updated_at;
         }
@@ -450,7 +451,7 @@ impl Projects {
         } else {
             project.files.push(file);
         }
-        project.updated_at = unix_timestamp_ms();
+        project.updated_at = timestamp_millis();
         if let Err(error) = self.write(&project) {
             return match fs::remove_file(&path) {
                 Ok(()) => Err(error),
@@ -486,7 +487,7 @@ impl Projects {
             .map(|file| file.id)
             .collect();
         let file = project.files.remove(index);
-        project.updated_at = unix_timestamp_ms();
+        project.updated_at = timestamp_millis();
         self.write(&project)?;
         let undo_token = self.add_undo(UndoAction::File {
             project_id,
@@ -682,7 +683,7 @@ impl Projects {
                 }
                 ensure_project_idle(history, *project_id, generating)?;
                 project.archived = !expected;
-                project.updated_at = unix_timestamp_ms();
+                project.updated_at = timestamp_millis();
                 self.write(&project)?;
                 ProjectMutation {
                     project: Some(project.into()),
@@ -739,7 +740,7 @@ impl Projects {
                     })
                     .unwrap_or(0);
                 project.files.insert(index, file.clone());
-                project.updated_at = unix_timestamp_ms();
+                project.updated_at = timestamp_millis();
                 self.write(&project)?;
                 ProjectMutation {
                     project: Some(project.into()),
@@ -802,7 +803,7 @@ fn change_membership(chat: &mut Conversation, project_id: Option<Uuid>) {
         }
     }
     chat.project_id = project_id;
-    chat.updated_at = unix_timestamp_ms();
+    chat.updated_at = timestamp_millis();
 }
 
 fn ensure_chat_idle(id: Uuid, generating: Option<Uuid>) -> Result<()> {

@@ -1,4 +1,4 @@
-use crate::{unix_timestamp_ms, Result};
+use crate::{files::timestamp_millis, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -155,7 +155,7 @@ impl SystemPrompts {
         let _guard = self.writer.lock().map_err(|e| e.to_string())?;
         let mut presets = self.read()?;
         content.name = content.name.trim().into();
-        let now = unix_timestamp_ms();
+        let now = timestamp_millis();
         if let Some(id) = id {
             let preset = presets
                 .iter_mut()
@@ -196,7 +196,7 @@ impl SystemPrompts {
             let existing = presets
                 .iter_mut()
                 .find(|p| p.content.name.to_lowercase() == content.name.to_lowercase());
-            let now = unix_timestamp_ms();
+            let now = timestamp_millis();
             if let Some(existing) = existing.filter(|_| choice.replace) {
                 existing.content = content;
                 existing.updated_at = now.max(existing.created_at);
