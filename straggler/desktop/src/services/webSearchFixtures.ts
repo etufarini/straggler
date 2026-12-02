@@ -29,7 +29,10 @@ export function createWebSearchFixture(scenario: string) {
     window.dispatchEvent(new CustomEvent(`straggler-fixture-event:${name}`, { detail: payload }));
   }
   async function invoke(command: string, args: Record<string, unknown>) {
-    if (command === 'web_search_status') return status();
+    if (command === 'web_search_status') {
+      emit('web_search:status-checked', args.refresh === true);
+      return status();
+    }
     if (command === 'web_search_key_save') {
       if (args.key !== null && scenario === 'web-offline') throw new Error('offline');
       if (

@@ -44,17 +44,11 @@ impl HuggingFace {
     }
 
     pub fn token_status(&self) -> TokenStatus {
-        match self.hub.tokens.read() {
-            Ok(token) => TokenStatus {
-                saved: token.is_some(),
-                available: true,
-                error: None,
-            },
-            Err(error) => TokenStatus {
-                saved: false,
-                available: false,
-                error: Some(error),
-            },
+        let (saved, error) = crate::credentials::status_details(self.hub.tokens.status());
+        TokenStatus {
+            saved,
+            available: error.is_none(),
+            error,
         }
     }
 

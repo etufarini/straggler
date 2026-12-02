@@ -258,6 +258,9 @@ async fn hub_requests_are_explicit_and_credentials_never_enter_saved_download_st
         HuggingFace::with_hub(root.path(), fixture.hub(Some("hf_private_fixture"))).unwrap();
     assert!(fixture.state.lock().unwrap().requests.is_empty());
     assert!(service.downloads.list().unwrap().is_empty());
+    let status = service.token_status();
+    assert!(status.saved && status.available && status.error.is_none());
+    assert!(fixture.state.lock().unwrap().requests.is_empty());
     let results = service.search("example").await.unwrap();
     assert_eq!(results.repositories[0].id, "publisher/repository");
     let repository = service
@@ -285,6 +288,37 @@ async fn hub_requests_are_explicit_and_credentials_never_enter_saved_download_st
         .requests
         .iter()
         .all(|request| request.2));
+}
+
+#[test]
+fn token_status_does_not_read_the_credential() {
+    struct StatusOnlyStore;
+
+    impl TokenStore for StatusOnlyStore {
+        fn status(&self) -> crate::Result<crate::credentials::CredentialStatus> {
+            Err("Fixture keychain unavailable.".into())
+        }
+
+        fn read(&self) -> crate::Result<Option<String>> {
+            panic!("Checking token status must not read the keychain secret");
+        }
+
+        fn write(&self, _: Option<&str>) -> crate::Result<()> {
+            panic!("Checking token status must not write the keychain secret");
+        }
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = HubClient::new(Arc::new(StatusOnlyStore)).unwrap();
+    let status = HuggingFace::with_hub(root.path(), hub)
+        .unwrap()
+        .token_status();
+    assert!(!status.available);
+    assert!(!status.saved);
+    assert_eq!(
+        status.error.as_deref(),
+        Some("Fixture keychain unavailable.")
+    );
 }
 
 #[tokio::test]

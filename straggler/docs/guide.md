@@ -316,6 +316,11 @@ explicit request. Custom providers must use HTTPS, except HTTP on loopback, and
 redirects are not followed. Custom services use the OpenAI Chat Completions format
 and are not tested by Straggler.
 
+On Linux and macOS, startup and settings check for saved cloud, web search and
+Hugging Face credentials without reading the secrets or requesting authentication.
+The system keychain may request authorization when you choose an action that
+uses or changes a credential. Local chat and server controls remain available.
+
 In the model selector, select a model under **Cloud · ‹service›** and choose **Use
 model**. This stops only the llama.cpp process owned by Straggler and frees its
 memory. Choose **On this computer → Use model** to return to local inference.
@@ -958,8 +963,10 @@ Search activity, numbered citations and **Sources** appear in the response. Sour
 for the latest response also appear in the right panel. Links open in the default
 browser. Only numbers associated with an existing source become citation links.
 Saved chats contain normalized sources and activity, never provider JSON or keys.
-Monthly usage is refreshed in Settings and after searched responses, subject to
-the service's rate limit. An unknown renewal date is displayed as unavailable.
+Use **Refresh usage** in **Settings → Web search** to retrieve monthly usage.
+Straggler also refreshes usage after saving a key and after searched responses,
+subject to the service's rate limit. An unknown renewal date is displayed as
+unavailable.
 
 ### llama.cpp
 

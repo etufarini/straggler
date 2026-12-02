@@ -133,12 +133,14 @@ async fn configured(service: &CloudService, id: &str) -> Selection {
 #[derive(Default)]
 struct BlockingCloudKeys {
     keys: credentials::MemoryCloudKeys,
+    fail_status: Arc<AtomicBool>,
     fail_reads: Arc<AtomicBool>,
     fail_writes: Arc<AtomicBool>,
 }
 
 struct BlockingTokenStore {
     store: Arc<dyn crate::huggingface::credentials::TokenStore>,
+    fail_status: Arc<AtomicBool>,
     fail_reads: Arc<AtomicBool>,
     fail_writes: Arc<AtomicBool>,
 }
@@ -155,6 +157,7 @@ impl CloudKeys for BlockingCloudKeys {
     fn store(&self, id: &str) -> Arc<dyn crate::huggingface::credentials::TokenStore> {
         Arc::new(BlockingTokenStore {
             store: self.keys.store(id),
+            fail_status: self.fail_status.clone(),
             fail_reads: self.fail_reads.clone(),
             fail_writes: self.fail_writes.clone(),
         })
@@ -162,6 +165,14 @@ impl CloudKeys for BlockingCloudKeys {
 }
 
 impl crate::huggingface::credentials::TokenStore for BlockingTokenStore {
+    fn status(&self) -> Result<crate::credentials::CredentialStatus> {
+        run_keychain_runtime();
+        if self.fail_status.load(Ordering::Relaxed) {
+            return Err("Fixture keychain status failed.".into());
+        }
+        self.store.status()
+    }
+
     fn read(&self) -> Result<Option<String>> {
         run_keychain_runtime();
         if self.fail_reads.load(Ordering::Relaxed) {
@@ -224,15 +235,20 @@ async fn cloud_key_lifecycle_isolates_blocking_keychain_and_reports_storage_erro
         .save_key("deepseek", Some("replacement-key".into()))
         .await
         .unwrap();
+    assert!(status.providers[0].saved);
+    assert!(status.providers[0].key_error.is_none());
+    keys.fail_status.store(true, Ordering::Relaxed);
+    let status = service.status_async().await.unwrap();
     assert!(!status.providers[0].saved);
     assert_eq!(
         status.providers[0].key_error.as_deref(),
-        Some("Fixture keychain read failed.")
+        Some("Fixture keychain status failed.")
     );
     assert_eq!(
         service.refresh("deepseek").await.err().unwrap(),
         "Fixture keychain read failed."
     );
+    keys.fail_status.store(false, Ordering::Relaxed);
     keys.fail_reads.store(false, Ordering::Relaxed);
 
     let count = fixture.count();

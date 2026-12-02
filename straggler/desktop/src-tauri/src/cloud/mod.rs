@@ -333,10 +333,8 @@ impl CloudService {
         let providers = providers
             .into_iter()
             .map(|provider| {
-                let (saved, key_error) = match keys.store(&provider.id).read() {
-                    Ok(key) => (key.is_some(), None),
-                    Err(error) => (false, Some(error)),
-                };
+                let (saved, key_error) =
+                    crate::credentials::status_details(keys.store(&provider.id).status());
                 ProviderStatus {
                     provider,
                     saved,
