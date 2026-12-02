@@ -89,3 +89,113 @@ test('math is accessible, left aligned, copyable and safe; long code expands wit
   );
   expect(errors).toEqual([]);
 });
+
+for (const viewport of [
+  { width: 760, height: 560 },
+  { width: 1200, height: 820 },
+  { width: 1440, height: 900 },
+]) {
+  test(`reasoning and responses fill the composer text width at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => {
+      const paragraph =
+        'An equation states that two expressions have the same value. Subtract the same number from both sides to keep them equal.';
+      const cells = `|${' Column |'.repeat(28)}`;
+      const table = `${cells}\n|${' --- |'.repeat(28)}\n${cells}`;
+      const wideFormula = `${'x + '.repeat(80)}1`;
+      const content = [
+        paragraph,
+        `${paragraph}\n\\[${wideFormula}\\]`,
+        `\`\`\`text\n${'left = right; '.repeat(20)}\n\`\`\``,
+        table,
+        `$$\n${wideFormula}\n$$`,
+      ].join('\n\n');
+      localStorage.setItem(
+        'straggler-fixture-ui-preferences',
+        JSON.stringify({ sidebarCollapsed: false, presenceExpanded: false }),
+      );
+      localStorage.setItem(
+        'straggler-fixture-normal',
+        JSON.stringify([
+          {
+            id: '20000000-0000-4000-8000-000000000001',
+            title: 'Response layout',
+            model: null,
+            createdAt: 1,
+            updatedAt: 1,
+            messages: [
+              {
+                id: '20000000-0000-4000-8000-000000000002',
+                role: 'assistant',
+                content,
+                reasoning: [paragraph, table].join('\n\n'),
+                status: 'complete',
+              },
+            ],
+          },
+        ]),
+      );
+    });
+    await page.goto('/?scenario=normal');
+    await page.getByRole('button', { name: 'Response layout', exact: true }).click();
+    const reasoning = page.locator('details.reasoning');
+
+    async function checkLayout() {
+      const layout = await page.locator('.chat-main').evaluate((chat) => {
+        const editor = chat.querySelector('.composer .rich-composer-field')!;
+        const editorBox = editor.getBoundingClientRect();
+        const editorStyle = getComputedStyle(editor);
+        const start = editorBox.left + parseFloat(editorStyle.paddingLeft);
+        const end = editorBox.right - parseFloat(editorStyle.paddingRight);
+        const transcript = chat.querySelector('.messages')!;
+        const details = chat.querySelector<HTMLDetailsElement>('details.reasoning')!;
+        const response = chat.querySelector('.assistant .markdown')!;
+        const paragraphs = [...response.querySelectorAll(':scope > p')];
+        const blocks = [...response.querySelectorAll('.code-block, table, .math-block')];
+        const scrollable = [
+          ...response.querySelectorAll('pre, table, .math-block > .math-content'),
+        ];
+        if (details.open) scrollable.push(details.querySelector('table')!);
+        const fillsColumn = (element: Element) => {
+          const box = element.getBoundingClientRect();
+          return Math.abs(box.left - start) < 1 && Math.abs(box.right - end) < 1;
+        };
+        return {
+          reasoningFillsColumn: fillsColumn(details),
+          fullWidthParagraphs: paragraphs.filter(fillsColumn).length,
+          fullWidthBlocks: blocks.filter(fillsColumn).length,
+          localScrollers: scrollable.filter(
+            (block) =>
+              getComputedStyle(block).overflowX === 'auto' && block.scrollWidth > block.clientWidth,
+          ).length,
+          reasoningOpen: details.open,
+          transcriptOverflow: transcript.scrollWidth - transcript.clientWidth,
+        };
+      });
+      expect(layout).toMatchObject({
+        reasoningFillsColumn: true,
+        fullWidthParagraphs: 2,
+        fullWidthBlocks: 4,
+        localScrollers: layout.reasoningOpen ? 5 : 4,
+        transcriptOverflow: 0,
+      });
+    }
+
+    await expect(reasoning).not.toHaveAttribute('open', '');
+    await checkLayout();
+    await reasoning.locator('summary').click();
+    await expect(reasoning).toHaveAttribute('open', '');
+    await checkLayout();
+
+    await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
+    await checkLayout();
+    await page.getByRole('button', { name: 'Expand assistant panel', exact: true }).click();
+    await checkLayout();
+    await page.getByRole('button', { name: 'Collapse assistant panel', exact: true }).click();
+    await reasoning.locator('summary').click();
+    await expect(reasoning).not.toHaveAttribute('open', '');
+    await checkLayout();
+  });
+}

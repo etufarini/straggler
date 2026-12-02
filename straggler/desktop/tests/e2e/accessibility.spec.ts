@@ -90,6 +90,61 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
   }
 });
 
+test('conversation text and reasoning meet AA over a bright backdrop', async ({ page }) => {
+  for (const scenario of ['normal', 'cloud-ready']) {
+    await page.goto(`/?scenario=${scenario}`);
+    if (scenario === 'normal')
+      await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Explain contrast');
+    await page.getByRole('button', { name: 'Send message', exact: true }).click();
+    if (scenario === 'cloud-ready')
+      await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Copy response' })).toBeVisible();
+    await page.locator('details.reasoning summary').click();
+
+    const colors = await page.locator('.message-column').evaluate((column) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext('2d')!;
+      function composite(...layers: string[]) {
+        context.clearRect(0, 0, 1, 1);
+        for (const layer of layers) {
+          context.fillStyle = layer;
+          context.fillRect(0, 0, 1, 1);
+        }
+        const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+        return (
+          '#' + [red, green, blue].map((channel) => channel.toString(16).padStart(2, '0')).join('')
+        );
+      }
+      const glass = getComputedStyle(column).backgroundColor;
+      const reasoning = column.querySelector('details.reasoning')!;
+      const conversationBackground = composite('#ffffff', glass);
+      const reasoningBackground = composite(
+        '#ffffff',
+        glass,
+        getComputedStyle(reasoning).backgroundColor,
+      );
+      return [
+        ['.user .markdown', conversationBackground],
+        ['.assistant .markdown', conversationBackground],
+        ['.assistant .message-heading > span', conversationBackground],
+        ['details.reasoning summary', reasoningBackground],
+        ['details.reasoning p', reasoningBackground],
+      ].map(([selector, background]) => ({
+        selector,
+        background,
+        foreground: composite(getComputedStyle(column.querySelector(selector)!).color),
+      }));
+    });
+    for (const { foreground, background, selector } of colors)
+      expect(
+        contrastRatio(foreground, background),
+        `${scenario} ${selector}`,
+      ).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 test('sampling shares its default hint while retaining each field description', async ({
   page,
 }) => {
