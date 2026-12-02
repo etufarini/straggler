@@ -145,6 +145,18 @@ async function openResearch(page: Page) {
   await expect(page.getByRole('heading', { name: 'Thesis research', exact: true })).toBeVisible();
 }
 
+test('exports a Markdown transcript from a project chat menu', async ({ page }) => {
+  await seed(page);
+  await openResearch(page);
+  await control(page, 'button-options-in-project-existing-research-chat').click();
+  await page.getByRole('menuitem', { name: 'Export as Markdown…', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('straggler-fixture-export')))
+    .toBe(
+      '# Existing research chat\n\n## User\n\nEarlier question\n\n## Assistant\n\nEarlier answer\n',
+    );
+});
+
 test('single-file projects use singular file and chat counts, including included totals', async ({
   page,
 }) => {

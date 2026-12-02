@@ -332,9 +332,9 @@ images are explicitly excluded. **Stop response** cancels generation and retains
 partial text. Usage and cost appear only when reported by the service.
 
 Temporary cloud chats stay in memory and are not saved on this computer, but their
-messages still go to the selected service. Export keeps the existing conversation
-version 1 format and contains no keys. No cloud request runs at startup or merely
-by opening Settings or the model selector.
+messages still go to the selected service. Conversation exports omit service keys.
+No cloud request runs at startup or merely by opening Settings or the model
+selector.
 
 ### Compact a long chat
 
@@ -404,8 +404,8 @@ previous chat. The summary menu offers
 **Edit summary** in raw Markdown and **Remove summary** to use original messages again.
 Editing or regenerating a covered message removes the summary and announces why.
 A branch strictly after the divider copies the summary; a branch before it does not.
-Exports still include the original messages in conversation version 1, without the
-summary. Temporary-chat summaries remain in memory until explicit **Save chat**.
+Exports include the original messages and omit the summary. Temporary-chat
+summaries remain in memory until explicit **Save chat**.
 
 Compaction is unavailable during another chat operation, in archived projects or
 with fewer than four messages. Open the chat before compacting it from its menu.
@@ -451,11 +451,20 @@ before confirming.
 
 ### Export or import a conversation
 
-Open a conversation's menu, select **Export chat…** or **Export with reasoning…**,
-and choose a destination in the native Save panel. The export includes the
-effective system prompt at export time. It does not include attachments, project
-files or metadata, statistics, or other request options. Use a
-[full data backup](#back-up-your-data) to preserve those stored files and records.
+Open a conversation's menu in the sidebar or a project and choose an export
+option. The native Save panel suggests a filename based on the chat title.
+Save temporary chats before exporting them.
+
+- **Export as Markdown…** saves a UTF-8 `.md` transcript with the chat title and
+  the original Markdown of each message in order, under **User** and
+  **Assistant** headings. The transcript omits the system prompt, reasoning and
+  attachments.
+- **Export chat…** and **Export with reasoning…** save reimportable JSON with the
+  effective system prompt at export time. Only the second option includes
+  reasoning. JSON omits attachment data, project files and metadata, statistics,
+  and other request options.
+
+Use a [full data backup](#back-up-your-data) to preserve stored files and records.
 
 To import, select **Import** beside the sidebar's conversation list and choose a
 JSON file. Each import creates a new conversation outside projects; it never
@@ -576,9 +585,8 @@ project deletion is permanent. The deletion dialog lets you choose whether to
 delete chats too; by default, chats remain outside the project with their own
 prompts restored.
 
-Conversation exports include the effective prompt but omit project files and
-metadata. To keep an entire project and its files, use a
-[data backup](#back-up-your-data).
+JSON conversation exports include the effective prompt. To keep an entire project
+and its files, use a [data backup](#back-up-your-data).
 
 ## Settings reference
 
@@ -1082,8 +1090,8 @@ Restore each directory to its corresponding location; there is no automatic merg
 between backups and existing history. On another computer, review folder paths
 and model selections before launching the server.
 
-A conversation export is useful for moving message text and its effective prompt.
-It omits attachments and project records, so it is not a complete data backup.
+A JSON conversation export is useful for moving message text and its effective
+prompt. Use a full data backup to preserve attachments and project records.
 For older installations, identify the active directories using the rules below.
 
 ### Earlier Mir.cpp installations
@@ -1103,7 +1111,7 @@ settings and data before removing an old installation.
 
 ### Conversation export format
 
-Exports are UTF-8 `mir.cpp/conversation` version 1 JSON, with optional reasoning.
+JSON exports use UTF-8 `mir.cpp/conversation` version 1, with optional reasoning.
 The name is retained for compatibility with earlier exports. Import also accepts
 a plain array of `{role, content}` messages and recognizes `reasoning` as an alias
 for `reasoning_content`. Invalid imports leave stored history unchanged.
@@ -1499,4 +1507,4 @@ Small text attachments stay in the context in full. If instructions, included pr
 
 The Attachments panel marks text files In context or Searched. Responses show Searched attachments and cite passages as `[A1]`, `[A2]`, and so on. Open a source to read the saved passage and, while the file remains attached, its full text. Project citations remain `[P1]`, `[P2]`, and so on. Retrieved excerpts are appended to the current outgoing user message only; your saved messages stay unchanged.
 
-Attachment indexes live only in memory, including for ordinary chats, and temporary-chat cleanup erases their cache. There are no attachment index files to migrate or remove. Sidebar chat search also checks extracted attachment text. Images keep their existing vision-capability rules and are not searched as text. Chat export remains version 1 with the original messages.
+Attachment indexes live only in memory, including for ordinary chats, and temporary-chat cleanup erases their cache. There are no attachment index files to migrate or remove. Sidebar chat search also checks extracted attachment text. Images keep their existing vision-capability rules and are not searched as text. Version 1 JSON exports include the original messages.

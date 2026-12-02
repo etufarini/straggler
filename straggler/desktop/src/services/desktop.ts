@@ -2,6 +2,7 @@ import { chatDefaults } from '../domain/chatDefaults';
 import type { ChatDefaultValues } from '../domain/chatDefaults';
 import type { Configuration, Settings } from '../domain/types';
 import { exportFileName } from '../domain/conversationExport';
+import type { ConversationExportExtension } from '../domain/conversationExport';
 import type { PresetText, SystemPromptPreset } from '../domain/systemPrompts';
 import { documentTypes } from '../domain/attachments';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -214,15 +215,17 @@ export async function watchWindowVisibility(
 }
 
 export async function saveConversationExport(
-  defaultPath: string,
+  title: string,
+  extension: ConversationExportExtension,
   contents: string,
 ): Promise<boolean> {
+  const defaultPath = exportFileName(title, extension);
   const path = fixture
     ? (await fixture).chooseSavePath(defaultPath)
     : await nativeSave({
         title: 'Export chat',
         defaultPath,
-        filters: [{ name: 'JSON chat', extensions: ['json'] }],
+        filters: [{ name: extension === 'md' ? 'Markdown' : 'JSON chat', extensions: [extension] }],
       });
   if (!path) return false;
   await invoke('write_export', { path, contents });

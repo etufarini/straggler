@@ -10,6 +10,7 @@ import {
 import ActionMenu, { controlSlug } from '../components/ActionMenu';
 import type { ActionMenuItem } from '../components/ActionMenu';
 import { summarizeMessagesLabel } from '../domain/compaction';
+import type { ConversationExportKind } from '../domain/conversationExport';
 import type { Conversation } from '../domain/types';
 
 export default function ConversationMenu({
@@ -37,7 +38,7 @@ export default function ConversationMenu({
   onStar?: () => void;
   onRename?: () => void;
   onDelete: () => void;
-  onExport?: (includesReasoning: boolean) => void;
+  onExport?: (kind: ConversationExportKind) => void;
   onMove?: () => void;
   onRemove?: () => void;
   onCompact?: () => void;
@@ -79,7 +80,7 @@ export default function ConversationMenu({
       icon: <Download size={15} />,
       disabled: !onExport,
       disabledReason: !onExport ? 'Export is unavailable.' : undefined,
-      onSelect: () => onExport?.(false),
+      onSelect: () => onExport?.('json'),
     },
     {
       label: 'Export with reasoning…',
@@ -91,7 +92,15 @@ export default function ConversationMenu({
         : !onExport
           ? 'Export is unavailable.'
           : undefined,
-      onSelect: () => onExport?.(true),
+      onSelect: () => onExport?.('json-with-reasoning'),
+    },
+    {
+      label: 'Export as Markdown…',
+      controlId: 'button-export-markdown',
+      icon: <Download size={15} />,
+      disabled: !onExport,
+      disabledReason: !onExport ? 'Export is unavailable.' : undefined,
+      onSelect: () => onExport?.('markdown'),
     },
   ];
   if (onMove) {

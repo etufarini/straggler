@@ -18,35 +18,29 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
   await trigger.focus();
   await page.keyboard.press('Space');
   const items = page.getByRole('menuitem');
-  await expect(items).toHaveText([
+  const labels = [
     'Star',
     'Rename',
     'Export chat…',
     'Export with reasoning…',
+    'Export as Markdown…',
     'Move to project…',
     'Summarize earlier messages',
     'Delete',
-  ]);
+  ];
+  await expect(items).toHaveText(labels);
   await expect(items.nth(0)).toBeFocused();
   await page.evaluate(() => localStorage.removeItem('straggler-fixture-response-paused'));
   await expect(page.getByRole('button', { name: 'Stop response' })).toHaveCount(0);
   await expect(items.nth(0)).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(items.nth(1)).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(items.nth(2)).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(items.nth(3)).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(items.nth(4)).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(items.nth(5)).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(items.nth(6)).toBeFocused();
+  for (let index = 1; index < labels.length; index += 1) {
+    await page.keyboard.press('ArrowDown');
+    await expect(items.nth(index)).toBeFocused();
+  }
   await page.keyboard.press('ArrowDown');
   await expect(items.nth(0)).toBeFocused();
   await page.keyboard.press('End');
-  await expect(items.nth(6)).toBeFocused();
+  await expect(items.last()).toBeFocused();
   await page.keyboard.press('Home');
   await expect(items.nth(0)).toBeFocused();
   await page.keyboard.press('Escape');
@@ -60,7 +54,7 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
   await expect(page.getByRole('menu')).toHaveCount(0);
   await trigger.focus();
   await page.keyboard.press('ArrowUp');
-  await expect(items.nth(6)).toBeFocused();
+  await expect(items.last()).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alertdialog')).toContainText('Delete chat?');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();

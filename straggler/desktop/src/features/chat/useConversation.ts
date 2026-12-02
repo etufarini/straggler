@@ -48,7 +48,11 @@ import {
 import { flushStorage, serializeStorage } from '../../domain/storageQueue';
 import type { StorageQueue } from '../../domain/storageQueue';
 import type { ProjectsController } from '../projects/useProjects';
-import { exportFileName, serializeConversation } from '../../domain/conversationExport';
+import {
+  serializeConversation,
+  serializeConversationMarkdown,
+} from '../../domain/conversationExport';
+import type { ConversationExportKind } from '../../domain/conversationExport';
 import { errorDetail, isContextRejection } from '../../domain/errors';
 import type {
   Conversation,
@@ -1127,19 +1131,24 @@ export function useConversation(
     }
   }
 
-  async function exportChat(value: Conversation, includesReasoning: boolean) {
+  async function exportChat(value: Conversation, kind: ConversationExportKind) {
     setFileError('');
     try {
       if (temporaryRef.current === value.id) throw new Error('Save this chat before exporting it.');
       const snapshot = value.id === chatRef.current.id ? chatRef.current : value;
-      const contents = serializeConversation(
-        snapshot,
-        includesReasoning,
-        new Date().toISOString(),
-        settings,
-        projectFor(snapshot),
-      );
-      if (await saveConversationExport(exportFileName(snapshot.title), contents))
+      const contents =
+        kind === 'markdown'
+          ? serializeConversationMarkdown(snapshot)
+          : serializeConversation(
+              snapshot,
+              kind === 'json-with-reasoning',
+              new Date().toISOString(),
+              settings,
+              projectFor(snapshot),
+            );
+      if (
+        await saveConversationExport(snapshot.title, kind === 'markdown' ? 'md' : 'json', contents)
+      )
         setFileNotice('Chat exported.');
     } catch (error) {
       setFileError(errorDetail(error).message);

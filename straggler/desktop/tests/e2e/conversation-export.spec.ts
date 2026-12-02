@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('both exports open save directly, cancellation is silent and write errors use storage feedback', async ({
+test('both JSON exports open save directly, cancellation is silent and write errors use storage feedback', async ({
   page,
 }) => {
   await page.goto('/?scenario=normal');
@@ -44,9 +44,7 @@ test('both exports open save directly, cancellation is silent and write errors u
   );
 });
 
-test('reasoning export stays focusable but unavailable with an explanation when no reasoning exists', async ({
-  page,
-}) => {
+test('Markdown export works when reasoning export is unavailable', async ({ page }) => {
   await page.addInitScript(() => {
     const id = crypto.randomUUID();
     localStorage.setItem(
@@ -72,8 +70,33 @@ test('reasoning export stays focusable but unavailable with an explanation when 
     );
   });
   await page.goto('/?scenario=normal');
-  await page.getByRole('button', { name: 'Options for Without reasoning' }).click();
+  const menu = page.getByRole('button', { name: 'Options for Without reasoning' });
+  await menu.click();
   const item = page.getByRole('menuitem', { name: 'Export with reasoning…' });
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText('This chat contains no reasoning.', { exact: true })).toBeVisible();
+
+  const markdown = page.getByRole('menuitem', { name: 'Export as Markdown…', exact: true });
+  await page.evaluate(() => localStorage.setItem('straggler-fixture-save-path', 'cancel'));
+  await markdown.click();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('straggler-fixture-save-name')))
+    .toBe('Without reasoning.md');
+  expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-export'))).toBeNull();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await page.evaluate(() => localStorage.removeItem('straggler-fixture-save-path'));
+  await menu.click();
+  await markdown.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Chat exported.' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-export'))).toBe(
+    '# Without reasoning\n\n## User\n\nQuestion\n',
+  );
+
+  await page.evaluate(() => localStorage.setItem('straggler-fixture-write-error', 'true'));
+  await menu.click();
+  await markdown.click();
+  await expect(page.locator('.composer-wrap').getByRole('alert')).toContainText(
+    'Couldn’t export the chat',
+  );
 });
