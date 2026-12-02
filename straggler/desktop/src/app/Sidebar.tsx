@@ -229,8 +229,8 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
         <button
           type="button"
           className="section-action"
-          aria-label="Import chat"
-          title="Import a chat from a .json export"
+          aria-label="Import JSON"
+          title="Import a chat from a JSON export"
           data-control-id="button-import-conversation"
           disabled={!controller.native || controller.importBusy || editingBusy}
           onClick={() => {
@@ -239,7 +239,7 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
           }}
         >
           <Import size={13} />
-          <span>Import</span>
+          <span>Import JSON</span>
         </button>
       </div>
       <div className="conversation-list">

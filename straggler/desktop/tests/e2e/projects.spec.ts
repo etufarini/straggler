@@ -149,7 +149,7 @@ test('exports a Markdown transcript from a project chat menu', async ({ page }) 
   await seed(page);
   await openResearch(page);
   await control(page, 'button-options-in-project-existing-research-chat').click();
-  await page.getByRole('menuitem', { name: 'Export as Markdown…', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Export Markdown transcript…', exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('straggler-fixture-export')))
     .toBe(
@@ -982,7 +982,7 @@ for (const source of ['All projects', 'Project detail'] as const) {
       name: source === 'All projects' ? 'Projects' : 'Thesis research',
       exact: true,
     });
-    const importAction = page.getByRole('button', { name: 'Import chat', exact: true });
+    const importAction = page.getByRole('button', { name: 'Import JSON', exact: true });
     const initialHistory = await readHistory(page);
     await page.evaluate(() => localStorage.setItem('straggler-fixture-import-path', 'cancel'));
     await importAction.click();

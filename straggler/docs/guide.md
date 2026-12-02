@@ -455,22 +455,22 @@ Open a conversation's menu in the sidebar or a project and choose an export
 option. The native Save panel suggests a filename based on the chat title.
 Save temporary chats before exporting them.
 
-- **Export as Markdown…** saves a UTF-8 `.md` transcript with the chat title and
-  the original Markdown of each message in order, under **User** and
-  **Assistant** headings. The transcript omits the system prompt, reasoning and
-  attachments.
-- **Export chat…** and **Export with reasoning…** save reimportable JSON with the
-  effective system prompt at export time. Only the second option includes
-  reasoning. JSON omits attachment data, project files and metadata, statistics,
-  and other request options.
+- **Export chat as JSON…** and **Export chat as JSON with reasoning…** save
+  reimportable `.json` files with the effective system prompt at export time.
+  The second option also includes reasoning. JSON omits attachment data, project
+  files and metadata, statistics, and other request options.
+- **Export Markdown transcript…** saves a UTF-8 `.md` file for reading or sharing.
+  It contains the chat title and the original Markdown of each message in order,
+  under **User** and **Assistant** headings. The transcript omits the system
+  prompt, reasoning and attachments.
 
 Use a [full data backup](#back-up-your-data) to preserve stored files and records.
 
-To import, select **Import** beside the sidebar's conversation list and choose a
-JSON file. Each import creates a new conversation outside projects; it never
-merges with or replaces existing history. Invalid files leave stored history
-unchanged. See [Conversation export format](#conversation-export-format) for
-accepted JSON formats.
+To import a chat, select **Import JSON** beside the sidebar's conversation list
+and choose the exported `.json` file. Each import creates a new conversation
+outside projects and preserves existing history. See
+[Conversation export format](#conversation-export-format) for accepted JSON
+formats.
 
 ## Working with files and projects
 

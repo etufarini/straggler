@@ -21,9 +21,9 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
   const labels = [
     'Star',
     'Rename',
-    'Export chat…',
-    'Export with reasoning…',
-    'Export as Markdown…',
+    'Export chat as JSON…',
+    'Export chat as JSON with reasoning…',
+    'Export Markdown transcript…',
     'Move to project…',
     'Summarize earlier messages',
     'Delete',

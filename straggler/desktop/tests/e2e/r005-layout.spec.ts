@@ -47,8 +47,11 @@ for (const width of [960, 1440]) {
     await page.getByRole('button', { name: /^Options for A long question/ }).focus();
     await page.keyboard.press('Enter');
     await expect(
-      page.getByRole('menuitem', { name: 'Export chat…', exact: true }),
+      page.getByRole('menuitem', { name: 'Export chat as JSON…', exact: true }),
     ).toBeInViewport();
+    await expect(
+      page.getByRole('menuitem', { name: 'Export chat as JSON with reasoning…', exact: true }),
+    ).toBeInViewport({ ratio: 1 });
     expect(
       await page
         .getByRole('menuitem')
@@ -56,7 +59,7 @@ for (const width of [960, 1440]) {
         .evaluate((element) => getComputedStyle(element).outlineStyle),
     ).not.toBe('none');
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Import chat', exact: true })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Import JSON', exact: true })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

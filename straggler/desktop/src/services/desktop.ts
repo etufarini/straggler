@@ -223,7 +223,7 @@ export async function saveConversationExport(
   const path = fixture
     ? (await fixture).chooseSavePath(defaultPath)
     : await nativeSave({
-        title: 'Export chat',
+        title: extension === 'md' ? 'Export Markdown transcript' : 'Export chat as JSON',
         defaultPath,
         filters: [{ name: extension === 'md' ? 'Markdown' : 'JSON chat', extensions: [extension] }],
       });
@@ -235,7 +235,7 @@ export async function saveConversationExport(
 export async function chooseConversationImport(): Promise<string | null> {
   if (fixture) return (await fixture).chooseImportPath();
   return nativeOpen({
-    title: 'Import chat',
+    title: 'Import JSON chat',
     multiple: false,
     directory: false,
     filters: [{ name: 'JSON chat', extensions: ['json'] }],

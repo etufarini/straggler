@@ -74,7 +74,7 @@ export default function ConversationMenu({
         ]
       : []),
     {
-      label: 'Export chat…',
+      label: 'Export chat as JSON…',
       separatorBefore: !!onStar || !!onRename,
       controlId: 'button-export-chat',
       icon: <Download size={15} />,
@@ -83,7 +83,7 @@ export default function ConversationMenu({
       onSelect: () => onExport?.('json'),
     },
     {
-      label: 'Export with reasoning…',
+      label: 'Export chat as JSON with reasoning…',
       controlId: 'button-export-with-reasoning',
       icon: <Download size={15} />,
       disabled: !onExport || !hasReasoning,
@@ -95,7 +95,7 @@ export default function ConversationMenu({
       onSelect: () => onExport?.('json-with-reasoning'),
     },
     {
-      label: 'Export as Markdown…',
+      label: 'Export Markdown transcript…',
       controlId: 'button-export-markdown',
       icon: <Download size={15} />,
       disabled: !onExport,
