@@ -44,20 +44,42 @@ for (const width of [960, 1440]) {
     await expect(page.getByRole('button', { name: 'Save response' })).toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Edit response', exact: true })).toBeFocused();
+    if (width === 960) {
+      await page.setViewportSize({ width: 760, height: 560 });
+      await page.addStyleTag({
+        content: '.chat-menu { --ui-fs-label: 26px; --ui-fs-badge: 22px; }',
+      });
+    }
     await page.getByRole('button', { name: /^Options for A long question/ }).focus();
     await page.keyboard.press('Enter');
-    await expect(
-      page.getByRole('menuitem', { name: 'Export chat as JSON…', exact: true }),
-    ).toBeInViewport();
-    await expect(
-      page.getByRole('menuitem', { name: 'Export chat as JSON with reasoning…', exact: true }),
-    ).toBeInViewport({ ratio: 1 });
     expect(
       await page
         .getByRole('menuitem')
         .first()
         .evaluate((element) => getComputedStyle(element).outlineStyle),
     ).not.toBe('none');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    const exportMenu = page.getByRole('menu', { name: 'Export', exact: true });
+    await expect(exportMenu).toBeInViewport({ ratio: 1 });
+    await expect(exportMenu.getByRole('menuitem', { name: 'JSON…', exact: true })).toBeFocused();
+    const clippedLabels = await page.getByRole('menu').evaluateAll((menus) =>
+      menus.flatMap((menu) => {
+        const bounds = menu.getBoundingClientRect();
+        return Array.from(menu.querySelectorAll('button > span, .menu-note'))
+          .filter((label) => {
+            const text = document.createRange();
+            text.selectNodeContents(label);
+            return Array.from(text.getClientRects()).some(
+              (line) => line.left < bounds.left || line.right > bounds.right,
+            );
+          })
+          .map((label) => label.textContent);
+      }),
+    );
+    expect(clippedLabels).toEqual([]);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Import JSON', exact: true })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

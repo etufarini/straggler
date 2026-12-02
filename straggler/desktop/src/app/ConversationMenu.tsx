@@ -6,6 +6,8 @@ import {
   Star,
   Pencil,
   FileArchive,
+  FileJson,
+  FileText,
 } from 'lucide-react';
 import ActionMenu, { controlSlug } from '../components/ActionMenu';
 import type { ActionMenuItem } from '../components/ActionMenu';
@@ -74,33 +76,34 @@ export default function ConversationMenu({
         ]
       : []),
     {
-      label: 'Export chat as JSON…',
+      label: 'Export',
+      controlId: 'menu-export-chat',
       separatorBefore: !!onStar || !!onRename,
-      controlId: 'button-export-chat',
       icon: <Download size={15} />,
       disabled: !onExport,
       disabledReason: !onExport ? 'Export is unavailable.' : undefined,
-      onSelect: () => onExport?.('json'),
-    },
-    {
-      label: 'Export chat as JSON with reasoning…',
-      controlId: 'button-export-with-reasoning',
-      icon: <Download size={15} />,
-      disabled: !onExport || !hasReasoning,
-      disabledReason: !hasReasoning
-        ? 'This chat contains no reasoning.'
-        : !onExport
-          ? 'Export is unavailable.'
-          : undefined,
-      onSelect: () => onExport?.('json-with-reasoning'),
-    },
-    {
-      label: 'Export Markdown transcript…',
-      controlId: 'button-export-markdown',
-      icon: <Download size={15} />,
-      disabled: !onExport,
-      disabledReason: !onExport ? 'Export is unavailable.' : undefined,
-      onSelect: () => onExport?.('markdown'),
+      submenu: [
+        {
+          label: 'JSON…',
+          controlId: 'button-export-chat',
+          icon: <FileJson size={15} />,
+          onSelect: () => onExport?.('json'),
+        },
+        {
+          label: 'JSON with reasoning…',
+          controlId: 'button-export-with-reasoning',
+          icon: <FileJson size={15} />,
+          disabled: !hasReasoning,
+          disabledReason: !hasReasoning ? 'This chat contains no reasoning.' : undefined,
+          onSelect: () => onExport?.('json-with-reasoning'),
+        },
+        {
+          label: 'Markdown transcript…',
+          controlId: 'button-export-markdown',
+          icon: <FileText size={15} />,
+          onSelect: () => onExport?.('markdown'),
+        },
+      ],
     },
   ];
   if (onMove) {

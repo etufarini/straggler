@@ -17,13 +17,16 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
   await expect(trigger).toBeEnabled();
   await trigger.focus();
   await page.keyboard.press('Space');
-  const items = page.getByRole('menuitem');
+  const items = page
+    .getByRole('menu', { name: 'Options for A conversation' })
+    .getByRole('menuitem');
+  const exportItem = page.getByRole('menuitem', { name: 'Export', exact: true });
+  const exportMenu = page.getByRole('menu', { name: 'Export', exact: true });
+  const formats = exportMenu.getByRole('menuitem');
   const labels = [
     'Star',
     'Rename',
-    'Export chat as JSON…',
-    'Export chat as JSON with reasoning…',
-    'Export Markdown transcript…',
+    'Export',
     'Move to project…',
     'Summarize earlier messages',
     'Delete',
@@ -32,6 +35,26 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
   await expect(items.nth(0)).toBeFocused();
   await page.evaluate(() => localStorage.removeItem('straggler-fixture-response-paused'));
   await expect(page.getByRole('button', { name: 'Stop response' })).toHaveCount(0);
+  await expect(items.nth(0)).toBeFocused();
+  await expect(exportMenu).toHaveCount(0);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(exportItem).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(exportItem).toHaveAttribute('aria-expanded', 'true');
+  await expect(formats).toHaveText(['JSON…', 'JSON with reasoning…', 'Markdown transcript…']);
+  await expect(formats.first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(formats.last()).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(exportMenu).toHaveCount(0);
+  await expect(exportItem).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(formats.first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(exportItem).toHaveAttribute('aria-expanded', 'false');
+  await expect(exportItem).toBeFocused();
+  await page.keyboard.press('Home');
   await expect(items.nth(0)).toBeFocused();
   for (let index = 1; index < labels.length; index += 1) {
     await page.keyboard.press('ArrowDown');
@@ -47,9 +70,13 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
   await expect(trigger).toBeFocused();
   await expect(page.getByRole('menu')).toHaveCount(0);
   await page.keyboard.press('Enter');
+  await exportItem.click();
+  await expect(formats.first()).toBeFocused();
   await tabToNextControl(page, browserName);
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeFocused();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await trigger.click();
+  await exportItem.click();
   await page.getByRole('textbox', { name: 'Message', exact: true }).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
   await trigger.focus();

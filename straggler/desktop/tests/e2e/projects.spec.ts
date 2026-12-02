@@ -146,10 +146,18 @@ async function openResearch(page: Page) {
 }
 
 test('exports a Markdown transcript from a project chat menu', async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 560 });
   await seed(page);
   await openResearch(page);
   await control(page, 'button-options-in-project-existing-research-chat').click();
-  await page.getByRole('menuitem', { name: 'Export Markdown transcript…', exact: true }).click();
+  await control(page, 'menu-export-chat').click();
+  const exportMenu = page.getByRole('menu', { name: 'Export', exact: true });
+  const chatMenu = page.getByRole('menu', { name: 'Options for Existing research chat' });
+  await expect(exportMenu).toBeInViewport({ ratio: 1 });
+  const exportBounds = await exportMenu.boundingBox();
+  const chatBounds = await chatMenu.boundingBox();
+  expect(exportBounds!.x + exportBounds!.width).toBeLessThan(chatBounds!.x);
+  await exportMenu.getByRole('menuitem', { name: 'Markdown transcript…', exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('straggler-fixture-export')))
     .toBe(
@@ -500,6 +508,7 @@ test('CHAT-20 moves with the own-prompt warning, preserves exports and supports 
   await expect(control(page, 'button-crumb-project')).toBeVisible();
   for (const exportControl of ['button-export-chat', 'button-export-with-reasoning']) {
     await trigger.click();
+    await control(page, 'menu-export-chat').click();
     await control(page, exportControl).click();
     const exported = await page.evaluate(() =>
       JSON.parse(localStorage.getItem('straggler-fixture-export')!),
@@ -530,6 +539,7 @@ test('CHAT-20 moves with the own-prompt warning, preserves exports and supports 
     )
     .toBe('Stored own instructions.');
   await trigger.click();
+  await control(page, 'menu-export-chat').click();
   await control(page, 'button-export-chat').click();
   expect(
     await page.evaluate(
@@ -564,6 +574,7 @@ test('CHAT-21 edits shared instructions from the chip and exports the current pr
   await expect(editor).toHaveCount(0);
   await expect(chip).toBeFocused();
   await control(page, 'button-options-for-existing-research-chat').click();
+  await control(page, 'menu-export-chat').click();
   await control(page, 'button-export-chat').click();
   expect(
     await page.evaluate(
@@ -602,6 +613,7 @@ test('CHAT-20 creates a destination when no projects exist and warns about an ex
   await control(page, 'button-options-for-a-chat-with-its-own-prompt').click();
   await control(page, 'button-remove-from-project').click();
   await control(page, 'button-options-for-a-chat-with-its-own-prompt').click();
+  await control(page, 'menu-export-chat').click();
   await control(page, 'button-export-chat').click();
   expect(
     await page.evaluate(
@@ -669,6 +681,7 @@ test('DIALOG-07 keeps chats by default and restores their own prompts without ex
   await control(page, 'button-existing-research-chat').click();
   await expect(control(page, 'button-crumb-project')).toHaveCount(0);
   await control(page, 'button-options-for-existing-research-chat').click();
+  await control(page, 'menu-export-chat').click();
   await control(page, 'button-export-chat').click();
   expect(
     await page.evaluate(

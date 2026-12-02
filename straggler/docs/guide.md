@@ -451,15 +451,15 @@ before confirming.
 
 ### Export or import a conversation
 
-Open a conversation's menu in the sidebar or a project and choose an export
-option. The native Save panel suggests a filename based on the chat title.
+Open a conversation's menu in the sidebar or a project, choose **Export**, then
+select a format. The native Save panel suggests a filename based on the chat title.
 Save temporary chats before exporting them.
 
-- **Export chat as JSON…** and **Export chat as JSON with reasoning…** save
-  reimportable `.json` files with the effective system prompt at export time.
-  The second option also includes reasoning. JSON omits attachment data, project
-  files and metadata, statistics, and other request options.
-- **Export Markdown transcript…** saves a UTF-8 `.md` file for reading or sharing.
+- **JSON…** and **JSON with reasoning…** save reimportable `.json` files with
+  the effective system prompt at export time. The second option also includes
+  reasoning and is available when the chat contains reasoning. JSON omits
+  attachment data, project files and metadata, statistics, and other request options.
+- **Markdown transcript…** saves a UTF-8 `.md` file for reading or sharing.
   It contains the chat title and the original Markdown of each message in order,
   under **User** and **Assistant** headings. An unfinished code block is closed
   before the next heading so later messages stay readable. The transcript omits
