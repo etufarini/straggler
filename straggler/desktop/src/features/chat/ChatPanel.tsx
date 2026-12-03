@@ -3,6 +3,8 @@ import CloudNotice from '../cloud/CloudNotice';
 import { Paperclip } from 'lucide-react';
 import { approximateTokens, attachmentTypesLabel } from '../../domain/attachments';
 import RichComposer, { FormattingToggle, composerHint } from './composer/RichComposer';
+import FileToolMenu from './fileTools/FileToolMenu';
+import FileToolReview from './fileTools/FileToolReview';
 import type { ComposerContext } from './composer/commands';
 import WebSearchMenu from '../websearch/WebSearchMenu';
 import WebSearchActivity from '../websearch/WebSearchActivity';
@@ -343,6 +345,9 @@ export default function ChatPanel({
                   )}
                   {message.attachmentSources && (
                     <ProjectSearchActivity sources={message.attachmentSources} attachments />
+                  )}
+                  {controller.fileTools.folder?.activity?.messageId === message.id && (
+                    <FileToolReview controller={controller} />
                   )}
                   {message.reasoning && (
                     <details className="reasoning">
@@ -800,6 +805,7 @@ export default function ChatPanel({
               <SystemPromptMenu controller={controller} />
               <ReasoningMenu controller={controller} />
               <WebSearchMenu controller={controller} />
+              <FileToolMenu controller={controller} />
             </div>
             <div className="composer-send">
               <span className="keyboard-hint">{composerHint(composerMode)}</span>
@@ -837,10 +843,18 @@ export default function ChatPanel({
             </div>
           </div>
         </form>
+        {controller.fileTools.error && (
+          <p className="composer-note" role="alert">
+            {controller.fileTools.error}
+          </p>
+        )}
         <p className="composer-note">
-          {controller.cloud.active
-            ? `Sent to ${controller.cloud.active.providerName} · ${controller.temporary ? 'Not saved on this computer · Models can make mistakes.' : 'Models can make mistakes. Check important information.'}`
-            : 'Models can make mistakes. Check important information.'}
+          {controller.fileToolBlock ??
+            (chat.localFiles
+              ? 'Local chat · File contents stay on this computer.'
+              : controller.cloud.active
+                ? `Sent to ${controller.cloud.active.providerName} · ${controller.temporary ? 'Not saved on this computer · Models can make mistakes.' : 'Models can make mistakes. Check important information.'}`
+                : 'Models can make mistakes. Check important information.')}
         </p>
       </div>
     </>

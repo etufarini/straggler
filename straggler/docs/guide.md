@@ -486,6 +486,32 @@ formats.
 
 ## Working with files and projects
 
+### Read and edit a linked folder
+
+In a regular chat, load a local model whose chat template supports tools. Open
+**Tools** in the message bar and select **Connect folder…**. **Read** enables
+listing files, searching for literal text and reading excerpts. The connection
+belongs to the current chat for this app session. Use **Read** to pause access or
+**Disconnect** to release the folder and discard pending changes.
+
+To edit, select **Write for the next message** and send a request such as
+“Find `pippo` in `notes.txt` and replace it with `pluto`.” Say “every occurrence”
+for repeated text, or provide surrounding text to identify one occurrence. Review
+each proposed file in chat and select **Apply** or **Discard**. If the file changed
+since the preview, ask for a new proposal. **Write** turns off after sending,
+and pending changes expire when you send another message in that chat.
+
+File tools support visible UTF-8 text files up to 256 KiB. They skip links,
+special files and protected paths. They can create a file within an existing
+directory or replace text in a file. Search and tool results are bounded by the
+available context. The linked folder is accessed on demand, while attachments
+below are copies managed by Straggler.
+
+Once a chat uses file tools, its responses may contain text from the folder.
+The chat and branches made from it stay local after you disconnect or restart.
+Use another chat for Cloud or Web search. JSON exports retain this preference on
+import. Folder permissions and edit previews do not appear in the export.
+
 ### Add documents to a conversation
 
 Open the assistant panel beside chat and select **Add files** under **Attachments**,

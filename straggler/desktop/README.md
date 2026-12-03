@@ -185,6 +185,7 @@ fixture services are excluded from production transport.
 | Storage and backend errors | `save-error`, `history-error`, `model-error`, `backend-error` |
 | Generation and recovery | `interrupted`, `cancel`, `oom`, `oom-startup`, `oom-and-save-error`, `compute-error` |
 | Web search | `web-normal`, `web-no-key`, `web-low`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
+| Chat file tools | `file-tools` |
 | Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `context-high`, `context-full`, `reasoning-stream` |
 
 ## Upstream fixture contracts
@@ -260,6 +261,13 @@ Browser web scenarios identify their service as **Mock search** and emit develop
 events for assertions, without network calls. The new end-to-end checks run as part
 of the existing WebKit suite; Chromium can also be used for supplemental local
 checks where WebKit runtime dependencies are unavailable.
+
+File tool runtime tests pass `TEST_FILE_TOOLS` to the same loopback server
+fixture. It advertises tool support and streams each configured function name
+and JSON argument object in fragments. The fixture sequence specifies each
+function, arguments and finish reason. Tests use temporary folders for path
+isolation, proposal review, stale originals and interrupted tool calls. The
+browser fixture simulates a picker and review in memory. It uses no host files.
 
 ## Optional visual diagnostics
 
