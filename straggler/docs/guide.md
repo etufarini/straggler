@@ -505,7 +505,8 @@ sibling file that retains the displaced version.
 
 File tools support visible UTF-8 text files up to 256 KiB. They skip links,
 special files and protected paths. They can create a file within an existing
-directory or replace text in a file. Search and tool results are bounded by the
+directory or replace text in a file. On Linux, files with extended attributes
+are available for reading and search. Search and tool results are bounded by the
 available context. The linked folder is accessed on demand, while attachments
 below are copies managed by Straggler.
 

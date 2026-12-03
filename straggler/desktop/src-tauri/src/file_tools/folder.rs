@@ -24,6 +24,7 @@ pub(super) struct Folder {
 pub(super) struct TextFile {
     pub text: String,
     pub version: Version,
+    file: File,
 }
 
 #[derive(PartialEq, Eq)]
@@ -243,6 +244,7 @@ impl Folder {
                 gid: metadata.gid(),
                 hash,
             },
+            file,
         })
     }
 
@@ -292,6 +294,9 @@ impl Folder {
             if &current.version != version {
                 return Err("The file changed. Request a new proposal.".into());
             }
+            preserve_edit_metadata(&current.file, &stage.file)?;
+            stage.file.sync_all().map_err(write_error)?;
+            stage.verify()?;
             self.exchange_edit(&stage, &name, version, content)?;
         } else {
             rename(&parent, &stage.name, &name, Rename::Create).map_err(|error| {
@@ -318,7 +323,9 @@ impl Folder {
         rename(parent, &stage.name, name, Rename::Exchange).map_err(write_error)?;
         if self
             .read_at(parent, &stage.name, libc::O_RDONLY)
-            .is_ok_and(|displaced| &displaced.version == version)
+            .is_ok_and(|displaced| {
+                &displaced.version == version && verifiable_edit_metadata(&displaced.file)
+            })
         {
             return remove_checked(parent, &stage.name, version.device, version.inode).map_err(
                 |error| {
@@ -355,6 +362,41 @@ fn canonical_or_missing(path: &Path) -> Result<PathBuf> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(path.to_owned()),
         Err(error) => Err(format!("Cannot verify protected folders: {error}")),
     }
+}
+
+#[cfg(target_os = "linux")]
+fn verifiable_edit_metadata(file: &File) -> bool {
+    let length = unsafe { libc::flistxattr(file.as_raw_fd(), std::ptr::null_mut(), 0) };
+    length == 0 || (length < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Unsupported)
+}
+
+#[cfg(target_os = "macos")]
+fn verifiable_edit_metadata(_file: &File) -> bool {
+    true
+}
+
+#[cfg(target_os = "linux")]
+fn preserve_edit_metadata(original: &File, staged: &File) -> Result<()> {
+    if !verifiable_edit_metadata(original) || !verifiable_edit_metadata(staged) {
+        return Err("This file requires extended metadata or access permissions that cannot be preserved safely.".into());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn preserve_edit_metadata(original: &File, staged: &File) -> Result<()> {
+    // Copy access controls and attributes with Apple's descriptor-based file API.
+    check(unsafe {
+        libc::fcopyfile(
+            original.as_raw_fd(),
+            staged.as_raw_fd(),
+            std::ptr::null_mut(),
+            libc::COPYFILE_ACL | libc::COPYFILE_XATTR,
+        )
+    })
+    .map_err(|error| {
+        format!("Cannot preserve the file’s access permissions and attributes: {error}")
+    })
 }
 
 pub(super) fn validate_content(content: &str) -> Result<()> {
@@ -642,6 +684,33 @@ mod tests {
         assert_eq!(fs::read_to_string(&file).unwrap(), "new");
         assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o640);
         assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+        #[cfg(target_os = "linux")]
+        {
+            let handle = File::open(&file).unwrap();
+            let value = b"keep";
+            let status = unsafe {
+                libc::fsetxattr(
+                    handle.as_raw_fd(),
+                    c"user.straggler_fixture".as_ptr(),
+                    value.as_ptr().cast(),
+                    value.len(),
+                    0,
+                )
+            };
+            if status < 0 {
+                assert_eq!(
+                    io::Error::last_os_error().kind(),
+                    io::ErrorKind::Unsupported
+                );
+            } else {
+                let version = folder.read("note.txt").unwrap().version;
+                let error = folder
+                    .write("note.txt", "lose attributes", Some(&version))
+                    .unwrap_err();
+                assert!(error.contains("extended metadata"));
+                assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+            }
+        }
     }
 
     #[test]
