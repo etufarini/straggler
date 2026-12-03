@@ -26,15 +26,19 @@ enum Destination {
     Cloud(Box<crate::cloud::CloudDestination>),
 }
 
-async fn local_request_error(response: reqwest::Response, temporary: bool) -> String {
+async fn local_request_error(response: reqwest::Response, request: &ChatRequest) -> String {
     let status = response.status();
-    let temporary_error = || {
-        format!(
-            "Temporary model request failed ({status}). The backend did not accept the request."
-        )
+    let restricted = request.temporary_id.is_some() || request.file_tools.is_some();
+    let restricted_error = || {
+        let label = if request.temporary_id.is_some() {
+            "Temporary model"
+        } else {
+            "File tool"
+        };
+        format!("{label} request failed ({status}). The backend did not accept the request.")
     };
-    if temporary && status != reqwest::StatusCode::BAD_REQUEST {
-        return temporary_error();
+    if restricted && status != reqwest::StatusCode::BAD_REQUEST {
+        return restricted_error();
     }
 
     let read_body = async {
@@ -49,12 +53,12 @@ async fn local_request_error(response: reqwest::Response, temporary: bool) -> St
         }
         Ok::<_, reqwest::Error>(body)
     };
-    let body = if temporary {
+    let body = if restricted {
         // Recover the known error code without exposing private response text or waiting
         // indefinitely for an error body.
         match tokio::time::timeout(Duration::from_secs(3), read_body).await {
             Ok(Ok(body)) => body,
-            _ => return temporary_error(),
+            _ => return restricted_error(),
         }
     } else {
         match read_body.await {
@@ -65,11 +69,11 @@ async fn local_request_error(response: reqwest::Response, temporary: bool) -> St
     let parsed: Option<Value> = serde_json::from_slice(&body).ok();
     let error = parsed.as_ref().and_then(|value| value.get("error"));
     let context_rejected = error.is_some_and(|error| error["type"] == CONTEXT_SIZE_ERROR);
-    if temporary {
+    if restricted {
         return if context_rejected {
             format!("{CONTEXT_SIZE_ERROR}: The prompt exceeds the available context size.")
         } else {
-            temporary_error()
+            restricted_error()
         };
     }
 
@@ -457,7 +461,7 @@ impl Runtime {
                     .cloud
                     .http_error(&cloud.active.selection.provider_id, &response)?);
             }
-            return Err(local_request_error(response, request.temporary_id.is_some()).await);
+            return Err(local_request_error(response, request).await);
         }
         let mut bytes = response.bytes_stream();
         let mut decoder = stream::Decoder::default();

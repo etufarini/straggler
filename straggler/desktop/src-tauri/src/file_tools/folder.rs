@@ -57,20 +57,19 @@ impl Default for Walk {
 }
 
 impl Folder {
-    pub fn open(path: &Path, protected: &Path) -> Result<(Self, String)> {
+    pub fn open(path: &Path, home: &Path, protected: &[&Path]) -> Result<(Self, String)> {
         let selected = path
             .canonicalize()
             .map_err(|error| format!("Cannot open the selected folder: {error}"))?;
-        let protected = protected
-            .canonicalize()
-            .map_err(|error| format!("Cannot verify app storage: {error}"))?;
-        let home =
-            std::env::var_os("HOME").and_then(|path| PathBuf::from(path).canonicalize().ok());
-        if selected.starts_with(&protected)
-            || protected.starts_with(&selected)
-            || home.as_ref().is_some_and(|home| home == &selected)
-        {
+        let home = canonical_or_missing(home)?;
+        if selected == home {
             return Err("Choose a specific working folder outside Straggler’s storage.".into());
+        }
+        for path in protected {
+            let protected = canonical_or_missing(path)?;
+            if selected.starts_with(&protected) || protected.starts_with(&selected) {
+                return Err("Choose a specific working folder outside Straggler’s storage.".into());
+            }
         }
         let label = selected
             .file_name()
@@ -293,28 +292,9 @@ impl Folder {
             if &current.version != version {
                 return Err("The file changed. Request a new proposal.".into());
             }
-            // Same-directory rename publishes the complete file in one operation.
-            check(unsafe {
-                libc::renameat(
-                    parent.as_raw_fd(),
-                    stage.name.as_ptr(),
-                    parent.as_raw_fd(),
-                    name.as_ptr(),
-                )
-            })
-            .map_err(write_error)?;
+            self.exchange_edit(&stage, &name, version, content)?;
         } else {
-            // linkat publishes an exclusive creation even if another writer races the preview.
-            check(unsafe {
-                libc::linkat(
-                    parent.as_raw_fd(),
-                    stage.name.as_ptr(),
-                    parent.as_raw_fd(),
-                    name.as_ptr(),
-                    0,
-                )
-            })
-            .map_err(|error| {
+            rename(&parent, &stage.name, &name, Rename::Create).map_err(|error| {
                 if error.kind() == io::ErrorKind::AlreadyExists {
                     "A file already exists at this path. Request a new proposal.".into()
                 } else {
@@ -323,6 +303,57 @@ impl Folder {
             })?;
         }
         Ok(())
+    }
+
+    fn exchange_edit(
+        &self,
+        stage: &Stage<'_>,
+        name: &CStr,
+        version: &Version,
+        content: &str,
+    ) -> Result<()> {
+        let parent = stage.parent;
+        // Keep the displaced inode until its version is verified. Another editor can
+        // replace the target between the preflight check and the atomic publication.
+        rename(parent, &stage.name, name, Rename::Exchange).map_err(write_error)?;
+        if self
+            .read_at(parent, &stage.name, libc::O_RDONLY)
+            .is_ok_and(|displaced| &displaced.version == version)
+        {
+            return remove_checked(parent, &stage.name, version.device, version.inode).map_err(
+                |error| {
+                    format!(
+                        "The edit was applied. The previous file is still beside it as {}: {error}",
+                        stage.name.to_string_lossy()
+                    )
+                },
+            );
+        }
+        let staged = stage.file.metadata().ok();
+        let target_unchanged = self
+            .read_at(parent, name, libc::O_RDONLY)
+            .is_ok_and(|target| {
+                staged.is_some_and(|staged| {
+                    staged.ino() == target.version.inode
+                        && staged.dev() == target.version.device
+                        && target.text == content
+                })
+            });
+        if target_unchanged && rename(parent, &stage.name, name, Rename::Exchange).is_ok() {
+            return Err("The file changed during Apply. Its prior contents were restored. Request a new proposal.".into());
+        }
+        // Stage only removes its own inode, so a failed rollback leaves the displaced
+        // file available for recovery.
+        Err(format!("The file changed during Apply. Check the target and its displaced version at {} in the same folder.",
+            stage.name.to_string_lossy()))
+    }
+}
+
+fn canonical_or_missing(path: &Path) -> Result<PathBuf> {
+    match path.canonicalize() {
+        Ok(path) => Ok(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(path.to_owned()),
+        Err(error) => Err(format!("Cannot verify protected folders: {error}")),
     }
 }
 
@@ -422,6 +453,45 @@ fn check(result: libc::c_int) -> io::Result<()> {
     }
 }
 
+enum Rename {
+    Create,
+    Exchange,
+}
+
+fn rename(parent: &File, source: &CStr, target: &CStr, operation: Rename) -> io::Result<()> {
+    let fd = parent.as_raw_fd();
+    #[cfg(target_os = "linux")]
+    let result = unsafe {
+        let flag = match operation {
+            Rename::Create => libc::RENAME_NOREPLACE,
+            Rename::Exchange => libc::RENAME_EXCHANGE,
+        };
+        libc::renameat2(fd, source.as_ptr(), fd, target.as_ptr(), flag)
+    };
+    #[cfg(target_os = "macos")]
+    let result = unsafe {
+        let flag = match operation {
+            Rename::Create => libc::RENAME_EXCL,
+            Rename::Exchange => libc::RENAME_SWAP,
+        };
+        libc::renameatx_np(fd, source.as_ptr(), fd, target.as_ptr(), flag)
+    };
+    check(result)
+}
+
+fn remove_checked(
+    parent: &File,
+    name: &CStr,
+    expected_device: u64,
+    expected_inode: u64,
+) -> io::Result<()> {
+    let actual = metadata_at(parent, name)?;
+    if actual.st_ino != expected_inode || device(&actual) != expected_device {
+        return Err(io::Error::other("The file changed before cleanup."));
+    }
+    check(unsafe { libc::unlinkat(parent.as_raw_fd(), name.as_ptr(), 0) })
+}
+
 fn write_error(error: io::Error) -> String {
     format!("Cannot save the proposed file: {error}")
 }
@@ -465,12 +535,8 @@ impl<'a> Stage<'a> {
 
 impl Drop for Stage<'_> {
     fn drop(&mut self) {
-        if let (Ok(actual), Ok(expected)) =
-            (metadata_at(self.parent, &self.name), self.file.metadata())
-        {
-            if actual.st_ino == expected.ino() && device(&actual) == expected.dev() {
-                unsafe { libc::unlinkat(self.parent.as_raw_fd(), self.name.as_ptr(), 0) };
-            }
+        if let Ok(expected) = self.file.metadata() {
+            let _ = remove_checked(self.parent, &self.name, expected.dev(), expected.ino());
         }
     }
 }
@@ -529,9 +595,9 @@ mod tests {
         fs::hard_link(data.join("note.txt"), root.join("hard.txt")).unwrap();
         let fifo = CString::new(root.join("fifo").as_os_str().as_encoded_bytes()).unwrap();
         assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
-        assert!(Folder::open(fixture.path(), &data).is_err());
-        assert!(Folder::open(&data, &data).is_err());
-        let (folder, _) = Folder::open(&root, &data).unwrap();
+        assert!(Folder::open(fixture.path(), fixture.path(), &[&data]).is_err());
+        assert!(Folder::open(&data, fixture.path(), &[&data]).is_err());
+        let (folder, _) = Folder::open(&root, fixture.path(), &[&data]).unwrap();
         assert_eq!(folder.read("note.txt").unwrap().text, "caffè");
         for path in [
             "../app-data/note.txt",
@@ -561,7 +627,7 @@ mod tests {
         let data = fixture.path().join("app-data");
         fs::create_dir(&root).unwrap();
         fs::create_dir(&data).unwrap();
-        let (folder, _) = Folder::open(&root, &data).unwrap();
+        let (folder, _) = Folder::open(&root, fixture.path(), &[&data]).unwrap();
         folder.check_create("note.txt").unwrap();
         folder.write("note.txt", "first", None).unwrap();
         assert!(folder.write("note.txt", "collision", None).is_err());
@@ -575,6 +641,28 @@ mod tests {
         folder.write("note.txt", "new", Some(&version)).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "new");
         assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o640);
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn an_edit_between_preflight_and_publication_is_restored() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("workspace");
+        fs::create_dir(&root).unwrap();
+        let (folder, _) = Folder::open(&root, fixture.path(), &[]).unwrap();
+        let target = root.join("note.txt");
+        fs::write(&target, "reviewed original").unwrap();
+        let original = folder.read("note.txt").unwrap().version;
+        let (parent, name) = folder.parent("note.txt").unwrap();
+        let mut stage = Stage::create(&parent, CString::new(".stage").unwrap()).unwrap();
+        stage.file.write_all(b"approved change").unwrap();
+        fs::write(&target, "late external edit").unwrap();
+        assert!(folder
+            .exchange_edit(&stage, &name, &original, "approved change")
+            .unwrap_err()
+            .contains("restored"));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "late external edit");
+        drop(stage);
         assert_eq!(fs::read_dir(root).unwrap().count(), 1);
     }
 }

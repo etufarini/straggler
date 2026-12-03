@@ -500,6 +500,8 @@ for repeated text, or provide surrounding text to identify one occurrence. Revie
 each proposed file in chat and select **Apply** or **Discard**. If the file changed
 since the preview, ask for a new proposal. **Write** turns off after sending,
 and pending changes expire when you send another message in that chat.
+If another editor prevents recovery during **Apply**, Straggler reports the
+sibling file that retains the displaced version.
 
 File tools support visible UTF-8 text files up to 256 KiB. They skip links,
 special files and protected paths. They can create a file within an existing
@@ -510,7 +512,7 @@ below are copies managed by Straggler.
 Once a chat uses file tools, its responses may contain text from the folder.
 The chat and branches made from it stay local after you disconnect or restart.
 Use another chat for Cloud or Web search. JSON exports retain this preference on
-import. Folder permissions and edit previews do not appear in the export.
+import. Connect a folder again when using an imported chat.
 
 ### Add documents to a conversation
 

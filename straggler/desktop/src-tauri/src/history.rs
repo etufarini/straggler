@@ -191,14 +191,8 @@ impl History {
         validate(conversation)?;
         let _guard = self.writer.lock().map_err(|e| e.to_string())?;
         self.recover()?;
-        self.ensure_writable(conversation)?;
-        if !conversation.local_files
-            && self
-                .directory
-                .join(format!("{}.json", conversation.id))
-                .exists()
-            && self.read_one(conversation.id)?.local_files
-        {
+        let previous = self.ensure_writable(conversation)?;
+        if !conversation.local_files && previous.is_some_and(|chat| chat.local_files) {
             // Partial and final snapshots can race the native tool turn's privacy marker.
             let mut snapshot = conversation.clone();
             snapshot.local_files = true;
@@ -462,7 +456,7 @@ impl History {
         Ok(())
     }
 
-    fn ensure_writable(&self, conversation: &Conversation) -> Result<()> {
+    fn ensure_writable(&self, conversation: &Conversation) -> Result<Option<Conversation>> {
         if let Some(id) = conversation.project_id {
             crate::projects::ensure_active_at(&self.project_directory()?, id)?;
         }
@@ -475,8 +469,9 @@ impl History {
             if previous.project_id != conversation.project_id {
                 return Err("Move the chat through the project action before saving.".into());
             }
+            return Ok(Some(previous));
         }
-        Ok(())
+        Ok(None)
     }
 
     pub fn delete(&self, id: Uuid) -> Result<()> {

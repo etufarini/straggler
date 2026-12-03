@@ -1541,6 +1541,16 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
         .review_file_tool_edit(chat.id, grant, id, true)
         .is_err());
 
+    let mut rejected = request(Uuid::new_v4(), "malformed-error");
+    rejected.conversation_id = Some(chat.id);
+    rejected.file_tools = Some(straggler_desktop::file_tools::Access {
+        grant_id: grant,
+        write: false,
+    });
+    let error = runtime.generate(rejected, |_| Ok(())).await.unwrap_err();
+    assert!(error.starts_with("File tool request failed"));
+    assert!(!error.contains("private test details"));
+
     // An earlier renderer snapshot cannot undo the native recipient restriction.
     runtime.history.save(&chat).unwrap();
     runtime.disconnect_file_tools(chat.id, grant).unwrap();
