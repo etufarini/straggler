@@ -8,7 +8,11 @@ pub fn requires_portal() -> bool {
 }
 
 pub async fn choose_folder() -> Result<Option<PathBuf>> {
-    choose("Choose models folder", true).await
+    choose_directory("Choose models folder").await
+}
+
+pub async fn choose_directory(title: &str) -> Result<Option<PathBuf>> {
+    choose(title, true).await
 }
 
 pub async fn choose_file(title: &str) -> Result<Option<PathBuf>> {

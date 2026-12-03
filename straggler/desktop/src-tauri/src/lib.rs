@@ -8,6 +8,7 @@ pub mod conversation_import;
 pub mod credentials;
 pub mod diagnostics;
 pub mod external_links;
+pub mod file_tools;
 pub mod files;
 pub mod generation;
 pub mod history;
@@ -82,6 +83,7 @@ pub struct Runtime {
     active: Mutex<Generation>,
     model_details: Mutex<Option<model::ServerDetails>>,
     pub history: History,
+    file_tools: Mutex<file_tools::Grants>,
     pub projects: projects::Projects,
     attachment_index: Mutex<project_search::AttachmentIndex>,
     pub preferences: preferences::Preferences,
@@ -110,6 +112,8 @@ pub struct ChatRequest {
     pub web_search: bool,
     #[serde(default)]
     pub web_search_query: Option<String>,
+    #[serde(default)]
+    pub file_tools: Option<file_tools::Access>,
     #[serde(default)]
     pub cloud: Option<cloud::Selection>,
     #[serde(default)]
@@ -196,6 +200,7 @@ impl Runtime {
             hugging_face,
             native,
             history,
+            file_tools: Mutex::default(),
             projects,
             attachment_index: Mutex::default(),
             preferences: preferences::Preferences::new(data.clone()),

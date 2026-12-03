@@ -462,6 +462,7 @@ fn request(selection: Selection) -> ChatRequest {
         temporary_id: None,
         web_search: false,
         web_search_query: None,
+        file_tools: None,
         cloud: Some(selection),
         image_ids: vec![],
         options: Default::default(),

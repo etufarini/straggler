@@ -23,6 +23,8 @@ struct Response {
     sources: Vec<straggler_desktop::web_search::citations::Source>,
     #[serde(rename = "webSearch")]
     web_search: Option<straggler_desktop::web_search::turn::TurnSummary>,
+    #[serde(rename = "fileTools", skip_serializing_if = "Option::is_none")]
+    file_tools: Option<straggler_desktop::file_tools::Activity>,
 }
 
 fn runtime(state: &State<'_, Application>) -> Result<Arc<Runtime>> {
@@ -485,6 +487,69 @@ async fn server_details(
 }
 
 #[tauri::command]
+async fn file_tools_connect(
+    app: tauri::AppHandle,
+    chat_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<Option<straggler_desktop::file_tools::Connection>> {
+    use tauri_plugin_dialog::DialogExt;
+    let runtime = runtime(&state)?;
+    let title = "Connect a folder to this chat";
+    #[cfg(target_os = "linux")]
+    if straggler_desktop::platform::models_picker::requires_portal() {
+        let selected = straggler_desktop::platform::models_picker::choose_directory(title).await?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            selected
+                .map(|path| runtime.connect_file_tools(chat_id, &path))
+                .transpose()
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title(title)
+            .blocking_pick_folder()
+            .map(|selected| {
+                let path = selected.into_path().map_err(|error| error.to_string())?;
+                runtime.connect_file_tools(chat_id, &path)
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_disconnect(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<()> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.disconnect_file_tools(chat_id, grant_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_review(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    proposal_id: Uuid,
+    apply: bool,
+    state: State<'_, Application>,
+) -> Result<()> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.review_file_tool_edit(chat_id, grant_id, proposal_id, apply)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn generate(
     request: ChatRequest,
     on_delta: Channel<straggler_desktop::stream::Delta>,
@@ -497,6 +562,7 @@ async fn generate(
     let mut has_metrics = false;
     let mut sources = Vec::new();
     let mut web_search = None;
+    let mut file_tools = None;
     let result = runtime(&state)?
         .generate(request, |delta| {
             if let Some(value) = &delta.metrics {
@@ -508,6 +574,9 @@ async fn generate(
             }
             if let Some(value) = &delta.web_search {
                 web_search = Some(value.clone());
+            }
+            if let Some(value) = &delta.file_tools {
+                file_tools = Some(value.clone());
             }
             for event in &delta.web_events {
                 app.emit(event.name, &event.payload)
@@ -522,12 +591,18 @@ async fn generate(
         Ok(status) => (status, None),
         Err(error) => ("error".into(), Some(error)),
     };
+    if status != "complete" {
+        if let Some(activity) = &mut file_tools {
+            activity.proposals.clear();
+        }
+    }
     // The final snapshot is authoritative even if IPC deltas are still queued.
     Ok(Response {
         status,
         metrics: has_metrics.then_some(metrics),
         sources,
         web_search,
+        file_tools,
         content,
         reasoning,
         error,
@@ -1031,6 +1106,9 @@ fn main() {
             stop_server,
             server_status,
             server_details,
+            file_tools_connect,
+            file_tools_disconnect,
+            file_tools_review,
             generate,
             cancel_generation,
             temporary_begin,

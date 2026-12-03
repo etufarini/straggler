@@ -90,6 +90,8 @@ fn metrics(event: &Value, allow_timings: bool) -> Option<GenerationMetrics> {
 pub struct Delta {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sources: Option<Vec<crate::web_search::citations::Source>>,
+    #[serde(rename = "fileTools", skip_serializing_if = "Option::is_none")]
+    pub file_tools: Option<crate::file_tools::Activity>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "webSearch")]
     pub web_search: Option<crate::web_search::turn::TurnSummary>,

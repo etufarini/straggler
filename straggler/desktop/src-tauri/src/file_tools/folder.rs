@@ -1,0 +1,580 @@
+use crate::Result;
+use sha2::{Digest, Sha256};
+use std::{
+    ffi::{CStr, CString},
+    fs::{File, OpenOptions},
+    io::{self, Read, Write},
+    os::{
+        fd::{AsRawFd, FromRawFd},
+        unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    },
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+const MAX_FILE_BYTES: usize = 256 * 1024;
+const MAX_ENTRIES: usize = 2048;
+const MAX_DEPTH: usize = 12;
+
+pub(super) struct Folder {
+    root: File,
+    device: u64,
+}
+
+pub(super) struct TextFile {
+    pub text: String,
+    pub version: Version,
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) struct Version {
+    device: u64,
+    inode: u64,
+    mode: u32,
+    uid: u32,
+    gid: u32,
+    hash: [u8; 32],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    Directory,
+    File,
+}
+
+pub(super) struct Walk {
+    remaining: usize,
+    pub truncated: bool,
+}
+
+impl Default for Walk {
+    fn default() -> Self {
+        Self {
+            remaining: MAX_ENTRIES,
+            truncated: false,
+        }
+    }
+}
+
+impl Folder {
+    pub fn open(path: &Path, protected: &Path) -> Result<(Self, String)> {
+        let selected = path
+            .canonicalize()
+            .map_err(|error| format!("Cannot open the selected folder: {error}"))?;
+        let protected = protected
+            .canonicalize()
+            .map_err(|error| format!("Cannot verify app storage: {error}"))?;
+        let home =
+            std::env::var_os("HOME").and_then(|path| PathBuf::from(path).canonicalize().ok());
+        if selected.starts_with(&protected)
+            || protected.starts_with(&selected)
+            || home.as_ref().is_some_and(|home| home == &selected)
+        {
+            return Err("Choose a specific working folder outside Straggler’s storage.".into());
+        }
+        let label = selected
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| allowed_name(name))
+            .ok_or("Choose a visible working folder with a supported name.")?
+            .to_owned();
+        let root = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(&selected)
+            .map_err(|error| format!("Cannot open the selected folder: {error}"))?;
+        let device = root.metadata().map_err(|error| error.to_string())?.dev();
+        Ok((Self { root, device }, label))
+    }
+
+    fn directory(&self, path: &str) -> Result<File> {
+        if path == "." {
+            return self.root.try_clone().map_err(|error| error.to_string());
+        }
+        validate_path(path)?;
+        #[cfg(target_os = "linux")]
+        {
+            let path = CString::new(path).map_err(|_| "The path contains an invalid character.")?;
+            open_at(&self.root, &path, libc::O_RDONLY | libc::O_DIRECTORY)
+                .map_err(|error| format!("Cannot open the folder: {error}"))
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let mut directory = self.root.try_clone().map_err(|error| error.to_string())?;
+            for component in path.split('/') {
+                let component = CString::new(component)
+                    .map_err(|_| "The path contains an invalid character.")?;
+                directory = open_at(&directory, &component, libc::O_RDONLY | libc::O_DIRECTORY)
+                    .map_err(|error| format!("Cannot open the folder: {error}"))?;
+                if directory
+                    .metadata()
+                    .map_err(|error| error.to_string())?
+                    .dev()
+                    != self.device
+                {
+                    return Err("Choose a path on the linked folder’s filesystem.".into());
+                }
+            }
+            Ok(directory)
+        }
+    }
+
+    fn parent(&self, path: &str) -> Result<(File, CString)> {
+        validate_path(path)?;
+        let (parent, name) = path.rsplit_once('/').unwrap_or((".", path));
+        let name = CString::new(name).map_err(|_| "The path contains an invalid character.")?;
+        Ok((self.directory(parent)?, name))
+    }
+
+    pub fn entries(&self, path: &str, walk: &mut Walk) -> Result<Vec<(String, Kind)>> {
+        let directory = self.directory(path)?;
+        // Open a separate description so directory enumeration never advances the root handle.
+        let scan = open_at(&directory, c".", libc::O_RDONLY | libc::O_DIRECTORY)
+            .map_err(|error| format!("Cannot list this folder: {error}"))?;
+        let scan_fd = scan.as_raw_fd();
+        // fdopendir takes ownership only on success.
+        let stream = unsafe { libc::fdopendir(scan_fd) };
+        if stream.is_null() {
+            return Err(format!(
+                "Cannot list this folder: {}",
+                io::Error::last_os_error()
+            ));
+        }
+        std::mem::forget(scan);
+        let stream = DirectoryStream(stream);
+        let mut entries = Vec::new();
+        while walk.remaining > 0 {
+            let Some(name) = stream.next()? else {
+                break;
+            };
+            walk.remaining -= 1;
+            let Ok(text) = name.to_str() else { continue };
+            if !allowed_name(text) {
+                continue;
+            }
+            let Ok(metadata) = metadata_at(&directory, name) else {
+                continue;
+            };
+            if device(&metadata) != self.device {
+                continue;
+            }
+            let kind = match metadata.st_mode & libc::S_IFMT {
+                libc::S_IFDIR => Kind::Directory,
+                libc::S_IFREG if metadata.st_nlink == 1 => Kind::File,
+                _ => continue,
+            };
+            entries.push((text.to_owned(), kind));
+        }
+        walk.truncated |= walk.remaining == 0;
+        entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        Ok(entries)
+    }
+
+    pub fn read(&self, path: &str) -> Result<TextFile> {
+        let (parent, name) = self.parent(path)?;
+        self.read_at(&parent, &name, libc::O_RDONLY)
+    }
+
+    pub fn kind(&self, path: &str) -> Result<Kind> {
+        if path == "." {
+            return Ok(Kind::Directory);
+        }
+        let (parent, name) = self.parent(path)?;
+        let metadata = metadata_at(&parent, &name)
+            .map_err(|error| format!("Cannot find this path: {error}"))?;
+        if device(&metadata) == self.device {
+            match metadata.st_mode & libc::S_IFMT {
+                libc::S_IFDIR => return Ok(Kind::Directory),
+                libc::S_IFREG if metadata.st_nlink == 1 => return Ok(Kind::File),
+                _ => {}
+            }
+        }
+        Err("Choose a regular file or folder without links on the linked filesystem.".into())
+    }
+
+    fn read_at(&self, parent: &File, name: &CStr, mode: libc::c_int) -> Result<TextFile> {
+        let observed =
+            metadata_at(parent, name).map_err(|error| format!("Cannot find the file: {error}"))?;
+        if observed.st_mode & libc::S_IFMT != libc::S_IFREG
+            || observed.st_nlink != 1
+            || device(&observed) != self.device
+        {
+            return Err("Choose a regular file without links on the linked filesystem.".into());
+        }
+        let file = open_at(parent, name, mode | libc::O_NONBLOCK)
+            .map_err(|error| format!("Cannot open the file: {error}"))?;
+        let metadata = file.metadata().map_err(|error| error.to_string())?;
+        if !metadata.is_file()
+            || metadata.nlink() != 1
+            || metadata.dev() != self.device
+            || metadata.ino() != observed.st_ino
+        {
+            return Err("The file changed while opening it. Try again.".into());
+        }
+        if metadata.len() > MAX_FILE_BYTES as u64 {
+            return Err("This file exceeds the 256 KiB text limit.".into());
+        }
+        let mut bytes = Vec::new();
+        (&file)
+            .take(MAX_FILE_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| format!("Cannot read the file: {error}"))?;
+        let after = file.metadata().map_err(|error| error.to_string())?;
+        if bytes.len() > MAX_FILE_BYTES
+            || bytes.len() as u64 != after.len()
+            || metadata.modified().ok() != after.modified().ok()
+            || metadata.ctime() != after.ctime()
+            || metadata.ctime_nsec() != after.ctime_nsec()
+            || after.nlink() != 1
+        {
+            return Err("The file changed while reading it. Try again.".into());
+        }
+        let hash = Sha256::digest(&bytes).into();
+        let text = String::from_utf8(bytes)
+            .ok()
+            .filter(|text| !text.contains('\0'))
+            .ok_or("This file is not UTF-8 text.")?;
+        Ok(TextFile {
+            text,
+            version: Version {
+                device: metadata.dev(),
+                inode: metadata.ino(),
+                mode: metadata.mode(),
+                uid: metadata.uid(),
+                gid: metadata.gid(),
+                hash,
+            },
+        })
+    }
+
+    pub fn check_create(&self, path: &str) -> Result<()> {
+        let (parent, name) = self.parent(path)?;
+        ensure_absent(&parent, &name)
+    }
+
+    pub fn write(&self, path: &str, content: &str, version: Option<&Version>) -> Result<()> {
+        validate_content(content)?;
+        let (parent, name) = self.parent(path)?;
+        let stage_name = CString::new(format!(".straggler-edit-{}", Uuid::new_v4())).unwrap();
+        let mut stage = Stage::create(&parent, stage_name)?;
+        stage
+            .file
+            .write_all(content.as_bytes())
+            .map_err(write_error)?;
+        if let Some(version) = version {
+            let metadata = stage.file.metadata().map_err(write_error)?;
+            if metadata.uid() != version.uid
+                || metadata.gid() != version.gid
+                || version.mode & 0o7000 != 0
+            {
+                return Err("Cannot safely preserve the file’s ownership and permissions.".into());
+            }
+            stage
+                .file
+                .set_permissions(std::fs::Permissions::from_mode(version.mode & 0o777))
+                .map_err(write_error)?;
+        }
+        stage.file.sync_all().map_err(write_error)?;
+        // Reopen the parent from the granted root before publication. This also detects
+        // a replaced parent while the review was open or while the staged bytes were written.
+        let current_parent = self.parent(path)?.0;
+        let before = parent.metadata().map_err(write_error)?;
+        let now = current_parent.metadata().map_err(write_error)?;
+        if before.dev() != now.dev() || before.ino() != now.ino() {
+            return Err("The file’s folder changed. Request a new proposal.".into());
+        }
+        stage.verify()?;
+        if let Some(version) = version {
+            let current = self
+                .read_at(&parent, &name, libc::O_RDWR)
+                .map_err(|error| {
+                    format!("Cannot verify the original. Request a new proposal. {error}")
+                })?;
+            if &current.version != version {
+                return Err("The file changed. Request a new proposal.".into());
+            }
+            // Same-directory rename publishes the complete file in one operation.
+            check(unsafe {
+                libc::renameat(
+                    parent.as_raw_fd(),
+                    stage.name.as_ptr(),
+                    parent.as_raw_fd(),
+                    name.as_ptr(),
+                )
+            })
+            .map_err(write_error)?;
+        } else {
+            // linkat publishes an exclusive creation even if another writer races the preview.
+            check(unsafe {
+                libc::linkat(
+                    parent.as_raw_fd(),
+                    stage.name.as_ptr(),
+                    parent.as_raw_fd(),
+                    name.as_ptr(),
+                    0,
+                )
+            })
+            .map_err(|error| {
+                if error.kind() == io::ErrorKind::AlreadyExists {
+                    "A file already exists at this path. Request a new proposal.".into()
+                } else {
+                    write_error(error)
+                }
+            })?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn validate_content(content: &str) -> Result<()> {
+    if content.len() > MAX_FILE_BYTES || content.contains('\0') {
+        return Err("The result must be UTF-8 text within 256 KiB.".into());
+    }
+    Ok(())
+}
+
+fn validate_path(path: &str) -> Result<()> {
+    if path.len() > 1024 {
+        return Err("Use a shorter path relative to the linked folder.".into());
+    }
+    if path.split('/').count() > MAX_DEPTH {
+        return Err("The path exceeds the supported folder depth.".into());
+    }
+    if !path.split('/').all(allowed_name) {
+        return Err("Use a visible file or folder path relative to the linked folder.".into());
+    }
+    Ok(())
+}
+
+fn allowed_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '/' | '\\' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        && ![".key", ".pem", ".p12", ".pfx"]
+            .iter()
+            .any(|suffix| name.to_ascii_lowercase().ends_with(suffix))
+}
+
+fn device(metadata: &libc::stat) -> u64 {
+    #[cfg(target_os = "linux")]
+    {
+        metadata.st_dev
+    }
+    #[cfg(target_os = "macos")]
+    {
+        metadata.st_dev as u64
+    }
+}
+
+fn open_at(parent: &File, name: &CStr, flags: libc::c_int) -> io::Result<File> {
+    let flags = flags | libc::O_CLOEXEC | libc::O_NOFOLLOW;
+    #[cfg(target_os = "linux")]
+    let fd = {
+        // The supported Ubuntu kernels can enforce the directory and mount boundary during lookup.
+        let mut how: libc::open_how = unsafe { std::mem::zeroed() };
+        how.flags = flags as u64;
+        how.resolve = libc::RESOLVE_BENEATH | libc::RESOLVE_NO_XDEV | libc::RESOLVE_NO_SYMLINKS;
+        unsafe {
+            libc::syscall(
+                libc::SYS_openat2,
+                parent.as_raw_fd(),
+                name.as_ptr(),
+                &how,
+                std::mem::size_of_val(&how),
+            ) as libc::c_int
+        }
+    };
+    #[cfg(target_os = "macos")]
+    let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) };
+    check(fd)?;
+    Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+fn metadata_at(parent: &File, name: &CStr) -> io::Result<libc::stat> {
+    let mut stat = std::mem::MaybeUninit::uninit();
+    check(unsafe {
+        libc::fstatat(
+            parent.as_raw_fd(),
+            name.as_ptr(),
+            stat.as_mut_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    })?;
+    Ok(unsafe { stat.assume_init() })
+}
+
+fn ensure_absent(parent: &File, name: &CStr) -> Result<()> {
+    match metadata_at(parent, name) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Ok(_) => Err("A file already exists. Use propose_edit for an existing text file.".into()),
+        Err(error) => Err(format!("Cannot check for an existing file: {error}")),
+    }
+}
+
+fn check(result: libc::c_int) -> io::Result<()> {
+    if result < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+fn write_error(error: io::Error) -> String {
+    format!("Cannot save the proposed file: {error}")
+}
+
+struct Stage<'a> {
+    parent: &'a File,
+    file: File,
+    name: CString,
+}
+
+impl<'a> Stage<'a> {
+    fn create(parent: &'a File, name: CString) -> Result<Self> {
+        let fd = unsafe {
+            libc::openat(
+                parent.as_raw_fd(),
+                name.as_ptr(),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_CLOEXEC | libc::O_NOFOLLOW,
+                0o600,
+            )
+        };
+        check(fd).map_err(write_error)?;
+        Ok(Self {
+            parent,
+            file: unsafe { File::from_raw_fd(fd) },
+            name,
+        })
+    }
+
+    fn verify(&self) -> Result<()> {
+        let actual = metadata_at(self.parent, &self.name).map_err(write_error)?;
+        let expected = self.file.metadata().map_err(write_error)?;
+        if actual.st_ino != expected.ino()
+            || device(&actual) != expected.dev()
+            || actual.st_nlink != 1
+        {
+            return Err("The staged edit changed before it could be saved.".into());
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Stage<'_> {
+    fn drop(&mut self) {
+        if let (Ok(actual), Ok(expected)) =
+            (metadata_at(self.parent, &self.name), self.file.metadata())
+        {
+            if actual.st_ino == expected.ino() && device(&actual) == expected.dev() {
+                unsafe { libc::unlinkat(self.parent.as_raw_fd(), self.name.as_ptr(), 0) };
+            }
+        }
+    }
+}
+
+struct DirectoryStream(*mut libc::DIR);
+
+impl DirectoryStream {
+    fn next(&self) -> Result<Option<&CStr>> {
+        // POSIX distinguishes EOF from an error through errno.
+        #[cfg(target_os = "linux")]
+        let errno = unsafe { libc::__errno_location() };
+        #[cfg(target_os = "macos")]
+        let errno = unsafe { libc::__error() };
+        unsafe { *errno = 0 };
+        let entry = unsafe { libc::readdir(self.0) };
+        if !entry.is_null() {
+            return Ok(Some(unsafe { CStr::from_ptr((*entry).d_name.as_ptr()) }));
+        }
+        let error = unsafe { *errno };
+        if error == 0 {
+            Ok(None)
+        } else {
+            Err(format!(
+                "Cannot finish listing this folder: {}",
+                io::Error::from_raw_os_error(error)
+            ))
+        }
+    }
+}
+
+impl Drop for DirectoryStream {
+    fn drop(&mut self) {
+        unsafe { libc::closedir(self.0) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn paths_and_links_stay_inside_the_picked_folder() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("workspace");
+        let data = fixture.path().join("app-data");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&data).unwrap();
+        fs::write(data.join("note.txt"), "outside").unwrap();
+        fs::write(root.join("note.txt"), "caffè").unwrap();
+        fs::write(root.join(".env"), "hidden").unwrap();
+        fs::write(root.join("certificate.pem"), "key material").unwrap();
+        fs::write(root.join("binary.dat"), b"a\0b").unwrap();
+        symlink(&data, root.join("outside")).unwrap();
+        symlink(data.join("note.txt"), root.join("linked.txt")).unwrap();
+        fs::hard_link(data.join("note.txt"), root.join("hard.txt")).unwrap();
+        let fifo = CString::new(root.join("fifo").as_os_str().as_encoded_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        assert!(Folder::open(fixture.path(), &data).is_err());
+        assert!(Folder::open(&data, &data).is_err());
+        let (folder, _) = Folder::open(&root, &data).unwrap();
+        assert_eq!(folder.read("note.txt").unwrap().text, "caffè");
+        for path in [
+            "../app-data/note.txt",
+            "/etc/passwd",
+            "./note.txt",
+            "outside/note.txt",
+            "linked.txt",
+            "hard.txt",
+            ".env",
+            "certificate.pem",
+            "binary.dat",
+            "fifo",
+        ] {
+            assert!(folder.read(path).is_err(), "{path}");
+        }
+        let entries = folder.entries(".", &mut Walk::default()).unwrap();
+        let names: Vec<_> = entries.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["binary.dat", "note.txt"]);
+        assert!(folder.write("outside/new.txt", "outside", None).is_err());
+        assert!(!data.join("new.txt").exists());
+    }
+
+    #[test]
+    fn publication_preserves_modes_and_refuses_conflicts_without_leaving_staged_files() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("workspace");
+        let data = fixture.path().join("app-data");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&data).unwrap();
+        let (folder, _) = Folder::open(&root, &data).unwrap();
+        folder.check_create("note.txt").unwrap();
+        folder.write("note.txt", "first", None).unwrap();
+        assert!(folder.write("note.txt", "collision", None).is_err());
+        let file = root.join("note.txt");
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+        let version = folder.read("note.txt").unwrap().version;
+        fs::write(&file, "second").unwrap();
+        assert!(folder.write("note.txt", "stale", Some(&version)).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "second");
+        let version = folder.read("note.txt").unwrap().version;
+        folder.write("note.txt", "new", Some(&version)).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+        assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o640);
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    }
+}

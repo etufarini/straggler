@@ -58,6 +58,8 @@ pub struct Conversation {
     pub starred: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_customized: Option<bool>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub local_files: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branched_from: Option<BranchOrigin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -78,6 +80,10 @@ pub struct Conversation {
         skip_serializing_if = "Option::is_none"
     )]
     pub own_system_prompt: Option<Option<String>>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -186,7 +192,31 @@ impl History {
         let _guard = self.writer.lock().map_err(|e| e.to_string())?;
         self.recover()?;
         self.ensure_writable(conversation)?;
+        if !conversation.local_files
+            && self
+                .directory
+                .join(format!("{}.json", conversation.id))
+                .exists()
+            && self.read_one(conversation.id)?.local_files
+        {
+            // Partial and final snapshots can race the native tool turn's privacy marker.
+            let mut snapshot = conversation.clone();
+            snapshot.local_files = true;
+            return self.write(&snapshot, false);
+        }
         self.write(conversation, false)
+    }
+
+    pub(crate) fn mark_local_files(&self, id: Uuid) -> Result<()> {
+        let _guard = self.writer.lock().map_err(|error| error.to_string())?;
+        self.recover()?;
+        let mut conversation = self.read_one(id)?;
+        if conversation.local_files {
+            return Ok(());
+        }
+        self.ensure_writable(&conversation)?;
+        conversation.local_files = true;
+        self.write(&conversation, false)
     }
 
     pub fn create(&self, conversation: &Conversation) -> Result<()> {
@@ -574,6 +604,7 @@ mod tests {
 
     fn conversation() -> Conversation {
         Conversation {
+            local_files: false,
             id: Uuid::new_v4(),
             title: "A local chat".into(),
             starred: None,

@@ -136,6 +136,7 @@ fn request(id: Uuid, content: &str) -> ChatRequest {
         web_search: false,
         image_ids: Vec::new(),
         web_search_query: None,
+        file_tools: None,
         temporary_id: None,
         conversation_id: None,
         options: Default::default(),
@@ -1442,6 +1443,157 @@ async fn offline_web_search_still_generates_and_temporary_search_does_not_persis
         assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
         assert_eq!(stored_files(&fixture.data), before);
     }
+}
+
+#[tokio::test]
+async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publication() {
+    let mut fixture = Fixture::new();
+    fixture.environment.variables.insert(
+        "TEST_FILE_TOOLS".into(),
+        serde_json::json!([
+            ["search_files", {"query":"pippo","path":"notes.txt"}, "tool_calls"],
+            ["read_file", {"path":"notes.txt"}, "tool_calls"],
+            ["propose_edit", {"path":"notes.txt","old_text":"pippo","new_text":"pluto","replace_all":true}, "tool_calls"]
+        ]).to_string().into(),
+    );
+    let runtime = fixture.runtime();
+    let chat = stored_chat(&runtime);
+    let other = stored_chat(&runtime);
+    let folder = fixture._directory.path().join("work");
+    fs::create_dir(&folder).unwrap();
+    let file = folder.join("notes.txt");
+    let original = "first pippo\ncaffè pippo\n";
+    fs::write(&file, original).unwrap();
+    let grant = runtime
+        .connect_file_tools(chat.id, &folder)
+        .unwrap()
+        .grant_id;
+    assert!(runtime.connect_file_tools(chat.id, &fixture.data).is_err());
+    fixture.ready(&runtime).await;
+
+    async fn turn(
+        runtime: &Runtime,
+        chat: Uuid,
+        grant: Uuid,
+        write: bool,
+    ) -> straggler_desktop::file_tools::Activity {
+        let mut turn = request(Uuid::new_v4(), "Replace every pippo with pluto.");
+        turn.conversation_id = Some(chat);
+        turn.file_tools = Some(straggler_desktop::file_tools::Access {
+            grant_id: grant,
+            write,
+        });
+        let mut activity = None;
+        assert_eq!(
+            runtime
+                .generate(turn, |delta| {
+                    if let Some(value) = delta.file_tools {
+                        activity = Some(value);
+                    }
+                    Ok(())
+                })
+                .await
+                .unwrap(),
+            "complete"
+        );
+        activity.unwrap()
+    }
+
+    let read = turn(&runtime, chat.id, grant, false).await;
+    assert_eq!(read.reads, ["notes.txt"]);
+    assert!(read.proposals.is_empty());
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert_eq!(body["parallel_tool_calls"], false);
+    assert_eq!(body["tools"].as_array().unwrap().len(), 3);
+    assert!(body["messages"].as_array().unwrap().iter().any(|message| {
+        message["role"] == "tool"
+            && message["content"]
+                .as_str()
+                .is_some_and(|text| text.contains("Write is off"))
+    }));
+    let stale = turn(&runtime, chat.id, grant, true).await;
+    let pending = serde_json::to_value(&stale.proposals[0]).unwrap();
+    let stale_id = serde_json::from_value(pending["id"].clone()).unwrap();
+    assert_eq!(pending["hunks"][0]["before"], original);
+    assert_eq!(pending["hunks"][0]["after"], "first pluto\ncaffè pluto\n");
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    assert!(runtime
+        .review_file_tool_edit(other.id, grant, stale_id, true)
+        .is_err());
+    fs::write(&file, format!("{original}external edit\n")).unwrap();
+    assert!(runtime
+        .review_file_tool_edit(chat.id, grant, stale_id, true)
+        .unwrap_err()
+        .contains("changed"));
+    assert!(fs::read_to_string(&file).unwrap().contains("external edit"));
+    let fresh = turn(&runtime, chat.id, grant, true).await;
+    let pending = serde_json::to_value(&fresh.proposals[0]).unwrap();
+    let id = serde_json::from_value(pending["id"].clone()).unwrap();
+    runtime
+        .review_file_tool_edit(chat.id, grant, id, true)
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "first pluto\ncaffè pluto\nexternal edit\n"
+    );
+    assert!(runtime
+        .review_file_tool_edit(chat.id, grant, id, true)
+        .is_err());
+
+    // An earlier renderer snapshot cannot undo the native recipient restriction.
+    runtime.history.save(&chat).unwrap();
+    runtime.disconnect_file_tools(chat.id, grant).unwrap();
+    assert!(runtime
+        .history
+        .list()
+        .unwrap()
+        .iter()
+        .any(|value| value.id == chat.id && value.local_files));
+    let mut remote = request(Uuid::new_v4(), "Continue this chat");
+    remote.conversation_id = Some(chat.id);
+    remote.web_search = true;
+    assert_eq!(
+        runtime.generate(remote, |_| Ok(())).await.unwrap_err(),
+        straggler_desktop::file_tools::PRIVATE_CHAT
+    );
+}
+
+#[tokio::test]
+async fn incomplete_streamed_edits_produce_no_reviewable_change() {
+    let mut fixture = Fixture::new();
+    fixture.environment.variables.insert(
+        "TEST_FILE_TOOLS".into(),
+        serde_json::json!([["propose_create", {"path":"incomplete.txt","text":"Never publish"}, "length"]]).to_string().into(),
+    );
+    let runtime = fixture.runtime();
+    let chat = stored_chat(&runtime);
+    let folder = fixture._directory.path().join("work");
+    fs::create_dir(&folder).unwrap();
+    let grant = runtime
+        .connect_file_tools(chat.id, &folder)
+        .unwrap()
+        .grant_id;
+    fixture.ready(&runtime).await;
+    let mut turn = request(Uuid::new_v4(), "Create a file");
+    turn.conversation_id = Some(chat.id);
+    turn.file_tools = Some(straggler_desktop::file_tools::Access {
+        grant_id: grant,
+        write: true,
+    });
+    assert_eq!(
+        runtime
+            .generate(turn, |delta| {
+                assert!(delta
+                    .file_tools
+                    .is_none_or(|value| value.proposals.is_empty()));
+                Ok(())
+            })
+            .await
+            .unwrap(),
+        "length"
+    );
+    assert!(fs::read_dir(folder).unwrap().next().is_none());
 }
 
 #[tokio::test]
