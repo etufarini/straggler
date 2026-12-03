@@ -140,7 +140,7 @@ impl Folder {
             ));
         }
         std::mem::forget(scan);
-        let stream = DirectoryStream(stream);
+        let mut stream = DirectoryStream(stream);
         let mut entries = Vec::new();
         while walk.remaining > 0 {
             let Some(name) = stream.next()? else {
@@ -544,7 +544,7 @@ impl Drop for Stage<'_> {
 struct DirectoryStream(*mut libc::DIR);
 
 impl DirectoryStream {
-    fn next(&self) -> Result<Option<&CStr>> {
+    fn next(&mut self) -> Result<Option<&CStr>> {
         // POSIX distinguishes EOF from an error through errno.
         #[cfg(target_os = "linux")]
         let errno = unsafe { libc::__errno_location() };

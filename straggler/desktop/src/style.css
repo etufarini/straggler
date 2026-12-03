@@ -1728,7 +1728,8 @@ input[type='checkbox'] {
   border-color: var(--ui-chip-border);
   background: var(--ui-raised-2);
 }
-.web-search-menu.is-on .composer-chip {
+.web-search-menu.is-on .composer-chip,
+.file-tool-menu .composer-chip[aria-pressed='true'] {
   border-color: transparent;
   background:
     linear-gradient(var(--ui-chip-active), var(--ui-chip-active)) padding-box,
