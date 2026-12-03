@@ -36,6 +36,19 @@ export default function FileToolReview({ controller }: { controller: WorkspaceCo
           </ul>
         </details>
       )}
+      {activity.executions?.map((execution) => (
+        <details key={execution.id} className="reasoning">
+          <summary>{execution.completed ? 'Program completed' : 'Program failed'}</summary>
+          {execution.inputPath && (
+            <p>
+              Input <code>{execution.inputPath}</code>
+            </p>
+          )}
+          <div className="file-tool-diff" tabIndex={0} aria-label="WebAssembly program">
+            <pre>{visibleText(execution.program)}</pre>
+          </div>
+        </details>
+      ))}
       <div ref={heading} tabIndex={-1}>
         {folder?.notice && <p role="status">{folder.notice}</p>}
       </div>

@@ -6,6 +6,14 @@ export interface FileToolConnection {
 export interface FileToolAccess {
   grantId: string;
   write: boolean;
+  execute: boolean;
+}
+
+export interface FileToolExecution {
+  id: string;
+  program: string;
+  inputPath?: string;
+  completed: boolean;
 }
 
 export interface FileToolPreview {
@@ -18,6 +26,7 @@ export interface FileToolPreview {
 export interface FileToolActivity {
   reads: string[];
   proposals: FileToolPreview[];
+  executions?: FileToolExecution[];
 }
 
 export const localFilesOnly =

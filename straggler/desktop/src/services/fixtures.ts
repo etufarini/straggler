@@ -887,6 +887,15 @@ export function createFixture(scenario: Scenario) {
           delta.fileTools = {
             reads: ['example.txt'],
             proposals: grant.proposal ? [grant.proposal] : [],
+            ...(request.fileTools.execute && {
+              executions: [
+                {
+                  id: crypto.randomUUID(),
+                  program: '(module (func (export "run") (result i64) i64.const 42))',
+                  completed: true,
+                },
+              ],
+            }),
           };
         }
         const webResult = await webSearch.search(request, channel);

@@ -23,6 +23,8 @@ pub const PRIVATE_CHAT: &str =
 pub struct Access {
     pub grant_id: Uuid,
     pub write: bool,
+    #[serde(default)]
+    pub execute: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -49,11 +51,23 @@ pub struct Preview {
     hunks: Vec<Hunk>,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Execution {
+    id: Uuid,
+    program: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    input_path: Option<String>,
+    completed: bool,
+}
+
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
     pub reads: Vec<String>,
     pub proposals: Vec<Preview>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub executions: Vec<Execution>,
 }
 
 impl std::fmt::Debug for Activity {
@@ -62,6 +76,7 @@ impl std::fmt::Debug for Activity {
             .debug_struct("Activity")
             .field("reads", &self.reads.len())
             .field("proposals", &self.proposals.len())
+            .field("executions", &self.executions.len())
             .finish()
     }
 }
@@ -287,6 +302,7 @@ impl Turn {
             ),
             "propose_edit" => self.propose_edit(parse(arguments)?),
             "propose_create" => self.propose_create(parse(arguments)?),
+            "execute_wat" if !self.access.execute => Err("Execute is off for this message.".into()),
             _ => Err("This tool is unavailable. Use one of the supplied file tools.".into()),
         }
     }

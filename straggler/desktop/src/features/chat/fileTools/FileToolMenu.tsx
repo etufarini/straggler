@@ -48,9 +48,26 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
               />
               Write for the next message
             </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={folder.execute}
+                disabled={!folder.read || !!fileToolUnavailable}
+                aria-describedby={
+                  folder.execute && !fileToolUnavailable ? 'file-tool-execute-help' : undefined
+                }
+                onChange={(event) => fileTools.setExecute(event.currentTarget.checked)}
+              />
+              Execute for the next message
+            </label>
             <p>
               {fileToolUnavailable ?? 'Review proposed changes in the chat before applying them.'}
             </p>
+            {folder.execute && !fileToolUnavailable && (
+              <p id="file-tool-execute-help">
+                Run WebAssembly in memory. A program can receive a copy of a linked text file.
+              </p>
+            )}
             <div className="row-actions">
               <button type="button" disabled={!!fileToolUnavailable} onClick={() => connect(close)}>
                 Change folder…
@@ -68,9 +85,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
           </>
         ) : (
           <>
-            <p>
-              {fileToolUnavailable ?? 'Connect a folder to read files and review proposed edits.'}
-            </p>
+            <p>{fileToolUnavailable ?? 'Connect a folder to use Read, Write, and Execute.'}</p>
             <button type="button" disabled={!!fileToolUnavailable} onClick={() => connect(close)}>
               Connect folder…
             </button>

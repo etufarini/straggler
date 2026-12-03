@@ -1482,6 +1482,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
         turn.file_tools = Some(straggler_desktop::file_tools::Access {
             grant_id: grant,
             write,
+            execute: false,
         });
         let mut activity = None;
         assert_eq!(
@@ -1546,6 +1547,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     rejected.file_tools = Some(straggler_desktop::file_tools::Access {
         grant_id: grant,
         write: false,
+        execute: false,
     });
     let error = runtime.generate(rejected, |_| Ok(())).await.unwrap_err();
     assert!(error.starts_with("File tool request failed"));
@@ -1590,6 +1592,7 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
     turn.file_tools = Some(straggler_desktop::file_tools::Access {
         grant_id: grant,
         write: true,
+        execute: false,
     });
     assert_eq!(
         runtime

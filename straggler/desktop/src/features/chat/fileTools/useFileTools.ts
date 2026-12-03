@@ -11,6 +11,7 @@ interface LinkedFolder {
   connection: FileToolConnection;
   read: boolean;
   write: boolean;
+  execute: boolean;
   activity?: { messageId: string; value: FileToolActivity };
   notice?: string;
 }
@@ -48,7 +49,12 @@ export default function useFileTools(chatId: string, turnOffWebSearch: () => voi
     busy,
     error: feedback?.chatId === chatId ? feedback.text : undefined,
     getRequest(): FileToolAccess | undefined {
-      if (folder?.read) return { grantId: folder.connection.grantId, write: folder.write };
+      if (folder?.read)
+        return {
+          grantId: folder.connection.grantId,
+          write: folder.write,
+          execute: folder.execute,
+        };
     },
     connect: () =>
       perform(async () => {
@@ -57,7 +63,7 @@ export default function useFileTools(chatId: string, turnOffWebSearch: () => voi
         turnOffWebSearch();
         setChats((previous) => ({
           ...previous,
-          [chatId]: { connection, read: true, write: false },
+          [chatId]: { connection, read: true, write: false, execute: false },
         }));
       }),
     disconnect: () =>
@@ -72,11 +78,24 @@ export default function useFileTools(chatId: string, turnOffWebSearch: () => voi
       }),
     setRead: (read: boolean) => {
       if (read) turnOffWebSearch();
-      update((value) => ({ ...value, read, write: read && value.write }));
+      update((value) => ({
+        ...value,
+        read,
+        write: read && value.write,
+        execute: read && value.execute,
+      }));
     },
     setWrite: (write: boolean) => update((value) => ({ ...value, write: value.read && write })),
+    setExecute: (execute: boolean) =>
+      update((value) => ({ ...value, execute: value.read && execute })),
     beginTurn: () =>
-      update((value) => ({ ...value, write: false, activity: undefined, notice: undefined })),
+      update((value) => ({
+        ...value,
+        write: false,
+        execute: false,
+        activity: undefined,
+        notice: undefined,
+      })),
     report: (messageId: string, value: FileToolActivity) =>
       update((current) => ({ ...current, activity: { messageId, value } })),
     review: (id: string, apply: boolean) =>
