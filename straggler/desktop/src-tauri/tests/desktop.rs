@@ -1453,6 +1453,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
         serde_json::json!([
             ["search_files", {"query":"pippo","path":"notes.txt"}, "tool_calls"],
             ["read_file", {"path":"notes.txt"}, "tool_calls"],
+            ["execute_wat", {"program":"(module (func (export \"run\") (result i64) i64.const 42))"}, "tool_calls"],
             ["propose_edit", {"path":"notes.txt","old_text":"pippo","new_text":"pluto","replace_all":true}, "tool_calls"]
         ]).to_string().into(),
     );
@@ -1479,11 +1480,10 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     ) -> straggler_desktop::file_tools::Activity {
         let mut turn = request(Uuid::new_v4(), "Replace every pippo with pluto.");
         turn.conversation_id = Some(chat);
-        turn.file_tools = Some(straggler_desktop::file_tools::Access {
-            grant_id: grant,
-            write,
-            execute: false,
-        });
+        // A client sending the earlier access shape leaves Execute off.
+        turn.file_tools = Some(
+            serde_json::from_value(serde_json::json!({"grantId": grant, "write": write})).unwrap(),
+        );
         let mut activity = None;
         assert_eq!(
             runtime
@@ -1503,16 +1503,19 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     let read = turn(&runtime, chat.id, grant, false).await;
     assert_eq!(read.reads, ["notes.txt"]);
     assert!(read.proposals.is_empty());
+    assert!(read.executions.is_empty());
     let body: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
     assert_eq!(body["parallel_tool_calls"], false);
     assert_eq!(body["tools"].as_array().unwrap().len(), 3);
-    assert!(body["messages"].as_array().unwrap().iter().any(|message| {
-        message["role"] == "tool"
-            && message["content"]
-                .as_str()
-                .is_some_and(|text| text.contains("Write is off"))
-    }));
+    for expected in ["Write is off", "Execute is off"] {
+        assert!(body["messages"].as_array().unwrap().iter().any(|message| {
+            message["role"] == "tool"
+                && message["content"]
+                    .as_str()
+                    .is_some_and(|text| text.contains(expected))
+        }));
+    }
     let stale = turn(&runtime, chat.id, grant, true).await;
     let pending = serde_json::to_value(&stale.proposals[0]).unwrap();
     let stale_id = serde_json::from_value(pending["id"].clone()).unwrap();
