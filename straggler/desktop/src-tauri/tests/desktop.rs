@@ -1588,24 +1588,42 @@ async fn file_tool_context_benchmark_at_32k() {
 }
 
 async fn file_tool_benchmark_fixture(context: u32) -> (Fixture, Arc<Runtime>, Uuid, Uuid, PathBuf) {
+    let actions = serde_json::json!([["read_file", {"path":"benchmark.txt"}, "tool_calls"]]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(context, actions, false).await;
+    (fixture, runtime, chat, grant, folder.join("benchmark.txt"))
+}
+
+async fn file_tool_fixture(
+    context: u32,
+    actions: serde_json::Value,
+    parallel: bool,
+) -> (Fixture, Arc<Runtime>, Uuid, Uuid, PathBuf) {
     let mut fixture = Fixture::new();
     fixture
         .environment
         .variables
         .insert("TEST_CONTEXT".into(), context.to_string().into());
-    fixture.environment.variables.insert(
-        "TEST_FILE_TOOLS".into(),
-        serde_json::json!([["read_file", {"path":"benchmark.txt"}, "tool_calls"]])
-            .to_string()
-            .into(),
-    );
+    fixture
+        .environment
+        .variables
+        .insert("TEST_FILE_TOOLS".into(), actions.to_string().into());
+    fixture
+        .environment
+        .variables
+        .insert("TEST_BYTES_PER_TOKEN".into(), "2".into());
+    if parallel {
+        fixture
+            .environment
+            .variables
+            .insert("TEST_PARALLEL_TOOLS".into(), "1".into());
+    }
     let runtime = fixture.runtime();
     let chat = stored_chat(&runtime).id;
     let folder = fixture._directory.path().join("work");
     fs::create_dir(&folder).unwrap();
     let grant = runtime.connect_file_tools(chat, &folder).unwrap().grant_id;
     fixture.ready(&runtime).await;
-    (fixture, runtime, chat, grant, folder.join("benchmark.txt"))
+    (fixture, runtime, chat, grant, folder)
 }
 
 async fn file_tool_benchmark_request(
@@ -1614,18 +1632,173 @@ async fn file_tool_benchmark_request(
     chat: Uuid,
     grant: Uuid,
 ) -> serde_json::Value {
-    let mut turn = request(Uuid::new_v4(), "Read benchmark.txt.");
+    let turn = file_tool_request(chat, grant, "Read benchmark.txt.");
+    assert_eq!(
+        runtime.generate(turn, |_| Ok(())).await.unwrap(),
+        "complete"
+    );
+    serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap()
+}
+
+fn file_tool_request(chat: Uuid, grant: Uuid, prompt: &str) -> ChatRequest {
+    let mut turn = request(Uuid::new_v4(), prompt);
     turn.conversation_id = Some(chat);
     turn.file_tools = Some(straggler_desktop::file_tools::Access {
         grant_id: grant,
         write: false,
         execute: false,
     });
+    turn
+}
+
+fn tool_results(body: &serde_json::Value) -> Vec<(&str, String)> {
+    body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|message| message["role"] == "tool")
+        .map(|message| {
+            (
+                message["tool_call_id"].as_str().unwrap(),
+                message["content"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
+    use serde_json::{json, Value};
+    let actions = json!([{
+        "calls":[
+            ["list_files", {"depth":2}],
+            ["read_file", "{\"path\":"],
+            ["read_file", {"path":"benchmark.txt","start_line":2,"end_line":2}]
+        ],
+        "finish":"tool_calls"
+    }]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
+    fs::create_dir(folder.join("catalog")).unwrap();
+    fs::write(folder.join("catalog/note.txt"), "test").unwrap();
+    fs::write(
+        folder.join("benchmark.txt"),
+        format!("one\n{}\nthree\n", "é".repeat(2100)),
+    )
+    .unwrap();
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    assert_eq!(body["parallel_tool_calls"], true);
+    let results = tool_results(&body);
+    let ids: Vec<_> = results.iter().map(|(id, _)| *id).collect();
+    assert_eq!(ids, ["file_call_0_0", "file_call_0_1", "file_call_0_2"]);
+    let assistant = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["role"] == "assistant")
+        .unwrap();
+    assert_eq!(assistant["tool_calls"][1]["function"]["arguments"], "{}");
+    let list: Value = serde_json::from_str(&results[0].1).unwrap();
+    assert!(list["entries"]
+        .as_array()
+        .unwrap()
+        .contains(&json!({"name":"catalog/note.txt","directory":false,"bytes":4})));
+    let error: Value = serde_json::from_str(&results[1].1).unwrap();
+    assert_eq!(error["status"], "error");
+    let read: Value = serde_json::from_str(&results[2].1).unwrap();
+    assert_eq!(read["start_line"], 2);
+    assert_eq!(read["end_line"], 2);
+    assert_eq!(read["total_lines"], 3);
+    assert_eq!(read["partial_line"], true);
+    let text = read["text"].as_str().unwrap();
+    assert_eq!(text, format!("{} […]\n", "é".repeat(2000)));
+    assert_eq!(read["bytes"], text.len());
+}
+
+#[tokio::test]
+async fn file_tool_read_keeps_complete_results_and_compacts_only_under_pressure() {
+    use serde_json::{json, Value};
+    let actions = json!([
+        ["read_file", {"path":"benchmark.txt"}, "tool_calls"],
+        ["read_file", {"path":"more.txt"}, "tool_calls"]
+    ]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
+    let line = format!("{}\n", "a".repeat(59));
+    fs::write(folder.join("benchmark.txt"), line.repeat(300)).unwrap();
+    fs::write(folder.join("more.txt"), line.repeat(300)).unwrap();
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    let results = tool_results(&body);
+    assert_eq!(results.len(), 2);
+    for (_, result) in results {
+        let value: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(value["text"], line.repeat(300));
+        assert_eq!(value["next_line"], Value::Null);
+    }
+
+    fs::write(folder.join("benchmark.txt"), line.repeat(3000)).unwrap();
+    fs::write(folder.join("more.txt"), line.repeat(3000)).unwrap();
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    let results = tool_results(&body);
+    let first = &results[0].1;
+    assert!(
+        first.starts_with("[read benchmark.txt lines 1–"),
+        "{first:.100}"
+    );
+    let latest: Value = serde_json::from_str(&results[1].1).unwrap();
+    assert_eq!(latest["total_lines"], 3000);
+    assert!(latest["next_line"].is_number());
+    assert!(latest["hint"]
+        .as_str()
+        .unwrap()
+        .contains("Search with search_files"));
+    let turns = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
+    let before_compaction: Value =
+        serde_json::from_str(turns.lines().rev().nth(1).unwrap()).unwrap();
+    let first_page: Value = serde_json::from_str(&tool_results(&before_compaction)[0].1).unwrap();
+    assert!(first_page["hint"]
+        .as_str()
+        .unwrap()
+        .contains("Search with search_files"));
+    assert!(body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|message| message["tool_calls"][0]["id"] == "file_call_0_0"));
+}
+
+#[tokio::test]
+async fn file_tool_reasoning_exhaustion_reports_the_ranges_that_remain_unread() {
+    use serde_json::json;
+    let actions = json!([
+        ["read_file", {"path":"benchmark.txt","end_line":160}, "tool_calls"],
+        {"calls":[["read_file", {"path":"benchmark.txt","start_line":161}]],"finish":"tool_calls","reasoning":"x".repeat(80_000)}
+    ]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
+    fs::write(folder.join("benchmark.txt"), "sample\n".repeat(300)).unwrap();
+    let turn = file_tool_request(chat, grant, "Read benchmark.txt.");
+    let mut result = None;
     assert_eq!(
-        runtime.generate(turn, |_| Ok(())).await.unwrap(),
+        runtime
+            .generate(turn, |delta| {
+                if let Some(activity) = delta.file_tools {
+                    result = Some(activity);
+                }
+                Ok(())
+            })
+            .await
+            .unwrap(),
         "complete"
     );
-    serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap()
+    let progress = &result.unwrap().incomplete_reads[0];
+    assert_eq!((progress.read_lines, progress.total_lines), (160, 300));
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(body.get("tools").is_none());
+    let message = body["messages"].as_array().unwrap().last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(message.contains("which file ranges remain unread"));
+    assert!(message.contains("\"read_ranges\":[[1,160]]"));
+    assert!(message.contains("\"unread_ranges\":[[161,300]]"));
 }
 
 #[tokio::test]
@@ -1860,7 +2033,12 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
     let mut fixture = Fixture::new();
     fixture.environment.variables.insert(
         "TEST_FILE_TOOLS".into(),
-        serde_json::json!([["propose_create", {"path":"incomplete.txt","text":"Never publish"}, "length"]]).to_string().into(),
+        serde_json::json!([
+            ["propose_create", {"path":"incomplete.txt","text":"Never publish"}, "length"],
+            {"calls":[],"finish":"length"}
+        ])
+        .to_string()
+        .into(),
     );
     let runtime = fixture.runtime();
     let chat = stored_chat(&runtime);
@@ -1891,6 +2069,13 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
         "length"
     );
     assert!(fs::read_dir(folder).unwrap().next().is_none());
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let results = tool_results(&body);
+    assert_eq!(results.len(), 1);
+    let error: serde_json::Value = serde_json::from_str(&results[0].1).unwrap();
+    assert_eq!(error["status"], "error");
+    assert!(error["message"].as_str().unwrap().contains("incomplete"));
 }
 
 #[tokio::test]
