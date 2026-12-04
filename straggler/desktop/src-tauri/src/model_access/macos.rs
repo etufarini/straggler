@@ -12,10 +12,10 @@ use std::{
 
 const MAX_BOOKMARK_BYTES: u64 = 2 * 1024 * 1024;
 
-struct Scope(Retained<NSURL>);
+pub(crate) struct Scope(Retained<NSURL>);
 
 impl Scope {
-    fn resolve(bytes: &[u8]) -> Result<(Self, bool)> {
+    pub(crate) fn resolve(bytes: &[u8]) -> Result<(Self, bool)> {
         let data = NSData::with_bytes(bytes);
         let mut stale = Bool::NO;
         // The out parameter is valid for this synchronous Foundation call.
@@ -47,6 +47,16 @@ impl Scope {
         )
         .map(|data| data.to_vec())
         .map_err(|error| format!("Cannot keep model file or folder permission: {error}"))
+    }
+
+    pub(crate) fn directory_bookmark(path: &Path) -> Result<Vec<u8>> {
+        let resource = path
+            .to_str()
+            .ok_or("Choose a folder with a valid UTF-8 path.")?;
+        Self::bookmark(&NSURL::fileURLWithPath_isDirectory(
+            &NSString::from_str(resource),
+            true,
+        ))
     }
 }
 

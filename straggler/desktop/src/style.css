@@ -1729,7 +1729,7 @@ input[type='checkbox'] {
   background: var(--ui-raised-2);
 }
 .web-search-menu.is-on .composer-chip,
-.file-tool-menu .composer-chip[aria-pressed='true'] {
+.file-tool-menu:not(.is-unavailable) .composer-chip[aria-pressed='true'] {
   border-color: transparent;
   background:
     linear-gradient(var(--ui-chip-active), var(--ui-chip-active)) padding-box,
@@ -3869,7 +3869,7 @@ input:focus-visible {
 }
 
 /* Web search reuses the composer, reasoning and presence surfaces. */
-.web-search-menu.is-unavailable .composer-chip {
+:is(.web-search-menu, .file-tool-menu).is-unavailable .composer-chip {
   border-style: dashed;
   color: var(--ui-subtle);
 }
@@ -3878,13 +3878,148 @@ input:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.file-tool-menu .composer-popover label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
+.file-tool-popover {
+  display: grid;
+  gap: var(--ui-space-2);
+  width: min(352px, calc(100cqw - 22px));
+  padding: var(--ui-space-3);
+}
+.file-tool-popover .popover-header button {
+  min-width: 24px;
+  min-height: 24px;
 }
 .file-tool-folder,
+.file-tool-status {
+  display: flex;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2);
+  border-radius: var(--ui-radius);
+}
+.file-tool-folder {
+  align-items: center;
+  background: var(--ui-raised);
+  overflow-wrap: anywhere;
+}
+.file-tool-folder-icon {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: var(--ui-radius);
+  background: var(--ui-selected);
+  color: var(--ui-accent-text);
+}
+.file-tool-folder strong {
+  font-size: var(--ui-fs-body);
+}
+.file-tool-popover small,
+.file-tool-status p,
+.file-tool-permissions p,
+.file-tool-intro {
+  display: block;
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: var(--ui-fs-meta);
+}
+.file-tool-status {
+  align-items: flex-start;
+  padding-block: var(--ui-space-1);
+  border: 1px solid var(--ui-section-line);
+  background: var(--ui-info-surface);
+}
+.file-tool-status > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ui-accent-text);
+}
+.file-tool-status strong {
+  color: var(--ui-text-1);
+}
+.file-tool-read {
+  min-height: 28px;
+  padding-inline: var(--ui-space-2);
+}
+.file-tool-read label {
+  font-weight: var(--ui-fw-medium);
+}
+.file-tool-permissions {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.file-tool-permissions legend {
+  width: 100%;
+  padding: var(--ui-space-2) var(--ui-space-2) 0;
+  border-top: 1px solid var(--ui-section-line);
+  color: var(--ui-muted);
+  font-size: var(--ui-fs-meta);
+  font-weight: var(--ui-fw-strong);
+}
+.file-tool-permissions p {
+  padding: var(--ui-space-1) var(--ui-space-2);
+}
+.file-tool-choice {
+  display: grid;
+  /* Match the trailing column of the Read files switch. */
+  grid-template-columns: minmax(0, 1fr) 34px;
+  align-items: start;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius);
+}
+.file-tool-choice input {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  justify-self: center;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 1px solid var(--ui-subtle);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-field);
+}
+.file-tool-choice input:checked {
+  border-color: var(--ui-control-accent);
+  background: var(--ui-control-accent);
+}
+.file-tool-choice input:checked::after {
+  content: '';
+  width: 8px;
+  height: 5px;
+  border: solid var(--ui-deep);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+@media (forced-colors: active) {
+  .file-tool-choice input {
+    appearance: auto;
+  }
+  .file-tool-choice input:checked::after {
+    content: none;
+  }
+}
+.file-tool-choice:has(input:enabled):hover {
+  background: var(--ui-hover);
+  cursor: pointer;
+}
+.file-tool-choice:has(input:disabled) {
+  color: var(--ui-muted);
+}
+.file-tool-choice:has(input:disabled) small {
+  display: none;
+}
+.file-tool-actions {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  padding-top: var(--ui-space-2);
+  border-top: 1px solid var(--ui-section-line);
+}
 .file-tool-review code {
   overflow-wrap: anywhere;
 }

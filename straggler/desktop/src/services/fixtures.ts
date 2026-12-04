@@ -135,6 +135,8 @@ export function createFixture(scenario: Scenario) {
   let memoryFailureSeen = false;
   let generatingConversation: string | null = null;
   const fileGrants = new Map<string, { id: string; proposal?: FileToolPreview }>();
+  const folderKey = `${historyKey}-linked-folders`;
+  const linkedFolders: Record<string, string> = JSON.parse(localStorage.getItem(folderKey) || '{}');
   let temporary: { id: string; attachments: Map<string, Attachment> } | null = null;
   const downloadedModels: { path: string; label: string }[] = [];
   const huggingFace = createHuggingFaceFixture(configuration, (model) => {
@@ -296,12 +298,33 @@ export function createFixture(scenario: Scenario) {
       return projectFixture.invoke(command, args);
     switch (command) {
       case 'file_tools_connect': {
+        const chatId = String(args.chatId);
+        if (!history.some((chat) => chat.id === chatId)) {
+          const draft = args.draft as Conversation;
+          projectFixture.assertChatWritable(draft);
+          history.push(structuredClone(draft));
+          persistHistory();
+        }
+        linkedFolders[chatId] = 'sample-files';
+        localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         const grantId = crypto.randomUUID();
-        fileGrants.set(String(args.chatId), { id: grantId });
-        return { grantId, name: 'sample-files' };
+        fileGrants.set(chatId, { id: grantId });
+        return { grantId, name: linkedFolders[chatId] };
+      }
+      case 'file_tools_remembered':
+        return linkedFolders[String(args.chatId)] ?? null;
+      case 'file_tools_resume': {
+        const chatId = String(args.chatId);
+        const name = linkedFolders[chatId];
+        if (!name) throw new Error('Link a folder to this chat first.');
+        const grantId = crypto.randomUUID();
+        fileGrants.set(chatId, { id: grantId });
+        return { grantId, name };
       }
       case 'file_tools_disconnect':
         fileGrants.delete(String(args.chatId));
+        delete linkedFolders[String(args.chatId)];
+        localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         return null;
       case 'file_tools_review': {
         const grant = fileGrants.get(String(args.chatId));
@@ -763,6 +786,9 @@ export function createFixture(scenario: Scenario) {
           1,
         );
         persistHistory();
+        fileGrants.delete(String(args.id));
+        delete linkedFolders[String(args.id)];
+        localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         return;
       case 'temporary_begin':
         if (temporary) throw new Error('Leave the current temporary chat first.');
@@ -887,6 +913,15 @@ export function createFixture(scenario: Scenario) {
           delta.fileTools = {
             reads: ['example.txt'],
             proposals: grant.proposal ? [grant.proposal] : [],
+            ...(request.fileTools.execute && {
+              executions: [
+                {
+                  id: crypto.randomUUID(),
+                  program: '(module (func (export "run") (result i64) i64.const 42))',
+                  completed: true,
+                },
+              ],
+            }),
           };
         }
         const webResult = await webSearch.search(request, channel);

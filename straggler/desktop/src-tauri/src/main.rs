@@ -490,6 +490,7 @@ async fn server_details(
 async fn file_tools_connect(
     app: tauri::AppHandle,
     chat_id: Uuid,
+    draft: Option<Conversation>,
     state: State<'_, Application>,
 ) -> Result<Option<straggler_desktop::file_tools::Connection>> {
     use tauri_plugin_dialog::DialogExt;
@@ -500,7 +501,7 @@ async fn file_tools_connect(
         let selected = straggler_desktop::platform::models_picker::choose_directory(title).await?;
         return tauri::async_runtime::spawn_blocking(move || {
             selected
-                .map(|path| runtime.connect_file_tools(chat_id, &path))
+                .map(|path| runtime.link_file_tools(chat_id, &path, draft.as_ref()))
                 .transpose()
         })
         .await
@@ -513,7 +514,7 @@ async fn file_tools_connect(
             .blocking_pick_folder()
             .map(|selected| {
                 let path = selected.into_path().map_err(|error| error.to_string())?;
-                runtime.connect_file_tools(chat_id, &path)
+                runtime.link_file_tools(chat_id, &path, draft.as_ref())
             })
             .transpose()
     })
@@ -522,13 +523,35 @@ async fn file_tools_connect(
 }
 
 #[tauri::command]
+async fn file_tools_remembered(
+    chat_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<Option<String>> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.remembered_file_tool_folder(chat_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_resume(
+    chat_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::Connection> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.resume_file_tools(chat_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn file_tools_disconnect(
     chat_id: Uuid,
-    grant_id: Uuid,
+    grant_id: Option<Uuid>,
     state: State<'_, Application>,
 ) -> Result<()> {
     let runtime = runtime(&state)?;
-    tauri::async_runtime::spawn_blocking(move || runtime.disconnect_file_tools(chat_id, grant_id))
+    tauri::async_runtime::spawn_blocking(move || runtime.unlink_file_tools(chat_id, grant_id))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1107,6 +1130,8 @@ fn main() {
             server_status,
             server_details,
             file_tools_connect,
+            file_tools_remembered,
+            file_tools_resume,
             file_tools_disconnect,
             file_tools_review,
             generate,

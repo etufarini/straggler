@@ -1006,6 +1006,67 @@ fn stored_chat(runtime: &Runtime) -> straggler_desktop::history::Conversation {
     chat
 }
 
+#[test]
+fn linked_folders_require_a_fresh_grant_and_revalidate_saved_identity_after_restart() {
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    let chat = stored_chat(&runtime);
+    let other = stored_chat(&runtime);
+    let parent = fixture._directory.path();
+    let path = parent.join("work");
+    fs::create_dir(&path).unwrap();
+    let first = runtime.connect_file_tools(chat.id, &path).unwrap();
+    assert_eq!(runtime.remembered_file_tool_folder(other.id).unwrap(), None);
+    drop(runtime);
+
+    let runtime = fixture.runtime();
+    assert_eq!(
+        runtime
+            .remembered_file_tool_folder(chat.id)
+            .unwrap()
+            .as_deref(),
+        Some("work")
+    );
+    assert!(runtime
+        .disconnect_file_tools(chat.id, first.grant_id)
+        .is_err());
+    assert!(runtime.resume_file_tools(other.id).is_err());
+
+    let original = parent.join("original");
+    fs::rename(&path, &original).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(runtime.resume_file_tools(chat.id).is_err());
+    fs::remove_dir(&path).unwrap();
+    std::os::unix::fs::symlink(&original, &path).unwrap();
+    assert!(runtime.resume_file_tools(chat.id).is_err());
+    fs::remove_file(&path).unwrap();
+    fs::rename(&original, &path).unwrap();
+
+    let resumed = runtime.resume_file_tools(chat.id).unwrap();
+    assert_ne!(resumed.grant_id, first.grant_id);
+    assert!(runtime.unlink_file_tools(chat.id, None).is_err());
+    runtime
+        .disconnect_file_tools(chat.id, resumed.grant_id)
+        .unwrap();
+    drop(runtime);
+    let runtime = fixture.runtime();
+    assert_eq!(runtime.remembered_file_tool_folder(chat.id).unwrap(), None);
+    assert!(runtime.resume_file_tools(chat.id).is_err());
+
+    let record = fixture
+        .data
+        .join("conversations")
+        .join(chat.id.to_string())
+        .join("linked-folder.json");
+    fs::write(&record, "private-marker").unwrap();
+    let error = runtime.remembered_file_tool_folder(chat.id).unwrap_err();
+    assert!(!error.contains("private-marker"));
+    assert!(runtime.resume_file_tools(chat.id).is_err());
+    runtime.connect_file_tools(chat.id, &path).unwrap();
+    runtime.delete_conversation(chat.id).unwrap();
+    assert!(!record.exists());
+}
+
 #[tokio::test]
 async fn project_storage_and_generation_use_identity_and_immutable_request_snapshots() {
     let fixture = Fixture::new();
@@ -1453,6 +1514,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
         serde_json::json!([
             ["search_files", {"query":"pippo","path":"notes.txt"}, "tool_calls"],
             ["read_file", {"path":"notes.txt"}, "tool_calls"],
+            ["execute_wat", {"program":"(module (func (export \"run\") (result i64) i64.const 42))"}, "tool_calls"],
             ["propose_edit", {"path":"notes.txt","old_text":"pippo","new_text":"pluto","replace_all":true}, "tool_calls"]
         ]).to_string().into(),
     );
@@ -1479,10 +1541,10 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     ) -> straggler_desktop::file_tools::Activity {
         let mut turn = request(Uuid::new_v4(), "Replace every pippo with pluto.");
         turn.conversation_id = Some(chat);
-        turn.file_tools = Some(straggler_desktop::file_tools::Access {
-            grant_id: grant,
-            write,
-        });
+        // A client sending the earlier access shape leaves Execute off.
+        turn.file_tools = Some(
+            serde_json::from_value(serde_json::json!({"grantId": grant, "write": write})).unwrap(),
+        );
         let mut activity = None;
         assert_eq!(
             runtime
@@ -1502,16 +1564,19 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     let read = turn(&runtime, chat.id, grant, false).await;
     assert_eq!(read.reads, ["notes.txt"]);
     assert!(read.proposals.is_empty());
+    assert!(read.executions.is_empty());
     let body: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
     assert_eq!(body["parallel_tool_calls"], false);
     assert_eq!(body["tools"].as_array().unwrap().len(), 3);
-    assert!(body["messages"].as_array().unwrap().iter().any(|message| {
-        message["role"] == "tool"
-            && message["content"]
-                .as_str()
-                .is_some_and(|text| text.contains("Write is off"))
-    }));
+    for expected in ["Write is off", "Execute is off"] {
+        assert!(body["messages"].as_array().unwrap().iter().any(|message| {
+            message["role"] == "tool"
+                && message["content"]
+                    .as_str()
+                    .is_some_and(|text| text.contains(expected))
+        }));
+    }
     let stale = turn(&runtime, chat.id, grant, true).await;
     let pending = serde_json::to_value(&stale.proposals[0]).unwrap();
     let stale_id = serde_json::from_value(pending["id"].clone()).unwrap();
@@ -1546,6 +1611,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     rejected.file_tools = Some(straggler_desktop::file_tools::Access {
         grant_id: grant,
         write: false,
+        execute: false,
     });
     let error = runtime.generate(rejected, |_| Ok(())).await.unwrap_err();
     assert!(error.starts_with("File tool request failed"));
@@ -1570,6 +1636,104 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
 }
 
 #[tokio::test]
+async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the_answer() {
+    let mut fixture = Fixture::new();
+    let echo = r#"(module (memory (export "memory") 1)
+        (global (export "output_ptr") i32 (i32.const 0))
+        (func (export "run") (param i32) (result i64) local.get 0 i64.extend_i32_u))"#;
+    let trap = r#"(module (func (export "run") (result i64) unreachable))"#;
+    fixture.environment.variables.insert(
+        "TEST_FILE_TOOLS".into(),
+        serde_json::json!([
+            ["execute_wat", {"program":echo,"input_path":"notes.txt"}, "tool_calls"],
+            ["execute_wat", {"program":echo,"input_path":"../outside.txt"}, "tool_calls"],
+            ["execute_wat", {"program":trap}, "tool_calls"],
+            ["execute_wat", {"program":trap}, "tool_calls"],
+            ["execute_wat", {"program":trap}, "tool_calls"],
+            ["propose_create", {"path":"unexpected.txt","text":"Never publish"}, "tool_calls"]
+        ])
+        .to_string()
+        .into(),
+    );
+    let runtime = fixture.runtime();
+    let chat = stored_chat(&runtime);
+    let folder = fixture._directory.path().join("work");
+    fs::create_dir(&folder).unwrap();
+    let input = "caffè";
+    fs::write(folder.join("notes.txt"), input).unwrap();
+    fs::write(
+        fixture._directory.path().join("outside.txt"),
+        "outside-secret",
+    )
+    .unwrap();
+    let grant = runtime
+        .connect_file_tools(chat.id, &folder)
+        .unwrap()
+        .grant_id;
+    fixture.ready(&runtime).await;
+
+    let mut turn = request(Uuid::new_v4(), "Read and analyze notes.txt");
+    turn.conversation_id = Some(chat.id);
+    turn.file_tools = Some(straggler_desktop::file_tools::Access {
+        grant_id: grant,
+        write: false,
+        execute: true,
+    });
+    let mut runs = Vec::new();
+    let mut activity = None;
+    assert_eq!(
+        runtime
+            .generate(turn, |delta| {
+                if let Some(value) = delta.file_tools {
+                    if delta.content.is_empty() {
+                        runs.push(value.executions.len());
+                    }
+                    activity = Some(value);
+                }
+                Ok(())
+            })
+            .await
+            .unwrap(),
+        "complete"
+    );
+    assert_eq!(runs, [0, 1, 2, 3, 3]);
+    let activity = activity.unwrap();
+    assert_eq!(activity.reads, ["notes.txt"]);
+    assert!(activity.proposals.is_empty());
+    let runs = serde_json::to_value(activity.executions).unwrap();
+    assert_eq!(runs[0]["inputPath"], "notes.txt");
+    assert_eq!(runs[0]["completed"], true);
+    assert_eq!(runs[1]["completed"], false);
+    assert!(!runs.to_string().contains("outside.txt"));
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let tools = body["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 4);
+    assert_eq!(tools[3]["function"]["name"], "execute_wat");
+    let results: Vec<serde_json::Value> = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|message| message["role"] == "tool")
+        .map(|message| serde_json::from_str(message["content"].as_str().unwrap()).unwrap())
+        .collect();
+    assert_eq!(results[0]["text"], input);
+    assert_eq!(results[1]["status"], "error");
+    assert!(!results[1].to_string().contains("outside-secret"));
+    assert!(results[2]["message"].as_str().unwrap().contains("trapped"));
+    assert!(results[4]["message"]
+        .as_str()
+        .unwrap()
+        .contains("three program runs"));
+    assert!(results[5]["message"]
+        .as_str()
+        .unwrap()
+        .contains("Write is off"));
+    assert_eq!(fs::read_to_string(folder.join("notes.txt")).unwrap(), input);
+    assert!(!folder.join("unexpected.txt").exists());
+}
+
+#[tokio::test]
 async fn incomplete_streamed_edits_produce_no_reviewable_change() {
     let mut fixture = Fixture::new();
     fixture.environment.variables.insert(
@@ -1590,6 +1754,7 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
     turn.file_tools = Some(straggler_desktop::file_tools::Access {
         grant_id: grant,
         write: true,
+        execute: false,
     });
     assert_eq!(
         runtime

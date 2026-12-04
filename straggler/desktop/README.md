@@ -267,7 +267,18 @@ fixture. It advertises tool support and streams each configured function name
 and JSON argument object in fragments. The fixture sequence specifies each
 function, arguments and finish reason. Tests use temporary folders for path
 isolation, proposal review, stale originals and interrupted tool calls. The
-browser fixture simulates a picker and review in memory. It uses no host files.
+Execute tests also cover the Wasmi guest boundary and send a real WAT tool call
+through the local fixture. The browser fixture simulates a picker, review and
+execution activity in memory. It uses no host files.
+
+The `execute_wat` tool accepts a WAT module with up to 4 KiB of source and an
+optional `input_path` relative to the granted folder. Export `run` with an
+`i64` result. For a file input, also export `memory` and give `run` an `i32`
+parameter for the UTF-8 byte count. The file is copied into linear memory at
+address 0 before calling `run`. A program can export an `i32` global
+`output_ptr` to return UTF-8 from memory, in which case `run` returns the
+output byte count. The runtime validates that range and clips its text result
+to at most 2 KiB and the remaining context budget.
 
 ## Optional visual diagnostics
 
