@@ -176,7 +176,15 @@ export function useConversation(
   useEffect(() => setSummaryError(null), [chat.id]);
   const [webSearchOn, setWebSearchOn] = useState(false);
   const [temporaryId, setTemporaryId] = useState<string | null>(null);
-  const fileTools = useFileTools(chat.id, () => setWebSearchOn(false));
+  const fileTools = useFileTools(
+    chat,
+    conversations.some((value) => value.id === chat.id),
+    (draft) =>
+      setConversations((values) =>
+        values.some((value) => value.id === draft.id) ? values : [draft, ...values],
+      ),
+    () => setWebSearchOn(false),
+  );
   const fileToolUnavailable = temporaryId
     ? 'File tools are available in regular chats.'
     : cloud

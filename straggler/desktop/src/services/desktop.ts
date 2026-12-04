@@ -59,6 +59,8 @@ export type DesktopCommand =
   | 'web_search_status'
   | 'web_search_key_save'
   | 'file_tools_connect'
+  | 'file_tools_remembered'
+  | 'file_tools_resume'
   | 'file_tools_disconnect'
   | 'file_tools_review'
   | 'open_web_url'
@@ -339,8 +341,11 @@ export const projectService = {
 };
 
 export const fileToolService = {
-  connect: (chatId: string) => invoke<FileToolConnection | null>('file_tools_connect', { chatId }),
-  disconnect: (chatId: string, grantId: string) =>
+  connect: (chatId: string, draft?: Conversation) =>
+    invoke<FileToolConnection | null>('file_tools_connect', { chatId, draft }),
+  remembered: (chatId: string) => invoke<string | null>('file_tools_remembered', { chatId }),
+  resume: (chatId: string) => invoke<FileToolConnection>('file_tools_resume', { chatId }),
+  disconnect: (chatId: string, grantId?: string) =>
     invoke('file_tools_disconnect', { chatId, grantId }),
   review: (chatId: string, grantId: string, proposalId: string, apply: boolean) =>
     invoke('file_tools_review', { chatId, grantId, proposalId, apply }),

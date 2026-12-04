@@ -7,6 +7,8 @@ compile_error!("The app-store feature is only supported on macOS.");
 mod macos;
 #[cfg(all(feature = "app-store", target_os = "macos"))]
 pub use macos::ModelAccess;
+#[cfg(all(feature = "app-store", target_os = "macos"))]
+pub(crate) use macos::Scope;
 
 #[cfg(not(feature = "app-store"))]
 #[derive(Default)]

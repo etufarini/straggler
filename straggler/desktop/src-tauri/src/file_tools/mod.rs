@@ -1,11 +1,18 @@
 mod execute;
 mod folder;
+mod remembered;
 
-use crate::{Result, Runtime};
+use crate::{history::Conversation, Result, Runtime};
 use folder::{Folder, Kind, Version, Walk};
+use remembered::RememberedFolder;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -93,12 +100,42 @@ struct Grant {
     id: Uuid,
     folder: Arc<Folder>,
     proposals: Vec<Pending>,
+    #[cfg(feature = "app-store")]
+    _scope: Option<crate::model_access::Scope>,
 }
 
 #[derive(Default)]
 pub(crate) struct Grants(HashMap<Uuid, Grant>);
 
 impl Grants {
+    fn ensure_capacity(&self, chat: Uuid) -> Result<()> {
+        if self.0.len() >= MAX_GRANTS && !self.0.contains_key(&chat) {
+            return Err("Unlink an existing folder before linking another.".into());
+        }
+        Ok(())
+    }
+
+    fn insert(
+        &mut self,
+        chat: Uuid,
+        folder: Folder,
+        name: String,
+        #[cfg(feature = "app-store")] scope: Option<crate::model_access::Scope>,
+    ) -> Connection {
+        let grant_id = Uuid::new_v4();
+        self.0.insert(
+            chat,
+            Grant {
+                id: grant_id,
+                folder: Arc::new(folder),
+                proposals: Vec::new(),
+                #[cfg(feature = "app-store")]
+                _scope: scope,
+            },
+        );
+        Connection { grant_id, name }
+    }
+
     pub fn clear_proposals(&mut self, chat: Uuid) {
         if let Some(grant) = self.0.get_mut(&chat) {
             grant.proposals.clear();
@@ -115,7 +152,150 @@ impl Grants {
 
 impl Runtime {
     pub fn connect_file_tools(&self, chat: Uuid, path: &Path) -> Result<Connection> {
+        self.link_file_tools(chat, path, None)
+    }
+
+    pub fn link_file_tools(
+        &self,
+        chat: Uuid,
+        path: &Path,
+        draft: Option<&Conversation>,
+    ) -> Result<Connection> {
         let _active = self.idle_file_tools()?;
+        self.ensure_file_tool_chat(chat)?;
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        self.history.recover()?;
+        let chat_file = self.history.directory.join(format!("{chat}.json"));
+        let draft = if chat_file.try_exists().map_err(|error| error.to_string())? {
+            self.history
+                .ensure_writable(&self.history.read_one(chat)?)?;
+            None
+        } else {
+            let draft = draft
+                .filter(|value| {
+                    value.id == chat && value.messages.is_empty() && value.attachments.is_empty()
+                })
+                .ok_or("Save this chat before linking a folder.")?;
+            crate::history::validate(draft)?;
+            self.history.ensure_writable(draft)?;
+            Some(draft)
+        };
+        let mut grants = self.file_tools.lock().map_err(|error| error.to_string())?;
+        grants.ensure_capacity(chat)?;
+        let (folder, name) = self.open_file_tool_folder(path)?;
+        let record = RememberedFolder::from_folder(&folder)?;
+        if let Some(draft) = draft {
+            self.history.write(draft, true)?;
+        }
+        if let Err(error) = record.save(&self.file_tool_directory(chat)) {
+            if draft.is_some() {
+                fs::remove_file(chat_file).map_err(|cleanup| {
+                    format!("{error} Cannot remove the new empty chat: {cleanup}")
+                })?;
+            }
+            return Err(error);
+        }
+        Ok(grants.insert(
+            chat,
+            folder,
+            name,
+            #[cfg(feature = "app-store")]
+            None,
+        ))
+    }
+
+    pub fn remembered_file_tool_folder(&self, chat: Uuid) -> Result<Option<String>> {
+        self.ensure_file_tool_chat(chat)?;
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        self.history.recover()?;
+        let Some(record) = RememberedFolder::load(&self.file_tool_directory(chat))? else {
+            return Ok(None);
+        };
+        self.history.read_one(chat)?;
+        Ok(Some(record.name()?.to_owned()))
+    }
+
+    pub fn resume_file_tools(&self, chat: Uuid) -> Result<Connection> {
+        let _active = self.idle_file_tools()?;
+        self.ensure_file_tool_chat(chat)?;
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        self.history.recover()?;
+        self.history
+            .ensure_writable(&self.history.read_one(chat)?)?;
+        let mut grants = self.file_tools.lock().map_err(|error| error.to_string())?;
+        grants.ensure_capacity(chat)?;
+        let record = RememberedFolder::load(&self.file_tool_directory(chat))?
+            .ok_or("Link a folder to this chat first.")?;
+        #[cfg(feature = "app-store")]
+        let scope = record.start_scope()?;
+        let (folder, name) = self
+            .open_file_tool_folder(record.path())
+            .map_err(|error| format!("Link the remembered folder again. {error}"))?;
+        if !record.matches(&folder) {
+            return Err("The remembered folder has changed. Link it again to continue.".into());
+        }
+        Ok(grants.insert(
+            chat,
+            folder,
+            name,
+            #[cfg(feature = "app-store")]
+            Some(scope),
+        ))
+    }
+
+    fn open_file_tool_folder(&self, path: &Path) -> Result<(Folder, String)> {
+        let protected = self
+            .history
+            .directory
+            .parent()
+            .ok_or("App storage is unavailable.")?;
+        let environment = &self.native.store.environment;
+        Folder::open(
+            path,
+            &environment.home,
+            &[protected, &environment.config, &environment.data],
+        )
+    }
+
+    pub fn disconnect_file_tools(&self, chat: Uuid, grant_id: Uuid) -> Result<()> {
+        self.unlink_file_tools(chat, Some(grant_id))
+    }
+
+    pub fn unlink_file_tools(&self, chat: Uuid, grant_id: Option<Uuid>) -> Result<()> {
+        let _active = self.idle_file_tools()?;
+        self.ensure_file_tool_chat(chat)?;
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        self.history.recover()?;
+        self.history
+            .ensure_writable(&self.history.read_one(chat)?)?;
+        let mut grants = self.file_tools.lock().map_err(|error| error.to_string())?;
+        if let Some(grant_id) = grant_id {
+            grants.get(chat, grant_id)?;
+        } else if grants.0.contains_key(&chat) {
+            return Err("Reopen Tools before unlinking this folder.".into());
+        }
+        RememberedFolder::remove(&self.file_tool_directory(chat))?;
+        grants.0.remove(&chat);
+        Ok(())
+    }
+
+    fn ensure_file_tool_chat(&self, chat: Uuid) -> Result<()> {
         if chat.is_nil()
             || self
                 .temporary
@@ -125,39 +305,11 @@ impl Runtime {
         {
             return Err("File tools are available in regular chats.".into());
         }
-        let mut grants = self.file_tools.lock().map_err(|error| error.to_string())?;
-        if grants.0.len() >= MAX_GRANTS && !grants.0.contains_key(&chat) {
-            return Err("Disconnect an existing folder before connecting another.".into());
-        }
-        let protected = self
-            .history
-            .directory
-            .parent()
-            .ok_or("App storage is unavailable.")?;
-        let environment = &self.native.store.environment;
-        let (folder, name) = Folder::open(
-            path,
-            &environment.home,
-            &[protected, &environment.config, &environment.data],
-        )?;
-        let grant_id = Uuid::new_v4();
-        grants.0.insert(
-            chat,
-            Grant {
-                id: grant_id,
-                folder: Arc::new(folder),
-                proposals: Vec::new(),
-            },
-        );
-        Ok(Connection { grant_id, name })
+        Ok(())
     }
 
-    pub fn disconnect_file_tools(&self, chat: Uuid, grant_id: Uuid) -> Result<()> {
-        let _active = self.idle_file_tools()?;
-        let mut grants = self.file_tools.lock().map_err(|error| error.to_string())?;
-        grants.get(chat, grant_id)?;
-        grants.0.remove(&chat);
-        Ok(())
+    fn file_tool_directory(&self, chat: Uuid) -> PathBuf {
+        self.history.directory.join(chat.to_string())
     }
 
     pub fn review_file_tool_edit(
