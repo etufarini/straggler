@@ -28,7 +28,7 @@ impl Runtime {
             file_tools: Some(file_tools::Activity::default()),
             ..Default::default()
         })?;
-        let schema = file_tools::schemas(access.write);
+        let schema = file_tools::schemas(access);
         let prompt_tokens = self
             .prompt_tokens(request.messages.clone())
             .await
@@ -70,6 +70,7 @@ impl Runtime {
         body["tools"] = schema;
         body["parallel_tool_calls"] = json!(false);
 
+        let mut reported_executions = 0;
         for round in 0..=MAX_ROUNDS {
             let allow_calls = round < MAX_ROUNDS && budget >= 512;
             if !allow_calls {
@@ -112,6 +113,13 @@ impl Runtime {
             .await
             .map_err(|_| "The file tool could not finish.")?;
             turn = next_turn;
+            if let Some(activity) = turn.execution_activity_since(reported_executions) {
+                reported_executions = activity.executions.len();
+                emit(stream::Delta {
+                    file_tools: Some(activity),
+                    ..Default::default()
+                })?;
+            }
             budget = budget.saturating_sub(output.len() + 128);
             messages.push(json!({"role":"tool","tool_call_id":ids[0],"content":output}));
         }
