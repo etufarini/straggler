@@ -2,7 +2,7 @@ import { settingsSection } from './settings';
 import { expect, test } from '@playwright/test';
 import { contrastRatio } from '../designColors';
 
-test('text, primary actions, links and focus meet AA on the actual theme surfaces', async ({
+test('text, primary actions, links and focus meet AA on the actual theme surfaces @smoke', async ({
   page,
 }) => {
   await page.goto('/?scenario=web-normal');
@@ -196,7 +196,7 @@ test('destructive confirmation retains AA text contrast while hovered', async ({
   }
 });
 
-test('Overview, unified settings and configuration management retain named targets and keyboard focus', async ({
+test('Overview, unified settings and configuration management retain named targets and keyboard focus @smoke', async ({
   page,
 }) => {
   await page.goto('/?scenario=normal');

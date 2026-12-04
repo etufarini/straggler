@@ -26,11 +26,12 @@ printf '%s\n' "$*" >> "$TEST_TOOL_LOG"
                    if not key.startswith(('STRAGGLER_', 'MIR_', 'LLAMA_', 'XDG_'))}
     environment.update(HOME=str(work), PATH=str(commands),
                        TEST_TOOL_LOG=str(work/'commands'))
-    for suite, forbidden in (
-        ('frontend', 'cargo'),
-        ('browser', 'cargo'),
-        ('browser-platform', 'cargo'),
-        ('runtime', 'npm'),
+    for suite, forbidden, expected_command in (
+        ('frontend', 'cargo', None),
+        ('browser', 'cargo', 'run test:e2e'),
+        ('browser-smoke', 'cargo', 'run test:e2e -- --grep @smoke|@platform'),
+        ('browser-platform', 'cargo', 'run test:e2e -- --grep @platform'),
+        ('runtime', 'npm', None),
     ):
         (commands/forbidden).rename(work/forbidden)
         result = subprocess.run([str(interpreter), str(root/'tests/run.sh'), suite],
@@ -38,9 +39,10 @@ printf '%s\n' "$*" >> "$TEST_TOOL_LOG"
                                 capture_output=True, text=True, timeout=15)
         assert result.returncode == 0, (suite, result.stdout, result.stderr)
         assert (work/'commands').is_file(), f'{suite} did not run checks'
-        assert (work/'commands').read_text().strip(), f'{suite} did not run checks'
-        if suite == 'browser-platform':
-            assert (work/'commands').read_text().strip() == 'run test:e2e -- --grep @platform'
+        issued_commands = (work/'commands').read_text().strip()
+        assert issued_commands, f'{suite} did not run checks'
+        if expected_command is not None:
+            assert issued_commands == expected_command, (suite, issued_commands)
         (work/'commands').unlink()
         (work/forbidden).rename(commands/forbidden)
     result = subprocess.run([str(interpreter), str(root/'tests/run.sh'), 'unknown-suite'],

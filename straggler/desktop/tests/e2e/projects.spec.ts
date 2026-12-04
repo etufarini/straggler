@@ -700,7 +700,7 @@ test('DIALOG-07 keeps chats by default and restores their own prompts without ex
   await expect(control(page, 'button-undo')).toHaveCount(0);
 });
 
-test('DIALOG-07 deletes member chats only after selecting the explicit destructive option', async ({
+test('DIALOG-07 deletes member chats only after selecting the explicit destructive option @smoke', async ({
   page,
 }) => {
   await seed(page);

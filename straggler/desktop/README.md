@@ -71,7 +71,8 @@ bash straggler/tests/run.sh frontend
 | `frontend` | Formatting, lint, types, production assets and unit contracts | Node/npm and `npm ci` |
 | `runtime` | Rust formatting, Clippy, runtime tests and macOS sandbox boundaries | Rust with rustfmt/Clippy, Python and the host linker; no npm or native GUI libraries |
 | `browser` | Shared renderer interactions with WebKit | Node/npm, `npm ci`, Playwright WebKit and its system dependencies |
-| `browser-platform` | Keyboard, IME and focus regressions tagged `@platform` | Same setup as `browser`; repeated on macOS in CI |
+| `browser-smoke` | Essential renderer interactions tagged `@smoke` plus `@platform` cases | Same setup as `browser` |
+| `browser-platform` | Keyboard, IME and focus regressions tagged `@platform` | Same setup as `browser` |
 | `desktop` | Frontend, runtime and browser suites | Combined prerequisites for those three suites |
 | `isolation` | Compile the native desktop with only shared and host-platform inputs | Rust, Python and the host Tauri development dependencies |
 | `native` | Isolation, desktop Clippy and the actual native window | Native app setup, Python and a display or headless Linux tools |
@@ -95,16 +96,11 @@ repository root:
 STRAGGLER_TEST_BROWSER=chromium bash straggler/tests/run.sh browser
 ```
 
-CI uses three jobs: shared checks, frontend and browser interactions on Linux;
-Rust/runtime and native-window checks on Linux; and the equivalent native checks
-plus `browser-platform` on macOS. The latter repeats only the interactions that
-need host keyboard/focus coverage. Use `bash straggler/tests/run.sh browser-platform`
-to run that subset locally. Browser failures retain screenshots, traces and a JSON
-report in `test-results/browser/`; no automatic test retries are used.
-
-The shared Linux browser job uses two workers; macOS platform checks keep one.
-Set `STRAGGLER_TEST_WORKERS=1` or `2` to choose either locally. The same tests and
-assertions run at both settings; the control changes only concurrency.
+The [guide](../docs/guide.md#run-the-checks) describes when CI runs each suite and
+how to review its cost. Browser failures retain screenshots, traces and a JSON
+report in `test-results/browser/`. Automatic retries are disabled. The Linux
+browser job uses two workers and the macOS platform suite uses one. Set
+`STRAGGLER_TEST_WORKERS=1` or `2` to choose either locally.
 
 Keep shared behavior at its cheapest effective level. Composer/top-bar checks use
 representative layouts and measured density boundaries instead of multiplying

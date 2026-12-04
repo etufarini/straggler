@@ -69,7 +69,7 @@ test('CHAT-10 can attach before the first message; CHAT-15 sorts files and expos
   await expect(page.locator('.type-pdf')).toHaveCount(0);
 });
 
-test('CHAT-02 includes attachment blocks in every request and Context includes their text', async ({
+test('CHAT-02 includes attachment blocks in every request and Context includes their text @smoke', async ({
   page,
 }) => {
   await ready(page);
@@ -199,7 +199,9 @@ test('reading rows serialize request options and persist attachment-only chat op
   );
 });
 
-test('context overflow blocks Send, keeps input and never sends generation', async ({ page }) => {
+test('context overflow blocks Send, keeps input and never sends generation @smoke', async ({
+  page,
+}) => {
   await ready(page);
   await choose(page, ['/fixture/notes.txt']);
   await expect(page.locator('.file-row.is-ready')).toHaveCount(1);
