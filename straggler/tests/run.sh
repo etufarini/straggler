@@ -9,8 +9,8 @@ if (( $# > 1 )); then
     exit 1
 fi
 case "$suite" in
-    common|frontend|runtime|browser|browser-platform|desktop|isolation|native|packaging|all) ;;
-    *) printf 'Usage: bash straggler/tests/run.sh [common|frontend|runtime|browser|browser-platform|desktop|isolation|native|packaging|all]\n' >&2; exit 1 ;;
+    common|frontend|runtime|browser|browser-smoke|browser-platform|desktop|isolation|native|packaging|all) ;;
+    *) printf 'Usage: bash straggler/tests/run.sh [common|frontend|runtime|browser|browser-smoke|browser-platform|desktop|isolation|native|packaging|all]\n' >&2; exit 1 ;;
 esac
 cd -- "$desktop"
 
@@ -66,14 +66,20 @@ if [[ "$suite" == runtime || "$suite" == desktop || "$suite" == all ]]; then
         cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --features app-store --test store_distribution
     fi
 fi
-if [[ "$suite" == browser || "$suite" == desktop || "$suite" == all ]]; then
-    require_tools npm
-    npm run test:e2e
-fi
-if [[ "$suite" == browser-platform ]]; then
-    require_tools npm
-    npm run test:e2e -- --grep @platform
-fi
+case "$suite" in
+    browser|desktop|all)
+        require_tools npm
+        npm run test:e2e
+        ;;
+    browser-smoke)
+        require_tools npm
+        npm run test:e2e -- --grep '@smoke|@platform'
+        ;;
+    browser-platform)
+        require_tools npm
+        npm run test:e2e -- --grep @platform
+        ;;
+esac
 if [[ "$suite" == isolation ]]; then
     require_tools cargo python3
     python3 -I tests/test_desktop_isolation.py

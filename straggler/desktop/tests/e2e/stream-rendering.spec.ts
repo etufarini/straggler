@@ -54,7 +54,7 @@ async function prepare(page: Page, scenario: string) {
     .not.toBeNull();
 }
 
-test('a burst of deltas paints together and the final snapshot cancels queued paints', async ({
+test('a burst of deltas paints together and the final snapshot cancels queued paints @smoke', async ({
   page,
 }) => {
   await prepare(page, 'burst-stream');

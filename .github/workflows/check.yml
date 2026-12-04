@@ -54,7 +54,13 @@ jobs:
       - name: Browser dependencies
         working-directory: straggler/desktop
         run: npx playwright install --with-deps webkit
-      - name: Shared browser interactions
+      - name: Essential browser interactions
+        if: github.event_name == 'pull_request'
+        env:
+          STRAGGLER_TEST_WORKERS: "2"
+        run: bash straggler/tests/run.sh browser-smoke
+      - name: Full browser regression suite
+        if: github.event_name != 'pull_request'
         env:
           STRAGGLER_TEST_WORKERS: "2"
         run: bash straggler/tests/run.sh browser
@@ -67,6 +73,8 @@ jobs:
           if-no-files-found: warn
   check:
     name: Runtime and native GUI on ${{ matrix.os }}
+    # Pull requests and manual runs cover both native platforms before merging.
+    if: github.event_name != 'push'
     strategy:
       fail-fast: false
       matrix:
