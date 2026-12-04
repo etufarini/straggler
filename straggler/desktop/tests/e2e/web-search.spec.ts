@@ -24,7 +24,7 @@ async function send(page: Page, text: string) {
   await expect(page.getByRole('button', { name: 'Stop response', exact: true })).toHaveCount(0);
 }
 
-test('search defaults off across startup, key saving, send, new chat, switching and reopen', async ({
+test('search defaults off across startup, key saving, send, new chat, switching and reopen @smoke', async ({
   page,
 }) => {
   await ready(page, 'web-no-key');

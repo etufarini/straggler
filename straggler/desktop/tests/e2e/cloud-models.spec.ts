@@ -42,7 +42,7 @@ test('setup verifies explicitly, rejected replacement preserves the key and only
   );
 });
 
-test('first send requires Continue, Cancel keeps the draft, cloud works without a local server and consent persists', async ({
+test('first send requires Continue, Cancel keeps the draft, cloud works without a local server and consent persists @smoke', async ({
   page,
 }) => {
   await page.goto('/?scenario=cloud-ready');

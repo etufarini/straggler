@@ -60,7 +60,7 @@ test('canceling import leaves history empty, and a failed create does not open a
   expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-normal'))).toBeNull();
 });
 
-test('invalid import preserves generation; a valid import stops and saves its partial response before opening', async ({
+test('invalid import preserves generation; a valid import stops and saves its partial response before opening @smoke', async ({
   page,
 }) => {
   await page.goto('/?scenario=cancel');
