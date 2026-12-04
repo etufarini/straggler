@@ -486,7 +486,7 @@ formats.
 
 ## Working with files and projects
 
-### Read and edit a linked folder
+### Read, edit and run calculations in a linked folder
 
 In a regular chat, load a local model whose chat template supports tools. Open
 **Tools** in the message bar and select **Connect folder…**. **Read** enables
@@ -502,6 +502,19 @@ since the preview, ask for a new proposal. **Write** turns off after sending,
 and pending changes expire when you send another message in that chat.
 If another editor prevents recovery during **Apply**, Straggler reports the
 sibling file that retains the displaced version.
+
+Select **Execute for the next message** to run small calculations or analyze one
+linked text file. For example, ask “Use Execute to count the rows in
+`sales.csv`.” The local model generates a WebAssembly text program (WAT).
+Expand the execution entry in the chat to see the program and its input file.
+Execute turns off after sending. It can be enabled independently of Write.
+
+Each program runs in fresh memory with limits on source size, memory,
+computation and output. It has no imports, shell, direct filesystem access,
+network access or environment variables. Straggler can copy one linked file
+into the program's memory. Its output goes back to the local model. To save a
+result, enable **Write for the next message** as well and review the proposed
+file in the chat. Program activity is kept in memory for the current response.
 
 File tools support visible UTF-8 text files up to 256 KiB. They skip links,
 special files and protected paths. They can create a file within an existing

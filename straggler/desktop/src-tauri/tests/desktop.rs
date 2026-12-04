@@ -1575,6 +1575,104 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
 }
 
 #[tokio::test]
+async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the_answer() {
+    let mut fixture = Fixture::new();
+    let echo = r#"(module (memory (export "memory") 1)
+        (global (export "output_ptr") i32 (i32.const 0))
+        (func (export "run") (param i32) (result i64) local.get 0 i64.extend_i32_u))"#;
+    let trap = r#"(module (func (export "run") (result i64) unreachable))"#;
+    fixture.environment.variables.insert(
+        "TEST_FILE_TOOLS".into(),
+        serde_json::json!([
+            ["execute_wat", {"program":echo,"input_path":"notes.txt"}, "tool_calls"],
+            ["execute_wat", {"program":echo,"input_path":"../outside.txt"}, "tool_calls"],
+            ["execute_wat", {"program":trap}, "tool_calls"],
+            ["execute_wat", {"program":trap}, "tool_calls"],
+            ["execute_wat", {"program":trap}, "tool_calls"],
+            ["propose_create", {"path":"unexpected.txt","text":"Never publish"}, "tool_calls"]
+        ])
+        .to_string()
+        .into(),
+    );
+    let runtime = fixture.runtime();
+    let chat = stored_chat(&runtime);
+    let folder = fixture._directory.path().join("work");
+    fs::create_dir(&folder).unwrap();
+    let input = "caffè";
+    fs::write(folder.join("notes.txt"), input).unwrap();
+    fs::write(
+        fixture._directory.path().join("outside.txt"),
+        "outside-secret",
+    )
+    .unwrap();
+    let grant = runtime
+        .connect_file_tools(chat.id, &folder)
+        .unwrap()
+        .grant_id;
+    fixture.ready(&runtime).await;
+
+    let mut turn = request(Uuid::new_v4(), "Read and analyze notes.txt");
+    turn.conversation_id = Some(chat.id);
+    turn.file_tools = Some(straggler_desktop::file_tools::Access {
+        grant_id: grant,
+        write: false,
+        execute: true,
+    });
+    let mut runs = Vec::new();
+    let mut activity = None;
+    assert_eq!(
+        runtime
+            .generate(turn, |delta| {
+                if let Some(value) = delta.file_tools {
+                    if delta.content.is_empty() {
+                        runs.push(value.executions.len());
+                    }
+                    activity = Some(value);
+                }
+                Ok(())
+            })
+            .await
+            .unwrap(),
+        "complete"
+    );
+    assert_eq!(runs, [0, 1, 2, 3, 3]);
+    let activity = activity.unwrap();
+    assert_eq!(activity.reads, ["notes.txt"]);
+    assert!(activity.proposals.is_empty());
+    let runs = serde_json::to_value(activity.executions).unwrap();
+    assert_eq!(runs[0]["inputPath"], "notes.txt");
+    assert_eq!(runs[0]["completed"], true);
+    assert_eq!(runs[1]["completed"], false);
+    assert!(!runs.to_string().contains("outside.txt"));
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let tools = body["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 4);
+    assert_eq!(tools[3]["function"]["name"], "execute_wat");
+    let results: Vec<serde_json::Value> = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|message| message["role"] == "tool")
+        .map(|message| serde_json::from_str(message["content"].as_str().unwrap()).unwrap())
+        .collect();
+    assert_eq!(results[0]["text"], input);
+    assert_eq!(results[1]["status"], "error");
+    assert!(!results[1].to_string().contains("outside-secret"));
+    assert!(results[2]["message"].as_str().unwrap().contains("trapped"));
+    assert!(results[4]["message"]
+        .as_str()
+        .unwrap()
+        .contains("three program runs"));
+    assert!(results[5]["message"]
+        .as_str()
+        .unwrap()
+        .contains("Write is off"));
+    assert_eq!(fs::read_to_string(folder.join("notes.txt")).unwrap(), input);
+    assert!(!folder.join("unexpected.txt").exists());
+}
+
+#[tokio::test]
 async fn incomplete_streamed_edits_produce_no_reviewable_change() {
     let mut fixture = Fixture::new();
     fixture.environment.variables.insert(
