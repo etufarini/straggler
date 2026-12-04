@@ -36,6 +36,14 @@ export default function FileToolReview({ controller }: { controller: WorkspaceCo
           </ul>
         </details>
       )}
+      {activity.incompleteReads?.map(({ path, readLines, totalLines, partialLine }) => (
+        <p key={path} role="status">
+          <code>{path}</code>{' '}
+          {readLines === totalLines
+            ? 'Some lines were shortened.'
+            : `Read ${readLines} of ${totalLines} lines${partialLine ? ' (some shortened)' : ''}.`}
+        </p>
+      ))}
       {activity.executions?.map((execution) => (
         <details key={execution.id} className="reasoning">
           <summary>{execution.completed ? 'Program completed' : 'Program failed'}</summary>
