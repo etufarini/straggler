@@ -7,7 +7,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
   const { fileTools, fileToolUnavailable } = controller;
   const { folder, busy } = fileTools;
   const disabled = controller.chatOptionsDisabled || !!controller.currentProject?.archived;
-  const permissionsDisabled = !folder?.read || !!fileToolUnavailable;
+  const permissionsDisabled = busy || !folder?.read || !!fileToolUnavailable;
   const readPaused = folder?.read === false && !fileToolUnavailable;
   const id = useId();
   const statusId = `${id}-status`;
@@ -18,7 +18,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
   return (
     <Popover
       label="Tools"
-      valueLabel={folder?.connection.name}
+      valueLabel={folder?.name}
       pressed={!!folder?.read}
       className={`file-tool-menu${fileToolUnavailable ? ' is-unavailable' : ''}`}
       popoverClassName="file-tool-popover"
@@ -28,7 +28,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
         <>
           <FolderOpen size={15} aria-hidden="true" />
           <span>Tools</span>
-          {folder && <span className="chip-value">{folder.connection.name}</span>}
+          {folder && <span className="chip-value">{folder.name}</span>}
         </>
       }
     >
@@ -40,7 +40,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                 <FolderOpen size={18} aria-hidden="true" />
               </span>
               <div>
-                <strong>{folder.connection.name}</strong>
+                <strong>{folder.name}</strong>
                 <small>This chat only</small>
               </div>
             </div>
@@ -64,7 +64,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                   role="switch"
                   aria-checked={folder.read}
                   aria-describedby={fileToolUnavailable ? statusId : undefined}
-                  disabled={!folder.read && !!fileToolUnavailable}
+                  disabled={busy || (!folder.read && !!fileToolUnavailable)}
                   onClick={() => fileTools.setRead(!folder.read)}
                 />
               </div>
@@ -113,7 +113,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
             <button
               type="button"
               className={folder ? 'secondary-button' : 'primary-button'}
-              disabled={!!fileToolUnavailable}
+              disabled={busy || !!fileToolUnavailable}
               onClick={() => connect(close)}
             >
               {folder ? 'Change folder…' : 'Link folder…'}
@@ -122,6 +122,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
               <button
                 type="button"
                 className="text-button"
+                disabled={busy}
                 onClick={() => {
                   close();
                   void fileTools.disconnect();

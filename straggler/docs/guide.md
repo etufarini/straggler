@@ -490,10 +490,12 @@ formats.
 
 In a regular chat, load a local model whose chat template supports tools. Open
 **Tools** in the message bar and select **Link folder…**. **Read files** enables
-listing files, searching for literal text and reading excerpts. The connection
-belongs to the current chat for this app session. Turn off **Read files** to
-pause access or select **Unlink folder** to release the folder and discard
-pending changes.
+listing files, searching for literal text and reading excerpts. Straggler
+remembers the linked folder for this chat. After restarting, reopen the chat and
+turn on **Read files** to resume access. If the folder has moved or its system
+permission has expired, select **Change folder…** to link it again. Turn off
+**Read files** to pause access or select **Unlink folder** to forget the folder
+and discard pending changes.
 
 To edit, select **Suggest edits** under **Next message only** and send a
 request such as “Find `pippo` in `notes.txt` and replace it with `pluto`.” Say
@@ -529,7 +531,8 @@ below are copies managed by Straggler.
 Once a chat uses file tools, its responses may contain text from the folder.
 The chat and branches made from it stay local after you disconnect or restart.
 Use another chat for Cloud or Web search. JSON exports retain this preference on
-import. Connect a folder again when using an imported chat.
+import. The folder link stays in local chat storage. Link a folder separately
+when using an imported chat or a branch.
 
 ### Add documents to a conversation
 

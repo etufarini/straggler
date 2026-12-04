@@ -1006,6 +1006,67 @@ fn stored_chat(runtime: &Runtime) -> straggler_desktop::history::Conversation {
     chat
 }
 
+#[test]
+fn linked_folders_require_a_fresh_grant_and_revalidate_saved_identity_after_restart() {
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    let chat = stored_chat(&runtime);
+    let other = stored_chat(&runtime);
+    let parent = fixture._directory.path();
+    let path = parent.join("work");
+    fs::create_dir(&path).unwrap();
+    let first = runtime.connect_file_tools(chat.id, &path).unwrap();
+    assert_eq!(runtime.remembered_file_tool_folder(other.id).unwrap(), None);
+    drop(runtime);
+
+    let runtime = fixture.runtime();
+    assert_eq!(
+        runtime
+            .remembered_file_tool_folder(chat.id)
+            .unwrap()
+            .as_deref(),
+        Some("work")
+    );
+    assert!(runtime
+        .disconnect_file_tools(chat.id, first.grant_id)
+        .is_err());
+    assert!(runtime.resume_file_tools(other.id).is_err());
+
+    let original = parent.join("original");
+    fs::rename(&path, &original).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(runtime.resume_file_tools(chat.id).is_err());
+    fs::remove_dir(&path).unwrap();
+    std::os::unix::fs::symlink(&original, &path).unwrap();
+    assert!(runtime.resume_file_tools(chat.id).is_err());
+    fs::remove_file(&path).unwrap();
+    fs::rename(&original, &path).unwrap();
+
+    let resumed = runtime.resume_file_tools(chat.id).unwrap();
+    assert_ne!(resumed.grant_id, first.grant_id);
+    assert!(runtime.unlink_file_tools(chat.id, None).is_err());
+    runtime
+        .disconnect_file_tools(chat.id, resumed.grant_id)
+        .unwrap();
+    drop(runtime);
+    let runtime = fixture.runtime();
+    assert_eq!(runtime.remembered_file_tool_folder(chat.id).unwrap(), None);
+    assert!(runtime.resume_file_tools(chat.id).is_err());
+
+    let record = fixture
+        .data
+        .join("conversations")
+        .join(chat.id.to_string())
+        .join("linked-folder.json");
+    fs::write(&record, "private-marker").unwrap();
+    let error = runtime.remembered_file_tool_folder(chat.id).unwrap_err();
+    assert!(!error.contains("private-marker"));
+    assert!(runtime.resume_file_tools(chat.id).is_err());
+    runtime.connect_file_tools(chat.id, &path).unwrap();
+    runtime.delete_conversation(chat.id).unwrap();
+    assert!(!record.exists());
+}
+
 #[tokio::test]
 async fn project_storage_and_generation_use_identity_and_immutable_request_snapshots() {
     let fixture = Fixture::new();

@@ -19,6 +19,8 @@ const MAX_DEPTH: usize = 12;
 pub(super) struct Folder {
     root: File,
     device: u64,
+    inode: u64,
+    path: PathBuf,
 }
 
 pub(super) struct TextFile {
@@ -83,8 +85,24 @@ impl Folder {
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(&selected)
             .map_err(|error| format!("Cannot open the selected folder: {error}"))?;
-        let device = root.metadata().map_err(|error| error.to_string())?.dev();
-        Ok((Self { root, device }, label))
+        let metadata = root.metadata().map_err(|error| error.to_string())?;
+        Ok((
+            Self {
+                root,
+                device: metadata.dev(),
+                inode: metadata.ino(),
+                path: selected,
+            },
+            label,
+        ))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn identity(&self) -> (u64, u64) {
+        (self.device, self.inode)
     }
 
     fn directory(&self, path: &str) -> Result<File> {
@@ -419,7 +437,7 @@ fn validate_path(path: &str) -> Result<()> {
     Ok(())
 }
 
-fn allowed_name(name: &str) -> bool {
+pub(super) fn allowed_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
         && !name.chars().any(|c| {

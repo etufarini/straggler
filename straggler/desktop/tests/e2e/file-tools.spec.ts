@@ -141,3 +141,45 @@ test('an unavailable model leaves a linked folder identifiable and revocable', a
   await expect(connect).toBeDisabled();
   await expect(menu.getByText('sample-files', { exact: true })).toHaveCount(0);
 });
+
+test('a linked folder is remembered after restart with all permissions off', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  const launch = page.getByRole('button', { name: 'Launch server', exact: true });
+  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
+  const read = menu.getByRole('switch', { name: 'Read files', exact: true });
+  const write = menu.getByRole('checkbox', { name: 'Suggest edits', exact: true });
+  const run = menu.getByRole('checkbox', { name: 'Run calculations', exact: true });
+  const savedChat = page
+    .locator('.conversation-row')
+    .getByRole('button', { name: 'New chat', exact: true });
+
+  await launch.click();
+  await tools.click();
+  await menu.getByRole('button', { name: 'Link folder…' }).click();
+  await expect(savedChat).toBeVisible();
+  await tools.click();
+  await write.check();
+  await run.check();
+
+  await page.reload();
+  await savedChat.click();
+  await launch.click();
+  await tools.click();
+  await expect(menu.getByText('sample-files', { exact: true })).toBeVisible();
+  await expect(read).not.toBeChecked();
+  await expect(write).toBeDisabled();
+  await expect(run).toBeDisabled();
+  await read.click();
+  await expect(read).toBeChecked();
+  await expect(write).toBeEnabled();
+  await expect(write).not.toBeChecked();
+  await expect(run).not.toBeChecked();
+
+  await menu.getByRole('button', { name: 'Unlink folder' }).click();
+  await page.reload();
+  await savedChat.click();
+  await launch.click();
+  await tools.click();
+  await expect(menu.getByRole('button', { name: 'Link folder…' })).toBeEnabled();
+});

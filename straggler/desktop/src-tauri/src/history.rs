@@ -456,7 +456,10 @@ impl History {
         Ok(())
     }
 
-    fn ensure_writable(&self, conversation: &Conversation) -> Result<Option<Conversation>> {
+    pub(crate) fn ensure_writable(
+        &self,
+        conversation: &Conversation,
+    ) -> Result<Option<Conversation>> {
         if let Some(id) = conversation.project_id {
             crate::projects::ensure_active_at(&self.project_directory()?, id)?;
         }
@@ -488,7 +491,7 @@ impl History {
     }
 }
 
-fn validate(conversation: &Conversation) -> Result<()> {
+pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
     if conversation.title_customized == Some(true) && conversation.title.chars().count() > 80 {
         return Err("Custom chat titles must contain at most 80 characters.".into());
     }
