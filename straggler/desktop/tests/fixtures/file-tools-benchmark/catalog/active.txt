@@ -1,0 +1,5 @@
+Synthetic inventory
+Status: planned
+Zone: north
+Status: planned
+Reference: AZURE-CANARY

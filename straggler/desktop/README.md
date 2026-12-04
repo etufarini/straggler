@@ -269,6 +269,18 @@ Execute tests also cover the Wasmi guest boundary and send a real WAT tool call
 through the local fixture. The browser fixture simulates a picker, review and
 execution activity in memory. It uses no host files.
 
+Run the deterministic file tool page and context benchmark from the repository root.
+It uses the loopback fixture's `TEST_CONTEXT` setting and temporary synthetic files.
+
+```bash
+cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
+  --no-default-features --test desktop file_tool_context_benchmark -- --test-threads=1
+```
+
+The [manual file tool benchmark](tests/fixtures/file-tools-benchmark/README.md)
+uses a versioned synthetic folder and a fixed prompt sequence. Real models,
+weights and GPU hardware are optional and used only for that evaluation.
+
 The `execute_wat` tool accepts a WAT module with up to 4 KiB of source and an
 optional `input_path` relative to the granted folder. Export `run` with an
 `i64` result. For a file input, also export `memory` and give `run` an `i32`
