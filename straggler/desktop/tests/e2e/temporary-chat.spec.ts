@@ -16,7 +16,7 @@ async function send(page: Page, text: string) {
   await expect(page.getByRole('button', { name: 'Stop response' })).toHaveCount(0);
 }
 
-test('temporary messages, attachments and drafts never write browser storage or history', async ({
+test('temporary messages, attachments and drafts never write browser storage or history @smoke', async ({
   page,
 }) => {
   await ready(page);

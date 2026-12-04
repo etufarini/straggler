@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Updated the bundled llama.cpp build to `b12977` (upstream v1.1.1), which adds
+  support for Qwen4-35B-A3B.
+
 ## 1.1.0
 
 ### Chat context and recovery

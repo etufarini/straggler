@@ -169,7 +169,8 @@ Install Git, CMake and a C/C++ build toolchain, plus the prerequisites for the
 chosen backend. The [upstream build guide](https://github.com/ggml-org/llama.cpp/blob/b12248/docs/build.md)
 is the reference for platform dependencies. The examples below retain the
 `b12248` backend used by Straggler 1.0.0, with separate directories for each backend.
-Straggler 1.1.0 bundles the newer `b12774` pin described under [Building packages](#building-packages).
+For the backend used by packages built from the current source, see
+[Building packages](#building-packages).
 Choose one example.
 
 For CUDA, after installing a compatible driver, Toolkit and compiler:
@@ -1325,27 +1326,33 @@ On headless Linux, native checks use Xvfb, a private D-Bus session and software
 rendering when available. An explicitly requested `native` suite fails without
 a display or those tools; the default suite reports the native check as skipped.
 
-CI runs on pull requests and pushes to main, avoiding duplicate branch-push runs.
-The required workflow has three jobs:
+Pull requests run common and frontend checks and `browser-smoke` on Linux.
+Linux and macOS both run the Rust runtime and native window, IPC, storage and
+process lifecycle checks. macOS also runs `browser-platform` for keyboard, IME
+and focus regressions. Pushes to `main` run the common and frontend checks and
+the full WebKit suite on Linux. A manual run checks the full suite and both
+native platforms together.
 
-- Linux frontend: common checks, formatting/lint/types/build, domain tests and
-  shared browser interactions using WebKit.
-- Linux desktop: Rust runtime contracts and the actual native window, resources,
-  IPC, storage and supervised-process lifecycle.
-- macOS desktop: the equivalent native checks and a small `browser-platform`
-  subset covering host-sensitive keyboard, IME and focus regressions.
+Run the relevant browser regressions locally or through a manual run on the
+candidate commit before merging a change that affects cases outside the smoke
+suite. Packaging and performance diagnostics are required when a change affects
+those boundaries. Keep workflow history under normal GitHub retention to
+diagnose failures and compare timings.
 
-Shared browser behavior is checked once. Rust build dependencies are cached by
-platform and toolchain. Representative layouts replace exhaustive combinations;
-accessibility, contrast, reduced motion and known behavioral regressions remain
-covered. Decorative styling is reviewed with the explicit screenshot tools in the
-[desktop README](../desktop/README.md#optional-visual-diagnostics).
-Aim for roughly ten minutes of required execution with warm caches, measuring
-runner queues separately; the target does not permit skipping failures. Browser
-failures retain screenshots, traces and a JSON report, with no automatic retries.
-Keep workflow history under normal GitHub retention so failures remain available
-for diagnosis. Packaging and performance diagnostics remain explicit checks,
-required when the change affects those boundaries.
+Keep the Linux smoke suite at or below 30 cases and aim for a median Playwright
+step of two minutes. Use the existing full Playwright step's median of about ten
+minutes as the initial budget. Compare both timings and total runner minutes
+after the first ten comparable successful runs and when a change expands a
+suite. Track runner queues separately from execution. Passing all required
+checks remains a merge condition even when a run exceeds the budget.
+
+When adding an end-to-end case, identify the observable failure it catches and
+which assertion requires a real browser or native window. Cover data variants
+and edge cases in faster tests when they can catch the same failure. Add a case
+to the smoke suite only when its impact warrants checking it on every PR. If
+the suite is at its limit, move a lower-priority case to the full suite. Require
+an uncovered platform or integration risk and measured runner cost before
+adding a job or matrix entry.
 
 The runtime suite runs Rust tests serially to isolate native socket probes and
 process fixtures; tests of concurrent operations still run their own workers.
@@ -1453,10 +1460,10 @@ needed fix ahead of the next semantic release. Verify the `llama-server` flags a
 HTTP contracts that Straggler uses on each update, and ship the validated pin with
 the next Straggler package.
 
-`packaging/llama-runtime.json` pins the precompiled `b12774` build from the same
-commit as [llama.cpp v1.1.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.0),
-which adds Inkling 2 Mini. The manifest records the exact source commit, each
-archive's SHA-256 digest, the version reported by `llama-server --version`, the
+`packaging/llama-runtime.json` pins the precompiled `b12977` build from the same
+commit as [llama.cpp v1.1.1](https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.1),
+which adds Qwen4-35B-A3B support. The manifest records the exact source commit,
+each archive's SHA-256 digest, the version reported by `llama-server --version`, the
 build number and the GitHub `published_at` of the pinned `bNNNN` release. To refresh
 metadata while deliberately updating a pin, run
 `python3 packaging/backend.py --refresh-release-metadata --version VERSION`

@@ -22,7 +22,7 @@ test('browser preview reports that native services are unavailable', async ({ pa
   await expect(page.getByRole('button', { name: 'Send message' })).toBeDisabled();
 });
 
-test('model selection, Markdown, persistence, reopening and confirmed deletion', async ({
+test('model selection, Markdown, persistence, reopening and confirmed deletion @smoke', async ({
   page,
 }) => {
   await mockDesktop(page);
@@ -54,7 +54,7 @@ test('model selection, Markdown, persistence, reopening and confirmed deletion',
   await expect(page.getByText('What’s on your mind?')).toBeVisible();
 });
 
-test('cancel keeps partial response and permits the next conversation', async ({ page }) => {
+test('cancel keeps partial response and permits the next conversation @smoke', async ({ page }) => {
   await mockDesktop(page, 'cancel');
   await page.goto('/');
   await loadModel(page);
@@ -245,7 +245,9 @@ test('clipboard failure stays beside its response without blocking chat', async 
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
 });
 
-test('storage failure preserves input in conversation and can be retried', async ({ page }) => {
+test('storage failure preserves input in conversation and can be retried @smoke', async ({
+  page,
+}) => {
   await mockDesktop(page, 'save-error');
   await page.goto('/');
   await loadModel(page);
@@ -283,7 +285,7 @@ test('small desktop window keeps model and chat controls accessible', async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('empty setup gives a usable message and keeps launch disabled', async ({ page }) => {
+test('empty setup gives a usable message and keeps launch disabled @smoke', async ({ page }) => {
   await mockDesktop(page, 'empty');
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
@@ -297,7 +299,7 @@ test('empty setup gives a usable message and keeps launch disabled', async ({ pa
   ).toBeDisabled();
 });
 
-test('settings retain generation and performance values through profile operations', async ({
+test('settings retain generation and performance values through profile operations @smoke', async ({
   page,
 }) => {
   await mockDesktop(page);
@@ -380,7 +382,7 @@ test('invalid settings preserve the draft and display validation feedback', asyn
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('fatal OOM stays visible through polling, preserves partial text and supports reviewed recovery', async ({
+test('fatal OOM stays visible through polling, preserves partial text and supports reviewed recovery @smoke', async ({
   page,
 }) => {
   await mockDesktop(page, 'oom');
@@ -555,7 +557,9 @@ test('hardware scenarios preserve generic controls and unknown memory', async ({
   }
 });
 
-test('occupying listeners require separate normal and force confirmations', async ({ page }) => {
+test('occupying listeners require separate normal and force confirmations @smoke', async ({
+  page,
+}) => {
   await page.goto('/?scenario=occupied');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');

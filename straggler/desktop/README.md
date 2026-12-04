@@ -71,7 +71,8 @@ bash straggler/tests/run.sh frontend
 | `frontend` | Formatting, lint, types, production assets and unit contracts | Node/npm and `npm ci` |
 | `runtime` | Rust formatting, Clippy, runtime tests and macOS sandbox boundaries | Rust with rustfmt/Clippy, Python and the host linker; no npm or native GUI libraries |
 | `browser` | Shared renderer interactions with WebKit | Node/npm, `npm ci`, Playwright WebKit and its system dependencies |
-| `browser-platform` | Keyboard, IME and focus regressions tagged `@platform` | Same setup as `browser`; repeated on macOS in CI |
+| `browser-smoke` | Essential renderer interactions tagged `@smoke` plus `@platform` cases | Same setup as `browser` |
+| `browser-platform` | Keyboard, IME and focus regressions tagged `@platform` | Same setup as `browser` |
 | `desktop` | Frontend, runtime and browser suites | Combined prerequisites for those three suites |
 | `isolation` | Compile the native desktop with only shared and host-platform inputs | Rust, Python and the host Tauri development dependencies |
 | `native` | Isolation, desktop Clippy and the actual native window | Native app setup, Python and a display or headless Linux tools |
@@ -95,16 +96,11 @@ repository root:
 STRAGGLER_TEST_BROWSER=chromium bash straggler/tests/run.sh browser
 ```
 
-CI uses three jobs: shared checks, frontend and browser interactions on Linux;
-Rust/runtime and native-window checks on Linux; and the equivalent native checks
-plus `browser-platform` on macOS. The latter repeats only the interactions that
-need host keyboard/focus coverage. Use `bash straggler/tests/run.sh browser-platform`
-to run that subset locally. Browser failures retain screenshots, traces and a JSON
-report in `test-results/browser/`; no automatic test retries are used.
-
-The shared Linux browser job uses two workers; macOS platform checks keep one.
-Set `STRAGGLER_TEST_WORKERS=1` or `2` to choose either locally. The same tests and
-assertions run at both settings; the control changes only concurrency.
+The [guide](../docs/guide.md#run-the-checks) describes when CI runs each suite and
+how to review its cost. Browser failures retain screenshots, traces and a JSON
+report in `test-results/browser/`. Automatic retries are disabled. The Linux
+browser job uses two workers and the macOS platform suite uses one. Set
+`STRAGGLER_TEST_WORKERS=1` or `2` to choose either locally.
 
 Keep shared behavior at its cheapest effective level. Composer/top-bar checks use
 representative layouts and measured density boundaries instead of multiplying
@@ -193,11 +189,11 @@ fixture services are excluded from production transport.
 The backend pin is `packaging/llama-runtime.json`. Review these contracts when
 changing the pin or fake server; keep fixtures aligned with native services:
 
-- [HTTP errors, tokenization and chat API](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/README.md)
-- [Template capabilities](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/jinja/caps.cpp)
-- [Stream serialization](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/server-task.cpp)
-- [Context limits and request rejection](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/server-context.cpp)
-- [Fatal Metal diagnostic](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/ggml/src/ggml-metal/ggml-metal-context.m)
+- [HTTP errors, tokenization and chat API](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/README.md)
+- [Template capabilities](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/jinja/caps.cpp)
+- [Stream serialization](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/server-task.cpp)
+- [Context limits and request rejection](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/server-context.cpp)
+- [Fatal Metal diagnostic](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/ggml/src/ggml-metal/ggml-metal-context.m)
 - [Select-only combobox keyboard contract](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)
 - [Hub repository API and tree/LFS metadata](https://huggingface.co/docs/hub/api)
 - [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html)
@@ -209,14 +205,16 @@ changing the pin or fake server; keep fixtures aligned with native services:
   treating `target_commitish` or the build number as proof of a matching release.
 
 Temporary backend fixtures advertise `--slots`, `--cache-ram` and `--log-disable`,
-provide an idle slot with an arbitrary ID, and implement slot erase. Review the
-pinned server context/slot code when changing privacy flags: `cache_prompt: false`
-alone does not disable global RAM cache. Tests need no model or real inference.
+provide an idle slot with an arbitrary ID, and implement slot erase. The bundled
+server requires `--slot-save-path` for slot actions. Straggler leaves it disabled
+and clears the slot and RAM caches by stopping its temporary chat server.
+`cache_prompt: false` alone does not disable the global RAM cache. Tests need no
+model or real inference.
 
 Model-option fixtures advertise `--jinja`, `--chat-template-file`,
 `--spec-type none,draft-mtp,draft-dspark` and `--spec-draft-model FNAME`. The contracts are
-pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/arg.cpp)
-and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/docs/speculative.md).
+pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/arg.cpp)
+and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/docs/speculative.md).
 Discovery reads methods within the advertised `--spec-type` help block,
 including wrapped lists and methods that follow `--spec-type=` directly.
 Tests verify explicit template selection, sidecar suggestions without automatic
