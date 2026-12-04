@@ -1,15 +1,18 @@
 mod execute;
 mod folder;
+mod glob;
 pub(crate) mod profile;
 mod remembered;
 
 use crate::{history::Conversation, Result, Runtime};
-use folder::{Folder, Kind, Version, Walk};
+use folder::{Entry, Folder, Kind, Version, Walk};
+use glob::{Glob, IgnoreRules};
 use profile::{Profile, MAX_LINE_CHARS, MAX_PAGE_BYTES, MAX_PAGE_LINES, MIN_RESULT_BYTES};
 use remembered::RememberedFolder;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    cell::OnceCell,
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
@@ -21,6 +24,9 @@ use uuid::Uuid;
 const MAX_GRANTS: usize = 32;
 const MAX_PROPOSALS: usize = 4;
 const MAX_MATCHES: usize = 20;
+const MAX_FILE_MATCHES: usize = 100;
+const MAX_CONTEXT_LINES: usize = 10;
+const SEARCH_EXCERPT_BYTES: usize = 360;
 const MAX_SCAN_BYTES: usize = 2 * 1024 * 1024;
 const MAX_REVIEW_BYTES: usize = 24 * 1024;
 const MAX_EXECUTIONS: usize = 3;
@@ -389,6 +395,7 @@ impl Runtime {
             cancel,
             activity: Activity::default(),
             proposals: Vec::new(),
+            ignore: OnceCell::new(),
         })
     }
 
@@ -417,6 +424,7 @@ pub(crate) struct Turn {
     cancel: CancellationToken,
     activity: Activity,
     proposals: Vec<Pending>,
+    ignore: OnceCell<IgnoreRules>,
 }
 
 pub(crate) struct Output {
@@ -474,9 +482,10 @@ impl Turn {
         }
         match name {
             "list_files" => self.list(parse(arguments)?, budget),
+            "find_files" => self.find(parse(arguments)?, budget),
             "search_files" => {
                 let args: Search = parse(arguments)?;
-                self.search(&args.path, &args.query, budget)
+                self.search(args, budget)
             }
             "read_file" => {
                 let args: Read = parse(arguments)?;
@@ -497,6 +506,7 @@ impl Turn {
         if !(1..=2).contains(&args.depth) {
             return Err("List depth must be 1 or 2.".into());
         }
+        self.require_discovery_folder(&args.path)?;
         let mut walk = Walk::default();
         let mut directories = vec![(args.path.as_str().to_owned(), String::new(), 1)];
         let mut result = Vec::new();
@@ -505,7 +515,7 @@ impl Turn {
             if self.cancel.is_cancelled() {
                 return Err("The request was stopped.".into());
             }
-            let entries = match self.folder.entries(&directory, &mut walk) {
+            let entries = match self.discovery_entries(&directory, &mut walk) {
                 Ok(entries) => entries,
                 Err(error) if level == 1 => return Err(error),
                 Err(_) => {
@@ -514,7 +524,7 @@ impl Turn {
                 }
             };
             let mut children = Vec::new();
-            for (name, kind, bytes) in entries {
+            for Entry { name, kind, bytes } in entries {
                 let relative = format!("{prefix}{name}");
                 let size = relative.len().saturating_mul(2) + 64;
                 if size > remaining {
@@ -540,6 +550,76 @@ impl Turn {
             directories.extend(children.into_iter().rev());
         }
         Ok(json!({"status":"ok","path":args.path,"entries":result,"truncated":walk.truncated}))
+    }
+
+    fn find(&self, args: Find, budget: usize) -> Result<Value> {
+        let pattern = Glob::new(&args.pattern)?;
+        self.require_discovery_folder(&args.path)?;
+        let mut walk = Walk::default();
+        let mut directories = vec![(args.path, true)];
+        let mut matches = Vec::new();
+        let mut remaining = budget.saturating_sub(256);
+        'walk: while let Some((directory, requested)) = directories.pop() {
+            if self.cancel.is_cancelled() {
+                return Err("The request was stopped.".into());
+            }
+            let entries = match self.discovery_entries(&directory, &mut walk) {
+                Ok(entries) => entries,
+                Err(error) if requested => return Err(error),
+                Err(_) => {
+                    walk.truncated = true;
+                    continue;
+                }
+            };
+            let mut children = Vec::new();
+            for entry in entries {
+                let path = child_path(&directory, &entry.name);
+                if entry.kind == Kind::Directory {
+                    children.push((path, false));
+                    continue;
+                }
+                if !pattern.matches(&path) {
+                    continue;
+                }
+                let bytes = path.len().saturating_mul(2) + 4;
+                if matches.len() == MAX_FILE_MATCHES || bytes > remaining {
+                    walk.truncated = true;
+                    break 'walk;
+                }
+                remaining -= bytes;
+                matches.push(path);
+            }
+            directories.extend(children.into_iter().rev());
+        }
+        Ok(json!({"status":"ok","matches":matches,"truncated":walk.truncated}))
+    }
+
+    fn ignore(&self) -> &IgnoreRules {
+        self.ignore.get_or_init(|| IgnoreRules::load(&self.folder))
+    }
+
+    fn require_discovery_folder(&self, path: &str) -> Result<()> {
+        if self.discovery_kind(path)? != Kind::Directory {
+            return Err("Choose a folder for this tool.".into());
+        }
+        Ok(())
+    }
+
+    fn discovery_kind(&self, path: &str) -> Result<Kind> {
+        let kind = self.folder.kind(path)?;
+        if self.ignore().excludes(path, kind) {
+            return Err(
+                "This path is excluded from discovery. Read a file by its exact path.".into(),
+            );
+        }
+        Ok(kind)
+    }
+
+    fn discovery_entries(&self, path: &str, walk: &mut Walk) -> Result<Vec<Entry>> {
+        let mut entries = self.folder.entries(path, walk)?;
+        let ignore = self.ignore();
+        entries.retain(|entry| !ignore.excludes_entry(&child_path(path, &entry.name), entry.kind));
+        Ok(entries)
     }
 
     fn execute(&mut self, args: Execute, budget: usize) -> Result<Value> {
@@ -647,17 +727,28 @@ impl Turn {
         }
     }
 
-    fn search(&mut self, path: &str, query: &str, budget: usize) -> Result<Value> {
+    fn search(&mut self, args: Search, budget: usize) -> Result<Value> {
+        let Search {
+            path,
+            query,
+            context_lines,
+        } = args;
         if query.is_empty() || query.len() > 256 || query.contains(['\n', '\r', '\0']) {
             return Err("Search for a literal phrase of 1–256 UTF-8 bytes on one line.".into());
         }
+        if context_lines > MAX_CONTEXT_LINES {
+            return Err(format!(
+                "Choose between 0 and {MAX_CONTEXT_LINES} lines of search context."
+            ));
+        }
         let mut walk = Walk::default();
-        let mut candidates = vec![(path.to_owned(), self.folder.kind(path)?, 0)];
+        let kind = self.discovery_kind(&path)?;
+        let mut candidates = vec![(path, kind, true)];
         let mut scanned = 0;
         let mut remaining = budget.saturating_sub(256);
         let mut hits = Vec::new();
         let mut truncated = false;
-        'scan: while let Some((path, kind, depth)) = candidates.pop() {
+        'scan: while let Some((path, kind, requested)) = candidates.pop() {
             if self.cancel.is_cancelled() {
                 return Err("The request was stopped.".into());
             }
@@ -666,13 +757,9 @@ impl Turn {
                 break;
             }
             if kind == Kind::Directory {
-                if depth >= 8 {
-                    truncated = true;
-                    continue;
-                }
-                let entries = match self.folder.entries(&path, &mut walk) {
+                let entries = match self.discovery_entries(&path, &mut walk) {
                     Ok(entries) => entries,
-                    Err(error) if depth == 0 => return Err(error),
+                    Err(error) if requested => return Err(error),
                     Err(_) => {
                         truncated = true;
                         continue;
@@ -682,30 +769,41 @@ impl Turn {
                     entries
                         .into_iter()
                         .rev()
-                        .map(|(name, kind, _)| (child_path(&path, &name), kind, depth + 1)),
+                        .map(|entry| (child_path(&path, &entry.name), entry.kind, false)),
                 );
                 continue;
             }
             let file = match self.folder.read(&path) {
                 Ok(file) => file,
-                Err(error) if depth == 0 => return Err(error),
+                Err(error) if requested => return Err(error),
                 Err(_) => continue,
             };
             scanned += file.text.len();
-            for (line, text) in file.text.lines().enumerate() {
-                let Some(offset) = text.find(query) else {
+            let lines: Vec<_> = file.text.lines().collect();
+            for (line, text) in lines.iter().enumerate() {
+                let Some(offset) = text.find(&query) else {
                     continue;
                 };
                 let start = text.ceil_char_boundary(offset.saturating_sub(64));
-                let excerpt = prefix(&text[start..], 360);
-                let size = (path.len() + excerpt.len()).saturating_mul(2) + 72;
+                let excerpt = prefix(&text[start..], SEARCH_EXCERPT_BYTES);
+                let mut hit = json!({"path":path,"line":line + 1,"text":excerpt});
+                if context_lines > 0 {
+                    let start = line.saturating_sub(context_lines);
+                    let end = (line + context_lines + 1).min(lines.len());
+                    let context: Vec<_> = (start..end)
+                        .filter(|&index| index != line)
+                        .map(|index| json!({"line":index + 1,"text":prefix(lines[index], SEARCH_EXCERPT_BYTES)}))
+                        .collect();
+                    hit["context"] = json!(context);
+                }
+                let size = hit.to_string().len() + 1;
                 if hits.len() == MAX_MATCHES || size > remaining {
                     truncated = true;
                     break 'scan;
                 }
                 remaining -= size;
                 self.record_read(&path);
-                hits.push(json!({"path":path,"line":line + 1,"text":excerpt}));
+                hits.push(hit);
             }
         }
         Ok(json!({"status":"ok","matches":hits,"truncated":truncated || walk.truncated}))
@@ -864,6 +962,15 @@ struct Search {
     query: String,
     #[serde(default = "root_path")]
     path: String,
+    #[serde(default)]
+    context_lines: usize,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Find {
+    pattern: String,
+    #[serde(default = "root_path")]
+    path: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -908,9 +1015,15 @@ pub(crate) fn schemas(access: Access) -> Value {
             &[],
         ),
         schema(
+            "find_files",
+            "Find files by a glob relative to the linked folder. Use ** to match across directory levels.",
+            json!({"pattern":{"type":"string","description":"Root-relative glob using *, ** or ?"},"path":dir}),
+            &["pattern"],
+        ),
+        schema(
             "search_files",
             "Find a literal phrase in text files. Returns paths, line numbers and excerpts.",
-            json!({"query":{"type":"string"},"path":{"type":"string","description":"Relative file or folder, or . for the root"}}),
+            json!({"query":{"type":"string"},"path":{"type":"string","description":"Relative file or folder, or . for the root"},"context_lines":{"type":"integer","minimum":0,"maximum":MAX_CONTEXT_LINES,"description":"Nearby lines on each side of a match. Defaults to 0."}}),
             &["query"],
         ),
         schema(
@@ -943,4 +1056,48 @@ pub(crate) fn schemas(access: Access) -> Value {
 fn schema(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     json!({"type":"function","function":{"name":name,"description":description,
         "parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_tool_discovery_reads_gitignore_once_per_turn() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("workspace");
+        fs::create_dir(&root).unwrap();
+        let (folder, _) = Folder::open(&root, fixture.path(), &[]).unwrap();
+        fs::write(root.join("fixture.txt"), "readable fixture").unwrap();
+        fs::write(root.join(".gitignore"), "fixture.txt\n").unwrap();
+        let mut turn = Turn {
+            folder: Arc::new(folder),
+            access: Access {
+                grant_id: Uuid::nil(),
+                write: false,
+                execute: false,
+            },
+            cancel: CancellationToken::new(),
+            activity: Activity::default(),
+            proposals: Vec::new(),
+            ignore: OnceCell::new(),
+        };
+        assert_eq!(
+            turn.dispatch("find_files", r#"{"pattern":"**/*.txt"}"#, 4096)
+                .value["matches"],
+            json!([])
+        );
+        fs::write(root.join(".gitignore"), "# changed between calls\n").unwrap();
+        assert_eq!(
+            turn.dispatch("find_files", r#"{"pattern":"**/*.txt"}"#, 4096)
+                .value["matches"],
+            json!([])
+        );
+        assert!(!IgnoreRules::load(&turn.folder).excludes("fixture.txt", Kind::File));
+        assert_eq!(
+            turn.dispatch("read_file", r#"{"path":"fixture.txt"}"#, 4096)
+                .value["text"],
+            "readable fixture"
+        );
+    }
 }

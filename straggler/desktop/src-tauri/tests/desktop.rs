@@ -1802,6 +1802,114 @@ async fn file_tool_reasoning_exhaustion_reports_the_ranges_that_remain_unread() 
 }
 
 #[tokio::test]
+async fn file_tool_discovery_filters_generated_and_ignored_paths_without_hiding_direct_reads() {
+    use serde_json::{json, Value};
+    let actions = json!([
+        {
+            "calls":[
+                ["list_files", {"depth":2}],
+                ["find_files", {"pattern":"**/note?.txt"}],
+                ["search_files", {"query":"QUARTZ","context_lines":1}],
+                ["read_file", {"path":"node_modules/noteB.txt"}]
+            ],
+            "finish":"tool_calls"
+        },
+        ["read_file", {"path":".github/workflows/ci.yml"}, "tool_calls"],
+        ["read_file", {"path":"reports/.ENV.local"}, "tool_calls"]
+    ]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
+    for path in [
+        "reports/noteA.txt",
+        "node_modules/noteB.txt",
+        "scratch/noteC.txt",
+        "scratch/skip.tmp",
+        "reports/.ENV.local",
+        ".github/workflows/ci.yml",
+    ] {
+        let file = folder.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "before\nQUARTZ\nafter\n").unwrap();
+    }
+    fs::write(
+        folder.join(".gitignore"),
+        "# comment\n\nscratch/\n*.tmp\n!scratch/noteC.txt\nnote[A].txt\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink("reports", folder.join("linked")).unwrap();
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    let results: Vec<Value> = tool_results(&body)
+        .iter()
+        .map(|(_, text)| serde_json::from_str(text).unwrap())
+        .collect();
+    assert_eq!(results.len(), 6);
+    let entries = results[0]["entries"].as_array().unwrap();
+    assert!(entries
+        .iter()
+        .any(|entry| entry["name"] == "reports/noteA.txt"));
+    for path in ["node_modules", "scratch", "reports/.ENV.local", "linked"] {
+        assert!(entries.iter().all(|entry| entry["name"] != path));
+    }
+    assert_eq!(results[1]["matches"], json!(["reports/noteA.txt"]));
+    let matches = results[2]["matches"].as_array().unwrap();
+    assert_eq!(matches.len(), 2);
+    let paths: Vec<_> = matches
+        .iter()
+        .map(|hit| hit["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, [".github/workflows/ci.yml", "reports/noteA.txt"]);
+    assert_eq!(matches[0]["line"], 2);
+    assert_eq!(
+        matches[0]["context"],
+        json!([{"line":1,"text":"before"},{"line":3,"text":"after"}])
+    );
+    assert_eq!(results[3]["text"], "before\nQUARTZ\nafter\n");
+    assert_eq!(results[4]["text"], "before\nQUARTZ\nafter\n");
+    assert_eq!(results[5]["status"], "error");
+    assert!(!results[5].to_string().contains("QUARTZ"));
+}
+
+#[tokio::test]
+async fn file_tool_find_caps_results_and_keeps_paths_within_the_supported_depth() {
+    use serde_json::{json, Value};
+    let actions = json!([{
+        "calls":[
+            ["find_files", {"pattern":"many/*.txt"}],
+            ["find_files", {"pattern":"**/edge.txt"}],
+            ["find_files", {"pattern":"../**/*"}],
+            ["find_files", {"pattern":"*.txt","path":"../outside"}],
+            ["find_files", {"pattern":"**/*.txt","path":"node_modules"}]
+        ],
+        "finish":"tool_calls"
+    }]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
+    fs::create_dir(folder.join("many")).unwrap();
+    for index in 0..110 {
+        fs::write(folder.join(format!("many/{index:03}.txt")), "fixture").unwrap();
+    }
+    fs::create_dir(folder.join("node_modules")).unwrap();
+    let allowed_depth = "d/".repeat(11);
+    let denied_depth = format!("{allowed_depth}d");
+    fs::create_dir_all(folder.join(&denied_depth)).unwrap();
+    fs::write(folder.join(format!("{allowed_depth}edge.txt")), "fixture").unwrap();
+    fs::write(folder.join(format!("{denied_depth}/edge.txt")), "fixture").unwrap();
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    let results: Vec<Value> = tool_results(&body)
+        .iter()
+        .map(|(_, text)| serde_json::from_str(text).unwrap())
+        .collect();
+    assert_eq!(results[0]["matches"].as_array().unwrap().len(), 100);
+    assert_eq!(results[0]["truncated"], true);
+    assert_eq!(
+        results[1]["matches"],
+        json!([format!("{allowed_depth}edge.txt")])
+    );
+    assert_eq!(results[1]["truncated"], true);
+    for result in &results[2..] {
+        assert_eq!(result["status"], "error");
+    }
+}
+
+#[tokio::test]
 async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publication() {
     let mut fixture = Fixture::new();
     fixture.environment.variables.insert(
@@ -1863,7 +1971,8 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     let body: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
     assert_eq!(body["parallel_tool_calls"], false);
-    assert_eq!(body["tools"].as_array().unwrap().len(), 3);
+    assert_eq!(body["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(body["tools"][1]["function"]["name"], "find_files");
     for expected in ["Write is off", "Execute is off"] {
         assert!(body["messages"].as_array().unwrap().iter().any(|message| {
             message["role"] == "tool"
@@ -2003,8 +2112,8 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
     let body: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
     let tools = body["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 4);
-    assert_eq!(tools[3]["function"]["name"], "execute_wat");
+    assert_eq!(tools.len(), 5);
+    assert_eq!(tools[4]["function"]["name"], "execute_wat");
     let results: Vec<serde_json::Value> = body["messages"]
         .as_array()
         .unwrap()
