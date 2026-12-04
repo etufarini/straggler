@@ -51,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
             data = {'modalities': {'vision': os.path.exists(os.environ['TEST_REQUEST'] + '.vision')}, 'default_generation_settings': {'n_ctx': 4096},
                     'chat_template_caps': {'supports_system_role': True, 'supports_reasoning_effort': True,
                                            'reasoning_effort_levels': ['low', 'high', 'low']}}
-            if os.environ.get('TEST_TOOLS'):
+            if os.environ.get('TEST_TOOLS') or os.environ.get('TEST_FILE_TOOLS'):
                 data['chat_template_caps'].update({'supports_tools': True, 'supports_tool_calls': True})
             if os.path.exists(os.environ['TEST_REQUEST'] + '.context-unavailable'):
                 data['default_generation_settings'] = {}
@@ -148,17 +148,26 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         try:
             tool_count = sum(message['role'] == 'tool' for message in request['messages'])
-            if request.get('tools') and tool_count < int(os.environ.get('TEST_TOOL_ROUNDS', '1')):
+            file_tools = os.environ.get('TEST_FILE_TOOLS')
+            if request.get('tools') and file_tools:
+                actions = json.loads(file_tools)
+                if tool_count < len(actions):
+                    name, arguments, finish = actions[tool_count]
+                    arguments = json.dumps(arguments)
+                    middle = len(arguments) // 2
+                    fragments = [
+                        {'index': 0, 'id': f'file_call_{tool_count}', 'type': 'function',
+                         'function': {'name': name[:4], 'arguments': arguments[:middle]}},
+                        {'index': 0, 'function': {'name': name[4:], 'arguments': arguments[middle:]}},
+                    ]
+                    self.send_tool_fragments(fragments, finish)
+                    return
+            elif request.get('tools') and tool_count < int(os.environ.get('TEST_TOOL_ROUNDS', '1')):
                 fragments = [
                     {'index': 0, 'id': 'call_fixture', 'type': 'function', 'function': {'name': 'web_', 'arguments': '{"que'}},
                     {'index': 0, 'function': {'name': 'search', 'arguments': 'ry":"contract query"}'}},
                 ]
-                for fragment in fragments:
-                    event = {'choices': [{'delta': {'tool_calls': [fragment]}}]}
-                    self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
-                    self.wfile.flush()
-                self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n')
-                self.wfile.flush()
+                self.send_tool_fragments(fragments, 'tool_calls')
                 return
             if prompt == 'animation-performance':
                 def send_delta(delta):
@@ -202,6 +211,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def send_tool_fragments(self, fragments, finish):
+        for fragment in fragments:
+            event = {'choices': [{'delta': {'tool_calls': [fragment]}}]}
+            self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+            self.wfile.flush()
+        if finish:
+            event = {'choices': [{'delta': {}, 'finish_reason': finish}]}
+            self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+        self.wfile.write(b'data: [DONE]\n\n')
+        self.wfile.flush()
 
 
 def report_memory_failure():

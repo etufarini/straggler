@@ -438,6 +438,7 @@ mod tests {
         let storage = directory.path().join("history");
         let history = History::new(storage.clone()).unwrap();
         let chat = Conversation {
+            local_files: false,
             id: Uuid::new_v4(),
             title: "PDF attachments".into(),
             starred: None,

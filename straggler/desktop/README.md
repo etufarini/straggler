@@ -181,6 +181,7 @@ fixture services are excluded from production transport.
 | Storage and backend errors | `save-error`, `history-error`, `model-error`, `backend-error` |
 | Generation and recovery | `interrupted`, `cancel`, `oom`, `oom-startup`, `oom-and-save-error`, `compute-error` |
 | Web search | `web-normal`, `web-no-key`, `web-low`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
+| Chat file tools | `file-tools` |
 | Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `context-high`, `context-full`, `reasoning-stream` |
 
 ## Upstream fixture contracts
@@ -258,6 +259,24 @@ Browser web scenarios identify their service as **Mock search** and emit develop
 events for assertions, without network calls. The new end-to-end checks run as part
 of the existing WebKit suite; Chromium can also be used for supplemental local
 checks where WebKit runtime dependencies are unavailable.
+
+File tool runtime tests pass `TEST_FILE_TOOLS` to the same loopback server
+fixture. It advertises tool support and streams each configured function name
+and JSON argument object in fragments. The fixture sequence specifies each
+function, arguments and finish reason. Tests use temporary folders for path
+isolation, proposal review, stale originals and interrupted tool calls. The
+Execute tests also cover the Wasmi guest boundary and send a real WAT tool call
+through the local fixture. The browser fixture simulates a picker, review and
+execution activity in memory. It uses no host files.
+
+The `execute_wat` tool accepts a WAT module with up to 4 KiB of source and an
+optional `input_path` relative to the granted folder. Export `run` with an
+`i64` result. For a file input, also export `memory` and give `run` an `i32`
+parameter for the UTF-8 byte count. The file is copied into linear memory at
+address 0 before calling `run`. A program can export an `i32` global
+`output_ptr` to return UTF-8 from memory, in which case `run` returns the
+output byte count. The runtime validates that range and clips its text result
+to at most 2 KiB and the remaining context budget.
 
 ## Optional visual diagnostics
 

@@ -487,6 +487,54 @@ formats.
 
 ## Working with files and projects
 
+### Read, edit and run calculations in a linked folder
+
+In a regular chat, load a local model whose chat template supports tools. Open
+**Tools** in the message bar and select **Link folder…**. **Read files** enables
+listing files, searching for literal text and reading excerpts. Straggler
+remembers the linked folder for this chat. After restarting, reopen the chat and
+turn on **Read files** to resume access. If the folder has moved or its system
+permission has expired, select **Change folder…** to link it again. Turn off
+**Read files** to pause access or select **Unlink folder** to forget the folder
+and discard pending changes.
+
+To edit, select **Suggest edits** under **Next message only** and send a
+request such as “Find `pippo` in `notes.txt` and replace it with `pluto`.” Say
+“every occurrence” for repeated text, or provide surrounding text to identify one
+occurrence. Review each proposed file in chat and select **Apply** or **Discard**.
+If the file changed since the preview, ask for a new proposal. **Suggest edits**
+turns off after sending, and pending changes expire when you send another message
+in that chat.
+If another editor prevents recovery during **Apply**, Straggler reports the
+sibling file that retains the displaced version.
+
+Select **Run calculations** under **Next message only** to run small calculations
+or analyze one linked text file. For example, ask “Count the rows in `sales.csv`.”
+The local model generates a WebAssembly text program (WAT).
+Expand the execution entry in the chat to see the program and its input file.
+This option turns off after sending. It can be enabled independently of
+**Suggest edits**.
+
+Each program runs in fresh memory with limits on source size, memory,
+computation and output. It has no imports, shell, direct filesystem access,
+network access or environment variables. Straggler can copy one linked file
+into the program's memory. Its output goes back to the local model. To save a
+result, enable **Suggest edits** as well and review the proposed
+file in the chat. Program activity is kept in memory for the current response.
+
+File tools support visible UTF-8 text files up to 256 KiB. They skip links,
+special files and protected paths. They can create a file within an existing
+directory or replace text in a file. On Linux, files with extended attributes
+are available for reading and search. Search and tool results are bounded by the
+available context. The linked folder is accessed on demand, while attachments
+below are copies managed by Straggler.
+
+Once a chat uses file tools, its responses may contain text from the folder.
+The chat and branches made from it stay local after you disconnect or restart.
+Use another chat for Cloud or Web search. JSON exports retain this preference on
+import. The folder link stays in local chat storage. Link a folder separately
+when using an imported chat or a branch.
+
 ### Add documents to a conversation
 
 Open the assistant panel beside chat and select **Add files** under **Attachments**,

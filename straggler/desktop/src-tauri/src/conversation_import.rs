@@ -6,6 +6,8 @@ use std::{fs, path::Path};
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportedConversation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_files: Option<bool>,
     pub title: Option<String>,
     pub created_at: Option<String>,
     pub model: Option<String>,
@@ -59,6 +61,11 @@ pub fn parse(contents: &str) -> Result<ImportedConversation> {
         return Err("The chat title exceeds 1024 UTF-8 bytes.".into());
     }
     let mut imported = ImportedConversation {
+        local_files: match conversation.get("localFiles") {
+            None => None,
+            Some(Value::Bool(value)) => Some(*value),
+            _ => return Err("The localFiles field must be true or false.".into()),
+        },
         title,
         created_at: optional_string(conversation, "createdAt")?,
         model: optional_string(conversation, "model")?,

@@ -1026,7 +1026,8 @@ impl Runtime {
     pub fn delete_conversation(&self, id: Uuid) -> Result<()> {
         let active = self.active.lock().map_err(|error| error.to_string())?;
         ensure_chat_idle(id, active.conversation_id)?;
-        self.history.delete(id)
+        self.history.delete(id)?;
+        self.forget_file_tools(id)
     }
 }
 
@@ -1064,6 +1065,7 @@ mod tests {
 
         fn chat(&self, prompt: Option<&str>) -> Conversation {
             let chat = Conversation {
+                local_files: false,
                 id: Uuid::new_v4(),
                 title: "A conversation".into(),
                 starred: None,

@@ -29,6 +29,7 @@ import { getCurrentWindow as nativeWindow } from '@tauri-apps/api/window';
 import { listen as nativeListen } from '@tauri-apps/api/event';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { Scenario } from './fixtures';
+import type { FileToolConnection } from '../domain/fileTools';
 
 // Fixture code is loaded only by the development server and is excluded from releases.
 const scenario = import.meta.env.DEV ? new URLSearchParams(location.search).get('scenario') : null;
@@ -57,6 +58,11 @@ export type DesktopCommand =
   | 'system_prompts_read_import'
   | 'web_search_status'
   | 'web_search_key_save'
+  | 'file_tools_connect'
+  | 'file_tools_remembered'
+  | 'file_tools_resume'
+  | 'file_tools_disconnect'
+  | 'file_tools_review'
   | 'open_web_url'
   | 'preferences_read'
   | 'preferences_save'
@@ -332,6 +338,17 @@ export const projectService = {
   delete: (projectId: string, deleteChats: boolean) =>
     invoke<ProjectDeletion>('project_delete', { projectId, deleteChats }),
   undo: (token: string) => invoke<ProjectUndo>('project_undo', { token }),
+};
+
+export const fileToolService = {
+  connect: (chatId: string, draft?: Conversation) =>
+    invoke<FileToolConnection | null>('file_tools_connect', { chatId, draft }),
+  remembered: (chatId: string) => invoke<string | null>('file_tools_remembered', { chatId }),
+  resume: (chatId: string) => invoke<FileToolConnection>('file_tools_resume', { chatId }),
+  disconnect: (chatId: string, grantId?: string) =>
+    invoke('file_tools_disconnect', { chatId, grantId }),
+  review: (chatId: string, grantId: string, proposalId: string, apply: boolean) =>
+    invoke('file_tools_review', { chatId, grantId, proposalId, apply }),
 };
 
 export async function openWebUrl(url: string): Promise<void> {

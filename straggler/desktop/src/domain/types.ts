@@ -1,5 +1,6 @@
 import nativeDefaults from '../../src-tauri/src/configuration/defaults.json';
 import type { WebSource, WebSearchTurn } from './webSearch';
+import type { FileToolActivity } from './fileTools';
 export interface Model {
   path: string;
   label: string;
@@ -151,6 +152,7 @@ interface ChatSummary {
   createdAt: number;
 }
 export interface Conversation {
+  localFiles?: boolean;
   summary?: ChatSummary;
   id: string;
   title: string;
@@ -167,6 +169,7 @@ export interface Conversation {
   ownSystemPrompt?: string | null;
 }
 export interface Delta {
+  fileTools?: FileToolActivity;
   sources?: WebSource[];
   webSearch?: WebSearchTurn;
   metrics?: GenerationMetrics;

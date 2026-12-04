@@ -58,6 +58,8 @@ pub struct Conversation {
     pub starred: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_customized: Option<bool>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub local_files: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branched_from: Option<BranchOrigin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -78,6 +80,10 @@ pub struct Conversation {
         skip_serializing_if = "Option::is_none"
     )]
     pub own_system_prompt: Option<Option<String>>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -185,8 +191,26 @@ impl History {
         validate(conversation)?;
         let _guard = self.writer.lock().map_err(|e| e.to_string())?;
         self.recover()?;
-        self.ensure_writable(conversation)?;
+        let previous = self.ensure_writable(conversation)?;
+        if !conversation.local_files && previous.is_some_and(|chat| chat.local_files) {
+            // Partial and final snapshots can race the native tool turn's privacy marker.
+            let mut snapshot = conversation.clone();
+            snapshot.local_files = true;
+            return self.write(&snapshot, false);
+        }
         self.write(conversation, false)
+    }
+
+    pub(crate) fn mark_local_files(&self, id: Uuid) -> Result<()> {
+        let _guard = self.writer.lock().map_err(|error| error.to_string())?;
+        self.recover()?;
+        let mut conversation = self.read_one(id)?;
+        if conversation.local_files {
+            return Ok(());
+        }
+        self.ensure_writable(&conversation)?;
+        conversation.local_files = true;
+        self.write(&conversation, false)
     }
 
     pub fn create(&self, conversation: &Conversation) -> Result<()> {
@@ -432,7 +456,10 @@ impl History {
         Ok(())
     }
 
-    fn ensure_writable(&self, conversation: &Conversation) -> Result<()> {
+    pub(crate) fn ensure_writable(
+        &self,
+        conversation: &Conversation,
+    ) -> Result<Option<Conversation>> {
         if let Some(id) = conversation.project_id {
             crate::projects::ensure_active_at(&self.project_directory()?, id)?;
         }
@@ -445,8 +472,9 @@ impl History {
             if previous.project_id != conversation.project_id {
                 return Err("Move the chat through the project action before saving.".into());
             }
+            return Ok(Some(previous));
         }
-        Ok(())
+        Ok(None)
     }
 
     pub fn delete(&self, id: Uuid) -> Result<()> {
@@ -463,7 +491,7 @@ impl History {
     }
 }
 
-fn validate(conversation: &Conversation) -> Result<()> {
+pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
     if conversation.title_customized == Some(true) && conversation.title.chars().count() > 80 {
         return Err("Custom chat titles must contain at most 80 characters.".into());
     }
@@ -574,6 +602,7 @@ mod tests {
 
     fn conversation() -> Conversation {
         Conversation {
+            local_files: false,
             id: Uuid::new_v4(),
             title: "A local chat".into(),
             starred: None,

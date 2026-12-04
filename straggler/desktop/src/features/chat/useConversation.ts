@@ -13,6 +13,8 @@ import {
   estimateImageTokens,
 } from '../../domain/attachments';
 import type { ActiveCloud } from '../../domain/cloudModels';
+import { localFilesOnly } from '../../domain/fileTools';
+import useFileTools from './fileTools/useFileTools';
 import type { Project } from '../../domain/projects';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -173,9 +175,32 @@ export function useConversation(
   );
   useEffect(() => setSummaryError(null), [chat.id]);
   const [webSearchOn, setWebSearchOn] = useState(false);
+  const [temporaryId, setTemporaryId] = useState<string | null>(null);
+  const fileTools = useFileTools(
+    chat,
+    conversations.some((value) => value.id === chat.id),
+    (draft) =>
+      setConversations((values) =>
+        values.some((value) => value.id === draft.id) ? values : [draft, ...values],
+      ),
+    () => setWebSearchOn(false),
+  );
+  const fileToolUnavailable = temporaryId
+    ? 'File tools are available in regular chats.'
+    : cloud
+      ? 'Choose a local model to use file tools.'
+      : serverDetails?.runId !== server.runId || serverDetails?.toolsSupported !== true
+        ? 'Load a local model with a chat template that supports tools.'
+        : undefined;
+  const fileToolBlock =
+    chat.localFiles && (cloud || webSearchOn)
+      ? localFilesOnly
+      : fileTools.folder?.read
+        ? (fileToolUnavailable ??
+          (webSearchOn ? 'Turn Web search off to use file tools.' : undefined))
+        : undefined;
   const [input, updateInput] = useState('');
   const inputRevision = useRef(0);
-  const [temporaryId, setTemporaryId] = useState<string | null>(null);
   const temporaryRef = useRef<string | null>(null);
   const [contextError, setContextError] = useState<{
     message: string;
@@ -321,10 +346,15 @@ export function useConversation(
       (!replacement && (!text || (editor && submittedText === undefined))) ||
       requestRef.current ||
       mutation.current ||
+      fileTools.busy ||
       (!cloud && server.phase !== 'ready') ||
       (!temporaryRef.current && (!historyReady || storageError))
     )
       return;
+    if (fileToolBlock) {
+      setContextError({ message: fileToolBlock, kind: 'other' });
+      return;
+    }
     if (cloud && !compacted && !(await ensureCloudConsent())) return;
     if (requestRef.current || (compacted && compacted.chat.id !== chatRef.current.id)) return;
     const project = projectFor(chatRef.current);
@@ -340,6 +370,7 @@ export function useConversation(
       return;
     }
     const useWebSearch = webSearchOn;
+    const fileToolAccess = fileTools.getRequest();
     const requestId = crypto.randomUUID();
     requestRef.current = requestId;
     setGenerating(true);
@@ -563,6 +594,7 @@ export function useConversation(
       submittedInputRevision = inputRevision.current;
     }
     setWebSearchOn(false);
+    fileTools.beginTurn();
     setContextError(null);
     rejectedDraft.current = null;
     const proposedSummary = compacted ? current.summary : undefined;
@@ -594,6 +626,10 @@ export function useConversation(
       assistant.reasoning += delta.reasoning;
       if (delta.sources) assistant.sources = delta.sources;
       if (delta.webSearch) assistant.webSearch = delta.webSearch;
+      if (delta.fileTools) {
+        current = { ...current, localFiles: true };
+        fileTools.report(assistant.id, delta.fileTools);
+      }
       if (delta.metrics)
         assistant.metrics = {
           ...assistant.metrics,
@@ -634,6 +670,7 @@ export function useConversation(
                   : [],
                 webSearch: useWebSearch,
                 webSearchQuery: query,
+                fileTools: fileToolAccess,
                 conversationId: temporaryRef.current ? undefined : current.id,
                 temporaryId: temporaryRef.current ?? undefined,
                 messages,
@@ -644,6 +681,10 @@ export function useConversation(
             });
       assistant.sources = response.sources ?? assistant.sources;
       assistant.webSearch = response.webSearch ?? assistant.webSearch;
+      if (response.fileTools) {
+        current = { ...current, localFiles: true };
+        fileTools.report(assistant.id, response.fileTools);
+      }
       assistant.status = response.status;
       assistant.content = response.content;
       assistant.reasoning = response.reasoning;
@@ -719,6 +760,7 @@ export function useConversation(
   function compactReason(value = chatRef.current): string | undefined {
     if (editor) return 'Finish or cancel the current edit to summarize earlier messages.';
     const active = chatRef.current;
+    if (active.localFiles && cloud) return localFilesOnly;
     if (value.id !== active.id) return 'Open this chat to summarize earlier messages.';
     if (summarizing) return 'Available after the summary is ready.';
     if (generating) return 'Available after the current reply.';
@@ -1276,6 +1318,9 @@ export function useConversation(
     attachmentSearch,
     webSearchOn,
     setWebSearchOn,
+    fileTools,
+    fileToolUnavailable,
+    fileToolBlock,
     temporaryId,
     temporaryRef,
     enterTemporary,

@@ -27,6 +27,7 @@ import {
 } from '../domain/attachments';
 import { createProjectFixture } from './projectFixtures';
 import { createHuggingFaceFixture } from './huggingFaceFixtures';
+import type { FileToolAccess, FileToolPreview } from '../domain/fileTools';
 
 export type Scenario =
   | 'web-normal'
@@ -36,6 +37,7 @@ export type Scenario =
   | 'web-invalid'
   | 'web-no-tools'
   | 'web-no-key'
+  | 'file-tools'
   | 'cloud-ready'
   | 'cloud-unknown'
   | 'cloud-error'
@@ -78,6 +80,7 @@ export const scenarios: Scenario[] = [
   'web-invalid',
   'web-no-tools',
   'web-no-key',
+  'file-tools',
   'cloud-ready',
   'cloud-unknown',
   'cloud-error',
@@ -131,6 +134,9 @@ export function createFixture(scenario: Scenario) {
   let occupied = scenario === 'occupied';
   let memoryFailureSeen = false;
   let generatingConversation: string | null = null;
+  const fileGrants = new Map<string, { id: string; proposal?: FileToolPreview }>();
+  const folderKey = `${historyKey}-linked-folders`;
+  const linkedFolders: Record<string, string> = JSON.parse(localStorage.getItem(folderKey) || '{}');
   let temporary: { id: string; attachments: Map<string, Attachment> } | null = null;
   const downloadedModels: { path: string; label: string }[] = [];
   const huggingFace = createHuggingFaceFixture(configuration, (model) => {
@@ -291,6 +297,43 @@ export function createFixture(scenario: Scenario) {
     if (command === 'projects_list' || command.startsWith('project_'))
       return projectFixture.invoke(command, args);
     switch (command) {
+      case 'file_tools_connect': {
+        const chatId = String(args.chatId);
+        if (!history.some((chat) => chat.id === chatId)) {
+          const draft = args.draft as Conversation;
+          projectFixture.assertChatWritable(draft);
+          history.push(structuredClone(draft));
+          persistHistory();
+        }
+        linkedFolders[chatId] = 'sample-files';
+        localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
+        const grantId = crypto.randomUUID();
+        fileGrants.set(chatId, { id: grantId });
+        return { grantId, name: linkedFolders[chatId] };
+      }
+      case 'file_tools_remembered':
+        return linkedFolders[String(args.chatId)] ?? null;
+      case 'file_tools_resume': {
+        const chatId = String(args.chatId);
+        const name = linkedFolders[chatId];
+        if (!name) throw new Error('Link a folder to this chat first.');
+        const grantId = crypto.randomUUID();
+        fileGrants.set(chatId, { id: grantId });
+        return { grantId, name };
+      }
+      case 'file_tools_disconnect':
+        fileGrants.delete(String(args.chatId));
+        delete linkedFolders[String(args.chatId)];
+        localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
+        return null;
+      case 'file_tools_review': {
+        const grant = fileGrants.get(String(args.chatId));
+        if (grant?.id !== args.grantId || grant?.proposal?.id !== args.proposalId)
+          throw new Error('This change is no longer available.');
+        if (args.apply) localStorage.setItem('straggler-fixture-file-result', 'pluto');
+        if (grant) grant.proposal = undefined;
+        return null;
+      }
       case 'create_models_folder':
         modelsDir = '/fixture/app-data/io.github.etufarini.straggler/models';
         return configuration();
@@ -453,6 +496,7 @@ export function createFixture(scenario: Scenario) {
             ? null
             : Number(localStorage.getItem('straggler-fixture-context-size')) || 4096,
           reasoningSupported: scenario !== 'no-reasoning',
+          ...(scenario === 'file-tools' ? { toolsSupported: true } : {}),
           effortLevels:
             scenario === 'no-reasoning'
               ? []
@@ -742,6 +786,9 @@ export function createFixture(scenario: Scenario) {
           1,
         );
         persistHistory();
+        fileGrants.delete(String(args.id));
+        delete linkedFolders[String(args.id)];
+        localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         return;
       case 'temporary_begin':
         if (temporary) throw new Error('Leave the current temporary chat first.');
@@ -784,6 +831,7 @@ export function createFixture(scenario: Scenario) {
           messages: { role: string; content: string }[];
           webSearch?: boolean;
           webSearchQuery?: string;
+          fileTools?: FileToolAccess;
           conversationId?: string;
           temporaryId?: string;
         };
@@ -841,6 +889,41 @@ export function createFixture(scenario: Scenario) {
           reasoning: 'Example reasoning text.',
         };
         const channel = args.onDelta as { onmessage: (delta: Delta) => void };
+        if (request.fileTools && request.conversationId) {
+          const grant = fileGrants.get(request.conversationId);
+          const current = history.find((value) => value.id === request.conversationId);
+          if (
+            !grant ||
+            grant.id !== request.fileTools.grantId ||
+            !current ||
+            request.cloud ||
+            request.webSearch
+          )
+            throw new Error('File tools require a connected local chat.');
+          grant.proposal = request.fileTools.write
+            ? {
+                id: crypto.randomUUID(),
+                path: 'example.txt',
+                create: false,
+                hunks: [{ line: 1, before: 'pippo', after: 'pluto' }],
+              }
+            : undefined;
+          current.localFiles = true;
+          persistHistory();
+          delta.fileTools = {
+            reads: ['example.txt'],
+            proposals: grant.proposal ? [grant.proposal] : [],
+            ...(request.fileTools.execute && {
+              executions: [
+                {
+                  id: crypto.randomUUID(),
+                  program: '(module (func (export "run") (result i64) i64.const 42))',
+                  completed: true,
+                },
+              ],
+            }),
+          };
+        }
         const webResult = await webSearch.search(request, channel);
         Object.assign(delta, webResult);
         if (delta.sources?.length)

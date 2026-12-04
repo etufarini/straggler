@@ -5,6 +5,16 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+mod file_tools;
+
+struct Step {
+    status: String,
+    finish: Option<String>,
+    calls: Vec<stream::ToolCall>,
+    content: String,
+    reasoning: String,
+}
+
 const CONTEXT_SIZE_ERROR: &str = "exceed_context_size_error";
 
 enum Destination {
@@ -16,15 +26,19 @@ enum Destination {
     Cloud(Box<crate::cloud::CloudDestination>),
 }
 
-async fn local_request_error(response: reqwest::Response, temporary: bool) -> String {
+async fn local_request_error(response: reqwest::Response, request: &ChatRequest) -> String {
     let status = response.status();
-    let temporary_error = || {
-        format!(
-            "Temporary model request failed ({status}). The backend did not accept the request."
-        )
+    let restricted = request.temporary_id.is_some() || request.file_tools.is_some();
+    let restricted_error = || {
+        let label = if request.temporary_id.is_some() {
+            "Temporary model"
+        } else {
+            "File tool"
+        };
+        format!("{label} request failed ({status}). The backend did not accept the request.")
     };
-    if temporary && status != reqwest::StatusCode::BAD_REQUEST {
-        return temporary_error();
+    if restricted && status != reqwest::StatusCode::BAD_REQUEST {
+        return restricted_error();
     }
 
     let read_body = async {
@@ -39,12 +53,12 @@ async fn local_request_error(response: reqwest::Response, temporary: bool) -> St
         }
         Ok::<_, reqwest::Error>(body)
     };
-    let body = if temporary {
+    let body = if restricted {
         // Recover the known error code without exposing private response text or waiting
         // indefinitely for an error body.
         match tokio::time::timeout(Duration::from_secs(3), read_body).await {
             Ok(Ok(body)) => body,
-            _ => return temporary_error(),
+            _ => return restricted_error(),
         }
     } else {
         match read_body.await {
@@ -55,11 +69,11 @@ async fn local_request_error(response: reqwest::Response, temporary: bool) -> St
     let parsed: Option<Value> = serde_json::from_slice(&body).ok();
     let error = parsed.as_ref().and_then(|value| value.get("error"));
     let context_rejected = error.is_some_and(|error| error["type"] == CONTEXT_SIZE_ERROR);
-    if temporary {
+    if restricted {
         return if context_rejected {
             format!("{CONTEXT_SIZE_ERROR}: The prompt exceeds the available context size.")
         } else {
-            temporary_error()
+            restricted_error()
         };
     }
 
@@ -90,6 +104,14 @@ impl Runtime {
         mut emit: impl FnMut(stream::Delta) -> Result<()>,
     ) -> Result<String> {
         self.validate_temporary_request(request.temporary_id, request.conversation_id)?;
+        if request.file_tools.is_some() {
+            if request.conversation_id.is_none() || request.temporary_id.is_some() {
+                return Err("File tools are available in regular chats.".into());
+            }
+            if request.cloud.is_some() || request.web_search {
+                return Err("Use a local model and turn Web search off to use file tools.".into());
+            }
+        }
         if request.messages.is_empty()
             || request
                 .messages
@@ -133,9 +155,16 @@ impl Runtime {
                     .map_err(|error| error.to_string())?;
                 self.history.recover()?;
                 let conversation = self.history.read_one(id)?;
+                if conversation.local_files && (request.cloud.is_some() || request.web_search) {
+                    return Err(crate::file_tools::PRIVATE_CHAT.into());
+                }
                 if let Some(project) = conversation.project_id {
                     crate::projects::ensure_active_at(&self.history.project_directory()?, project)?;
                 }
+                self.file_tools
+                    .lock()
+                    .map_err(|error| error.to_string())?
+                    .clear_proposals(id);
             }
             let destination = if let Some(cloud) = cloud {
                 Destination::Cloud(Box::new(cloud))
@@ -170,14 +199,15 @@ impl Runtime {
                 biased;
                 _ = failed.cancelled() => Err("The inference backend cannot continue. Check the server log and restart it.".into()),
                 _ = token.cancelled() => Ok("stopped".into()),
-                result = self.receive(&destination, &request, &mut emit) => result,
+                result = self.receive(&destination, &request, &token, &mut emit) => result,
             },
             Destination::Cloud(_) => tokio::select! {
                 biased;
                 _ = token.cancelled() => Ok("stopped".into()),
-                result = self.receive(&destination, &request, &mut emit) => result,
+                result = self.receive(&destination, &request, &token, &mut emit) => result,
             },
         };
+        token.cancel();
         if let Destination::Local { run, .. } = &destination {
             let mut state = self.server.lock().map_err(|e| e.to_string())?;
             if state.run == *run {
@@ -191,6 +221,14 @@ impl Runtime {
             }
         }
         let mut active = self.active.lock().map_err(|e| e.to_string())?;
+        if !matches!(result.as_deref(), Ok("complete")) && request.file_tools.is_some() {
+            if let Some(chat) = request.conversation_id {
+                self.file_tools
+                    .lock()
+                    .map_err(|error| error.to_string())?
+                    .clear_proposals(chat);
+            }
+        }
         active.current = None;
         active.conversation_id = None;
         result
@@ -200,6 +238,7 @@ impl Runtime {
         &self,
         destination: &Destination,
         request: &ChatRequest,
+        cancel: &CancellationToken,
         emit: &mut impl FnMut(stream::Delta) -> Result<()>,
     ) -> Result<String> {
         let mut body = json!({
@@ -303,16 +342,21 @@ impl Runtime {
                 }
             }
         }
+        if let Some(access) = request.file_tools {
+            return self
+                .receive_with_file_tools(destination, request, body, access, cancel, emit)
+                .await;
+        }
         if request.web_search {
             return self
                 .receive_with_search(destination, request, body, emit)
                 .await;
         }
-        let (status, calls, _, _) = self.receive_step(destination, request, &body, emit).await?;
-        if !calls.is_empty() {
+        let step = self.receive_step(destination, request, &body, emit).await?;
+        if !step.calls.is_empty() {
             return Err("The model returned tools that were not enabled for this message.".into());
         }
-        Ok(status)
+        Ok(step.status)
     }
 
     async fn destination_details(
@@ -385,7 +429,7 @@ impl Runtime {
         request: &ChatRequest,
         body: &Value,
         emit: &mut impl FnMut(stream::Delta) -> Result<()>,
-    ) -> Result<(String, Vec<stream::ToolCall>, String, String)> {
+    ) -> Result<Step> {
         let mut calls = stream::ToolCalls::default();
         let mut content = String::new();
         let mut reasoning = String::new();
@@ -417,7 +461,7 @@ impl Runtime {
                     .cloud
                     .http_error(&cloud.active.selection.provider_id, &response)?);
             }
-            return Err(local_request_error(response, request.temporary_id.is_some()).await);
+            return Err(local_request_error(response, request).await);
         }
         let mut bytes = response.bytes_stream();
         let mut decoder = stream::Decoder::default();
@@ -430,12 +474,7 @@ impl Runtime {
                 }
             })?)? {
                 if data == "[DONE]" {
-                    let status = if finish.as_deref() == Some("length") {
-                        "length"
-                    } else {
-                        "complete"
-                    };
-                    return Ok((status.into(), calls.finish(), content, reasoning));
+                    return Ok(Step::new(finish, calls, content, reasoning));
                 }
                 let event: Value = serde_json::from_str(&data).map_err(|_| {
                     "The model returned an invalid response stream. Partial text was kept."
@@ -458,9 +497,8 @@ impl Runtime {
                 }
             }
         }
-        match finish.as_deref() {
-            Some("length") => Ok(("length".into(), calls.finish(), content, reasoning)),
-            Some(_) => Ok(("complete".into(), calls.finish(), content, reasoning)),
+        match finish {
+            Some(_) => Ok(Step::new(finish, calls, content, reasoning)),
             None => Err(match destination {
                 Destination::Local { .. } => "The response ended unexpectedly. Partial text was kept; check the server log.",
                 Destination::Cloud(_) => "The cloud response ended unexpectedly. Partial text was kept; check your connection and try again.",
@@ -575,10 +613,9 @@ impl Runtime {
         }
         let mut final_status = "complete".to_owned();
         for round in 0..12 {
-            let (status, calls, content, reasoning) =
-                self.receive_step(destination, request, &body, emit).await?;
-            final_status = status;
-            if calls.is_empty() {
+            let step = self.receive_step(destination, request, &body, emit).await?;
+            final_status = step.status.clone();
+            if step.calls.is_empty() {
                 break;
             }
             if fallback || provider.is_none() {
@@ -588,9 +625,8 @@ impl Runtime {
             }
             let provider = provider.as_ref().unwrap();
             let messages = body["messages"].as_array_mut().unwrap();
-            let calls_json: Vec<Value> = calls.iter().enumerate().map(|(index, call)| json!({"id":if call.id.is_empty() { format!("call_{round}_{index}") } else { call.id.clone() },"type":"function","function":{"name":call.name,"arguments":call.arguments}})).collect();
-            messages.push(json!({"role":"assistant","content":content,"reasoning_content":reasoning,"tool_calls":calls_json}));
-            for (index, call) in calls.iter().enumerate() {
+            let ids = step.append_calls(messages, round);
+            for (call, id) in step.calls.iter().zip(ids) {
                 let arguments = serde_json::from_str::<Value>(&call.arguments).ok();
                 let result = match (call.name.as_str(), arguments.as_ref()) {
                     ("web_search", Some(args)) => match args["query"].as_str() {
@@ -603,9 +639,7 @@ impl Runtime {
                     },
                     _ => "Unknown tool or invalid JSON arguments. Answer using the available context.".into(),
                 };
-                messages.push(
-                    json!({"role":"tool","tool_call_id":calls_json[index]["id"],"content":result}),
-                );
+                messages.push(json!({"role":"tool","tool_call_id":id,"content":result}));
             }
             if round == 10 {
                 body.as_object_mut().unwrap().remove("tools");
@@ -633,7 +667,51 @@ impl Runtime {
     }
 }
 
-// Keep multimodal input intact when a template needs turn-only search instructions.
+impl Step {
+    fn new(
+        finish: Option<String>,
+        calls: stream::ToolCalls,
+        content: String,
+        reasoning: String,
+    ) -> Self {
+        let status = if finish.as_deref() == Some("length") {
+            "length"
+        } else {
+            "complete"
+        };
+        Self {
+            status: status.into(),
+            finish,
+            calls: calls.finish(),
+            content,
+            reasoning,
+        }
+    }
+
+    fn append_calls(&self, messages: &mut Vec<Value>, round: usize) -> Vec<String> {
+        let ids: Vec<_> = self
+            .calls
+            .iter()
+            .enumerate()
+            .map(|(index, call)| {
+                if call.id.is_empty() {
+                    format!("call_{round}_{index}")
+                } else {
+                    call.id.clone()
+                }
+            })
+            .collect();
+        let calls: Vec<_> = self.calls.iter().zip(&ids).map(|(call, id)| json!({
+            "id":id, "type":"function", "function":{"name":call.name,"arguments":call.arguments}
+        })).collect();
+        messages.push(json!({
+            "role":"assistant", "content":self.content, "reasoning_content":self.reasoning, "tool_calls":calls
+        }));
+        ids
+    }
+}
+
+// Keep multimodal input intact when a template needs turn-only tool instructions.
 fn append_user_text(message: &mut Value, addition: &str) -> Result<()> {
     match &mut message["content"] {
         Value::String(text) => {

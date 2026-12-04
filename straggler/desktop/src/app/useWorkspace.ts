@@ -644,6 +644,8 @@ export function useWorkspace() {
     !cloud.notice &&
     (!!conversation.temporaryId || (historyReady && !storageError)) &&
     !chatOptionsDisabled &&
+    !conversation.fileTools.busy &&
+    !conversation.fileToolBlock &&
     !busy &&
     !editor &&
     !currentProject?.archived &&
@@ -686,6 +688,9 @@ export function useWorkspace() {
     webSearch,
     webSearchOn: conversation.webSearchOn,
     setWebSearchOn: conversation.setWebSearchOn,
+    fileTools: conversation.fileTools,
+    fileToolUnavailable: conversation.fileToolUnavailable,
+    fileToolBlock: conversation.fileToolBlock,
     huggingFace,
     temporary: !!conversation.temporaryId,
     beginTemporary,

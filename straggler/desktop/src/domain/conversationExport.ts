@@ -104,6 +104,7 @@ export function serializeConversation(
           title: conversation.title,
           createdAt: new Date(conversation.createdAt).toISOString(),
           model: conversation.model,
+          ...(conversation.localFiles ? { localFiles: true } : {}),
           messages,
         },
       },
