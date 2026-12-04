@@ -48,7 +48,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/slots':
             data = [{'id': 7, 'is_processing': False}]
         if self.path == '/props':
-            data = {'modalities': {'vision': os.path.exists(os.environ['TEST_REQUEST'] + '.vision')}, 'default_generation_settings': {'n_ctx': 4096},
+            data = {'modalities': {'vision': os.path.exists(os.environ['TEST_REQUEST'] + '.vision')}, 'default_generation_settings': {'n_ctx': int(os.environ.get('TEST_CONTEXT', '4096'))},
                     'chat_template_caps': {'supports_system_role': True, 'supports_reasoning_effort': True,
                                            'reasoning_effort_levels': ['low', 'high', 'low']}}
             if os.environ.get('TEST_TOOLS') or os.environ.get('TEST_FILE_TOOLS'):

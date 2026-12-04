@@ -1507,6 +1507,128 @@ async fn offline_web_search_still_generates_and_temporary_search_does_not_persis
 }
 
 #[tokio::test]
+async fn file_tool_context_benchmark_at_64k() {
+    file_tool_context_benchmark(65_536, 28 * 1024).await;
+}
+
+#[tokio::test]
+async fn file_tool_context_benchmark_at_128k() {
+    file_tool_context_benchmark(131_072, 59 * 1024).await;
+}
+
+async fn file_tool_context_benchmark(context: u32, minimum_page_bytes: usize) {
+    let (fixture, runtime, chat, grant, path) = file_tool_benchmark_fixture(context).await;
+    let mut failures = Vec::new();
+    for total_lines in [100, 300, 1000, 3000, 5000] {
+        for line_bytes in [40, 60, 100] {
+            let original: String = (1..=total_lines)
+                .map(|line| format!("{line:0width$}\n", width = line_bytes - 1))
+                .collect();
+            fs::write(&path, &original).unwrap();
+            let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+            let result = body["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find_map(|message| {
+                    (message["role"] == "tool").then(|| {
+                        serde_json::from_str::<serde_json::Value>(
+                            message["content"].as_str().unwrap(),
+                        )
+                        .unwrap()
+                    })
+                });
+            let Some(result) = result else {
+                failures.push(format!("{total_lines} × {line_bytes}: missing tool result"));
+                continue;
+            };
+            let text = result["text"].as_str().unwrap_or_default();
+            let lines = text.lines().count();
+            let minimum_lines = total_lines.min(minimum_page_bytes / line_bytes);
+            let expected_next = (lines < total_lines).then_some((lines + 1) as u64);
+            if result["status"] != "ok"
+                || !(minimum_lines..=total_lines.min(2000)).contains(&lines)
+                || !original.starts_with(text)
+                || text.len() != lines * line_bytes
+                || result["next_line"].as_u64() != expected_next
+            {
+                failures.push(format!(
+                    "{total_lines} × {line_bytes}: got {lines} lines (status {}, next {}), expected at least {minimum_lines} with accurate continuation",
+                    result["status"], result["next_line"]
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{context} tokens:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[tokio::test]
+async fn file_tool_context_benchmark_at_32k() {
+    let (fixture, runtime, chat, grant, path) = file_tool_benchmark_fixture(32_768).await;
+    fs::write(path, "The fixture must not be sent.\n").unwrap();
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    assert!(body.get("tools").is_none(), "tools were sent at 32K");
+    assert!(body.get("parallel_tool_calls").is_none());
+    assert_eq!(
+        body["messages"],
+        serde_json::json!([{"role":"user","content":"Read benchmark.txt."}])
+    );
+    let saved = runtime.history.list().unwrap();
+    assert!(
+        !saved
+            .iter()
+            .find(|value| value.id == chat)
+            .unwrap()
+            .local_files
+    );
+}
+
+async fn file_tool_benchmark_fixture(context: u32) -> (Fixture, Arc<Runtime>, Uuid, Uuid, PathBuf) {
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("TEST_CONTEXT".into(), context.to_string().into());
+    fixture.environment.variables.insert(
+        "TEST_FILE_TOOLS".into(),
+        serde_json::json!([["read_file", {"path":"benchmark.txt"}, "tool_calls"]])
+            .to_string()
+            .into(),
+    );
+    let runtime = fixture.runtime();
+    let chat = stored_chat(&runtime).id;
+    let folder = fixture._directory.path().join("work");
+    fs::create_dir(&folder).unwrap();
+    let grant = runtime.connect_file_tools(chat, &folder).unwrap().grant_id;
+    fixture.ready(&runtime).await;
+    (fixture, runtime, chat, grant, folder.join("benchmark.txt"))
+}
+
+async fn file_tool_benchmark_request(
+    fixture: &Fixture,
+    runtime: &Runtime,
+    chat: Uuid,
+    grant: Uuid,
+) -> serde_json::Value {
+    let mut turn = request(Uuid::new_v4(), "Read benchmark.txt.");
+    turn.conversation_id = Some(chat);
+    turn.file_tools = Some(straggler_desktop::file_tools::Access {
+        grant_id: grant,
+        write: false,
+        execute: false,
+    });
+    assert_eq!(
+        runtime.generate(turn, |_| Ok(())).await.unwrap(),
+        "complete"
+    );
+    serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap()
+}
+
+#[tokio::test]
 async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publication() {
     let mut fixture = Fixture::new();
     fixture.environment.variables.insert(
