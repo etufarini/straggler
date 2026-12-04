@@ -169,7 +169,8 @@ Install Git, CMake and a C/C++ build toolchain, plus the prerequisites for the
 chosen backend. The [upstream build guide](https://github.com/ggml-org/llama.cpp/blob/b12248/docs/build.md)
 is the reference for platform dependencies. The examples below retain the
 `b12248` backend used by Straggler 1.0.0, with separate directories for each backend.
-Straggler 1.1.0 bundles the newer `b12774` pin described under [Building packages](#building-packages).
+For the backend used by packages built from the current source, see
+[Building packages](#building-packages).
 Choose one example.
 
 For CUDA, after installing a compatible driver, Toolkit and compiler:
@@ -1411,10 +1412,10 @@ needed fix ahead of the next semantic release. Verify the `llama-server` flags a
 HTTP contracts that Straggler uses on each update, and ship the validated pin with
 the next Straggler package.
 
-`packaging/llama-runtime.json` pins the precompiled `b12774` build from the same
-commit as [llama.cpp v1.1.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.0),
-which adds Inkling 2 Mini. The manifest records the exact source commit, each
-archive's SHA-256 digest, the version reported by `llama-server --version`, the
+`packaging/llama-runtime.json` pins the precompiled `b12977` build from the same
+commit as [llama.cpp v1.1.1](https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.1),
+which adds Qwen4-35B-A3B support. The manifest records the exact source commit,
+each archive's SHA-256 digest, the version reported by `llama-server --version`, the
 build number and the GitHub `published_at` of the pinned `bNNNN` release. To refresh
 metadata while deliberately updating a pin, run
 `python3 packaging/backend.py --refresh-release-metadata --version VERSION`

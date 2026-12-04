@@ -188,11 +188,11 @@ fixture services are excluded from production transport.
 The backend pin is `packaging/llama-runtime.json`. Review these contracts when
 changing the pin or fake server; keep fixtures aligned with native services:
 
-- [HTTP errors, tokenization and chat API](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/README.md)
-- [Template capabilities](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/jinja/caps.cpp)
-- [Stream serialization](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/server-task.cpp)
-- [Context limits and request rejection](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/server-context.cpp)
-- [Fatal Metal diagnostic](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/ggml/src/ggml-metal/ggml-metal-context.m)
+- [HTTP errors, tokenization and chat API](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/README.md)
+- [Template capabilities](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/jinja/caps.cpp)
+- [Stream serialization](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/server-task.cpp)
+- [Context limits and request rejection](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/server-context.cpp)
+- [Fatal Metal diagnostic](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/ggml/src/ggml-metal/ggml-metal-context.m)
 - [Select-only combobox keyboard contract](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)
 - [Hub repository API and tree/LFS metadata](https://huggingface.co/docs/hub/api)
 - [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html)
@@ -204,14 +204,16 @@ changing the pin or fake server; keep fixtures aligned with native services:
   treating `target_commitish` or the build number as proof of a matching release.
 
 Temporary backend fixtures advertise `--slots`, `--cache-ram` and `--log-disable`,
-provide an idle slot with an arbitrary ID, and implement slot erase. Review the
-pinned server context/slot code when changing privacy flags: `cache_prompt: false`
-alone does not disable global RAM cache. Tests need no model or real inference.
+provide an idle slot with an arbitrary ID, and implement slot erase. The bundled
+server requires `--slot-save-path` for slot actions. Straggler leaves it disabled
+and clears the slot and RAM caches by stopping its temporary chat server.
+`cache_prompt: false` alone does not disable the global RAM cache. Tests need no
+model or real inference.
 
 Model-option fixtures advertise `--jinja`, `--chat-template-file`,
 `--spec-type none,draft-mtp,draft-dspark` and `--spec-draft-model FNAME`. The contracts are
-pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/arg.cpp)
-and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/docs/speculative.md).
+pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/arg.cpp)
+and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/docs/speculative.md).
 Discovery reads methods within the advertised `--spec-type` help block,
 including wrapped lists and methods that follow `--spec-type=` directly.
 Tests verify explicit template selection, sidecar suggestions without automatic
