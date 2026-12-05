@@ -1,21 +1,24 @@
 import { useRef } from 'react';
+import { visibleFileText } from '../../../domain/fileTools';
 import type { WorkspaceController } from '../../../app/useWorkspace';
 
-function visibleText(value: string) {
-  // Show controls that could otherwise hide or reorder characters in a review.
-  return value.replace(/[\p{Cc}\p{Bidi_Control}]/gu, (character) =>
-    character === '\n' || character === '\t'
-      ? character
-      : `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-}
-
-export default function FileToolReview({ controller }: { controller: WorkspaceController }) {
+export default function FileToolReview({
+  controller,
+  messageId,
+}: {
+  controller: WorkspaceController;
+  messageId: string;
+}) {
   const { fileTools } = controller;
   const { folder } = fileTools;
   const heading = useRef<HTMLDivElement>(null);
-  const activity = folder?.activity?.value;
-  if (!activity) return null;
+  const activity = folder?.activity?.messageId === messageId ? folder.activity.value : undefined;
+  const changes =
+    fileTools.changes?.changes.filter((change) => change.messageId === messageId) ?? [];
+  const result = fileTools.undoResult?.messageId === messageId ? fileTools.undoResult : undefined;
+  const discarded =
+    fileTools.changes?.discarded && fileTools.changes.changes[0]?.messageId === messageId;
+  if (!activity && changes.length === 0 && !result && !discarded) return null;
   const disabled =
     fileTools.busy || controller.chatOptionsDisabled || !!controller.currentProject?.archived;
   async function review(id: string, apply: boolean) {
@@ -24,7 +27,7 @@ export default function FileToolReview({ controller }: { controller: WorkspaceCo
   }
   return (
     <div className="file-tool-review">
-      {activity.reads.length > 0 && (
+      {!!activity?.reads.length && (
         <details className="reasoning">
           <summary>{`Read ${activity.reads.length} ${activity.reads.length === 1 ? 'file' : 'files'}`}</summary>
           <ul>
@@ -36,7 +39,7 @@ export default function FileToolReview({ controller }: { controller: WorkspaceCo
           </ul>
         </details>
       )}
-      {activity.incompleteReads?.map(({ path, readLines, totalLines, partialLine }) => (
+      {activity?.incompleteReads?.map(({ path, readLines, totalLines, partialLine }) => (
         <p key={path} role="status">
           <code>{path}</code>{' '}
           {readLines === totalLines
@@ -44,7 +47,7 @@ export default function FileToolReview({ controller }: { controller: WorkspaceCo
             : `Read ${readLines} of ${totalLines} lines${partialLine ? ' (some shortened)' : ''}.`}
         </p>
       ))}
-      {activity.executions?.map((execution) => (
+      {activity?.executions?.map((execution) => (
         <details key={execution.id} className="reasoning">
           <summary>{execution.completed ? 'Program completed' : 'Program failed'}</summary>
           {execution.inputPath && (
@@ -53,37 +56,66 @@ export default function FileToolReview({ controller }: { controller: WorkspaceCo
             </p>
           )}
           <div className="file-tool-diff" tabIndex={0} aria-label="WebAssembly program">
-            <pre>{visibleText(execution.program)}</pre>
+            <pre>{visibleFileText(execution.program)}</pre>
           </div>
         </details>
       ))}
       <div ref={heading} tabIndex={-1}>
-        {folder?.notice && <p role="status">{folder.notice}</p>}
+        {activity && folder?.notice && <p role="status">{folder.notice}</p>}
       </div>
-      {activity.proposals.map((proposal) => (
+      {!!activity && activity.proposals.length > 1 && (
+        <button type="button" disabled={disabled} onClick={() => void fileTools.reviewAll()}>
+          Apply all
+        </button>
+      )}
+      {activity?.proposals.map((proposal) => (
         <section key={proposal.id} aria-label={`Proposed change to ${proposal.path}`}>
           <h3>
-            {proposal.create ? 'Create' : 'Edit'} <code>{proposal.path}</code>
+            {proposal.kind === 'delete'
+              ? 'Move to Trash'
+              : proposal.kind === 'move'
+                ? 'Move'
+                : proposal.create
+                  ? 'Create'
+                  : 'Edit'}{' '}
+            <code>{proposal.path}</code>
+            {proposal.destination && (
+              <>
+                {' '}
+                to <code>{proposal.destination}</code>
+              </>
+            )}
           </h3>
-          <div className="file-tool-diff" tabIndex={0} aria-label={`Diff for ${proposal.path}`}>
-            {proposal.hunks.map((hunk) => (
-              <div key={hunk.line}>
-                <p>Line {hunk.line}</p>
-                {hunk.before && (
-                  <>
-                    <p>Before</p>
-                    <pre className="file-tool-before" aria-label="Before">
-                      {visibleText(hunk.before)}
-                    </pre>
-                  </>
-                )}
-                <p>After</p>
-                <pre className="file-tool-after" aria-label="After">
-                  {visibleText(hunk.after)}
-                </pre>
-              </div>
-            ))}
-          </div>
+          {!!proposal.folders?.length && (
+            <ul aria-label="Folders to create">
+              {proposal.folders.map((path) => (
+                <li key={path}>
+                  <code>{path}</code>
+                </li>
+              ))}
+            </ul>
+          )}
+          {proposal.hunks.length > 0 && (
+            <div className="file-tool-diff" tabIndex={0} aria-label={`Diff for ${proposal.path}`}>
+              {proposal.hunks.map((hunk) => (
+                <div key={hunk.line}>
+                  <p>Line {hunk.line}</p>
+                  {hunk.before && (
+                    <>
+                      <p>Before</p>
+                      <pre className="file-tool-before" aria-label="Before">
+                        {visibleFileText(hunk.before)}
+                      </pre>
+                    </>
+                  )}
+                  <p>After</p>
+                  <pre className="file-tool-after" aria-label="After">
+                    {visibleFileText(hunk.after)}
+                  </pre>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="row-actions">
             <button
               type="button"
@@ -105,6 +137,70 @@ export default function FileToolReview({ controller }: { controller: WorkspaceCo
           </div>
         </section>
       ))}
+      {!!changes.length && (
+        <section aria-label="Applied file changes">
+          <ul>
+            {changes.map((change) => (
+              <li key={change.id}>
+                <code>{change.path}</code>{' '}
+                {change.destination && (
+                  <>
+                    to <code>{change.destination}</code>{' '}
+                  </>
+                )}
+                <button
+                  type="button"
+                  disabled={disabled || !folder?.grantId}
+                  aria-label={`Undo change to ${change.path}`}
+                  onClick={() =>
+                    void fileTools.undo(messageId, { scope: 'operation', id: change.id })
+                  }
+                >
+                  Undo
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="row-actions">
+            <button
+              type="button"
+              disabled={disabled || !folder?.grantId}
+              onClick={() => void fileTools.undo(messageId, { scope: 'message', id: messageId })}
+            >
+              Undo all
+            </button>
+            <button
+              type="button"
+              disabled={disabled || !folder?.grantId}
+              onClick={() => void fileTools.undo(messageId, { scope: 'restore', id: messageId })}
+            >
+              Restore files to before this message
+            </button>
+          </div>
+        </section>
+      )}
+      {discarded && (
+        <p role="status">
+          Some older file changes exceeded the storage limit and can no longer be undone.
+        </p>
+      )}
+      {result &&
+        (result.errors.length ? (
+          <ul aria-label="Files that could not be restored">
+            {result.errors.map(({ path, message }, index) => (
+              <li key={`${path}-${index}`}>
+                {path && (
+                  <>
+                    <code>{path}</code>{' '}
+                  </>
+                )}
+                {message}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p role="status">File changes undone.</p>
+        ))}
     </div>
   );
 }

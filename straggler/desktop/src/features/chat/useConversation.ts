@@ -13,7 +13,7 @@ import {
   estimateImageTokens,
 } from '../../domain/attachments';
 import type { ActiveCloud } from '../../domain/cloudModels';
-import { localFilesOnly } from '../../domain/fileTools';
+import { linkedFilesWithoutSearch } from '../../domain/fileTools';
 import useFileTools from './fileTools/useFileTools';
 import type { Project } from '../../domain/projects';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -91,7 +91,7 @@ export function useConversation(
   projects: ProjectsController,
   saveQueue: StorageQueue,
   cloud: ActiveCloud | null,
-  ensureCloudConsent: () => Promise<boolean>,
+  ensureCloudConsent: (linkedFiles?: boolean) => Promise<boolean>,
   serverDetails: ServerDetails | null,
 ) {
   const systemRoleSupported = serverDetails?.systemRoleSupported ?? null;
@@ -188,15 +188,20 @@ export function useConversation(
   const fileToolUnavailable = temporaryId
     ? 'File tools are available in regular chats.'
     : cloud
-      ? 'Choose a local model to use file tools.'
+      ? serverDetails?.toolsSupported === true
+        ? undefined
+        : 'Choose an API model that advertises tool calling.'
       : serverDetails?.runId !== server.runId || serverDetails?.toolsSupported !== true
         ? 'Load a local model with a chat template that supports tools.'
         : undefined;
+  const fileToolNeedsContext =
+    !!(cloud || (server.phase === 'ready' && serverDetails?.runId === server.runId)) &&
+    (contextSize ?? 0) < 65536;
   const fileToolBlock =
-    chat.localFiles && (cloud || webSearchOn)
-      ? localFilesOnly
-      : fileTools.folder?.read
-        ? (fileToolUnavailable ??
+    chat.localFiles && webSearchOn
+      ? linkedFilesWithoutSearch
+      : fileTools.folder?.read && !fileToolNeedsContext
+        ? ((!cloud ? fileToolUnavailable : undefined) ??
           (webSearchOn ? 'Turn Web search off to use file tools.' : undefined))
         : undefined;
   const [input, updateInput] = useState('');
@@ -355,7 +360,14 @@ export function useConversation(
       setContextError({ message: fileToolBlock, kind: 'other' });
       return;
     }
-    if (cloud && !compacted && !(await ensureCloudConsent())) return;
+    const fileToolAccess =
+      fileToolNeedsContext || fileToolUnavailable ? undefined : fileTools.getRequest();
+    if (
+      cloud &&
+      !compacted &&
+      !(await ensureCloudConsent(!!chatRef.current.localFiles || !!fileToolAccess))
+    )
+      return;
     if (requestRef.current || (compacted && compacted.chat.id !== chatRef.current.id)) return;
     const project = projectFor(chatRef.current);
     if (chatRef.current.projectId && (!projects.ready || projects.error || !project)) {
@@ -370,7 +382,6 @@ export function useConversation(
       return;
     }
     const useWebSearch = webSearchOn;
-    const fileToolAccess = fileTools.getRequest();
     const requestId = crypto.randomUUID();
     requestRef.current = requestId;
     setGenerating(true);
@@ -398,7 +409,7 @@ export function useConversation(
       status: 'complete',
     };
     const assistant: Message = {
-      id: crypto.randomUUID(),
+      id: fileToolAccess ? requestId : crypto.randomUUID(),
       role: 'assistant',
       ...(cloud
         ? {
@@ -630,6 +641,8 @@ export function useConversation(
         current = { ...current, localFiles: true };
         fileTools.report(assistant.id, delta.fileTools);
       }
+      if (delta.localFileProviders)
+        current = { ...current, localFiles: true, localFileProviders: delta.localFileProviders };
       if (delta.metrics)
         assistant.metrics = {
           ...assistant.metrics,
@@ -685,6 +698,8 @@ export function useConversation(
         current = { ...current, localFiles: true };
         fileTools.report(assistant.id, response.fileTools);
       }
+      if (response.localFileProviders)
+        current = { ...current, localFiles: true, localFileProviders: response.localFileProviders };
       assistant.status = response.status;
       assistant.content = response.content;
       assistant.reasoning = response.reasoning;
@@ -752,6 +767,10 @@ export function useConversation(
           await save(current).catch(() => {});
         }
       }
+      if (fileToolAccess) {
+        void fileTools.refreshChanges();
+        void fileTools.refreshAgents();
+      }
       requestRef.current = null;
       setGenerating(false);
     }
@@ -760,7 +779,6 @@ export function useConversation(
   function compactReason(value = chatRef.current): string | undefined {
     if (editor) return 'Finish or cancel the current edit to summarize earlier messages.';
     const active = chatRef.current;
-    if (active.localFiles && cloud) return localFilesOnly;
     if (value.id !== active.id) return 'Open this chat to summarize earlier messages.';
     if (summarizing) return 'Available after the summary is ready.';
     if (generating) return 'Available after the current reply.';
@@ -840,6 +858,17 @@ export function useConversation(
         },
         onDelta: new Channel<Delta>(),
       });
+      if (response.localFileProviders) {
+        original.localFileProviders = response.localFileProviders;
+        const current = chatRef.current;
+        if (current.id === original.id) {
+          updateChat({
+            ...current,
+            localFiles: true,
+            localFileProviders: response.localFileProviders,
+          });
+        }
+      }
       if (response.status === 'stopped' || cancelledRef.current === requestId)
         return { stopped: true } as const;
       const reachedLimit = response.status === 'length';
@@ -893,7 +922,9 @@ export function useConversation(
     if (compactReason(target)) return;
     const draft = input;
     const revision = inputRevision.current;
-    if (cloud && !(await ensureCloudConsent())) return;
+    const mayUseFolder =
+      !!continuation && !fileToolNeedsContext && !fileToolUnavailable && !!fileTools.getRequest();
+    if (cloud && !(await ensureCloudConsent(!!target.localFiles || mayUseFolder))) return;
     if (compactReason(target) || (continuation && revision !== inputRevision.current)) return;
     const original = structuredClone(chatRef.current);
     const automatic = continuation === 'automatic';
@@ -1320,6 +1351,7 @@ export function useConversation(
     setWebSearchOn,
     fileTools,
     fileToolUnavailable,
+    fileToolNeedsContext,
     fileToolBlock,
     temporaryId,
     temporaryRef,

@@ -25,6 +25,8 @@ struct Response {
     web_search: Option<straggler_desktop::web_search::turn::TurnSummary>,
     #[serde(rename = "fileTools", skip_serializing_if = "Option::is_none")]
     file_tools: Option<straggler_desktop::file_tools::Activity>,
+    #[serde(rename = "localFileProviders", skip_serializing_if = "Option::is_none")]
+    local_file_providers: Option<Vec<String>>,
 }
 
 fn runtime(state: &State<'_, Application>) -> Result<Arc<Runtime>> {
@@ -534,6 +536,59 @@ async fn file_tools_remembered(
 }
 
 #[tauri::command]
+async fn file_tools_preferences(
+    chat_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<Option<straggler_desktop::file_tools::FilePreferences>> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.remembered_file_tool_preferences(chat_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_set_preferences(
+    chat_id: Uuid,
+    grant_id: Option<Uuid>,
+    settings: straggler_desktop::file_tools::FileSettings,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::FilePreferences> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.set_file_tool_preferences(chat_id, grant_id, settings)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_agents(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<Option<straggler_desktop::file_tools::AgentsPreview>> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.file_tool_agents(chat_id, grant_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_set_agents(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    approved: Option<String>,
+    state: State<'_, Application>,
+) -> Result<()> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.set_file_tool_agents(chat_id, grant_id, approved)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn file_tools_resume(
     chat_id: Uuid,
     state: State<'_, Application>,
@@ -573,6 +628,47 @@ async fn file_tools_review(
 }
 
 #[tauri::command]
+async fn file_tools_review_all(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::ReviewReport> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.review_all_file_tool_edits(chat_id, grant_id)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_changes(
+    chat_id: Uuid,
+    grant_id: Option<Uuid>,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::ChangeLog> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.file_tool_changes(chat_id, grant_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_undo(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    choice: straggler_desktop::file_tools::UndoChoice,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::UndoReport> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.undo_file_tool_change(chat_id, grant_id, choice)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn generate(
     request: ChatRequest,
     on_delta: Channel<straggler_desktop::stream::Delta>,
@@ -586,6 +682,7 @@ async fn generate(
     let mut sources = Vec::new();
     let mut web_search = None;
     let mut file_tools = None;
+    let mut local_file_providers = None;
     let result = runtime(&state)?
         .generate(request, |delta| {
             if let Some(value) = &delta.metrics {
@@ -600,6 +697,9 @@ async fn generate(
             }
             if let Some(value) = &delta.file_tools {
                 file_tools = Some(value.clone());
+            }
+            if let Some(value) = &delta.local_file_providers {
+                local_file_providers = Some(value.clone());
             }
             for event in &delta.web_events {
                 app.emit(event.name, &event.payload)
@@ -626,6 +726,7 @@ async fn generate(
         sources,
         web_search,
         file_tools,
+        local_file_providers,
         content,
         reasoning,
         error,
@@ -1131,9 +1232,16 @@ fn main() {
             server_details,
             file_tools_connect,
             file_tools_remembered,
+            file_tools_preferences,
+            file_tools_set_preferences,
+            file_tools_agents,
+            file_tools_set_agents,
             file_tools_resume,
             file_tools_disconnect,
             file_tools_review,
+            file_tools_review_all,
+            file_tools_changes,
+            file_tools_undo,
             generate,
             cancel_generation,
             temporary_begin,

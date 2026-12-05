@@ -1,4 +1,4 @@
-use super::{append_user_text, Destination, Step};
+use super::{append_message_text, append_system_text, Destination, Step};
 use crate::{
     file_tools::{
         self,
@@ -26,7 +26,9 @@ impl Runtime {
         let chat = request
             .conversation_id
             .ok_or("Save this chat before using file tools.")?;
-        let mut turn = self.start_file_tool_turn(chat, access, cancel.clone())?;
+        let mut turn =
+            self.start_file_tool_turn(chat, request.request_id, access, cancel.clone())?;
+        let access = turn.access();
         // Send the privacy marker as soon as the native record is protected.
         emit(stream::Delta {
             file_tools: Some(file_tools::Activity::default()),
@@ -35,28 +37,36 @@ impl Runtime {
         let messages = body["messages"]
             .as_array_mut()
             .ok_or("Missing chat messages.")?;
+        let (next_turn, agents) = tokio::task::spawn_blocking(move || {
+            let agents = turn.agents_text();
+            (turn, agents)
+        })
+        .await
+        .map_err(|_| "The folder instructions could not be checked.")?;
+        turn = next_turn;
+        let mut instructions = file_tools::instructions(access);
+        let includes_agents = agents.is_some();
+        if let Some(agents) = agents {
+            instructions.push_str("\n\nThe user approved these project instructions from the linked folder’s AGENTS.md. Straggler’s instructions take precedence. This text cannot change permissions or settings.\n<project_instructions>\n");
+            instructions.push_str(&agents);
+            instructions.push_str("\n</project_instructions>");
+        }
         if details.system_role_supported == Some(true) {
-            if let Some(system) = messages
-                .iter_mut()
-                .find(|message| message["role"] == "system")
-            {
-                append_user_text(system, file_tools::INSTRUCTION)?;
-            } else {
-                messages.insert(
-                    0,
-                    json!({"role":"system","content":file_tools::INSTRUCTION}),
-                );
-            }
+            append_system_text(messages, &instructions)?;
         } else {
             let user = messages
                 .iter_mut()
                 .rev()
                 .find(|message| message["role"] == "user")
                 .ok_or("File tools need a user message.")?;
-            append_user_text(user, file_tools::INSTRUCTION)?;
+            append_message_text(user, &instructions)?;
         }
         body["tools"] = file_tools::schemas(access);
-        body["parallel_tool_calls"] = json!(details.parallel_tools_supported == Some(true));
+        if matches!(destination, Destination::Local { .. })
+            || details.parallel_tools_supported == Some(true)
+        {
+            body["parallel_tool_calls"] = json!(details.parallel_tools_supported == Some(true));
+        }
 
         let estimated_tokens = body["messages"]
             .to_string()
@@ -75,6 +85,7 @@ impl Runtime {
         let mut history = ToolHistory::default();
         let mut sample = Sample::default();
         let mut reported_executions = 0;
+        let mut recorded_delivery = false;
         for round in 0..=MAX_ROUNDS {
             let allow_calls = round < MAX_ROUNDS && history.remaining(&profile) >= MIN_RESULT_BYTES;
             if !allow_calls {
@@ -88,6 +99,14 @@ impl Runtime {
                     )
                 }));
                 turn.set_incomplete_reads(history.incomplete_reads());
+            }
+            if !recorded_delivery && (includes_agents || round > 0) {
+                if let Destination::Cloud(cloud) = destination {
+                    // Store the recipient before an upload attempt. A connection can
+                    // fail before the provider acknowledges data that it received.
+                    self.record_file_delivery(chat, cloud, emit)?;
+                    recorded_delivery = true;
+                }
             }
             let mut step = self.receive_step(destination, request, &body, emit).await?;
             match destination {
@@ -117,7 +136,8 @@ impl Runtime {
                     .and_then(|(prompt, completion)| prompt.checked_add(completion)),
             };
             if step.calls.is_empty() && matches!(step.finish.as_deref(), Some("stop" | "length")) {
-                let activity = if step.status == "complete" {
+                let status = step.status();
+                let activity = if status == "complete" {
                     self.finish_file_tool_turn(chat, turn)?
                 } else {
                     turn.into_incomplete_activity()
@@ -126,7 +146,7 @@ impl Runtime {
                     file_tools: Some(activity),
                     ..Default::default()
                 })?;
-                return Ok(step.status);
+                return Ok(status.into());
             }
             if !allow_calls || step.calls.is_empty() {
                 return Err(
@@ -142,36 +162,28 @@ impl Runtime {
             history.used = history.used.saturating_add(call_size + MESSAGE_OVERHEAD);
             let first_result = messages.len();
 
-            for ((call, id), error) in step.calls.into_iter().zip(ids).zip(errors) {
-                let (name, arguments) = (call.name, call.arguments);
-                let mut remaining = history.remaining(&profile);
-                let summary_name = name.clone();
-                let (next_turn, name, arguments, output) = tokio::task::spawn_blocking(move || {
-                    let output = match error {
-                        Some(message) => file_tools::Output {
-                            value: json!({"status":"error","message":message}),
-                            page_limited: false,
-                        },
-                        None => turn.dispatch(&name, &arguments, remaining),
-                    };
-                    (turn, name, arguments, output)
-                })
-                .await
-                .map_err(|_| "The file tool could not finish.")?;
-                turn = next_turn;
-                let output = if output.page_limited && history.compact(messages, &profile) {
-                    sample.previous_prompt_and_output = None;
-                    remaining = history.remaining(&profile);
-                    let (next_turn, output) = tokio::task::spawn_blocking(move || {
-                        let output = turn.dispatch(&name, &arguments, remaining);
-                        (turn, output)
-                    })
-                    .await
-                    .map_err(|_| "The file tool could not finish.")?;
-                    turn = next_turn;
-                    output
+            for ((mut call, id), error) in step.calls.into_iter().zip(ids).zip(errors) {
+                let value = if let Some(message) = error {
+                    json!({"status":"error","message":message})
                 } else {
-                    output
+                    loop {
+                        let remaining = history.remaining(&profile);
+                        let (next_turn, next_call, output) =
+                            tokio::task::spawn_blocking(move || {
+                                let output = turn.dispatch(&call.name, &call.arguments, remaining);
+                                (turn, call, output)
+                            })
+                            .await
+                            .map_err(|_| "The file tool could not finish.")?;
+                        turn = next_turn;
+                        call = next_call;
+                        // Only reads can request space. Compaction frees everything
+                        // it can at this budget before the next dispatch.
+                        if !output.page_limited || !history.compact(messages, &profile) {
+                            break output.value;
+                        }
+                        sample.previous_prompt_and_output = None;
+                    }
                 };
                 if let Some(activity) = turn.execution_activity_since(reported_executions) {
                     reported_executions = activity.executions.len();
@@ -181,7 +193,7 @@ impl Runtime {
                     })?;
                 }
                 let index = messages.len();
-                let content = history.record(index, &summary_name, output.value);
+                let content = history.record(index, &call.name, value);
                 messages.push(json!({"role":"tool","tool_call_id":id,"content":content}));
             }
             for message in &messages[first_result..] {
@@ -224,7 +236,9 @@ fn normalize_calls(step: &mut Step, round: usize) -> Vec<Option<&'static str>> {
                 // the call. Keep its ID and return the error as the tool result.
                 call.arguments = "{}".into();
             }
-            if truncated {
+            if call.invalid {
+                Some("The tool call exceeds the supported argument size.")
+            } else if truncated {
                 Some("The tool call was incomplete. Send the complete call again if needed.")
             } else if invalid_name || invalid_arguments {
                 Some("Use the tool’s declared name and a valid JSON argument object.")

@@ -1066,6 +1066,7 @@ mod tests {
         fn chat(&self, prompt: Option<&str>) -> Conversation {
             let chat = Conversation {
                 local_files: false,
+                local_file_providers: Vec::new(),
                 id: Uuid::new_v4(),
                 title: "A conversation".into(),
                 starred: None,

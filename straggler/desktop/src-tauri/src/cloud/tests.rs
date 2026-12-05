@@ -84,6 +84,21 @@ impl HttpFixture {
                 {
                     response_body = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Tool reasoning\",\"tool_calls\":[{\"index\":0,\"id\":\"call1\",\"function\":{\"name\":\"web_search\",\"arguments\":\"{\\\"query\\\":\\\"test evidence\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n".into();
                 }
+                if headers.contains("X-Fixture-File-Tools")
+                    && body["tools"].is_array()
+                    && body["messages"]
+                        .as_array()
+                        .and_then(|messages| messages.last())
+                        .is_some_and(|last| last["role"] != "tool")
+                {
+                    let calls = json!({"choices":[{"delta":{"tool_calls":[
+                        {"index":0,"id":"read","function":{"name":"read_file","arguments":r#"{"path":"fixture.txt"}"#}},
+                        {"index":1,"id":"run","function":{"name":"execute_wat","arguments":json!({
+                            "program": "(module (func (export \"run\") (result i64) i64.const 42))"
+                        }).to_string()}}
+                    ]},"finish_reason":"tool_calls"}]});
+                    response_body = format!("data: {calls}\n\ndata: {{\"usage\":{{\"prompt_tokens\":100,\"completion_tokens\":50}}}}\n\ndata: [DONE]\n\n");
+                }
                 let body = response_body;
                 let wire = format!("HTTP/1.1 {status} fixture\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n{body}", body.len() + if headers.contains("X-Fixture-Hold") {1024} else {0});
                 let _ = socket.write_all(wire.as_bytes());
@@ -471,6 +486,185 @@ fn request(selection: Selection) -> ChatRequest {
             content: "A question".into(),
             reasoning_content: None,
         }],
+    }
+}
+
+fn file_tool_chat(runtime: &Runtime) -> crate::history::Conversation {
+    let conversation = serde_json::from_value(json!({
+        "id":Uuid::new_v4(),"title":"Synthetic chat","createdAt":1,"updatedAt":1,"messages":[]
+    }))
+    .unwrap();
+    runtime.history.create(&conversation).unwrap();
+    conversation
+}
+
+#[tokio::test]
+async fn cloud_linked_files_require_per_provider_consent_and_preserve_the_recipients() {
+    use crate::file_tools::{Access, FileSettings};
+    let root = tempfile::tempdir().unwrap();
+    let fixture = HttpFixture::new();
+    fixture.respond(200, "", r#"{"data":[{"id":"example","context_length":65536,"max_context_length":131072,"supported_parameters":["tools","parallel_tool_calls"],"capabilities":{"function_calling":true}}]}"#);
+    let runtime = runtime(root.path(), &fixture);
+    let openrouter = configured(&runtime.cloud, "openrouter").await;
+    let mistral = configured(&runtime.cloud, "mistral").await;
+    let chat = file_tool_chat(&runtime);
+    let folder = root.path().join("workspace");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("fixture.txt"), "Synthetic private contents").unwrap();
+    let grant = runtime
+        .connect_file_tools(chat.id, &folder)
+        .unwrap()
+        .grant_id;
+    runtime
+        .set_file_tool_preferences(
+            chat.id,
+            Some(grant),
+            FileSettings {
+                read: true,
+                edit: None,
+                execute: true,
+            },
+        )
+        .unwrap();
+    runtime.history.mark_local_files(chat.id).unwrap();
+
+    fixture.respond(200, "Content-Type: text/event-stream\r\nX-Fixture-File-Tools: true\r\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
+    for (selection, tools) in [(openrouter, true), (mistral, false)] {
+        let provider = selection.provider_id.clone();
+        let details = runtime
+            .choose_cloud_model(selection.clone())
+            .unwrap()
+            .active
+            .unwrap();
+        let mut prefs = runtime.preferences.read().unwrap();
+        prefs
+            .cloud_notice_seen
+            .insert(provider.clone(), details.base_url.clone());
+        runtime.preferences.save(&prefs).unwrap();
+        let turn = || {
+            let mut turn = request(selection.clone());
+            turn.conversation_id = Some(chat.id);
+            turn.file_tools = tools.then(|| Access::new(grant, None, true));
+            turn
+        };
+        let before = fixture.count();
+        assert!(runtime
+            .generate(turn(), |_| Ok(()))
+            .await
+            .unwrap_err()
+            .contains("linked-file notice"));
+        assert_eq!(fixture.count(), before);
+        assert!(!runtime
+            .history
+            .read_one(chat.id)
+            .unwrap()
+            .local_file_providers
+            .contains(&provider));
+        prefs
+            .cloud_file_notice_seen
+            .insert(provider.clone(), details.base_url);
+        runtime.preferences.save(&prefs).unwrap();
+        let mut recipients = Vec::new();
+        assert_eq!(
+            runtime
+                .generate(turn(), |delta| {
+                    if let Some(value) = delta.local_file_providers {
+                        recipients = value;
+                    }
+                    Ok(())
+                })
+                .await
+                .unwrap(),
+            "complete"
+        );
+        assert!(recipients.contains(&provider));
+        let records = fixture.requests.lock().unwrap();
+        if tools {
+            assert_eq!(records.len(), before + 2);
+            let body = &records.last().unwrap().1;
+            assert_eq!(body["parallel_tool_calls"], true);
+            let messages = body["messages"].as_array().unwrap();
+            let read = messages
+                .iter()
+                .find(|msg| msg["tool_call_id"] == "read")
+                .unwrap();
+            assert!(read["content"]
+                .as_str()
+                .unwrap()
+                .contains("Synthetic private contents"));
+            let run = messages
+                .iter()
+                .find(|msg| msg["tool_call_id"] == "run")
+                .unwrap();
+            assert!(run["content"].as_str().unwrap().contains("42"));
+        } else {
+            assert_eq!(records.len(), before + 1);
+        }
+    }
+
+    // Saving a renderer snapshot from before the send cannot erase native recipients.
+    runtime.history.save(&chat).unwrap();
+    let saved = runtime.history.read_one(chat.id).unwrap();
+    assert!(saved.local_files);
+    assert_eq!(saved.local_file_providers, ["openrouter", "mistral"]);
+    let exported = json!({
+        "format":"mir.cpp/conversation","version":1,"conversation":{
+            "localFiles":true,"localFileProviders":saved.local_file_providers,
+            "messages":[{"role":"user","content":"Synthetic prompt"}]
+        }
+    });
+    let imported = crate::conversation_import::parse(&exported.to_string()).unwrap();
+    assert_eq!(imported.local_files, Some(true));
+    assert_eq!(imported.local_file_providers, ["openrouter", "mistral"]);
+}
+
+#[tokio::test]
+async fn cloud_models_with_missing_or_small_context_send_no_folder_tools() {
+    use crate::file_tools::Access;
+    for context in [None, Some(32768)] {
+        let root = tempfile::tempdir().unwrap();
+        let fixture = HttpFixture::new();
+        let mut model = json!({"id":"example","supported_parameters":["tools"]});
+        if let Some(context) = context {
+            model["context_length"] = json!(context);
+        }
+        fixture.respond(200, "", &json!({"data":[model]}).to_string());
+        let runtime = runtime(root.path(), &fixture);
+        let selection = configured(&runtime.cloud, "openrouter").await;
+        let active = runtime
+            .choose_cloud_model(selection.clone())
+            .unwrap()
+            .active
+            .unwrap();
+        let chat = file_tool_chat(&runtime);
+        let folder = root.path().join("workspace");
+        std::fs::create_dir(&folder).unwrap();
+        let grant = runtime
+            .connect_file_tools(chat.id, &folder)
+            .unwrap()
+            .grant_id;
+        let mut prefs = runtime.preferences.read().unwrap();
+        prefs
+            .cloud_notice_seen
+            .insert("openrouter".into(), active.base_url);
+        runtime.preferences.save(&prefs).unwrap();
+        fixture.respond(200, "Content-Type: text/event-stream\r\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"Answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
+        let mut turn = request(selection);
+        turn.conversation_id = Some(chat.id);
+        turn.file_tools = Some(Access::new(grant, None, false));
+        assert_eq!(
+            runtime.generate(turn, |_| Ok(())).await.unwrap(),
+            "complete"
+        );
+        let records = fixture.requests.lock().unwrap();
+        let body = &records.last().unwrap().1;
+        assert!(body.get("tools").is_none());
+        assert_eq!(body["messages"][0]["content"], "A question");
+        let saved = runtime.history.read_one(chat.id).unwrap();
+        assert!(!saved.local_files);
+        assert!(saved.local_file_providers.is_empty());
     }
 }
 #[tokio::test]

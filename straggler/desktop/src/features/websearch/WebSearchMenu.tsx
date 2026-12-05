@@ -6,7 +6,7 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
   const { webSearch: search, webSearchOn: on, setWebSearchOn: setOn } = controller;
   const { status, provider, preferences, maxSearches } = search;
   const saved = !!status?.saved;
-  const filesLocal = controller.chat.localFiles || controller.fileTools.folder?.read;
+  const linkedFiles = controller.chat.localFiles || controller.fileTools.folder?.read;
   const quota = status?.quota;
   const remaining =
     quota?.limit !== null && quota?.limit !== undefined
@@ -18,14 +18,14 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
   return (
     <Popover
       label="Web search"
-      title={filesLocal ? 'File tools keep this chat local' : title}
+      title={linkedFiles ? 'Web search is unavailable when using linked files' : title}
       pressed={on}
       className={`web-search-menu ${on ? 'is-on' : ''} ${!saved ? 'is-unavailable' : ''}`}
       disabled={
         controller.chatOptionsDisabled ||
         !!controller.currentProject?.archived ||
         !status ||
-        filesLocal
+        linkedFiles
       }
       containFocus
       heading={

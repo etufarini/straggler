@@ -239,6 +239,23 @@ flags; these are development controls, not production preferences.
 Live OS keychain, Flatpak portal grants and signed macOS sandbox bookmark/child access
 remain platform integration checks; mocks do not establish those permissions.
 
+### Chat tools
+
+The Tools controls send permissions and review requests through `fileToolService`
+in `src/services/desktop.ts`. The chat request carries a grant ID and requested
+actions. In Rust, `chat.rs` selects the tool flow from the active model's advertised
+capabilities. `chat/file_tools.rs` replays calls and results, budgets context and
+tracks read coverage. `file_tools/mod.rs` intersects the request with saved
+permissions and dispatches operations. `folder.rs` owns paths and file identity,
+`journal.rs` owns change history, and `documents.rs` uses the attachment
+converters for document and legacy text reads. `execute.rs` runs WAT with Wasmi.
+
+Web search uses the same chat stream with its own schemas, result budget and
+citation state. Its fetch and provider code live in `src-tauri/src/web_search/`.
+The native chat request enforces the linked-file restrictions and records
+approved API recipients. See the [linked folder guide](../docs/guide.md#read-edit-and-run-code-in-a-linked-folder)
+for the rules users see.
+
 Web search fixtures follow the provider-neutral types in `src-tauri/src/web_search/`.
 Only `providers/tavily.rs` owns the remote API, billing details and country mapping:
 [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search),
@@ -255,6 +272,9 @@ date. Search units are normalized before leaving the adapter.
 otherwise it exercises the one-search fallback. Rust integration tests inject
 counted providers, and debug `native-tests` builds always use a memory search key
 store and the mock provider. They never access a real search key or remote service.
+`TEST_WEB_FINAL_ROUND` makes the loopback backend request a search after the tool
+schemas are removed. The runtime regression checks that this extra call cannot
+reach the provider.
 Browser web scenarios identify their service as **Mock search** and emit development
 events for assertions, without network calls. The new end-to-end checks run as part
 of the existing WebKit suite; Chromium can also be used for supplemental local
@@ -267,7 +287,10 @@ function, arguments and finish reason. Tests use temporary folders for path
 isolation, proposal review, stale originals and interrupted tool calls. The
 Execute tests also cover the Wasmi guest boundary and send a real WAT tool call
 through the local fixture. The browser fixture simulates a picker, review and
-execution activity in memory. It uses no host files.
+execution activity in memory. A request containing “both files” produces two
+proposals when edit review is enabled. The browser regression checks **Apply all**
+and history order. The runtime regression checks that applying a batch stops on
+the first version conflict. The browser fixture uses no host files.
 
 Run the deterministic file tool page and context benchmark from the repository root.
 It uses the loopback fixture's `TEST_CONTEXT` setting and temporary synthetic files.

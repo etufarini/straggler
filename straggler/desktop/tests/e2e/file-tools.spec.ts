@@ -20,9 +20,9 @@ test('a linked chat can read and review a write without persisting the folder gr
   await expect(page.getByText('Read 1 file', { exact: true })).toBeVisible();
   await expect(apply).toHaveCount(0);
   await tools.click();
-  const write = menu.getByRole('checkbox', { name: 'Suggest edits', exact: true });
+  const write = menu.getByRole('switch', { name: 'Edit files', exact: true });
   await expect(write).not.toBeChecked();
-  await write.check();
+  await write.click();
   await page.keyboard.press('Escape');
   await expect(tools).toBeFocused();
   await prompt.fill('Replace pippo with pluto');
@@ -38,8 +38,16 @@ test('a linked chat can read and review a write without persisting the folder gr
   expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-file-result'))).toBe(
     'pluto',
   );
+  await expect(
+    page.getByRole('button', { name: 'Restore files to before this message' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Undo change to example.txt' }).click();
+  await expect(page.getByText('File changes undone.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-file-result'))).toBe(
+    'pippo',
+  );
   await tools.click();
-  await expect(write).not.toBeChecked();
+  await expect(write).toBeChecked();
   await menu.getByRole('button', { name: 'Unlink folder' }).click();
   await expect(tools).toHaveAttribute('aria-pressed', 'false');
   await expect(webSearch).toBeDisabled();
@@ -48,6 +56,31 @@ test('a linked chat can read and review a write without persisting the folder gr
   expect(stored).not.toContain('grantId');
   expect(stored).not.toContain('sample-files');
   expect(stored).not.toContain('hunks');
+});
+
+test('Apply all moves the reviewed proposals into file history in order', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await tools.click();
+  await menu.getByRole('button', { name: 'Link folder…' }).click();
+  await tools.click();
+  await menu.getByRole('switch', { name: 'Edit files', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('textbox', { name: 'Message', exact: true })
+    .fill('Replace pippo with pluto in both files');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+
+  const proposals = page.getByRole('region', { name: /^Proposed change to / });
+  const applied = page.getByRole('region', { name: 'Applied file changes' });
+  await expect(proposals).toHaveCount(2);
+  await expect(applied).toHaveCount(0);
+  await page.getByRole('button', { name: 'Apply all', exact: true }).click();
+  await expect(page.getByText('File changes applied.', { exact: true })).toBeVisible();
+  await expect(proposals).toHaveCount(0);
+  await expect(applied.locator('code')).toHaveText(['example.txt', 'second.txt']);
 });
 
 test('reports file coverage when the tool budget runs out @smoke', async ({ page }) => {
@@ -63,16 +96,14 @@ test('reports file coverage when the tool budget runs out @smoke', async ({ page
   await expect(page.getByRole('status').filter({ hasText: 'Read 160 of 300 lines' })).toBeVisible();
 });
 
-test('Execute requires permission for the current message and shows the program in chat', async ({
-  page,
-}) => {
+test('Run code persists across messages and can be turned off', async ({ page }) => {
   await page.goto('/?scenario=file-tools');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   const tools = page.getByRole('button', { name: 'Tools', exact: true });
   const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
   const read = menu.getByRole('switch', { name: 'Read files', exact: true });
-  const execute = menu.getByRole('checkbox', { name: 'Run calculations', exact: true });
-  const write = menu.getByRole('checkbox', { name: 'Suggest edits', exact: true });
+  const execute = menu.getByRole('switch', { name: 'Run code', exact: true });
+  const write = menu.getByRole('switch', { name: 'Edit files', exact: true });
   const prompt = page.getByRole('textbox', { name: 'Message', exact: true });
   const send = page.getByRole('button', { name: 'Send message', exact: true });
 
@@ -81,7 +112,7 @@ test('Execute requires permission for the current message and shows the program 
   await expect(tools).toHaveAttribute('aria-pressed', 'true');
   await tools.click();
   await expect(execute).not.toBeChecked();
-  await execute.check();
+  await execute.click();
   await expect(write).not.toBeChecked();
   await expect(read).toBeChecked();
   await read.press('Space');
@@ -92,11 +123,11 @@ test('Execute requires permission for the current message and shows the program 
   await expect(write).toBeDisabled();
   await read.press('Space');
   await expect(read).toBeChecked();
+  await read.focus();
   await page.keyboard.press('Tab');
   await expect(write).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(execute).toBeFocused();
-  await execute.press('Space');
   await expect(execute).toBeChecked();
   await page.keyboard.press('Escape');
 
@@ -106,6 +137,8 @@ test('Execute requires permission for the current message and shows the program 
   await expect(page.getByLabel('WebAssembly program')).toContainText('i64.const 42');
   await expect(page.getByRole('button', { name: 'Apply change to example.txt' })).toHaveCount(0);
   await tools.click();
+  await expect(execute).toBeChecked();
+  await execute.click();
   await expect(execute).not.toBeChecked();
   await page.keyboard.press('Escape');
   await prompt.fill('Calculate 7 times 8');
@@ -142,11 +175,9 @@ test('an unavailable model leaves a linked folder identifiable and revocable', a
   await expect(menu.getByText('sample-files', { exact: true })).toBeVisible();
   await expect(unavailable).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Change folder…' })).toBeDisabled();
-  await expect(menu.getByRole('checkbox', { name: 'Suggest edits' })).toBeDisabled();
-  await expect(menu.getByRole('checkbox', { name: 'Run calculations' })).toBeDisabled();
+  await expect(menu.getByRole('switch', { name: 'Edit files' })).toBeDisabled();
+  await expect(menu.getByRole('switch', { name: 'Run code' })).toBeDisabled();
   const read = menu.getByRole('switch', { name: 'Read files', exact: true });
-  await expect(read).toBeChecked();
-  await read.click();
   await expect(read).not.toBeChecked();
   await expect(read).toBeDisabled();
   await menu.getByRole('button', { name: 'Unlink folder', exact: true }).click();
@@ -155,14 +186,19 @@ test('an unavailable model leaves a linked folder identifiable and revocable', a
   await expect(menu.getByText('sample-files', { exact: true })).toHaveCount(0);
 });
 
-test('a linked folder is remembered after restart with all permissions off', async ({ page }) => {
+test('linked folder permissions and the one-time Automatic warning survive restart', async ({
+  page,
+}) => {
   await page.goto('/?scenario=file-tools');
   const launch = page.getByRole('button', { name: 'Launch server', exact: true });
   const tools = page.getByRole('button', { name: 'Tools', exact: true });
   const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
   const read = menu.getByRole('switch', { name: 'Read files', exact: true });
-  const write = menu.getByRole('checkbox', { name: 'Suggest edits', exact: true });
-  const run = menu.getByRole('checkbox', { name: 'Run calculations', exact: true });
+  const write = menu.getByRole('switch', { name: 'Edit files', exact: true });
+  const run = menu.getByRole('switch', { name: 'Run code', exact: true });
+  const askFirst = menu.getByRole('button', { name: 'Ask first', exact: true });
+  const automatic = menu.getByRole('button', { name: 'Automatic', exact: true });
+  const custom = menu.getByRole('status').filter({ hasText: /^Custom$/ });
   const savedChat = page
     .locator('.conversation-row')
     .getByRole('button', { name: 'New chat', exact: true });
@@ -172,22 +208,42 @@ test('a linked folder is remembered after restart with all permissions off', asy
   await menu.getByRole('button', { name: 'Link folder…' }).click();
   await expect(savedChat).toBeVisible();
   await tools.click();
-  await write.check();
-  await run.check();
+  await write.click();
+  await expect(askFirst).toHaveAttribute('aria-pressed', 'true');
+  await expect(custom).toHaveCount(0);
+  await automatic.click();
+  await expect(automatic).toHaveAttribute('aria-pressed', 'true');
+  await expect(custom).toHaveCount(0);
+  await expect(
+    menu.getByText(
+      'Changes apply right away, only inside sample-files. You can undo them from the chat.',
+    ),
+  ).toBeVisible();
+  await expect(menu.getByRole('combobox', { name: 'Delete', exact: true })).toContainText('Ask');
+  await menu.getByRole('combobox', { name: 'Move and rename', exact: true }).click();
+  await menu.getByRole('option', { name: 'Off', exact: true }).click();
+  await expect(custom).toBeVisible();
+  await expect(askFirst).toHaveAttribute('aria-pressed', 'false');
+  await expect(automatic).toHaveAttribute('aria-pressed', 'false');
+  await run.click();
 
   await page.reload();
   await savedChat.click();
   await launch.click();
   await tools.click();
   await expect(menu.getByText('sample-files', { exact: true })).toBeVisible();
-  await expect(read).not.toBeChecked();
-  await expect(write).toBeDisabled();
-  await expect(run).toBeDisabled();
-  await read.click();
   await expect(read).toBeChecked();
-  await expect(write).toBeEnabled();
-  await expect(write).not.toBeChecked();
-  await expect(run).not.toBeChecked();
+  await expect(write).toBeChecked();
+  await expect(run).toBeChecked();
+  await expect(custom).toBeVisible();
+  await expect(menu.getByRole('combobox', { name: 'Move and rename', exact: true })).toContainText(
+    'Off',
+  );
+  await expect(
+    menu.getByText(
+      'Changes apply right away, only inside sample-files. You can undo them from the chat.',
+    ),
+  ).toHaveCount(0);
 
   await menu.getByRole('button', { name: 'Unlink folder' }).click();
   await page.reload();
@@ -195,4 +251,67 @@ test('a linked folder is remembered after restart with all permissions off', asy
   await launch.click();
   await tools.click();
   await expect(menu.getByRole('button', { name: 'Link folder…' })).toBeEnabled();
+});
+
+test('32K leaves permissions visible and sends an ordinary model request @smoke', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-context-size', '32768'));
+  await page.goto('/?scenario=file-tools');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await expect(tools).toContainText('Needs 64K');
+  await tools.click();
+  await menu.getByRole('button', { name: 'Link folder…' }).click();
+  await expect(tools).toContainText('Needs 64K');
+  await tools.click();
+  for (const name of ['Read files', 'Edit files', 'Run code']) {
+    await expect(menu.getByRole('switch', { name, exact: true })).toBeDisabled();
+    await expect(menu.getByRole('switch', { name, exact: true })).not.toBeChecked();
+  }
+  await expect(menu).toContainText('File tools need at least 64K context (current: 32K).');
+  await expect(menu.getByRole('button', { name: 'Model settings' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Answer without files');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(page.getByText('A local answer.')).toBeVisible();
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('straggler-fixture-request')!),
+  );
+  expect(request.fileTools).toBeUndefined();
+});
+
+test('project instructions require a preview and renewed confirmation when the file changes', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('straggler-fixture-agents', 'Synthetic instructions'),
+  );
+  await page.goto('/?scenario=file-tools');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await tools.click();
+  await menu.getByRole('button', { name: 'Link folder…' }).click();
+  await tools.click();
+  const agents = menu.getByRole('switch', { name: 'Use AGENTS.md', exact: true });
+  await expect(agents).not.toBeChecked();
+  await agents.click();
+  await expect(menu.getByRole('region', { name: 'Review AGENTS.md' })).toContainText(
+    'Synthetic instructions',
+  );
+  await menu.getByRole('button', { name: 'Use these instructions', exact: true }).click();
+  await expect(agents).toBeChecked();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() =>
+    localStorage.setItem('straggler-fixture-agents', 'Changed instructions'),
+  );
+  await tools.click();
+  await expect(agents).not.toBeChecked();
+  await expect(menu.getByText('AGENTS.md changed. Review it again to enable it.')).toBeVisible();
+  await agents.click();
+  await expect(menu.getByRole('region', { name: 'Review AGENTS.md' })).toContainText(
+    'Changed instructions',
+  );
 });

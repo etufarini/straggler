@@ -63,8 +63,13 @@ pub(crate) fn wire_body(body: &Value, destination: &CloudDestination) -> Value {
             object.remove(field);
         }
     }
-    let carry_reasoning =
-        destination.active.kind == ProviderKind::DeepSeek && body.get("tools").is_some();
+    let carry_reasoning = destination.active.kind == ProviderKind::DeepSeek
+        && (body.get("tools").is_some()
+            || body["messages"].as_array().is_some_and(|messages| {
+                messages
+                    .iter()
+                    .any(|message| message.get("tool_calls").is_some())
+            }));
     if let Some(messages) = body["messages"].as_array_mut() {
         for message in messages {
             if let Some(object) = message.as_object_mut() {

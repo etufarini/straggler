@@ -1,6 +1,7 @@
 pub(crate) const MAX_FILE_BYTES: usize = 1024 * 1024;
 pub(crate) const MAX_ROUNDS: usize = 50;
 pub(crate) const MAX_PAGE_LINES: usize = 2000;
+pub(crate) const MAX_WRITE_OPERATIONS: usize = 20;
 pub(crate) const MAX_LINE_CHARS: usize = 2000;
 pub(crate) const MIN_RESULT_BYTES: usize = 512;
 pub(crate) const MIN_CONTEXT: u64 = 65_536;

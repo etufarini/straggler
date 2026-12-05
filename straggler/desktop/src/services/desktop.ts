@@ -29,7 +29,15 @@ import { getCurrentWindow as nativeWindow } from '@tauri-apps/api/window';
 import { listen as nativeListen } from '@tauri-apps/api/event';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { Scenario } from './fixtures';
-import type { FileToolConnection } from '../domain/fileTools';
+import type {
+  AgentsPreview,
+  FileChangeLog,
+  FilePreferences,
+  FileSettings,
+  FileToolConnection,
+  FileUndoChoice,
+  FileUndoError,
+} from '../domain/fileTools';
 
 // Fixture code is loaded only by the development server and is excluded from releases.
 const scenario = import.meta.env.DEV ? new URLSearchParams(location.search).get('scenario') : null;
@@ -60,9 +68,16 @@ export type DesktopCommand =
   | 'web_search_key_save'
   | 'file_tools_connect'
   | 'file_tools_remembered'
+  | 'file_tools_preferences'
+  | 'file_tools_set_preferences'
+  | 'file_tools_agents'
+  | 'file_tools_set_agents'
   | 'file_tools_resume'
   | 'file_tools_disconnect'
   | 'file_tools_review'
+  | 'file_tools_review_all'
+  | 'file_tools_changes'
+  | 'file_tools_undo'
   | 'open_web_url'
   | 'preferences_read'
   | 'preferences_save'
@@ -343,12 +358,32 @@ export const projectService = {
 export const fileToolService = {
   connect: (chatId: string, draft?: Conversation) =>
     invoke<FileToolConnection | null>('file_tools_connect', { chatId, draft }),
-  remembered: (chatId: string) => invoke<string | null>('file_tools_remembered', { chatId }),
+  preferences: (chatId: string) =>
+    invoke<FilePreferences | null>('file_tools_preferences', { chatId }),
+  setPreferences: (chatId: string, grantId: string | undefined, settings: FileSettings) =>
+    invoke<FilePreferences>('file_tools_set_preferences', { chatId, grantId, settings }),
+  agents: (chatId: string, grantId: string) =>
+    invoke<AgentsPreview | null>('file_tools_agents', { chatId, grantId }),
+  setAgents: (chatId: string, grantId: string, approved: string | null) =>
+    invoke('file_tools_set_agents', { chatId, grantId, approved }),
   resume: (chatId: string) => invoke<FileToolConnection>('file_tools_resume', { chatId }),
   disconnect: (chatId: string, grantId?: string) =>
     invoke('file_tools_disconnect', { chatId, grantId }),
   review: (chatId: string, grantId: string, proposalId: string, apply: boolean) =>
     invoke('file_tools_review', { chatId, grantId, proposalId, apply }),
+  reviewAll: (chatId: string, grantId: string) =>
+    invoke<{ removed: string[]; error: string | null }>('file_tools_review_all', {
+      chatId,
+      grantId,
+    }),
+  changes: (chatId: string, grantId?: string) =>
+    invoke<FileChangeLog>('file_tools_changes', { chatId, grantId }),
+  undo: (chatId: string, grantId: string, choice: FileUndoChoice) =>
+    invoke<{ log: FileChangeLog; errors: FileUndoError[] }>('file_tools_undo', {
+      chatId,
+      grantId,
+      choice,
+    }),
 };
 
 export async function openWebUrl(url: string): Promise<void> {

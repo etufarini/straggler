@@ -8,6 +8,8 @@ use std::{fs, path::Path};
 pub struct ImportedConversation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local_files: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub local_file_providers: Vec<String>,
     pub title: Option<String>,
     pub created_at: Option<String>,
     pub model: Option<String>,
@@ -60,12 +62,24 @@ pub fn parse(contents: &str) -> Result<ImportedConversation> {
     if title.as_ref().is_some_and(|text| text.len() > 1024) {
         return Err("The chat title exceeds 1024 UTF-8 bytes.".into());
     }
+    let local_file_providers = match conversation.get("localFileProviders") {
+        Some(value) => serde_json::from_value::<Vec<String>>(value.clone())
+            .map_err(|_| "The localFileProviders field must be an array of provider IDs.")?,
+        None => Vec::new(),
+    };
+    crate::history::validate_file_providers(&local_file_providers)?;
+    let local_files = match conversation.get("localFiles") {
+        None => None,
+        Some(Value::Bool(value)) => Some(*value),
+        _ => return Err("The localFiles field must be true or false.".into()),
+    };
     let mut imported = ImportedConversation {
-        local_files: match conversation.get("localFiles") {
-            None => None,
-            Some(Value::Bool(value)) => Some(*value),
-            _ => return Err("The localFiles field must be true or false.".into()),
+        local_files: if local_file_providers.is_empty() {
+            local_files
+        } else {
+            Some(true)
         },
+        local_file_providers,
         title,
         created_at: optional_string(conversation, "createdAt")?,
         model: optional_string(conversation, "model")?,

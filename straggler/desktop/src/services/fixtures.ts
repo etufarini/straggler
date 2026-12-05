@@ -27,7 +27,13 @@ import {
 } from '../domain/attachments';
 import { createProjectFixture } from './projectFixtures';
 import { createHuggingFaceFixture } from './huggingFaceFixtures';
-import type { FileToolAccess, FileToolPreview } from '../domain/fileTools';
+import type {
+  FileChange,
+  FileToolAccess,
+  FileToolPreview,
+  FileSettings,
+  FileUndoChoice,
+} from '../domain/fileTools';
 
 export type Scenario =
   | 'web-normal'
@@ -134,9 +140,28 @@ export function createFixture(scenario: Scenario) {
   let occupied = scenario === 'occupied';
   let memoryFailureSeen = false;
   let generatingConversation: string | null = null;
-  const fileGrants = new Map<string, { id: string; proposal?: FileToolPreview }>();
+  const fileGrants = new Map<
+    string,
+    { id: string; messageId?: string; proposals: FileToolPreview[] }
+  >();
+  const fileChangesKey = `${historyKey}-file-changes`;
+  const fileChanges: Record<string, FileChange[]> = JSON.parse(
+    localStorage.getItem(fileChangesKey) || '{}',
+  );
   const folderKey = `${historyKey}-linked-folders`;
   const linkedFolders: Record<string, string> = JSON.parse(localStorage.getItem(folderKey) || '{}');
+  const filePreferencesKey = `${folderKey}-settings`;
+  const filePreferences: Record<
+    string,
+    {
+      settings: FileSettings;
+      automaticSeen?: boolean;
+      approvedAgents?: string | null;
+    }
+  > = JSON.parse(localStorage.getItem(filePreferencesKey) || '{}');
+  const folderSettings = (read = false): FileSettings => ({ read, edit: null, execute: false });
+  const persistFilePreferences = () =>
+    localStorage.setItem(filePreferencesKey, JSON.stringify(filePreferences));
   let temporary: { id: string; attachments: Map<string, Attachment> } | null = null;
   const downloadedModels: { path: string; label: string }[] = [];
   const huggingFace = createHuggingFaceFixture(configuration, (model) => {
@@ -307,32 +332,130 @@ export function createFixture(scenario: Scenario) {
         }
         linkedFolders[chatId] = 'sample-files';
         localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
+        filePreferences[chatId] = { settings: folderSettings(true) };
+        persistFilePreferences();
         const grantId = crypto.randomUUID();
-        fileGrants.set(chatId, { id: grantId });
+        fileGrants.set(chatId, { id: grantId, proposals: [] });
         return { grantId, name: linkedFolders[chatId] };
       }
       case 'file_tools_remembered':
         return linkedFolders[String(args.chatId)] ?? null;
+      case 'file_tools_preferences': {
+        const chatId = String(args.chatId);
+        const name = linkedFolders[chatId];
+        return name
+          ? {
+              name,
+              settings: filePreferences[chatId]?.settings ?? folderSettings(),
+              showAutomaticWarning: false,
+            }
+          : null;
+      }
+      case 'file_tools_set_preferences': {
+        const chatId = String(args.chatId);
+        const name = linkedFolders[chatId];
+        if (!name) throw new Error('Link a folder first.');
+        const current = filePreferences[chatId] ?? { settings: folderSettings() };
+        const settings = args.settings as FileSettings;
+        const showAutomaticWarning =
+          !!settings.edit &&
+          Object.values(settings.edit).includes('automatic') &&
+          !current.automaticSeen;
+        filePreferences[chatId] = {
+          ...current,
+          settings,
+          automaticSeen: current.automaticSeen || showAutomaticWarning,
+        };
+        persistFilePreferences();
+        return { name, settings, showAutomaticWarning };
+      }
+      case 'file_tools_agents': {
+        const chatId = String(args.chatId);
+        const content = localStorage.getItem('straggler-fixture-agents');
+        if (content === null) return null;
+        const approved = filePreferences[chatId]?.approvedAgents;
+        return {
+          text: content.slice(0, 8192),
+          fingerprint: content,
+          truncated: content.length > 8192,
+          enabled: approved === content,
+          changed: !!approved && approved !== content,
+        };
+      }
+      case 'file_tools_set_agents': {
+        const chatId = String(args.chatId);
+        const current = filePreferences[chatId] ?? { settings: folderSettings() };
+        const approved = args.approved as string | null;
+        if (approved !== null && approved !== localStorage.getItem('straggler-fixture-agents'))
+          throw new Error('AGENTS.md changed.');
+        filePreferences[chatId] = { ...current, approvedAgents: approved };
+        persistFilePreferences();
+        return;
+      }
       case 'file_tools_resume': {
         const chatId = String(args.chatId);
         const name = linkedFolders[chatId];
         if (!name) throw new Error('Link a folder to this chat first.');
         const grantId = crypto.randomUUID();
-        fileGrants.set(chatId, { id: grantId });
+        fileGrants.set(chatId, { id: grantId, proposals: [] });
         return { grantId, name };
       }
       case 'file_tools_disconnect':
         fileGrants.delete(String(args.chatId));
         delete linkedFolders[String(args.chatId)];
+        delete filePreferences[String(args.chatId)];
+        persistFilePreferences();
         localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         return null;
-      case 'file_tools_review': {
-        const grant = fileGrants.get(String(args.chatId));
-        if (grant?.id !== args.grantId || grant?.proposal?.id !== args.proposalId)
+      case 'file_tools_review':
+      case 'file_tools_review_all': {
+        const chatId = String(args.chatId);
+        const grant = fileGrants.get(chatId);
+        if (!grant || grant.id !== args.grantId)
           throw new Error('This change is no longer available.');
-        if (args.apply) localStorage.setItem('straggler-fixture-file-result', 'pluto');
-        if (grant) grant.proposal = undefined;
-        return null;
+        const reviewAll = command === 'file_tools_review_all';
+        const proposals = reviewAll
+          ? grant.proposals
+          : grant.proposals.filter(({ id }) => id === args.proposalId);
+        if (!reviewAll && proposals.length === 0)
+          throw new Error('This change is no longer available.');
+        if ((reviewAll || args.apply === true) && proposals.length > 0) {
+          const messageId = grant.messageId;
+          if (!messageId) throw new Error('These changes have no saved message.');
+          const changes = (fileChanges[chatId] ??= []);
+          for (const { id, path } of proposals)
+            changes.push({ id, path, messageId, kind: 'write' });
+          localStorage.setItem('straggler-fixture-file-result', 'pluto');
+          localStorage.setItem(fileChangesKey, JSON.stringify(fileChanges));
+        }
+        const removed = proposals.map(({ id }) => id);
+        grant.proposals = grant.proposals.filter(({ id }) => !removed.includes(id));
+        return reviewAll ? { removed, error: null } : null;
+      }
+      case 'file_tools_changes':
+        return {
+          changes: structuredClone(fileChanges[String(args.chatId)] ?? []),
+          discarded: false,
+        };
+      case 'file_tools_undo': {
+        const chatId = String(args.chatId);
+        const change = args.choice as FileUndoChoice;
+        if (fileGrants.get(chatId)?.id !== args.grantId) throw new Error('Reconnect the folder.');
+        const changes = fileChanges[chatId] ?? [];
+        const first = changes.findIndex((entry) => entry.messageId === change.id);
+        fileChanges[chatId] = changes.filter((entry, index) =>
+          change.scope === 'operation'
+            ? entry.id !== change.id
+            : change.scope === 'message'
+              ? entry.messageId !== change.id
+              : index < first,
+        );
+        localStorage.setItem('straggler-fixture-file-result', 'pippo');
+        localStorage.setItem(fileChangesKey, JSON.stringify(fileChanges));
+        return {
+          log: { changes: structuredClone(fileChanges[chatId]), discarded: false },
+          errors: [],
+        };
       }
       case 'create_models_folder':
         modelsDir = '/fixture/app-data/io.github.etufarini.straggler/models';
@@ -789,6 +912,10 @@ export function createFixture(scenario: Scenario) {
         persistHistory();
         fileGrants.delete(String(args.id));
         delete linkedFolders[String(args.id)];
+        delete filePreferences[String(args.id)];
+        persistFilePreferences();
+        delete fileChanges[String(args.id)];
+        localStorage.setItem(fileChangesKey, JSON.stringify(fileChanges));
         localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         return;
       case 'temporary_begin':
@@ -893,32 +1020,32 @@ export function createFixture(scenario: Scenario) {
         if (request.fileTools && request.conversationId) {
           const grant = fileGrants.get(request.conversationId);
           const current = history.find((value) => value.id === request.conversationId);
-          if (
-            !grant ||
-            grant.id !== request.fileTools.grantId ||
-            !current ||
-            request.cloud ||
-            request.webSearch
-          )
-            throw new Error('File tools require a connected local chat.');
-          grant.proposal = request.fileTools.write
-            ? {
-                id: crypto.randomUUID(),
-                path: 'example.txt',
-                create: false,
-                hunks: [{ line: 1, before: 'pippo', after: 'pluto' }],
-              }
-            : undefined;
+          if (!grant || grant.id !== request.fileTools.grantId || !current || request.webSearch)
+            throw new Error('File tools require a connected regular chat.');
+          const prompt = request.messages.at(-1)?.content;
+          const paths = prompt?.includes('both files')
+            ? ['example.txt', 'second.txt']
+            : ['example.txt'];
+          grant.messageId = request.requestId;
+          grant.proposals =
+            request.fileTools.write || request.fileTools.edit?.edit === 'ask'
+              ? paths.map((path) => ({
+                  id: crypto.randomUUID(),
+                  path,
+                  create: false,
+                  hunks: [{ line: 1, before: 'pippo', after: 'pluto' }],
+                }))
+              : [];
           current.localFiles = true;
           persistHistory();
           delta.fileTools = {
-            reads: ['example.txt'],
-            ...(request.messages.at(-1)?.content.includes('partial file') && {
+            reads: paths,
+            ...(prompt?.includes('partial file') && {
               incompleteReads: [
                 { path: 'example.txt', readLines: 160, totalLines: 300, partialLine: false },
               ],
             }),
-            proposals: grant.proposal ? [grant.proposal] : [],
+            proposals: grant.proposals,
             ...(request.fileTools.execute && {
               executions: [
                 {
@@ -929,6 +1056,16 @@ export function createFixture(scenario: Scenario) {
               ],
             }),
           };
+        }
+        if (request.cloud && request.conversationId) {
+          const current = history.find((value) => value.id === request.conversationId);
+          if (current?.localFiles) {
+            current.localFileProviders = [
+              ...new Set([...(current.localFileProviders ?? []), request.cloud.providerId]),
+            ];
+            delta.localFileProviders = current.localFileProviders;
+            persistHistory();
+          }
         }
         const webResult = await webSearch.search(request, channel);
         Object.assign(delta, webResult);
