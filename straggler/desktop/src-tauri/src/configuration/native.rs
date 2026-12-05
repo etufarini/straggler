@@ -227,6 +227,7 @@ impl NativeConfiguration {
                 .as_ref()
                 .is_some_and(|server| executable(server)),
             app_store: cfg!(feature = "app-store"),
+            file_tool_minimum_context: Some(crate::file_tools::profile::MIN_CONTEXT),
             port,
             port_status,
             warning: warning.trim().into(),

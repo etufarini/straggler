@@ -463,6 +463,17 @@ async fn native_configuration_stream_and_owned_shutdown() {
     let config = runtime.inspect().unwrap();
     assert_eq!(config.models[0].path, fixture.model);
     assert!(config.server_available);
+    let mut response = serde_json::to_value(&config).unwrap();
+    assert_eq!(
+        response
+            .as_object_mut()
+            .unwrap()
+            .remove("fileToolMinimumContext")
+            .unwrap(),
+        65_536
+    );
+    let legacy: straggler_desktop::Configuration = serde_json::from_value(response).unwrap();
+    assert_eq!(legacy.file_tool_minimum_context, None);
     assert!(Runtime::new(fixture.environment.clone(), fixture.data.clone()).is_err());
     fixture.ready(&runtime).await;
     assert!(runtime.start(fixture.model.clone()).is_err());

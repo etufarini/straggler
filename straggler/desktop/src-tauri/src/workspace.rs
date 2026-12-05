@@ -121,6 +121,8 @@ pub struct Configuration {
     pub bundled_available: bool,
     #[serde(default)]
     pub app_store: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_tool_minimum_context: Option<u64>,
     pub port: u16,
     pub port_status: String,
     pub warning: String,

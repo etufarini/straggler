@@ -282,6 +282,22 @@ test('32K leaves permissions visible and sends an ordinary model request @smoke'
   expect(request.fileTools).toBeUndefined();
 });
 
+test('the Tools menu uses the minimum context sent by the desktop service @smoke', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('straggler-fixture-file-tool-minimum-context', '98304'),
+  );
+  await page.goto('/?scenario=file-tools');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  await expect(tools).toContainText('Needs 96K');
+  await tools.click();
+  await expect(page.getByRole('dialog', { name: 'Tools', exact: true })).toContainText(
+    'File tools need at least 96K context (current: 64K).',
+  );
+});
+
 test('project instructions require a preview and renewed confirmation when the file changes', async ({
   page,
 }) => {

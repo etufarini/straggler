@@ -60,7 +60,13 @@ function FileSwitch({
 }
 
 export default function FileToolMenu({ controller }: { controller: WorkspaceController }) {
-  const { fileTools, fileToolUnavailable, fileToolNeedsContext, fileToolContextSize } = controller;
+  const {
+    fileTools,
+    fileToolUnavailable,
+    fileToolNeedsContext,
+    fileToolContextSize,
+    fileToolMinimumContext,
+  } = controller;
   const { folder, busy, agents } = fileTools;
   const [reviewAgents, setReviewAgents] = useState(false);
   const disabled = controller.chatOptionsDisabled || !!controller.currentProject?.archived;
@@ -68,8 +74,13 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
   const effectiveRead = !!folder?.read && !unavailable;
   const edit = folder?.edit;
   const preset = edit ? editPreset(edit) : undefined;
+  const minimumContext = fileToolMinimumContext
+    ? fileToolMinimumContext % 1024 === 0
+      ? `${fileToolMinimumContext / 1024}K`
+      : fileToolMinimumContext.toLocaleString('en-US')
+    : '';
   const status = fileToolNeedsContext
-    ? 'Needs 64K'
+    ? `Needs ${minimumContext}`
     : !effectiveRead
       ? 'Paused'
       : (preset ?? 'Read only');
@@ -119,7 +130,8 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
             <div className="file-tool-status">
               <Info size={15} aria-hidden="true" />
               <p>
-                File tools need at least 64K context (current: {context}). Increase it in{' '}
+                File tools need at least {minimumContext} context (current: {context}). Increase it
+                in{' '}
                 <button
                   type="button"
                   className="text-button"

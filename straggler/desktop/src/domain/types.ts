@@ -62,6 +62,7 @@ export interface Configuration {
   serverAvailable: boolean;
   bundledAvailable: boolean;
   appStore: boolean;
+  fileToolMinimumContext?: number;
   port: number;
   portStatus: string;
   warning: string;

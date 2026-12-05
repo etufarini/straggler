@@ -558,8 +558,10 @@ PDF, Word (`.docx`) and Excel (`.xlsx`) sources up to 10 MiB can be read as
 extracted text. Scanned PDFs need OCR first. Converted text is read-only and
 its line numbers refer to the extraction. Extraction limits include 10 MiB of
 text, 64 MiB of expanded Office archive data and one million cells per Excel
-sheet. Listing and finding can locate these documents. Literal text search uses
-UTF-8 files.
+sheet. Straggler reuses extracted text for up to four recently read documents
+per turn, with a combined 16 MiB limit. It extracts the text again if the file
+changes. Listing and finding can locate these documents. Literal text search
+uses UTF-8 files.
 
 File results are bounded by the available context. Each read reports its line
 range and available continuation. If the response reaches the tool limit before
@@ -569,9 +571,11 @@ files on demand and manages its own copies of attachments.
 The model can find files using root-relative globs with `*`, `**` and `?`.
 Literal text search can include nearby lines. Listing, finding and searching skip
 common generated directories such as `node_modules` and `build`, and apply
-simple patterns from the root `.gitignore`. Negation, character classes and
-escapes are skipped. A file excluded from discovery can still be read by its
-exact path if it passes the file access rules.
+simple patterns from the root `.gitignore`. Lines with negation (`!`), character
+classes (`[...]`) or escapes are unsupported and are skipped. An ignored
+negation can leave a file the project intended to keep out of search results.
+Files excluded from discovery can still be read by exact path when they pass
+the file access rules.
 
 Before sharing linked file contents with an API provider, Straggler shows a
 notice for that provider. Earlier replies can also contain excerpts from the

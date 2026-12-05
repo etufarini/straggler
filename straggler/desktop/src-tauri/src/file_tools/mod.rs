@@ -650,6 +650,7 @@ impl Runtime {
             activity: Activity::default(),
             proposals: Vec::new(),
             ignore: OnceCell::new(),
+            documents: documents::Cache::default(),
             store: Some(self.file_tool_store(chat)),
             message,
             touched: HashSet::new(),
@@ -691,6 +692,7 @@ pub(crate) struct Turn {
     activity: Activity,
     proposals: Vec<Pending>,
     ignore: OnceCell<IgnoreRules>,
+    documents: documents::Cache,
     store: Option<Store>,
     message: Uuid,
     touched: HashSet<String>,
@@ -941,7 +943,7 @@ impl Turn {
                     .into(),
             );
         }
-        let file = documents::read(&self.folder, &path, &self.cancel)?;
+        let file = self.documents.read(&self.folder, &path, &self.cancel)?;
         let total_lines = file.text.lines().count();
         if start > total_lines.max(1) {
             return Err("The starting line is past the end of the file.".into());
@@ -1000,8 +1002,9 @@ impl Turn {
             ));
         }
         if count > 0 || total_lines == 0 {
+            let editable_version = file.editable_version;
             self.record_read(&path);
-            if let Some(version) = file.editable_version {
+            if let Some(version) = editable_version {
                 self.read_versions.insert(path, version);
             } else {
                 self.read_versions.remove(&path);
@@ -1419,6 +1422,7 @@ pub(crate) mod tests {
             activity: Activity::default(),
             proposals: Vec::new(),
             ignore: OnceCell::new(),
+            documents: documents::Cache::default(),
             store: None,
             message: Uuid::nil(),
             touched: HashSet::new(),
@@ -1462,6 +1466,39 @@ pub(crate) mod tests {
             assert_eq!(result["status"], "error");
             assert!(result["message"].as_str().unwrap().contains("read-only"));
         }
+    }
+
+    #[test]
+    fn file_tool_pdf_pages_reuse_the_extraction_until_the_file_changes() {
+        use crate::attachments::tests::pdf_document;
+
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fixture.path().join("report.pdf");
+        let mut pdf = pdf_document(&[b"First page", b"Second page"]);
+        let second_page = pdf.get_pages()[&2];
+        // Make the extractor separate the pages into different line ranges.
+        pdf.get_dictionary_mut(second_page)
+            .unwrap()
+            .set("MediaBox", vec![0.into(), 0.into(), 595.into(), 895.into()]);
+        pdf.save(&path).unwrap();
+        let mut turn = test_turn(fixture.path());
+
+        let first = turn
+            .dispatch("read_file", r#"{"path":"report.pdf","end_line":3}"#, 8192)
+            .value;
+        assert_eq!(first["text"].as_str().unwrap().trim(), "First page");
+        let second = turn
+            .dispatch("read_file", r#"{"path":"report.pdf","start_line":4}"#, 8192)
+            .value;
+        assert_eq!(second["text"].as_str().unwrap().trim(), "Second page");
+        assert_eq!(turn.documents.extractions, 1);
+
+        pdf_document(&[b"Updated page"]).save(&path).unwrap();
+        let updated = turn
+            .dispatch("read_file", r#"{"path":"report.pdf"}"#, 8192)
+            .value;
+        assert_eq!(updated["text"].as_str().unwrap().trim(), "Updated page");
+        assert_eq!(turn.documents.extractions, 2);
     }
 
     #[test]
