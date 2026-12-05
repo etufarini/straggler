@@ -445,6 +445,19 @@ impl Runtime {
         emit: &mut impl FnMut(stream::Delta) -> Result<()>,
     ) -> Result<Step> {
         let mut calls = stream::ToolCalls::default();
+        let argument_limit = if body["tools"].as_array().is_some_and(|tools| {
+            tools.iter().any(|tool| {
+                matches!(
+                    tool["function"]["name"].as_str(),
+                    Some("edit_file" | "write_file")
+                )
+            })
+        }) {
+            // Text may use six bytes per character in its escaped JSON representation.
+            crate::file_tools::profile::MAX_FILE_BYTES * 6 + 4096
+        } else {
+            16 * 1024
+        };
         let mut content = String::new();
         let mut reasoning = String::new();
         let (builder, wire_body) = match destination {
@@ -494,7 +507,7 @@ impl Runtime {
                 let event: Value = serde_json::from_str(&data).map_err(|_| {
                     "The model returned an invalid response stream. Partial text was kept."
                 })?;
-                calls.push(&event)?;
+                calls.push(&event, argument_limit)?;
                 if let Some(counts) = event["usage"]["prompt_tokens"]
                     .as_u64()
                     .zip(event["usage"]["completion_tokens"].as_u64())

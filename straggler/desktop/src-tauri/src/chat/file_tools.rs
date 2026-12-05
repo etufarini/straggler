@@ -26,7 +26,8 @@ impl Runtime {
         let chat = request
             .conversation_id
             .ok_or("Save this chat before using file tools.")?;
-        let mut turn = self.start_file_tool_turn(chat, access, cancel.clone())?;
+        let mut turn =
+            self.start_file_tool_turn(chat, request.request_id, access, cancel.clone())?;
         // Send the privacy marker as soon as the native record is protected.
         emit(stream::Delta {
             file_tools: Some(file_tools::Activity::default()),
@@ -35,17 +36,15 @@ impl Runtime {
         let messages = body["messages"]
             .as_array_mut()
             .ok_or("Missing chat messages.")?;
+        let instructions = file_tools::instructions(access);
         if details.system_role_supported == Some(true) {
             if let Some(system) = messages
                 .iter_mut()
                 .find(|message| message["role"] == "system")
             {
-                append_user_text(system, file_tools::INSTRUCTION)?;
+                append_user_text(system, &instructions)?;
             } else {
-                messages.insert(
-                    0,
-                    json!({"role":"system","content":file_tools::INSTRUCTION}),
-                );
+                messages.insert(0, json!({"role":"system","content":instructions}));
             }
         } else {
             let user = messages
@@ -53,7 +52,7 @@ impl Runtime {
                 .rev()
                 .find(|message| message["role"] == "user")
                 .ok_or("File tools need a user message.")?;
-            append_user_text(user, file_tools::INSTRUCTION)?;
+            append_user_text(user, &instructions)?;
         }
         body["tools"] = file_tools::schemas(access);
         body["parallel_tool_calls"] = json!(details.parallel_tools_supported == Some(true));

@@ -573,6 +573,47 @@ async fn file_tools_review(
 }
 
 #[tauri::command]
+async fn file_tools_review_all(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::ReviewReport> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.review_all_file_tool_edits(chat_id, grant_id)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_changes(
+    chat_id: Uuid,
+    grant_id: Option<Uuid>,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::ChangeLog> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.file_tool_changes(chat_id, grant_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_undo(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    choice: straggler_desktop::file_tools::UndoChoice,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::UndoReport> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.undo_file_tool_change(chat_id, grant_id, choice)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn generate(
     request: ChatRequest,
     on_delta: Channel<straggler_desktop::stream::Delta>,
@@ -1134,6 +1175,9 @@ fn main() {
             file_tools_resume,
             file_tools_disconnect,
             file_tools_review,
+            file_tools_review_all,
+            file_tools_changes,
+            file_tools_undo,
             generate,
             cancel_generation,
             temporary_begin,

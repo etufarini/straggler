@@ -325,7 +325,7 @@ pub struct ToolCall {
     pub arguments: String,
 }
 impl ToolCalls {
-    pub fn push(&mut self, event: &Value) -> Result<()> {
+    pub fn push(&mut self, event: &Value, argument_limit: usize) -> Result<()> {
         if let Some(calls) = event["choices"][0]["delta"]["tool_calls"].as_array() {
             for call in calls {
                 let index = call["index"].as_u64().unwrap_or(0) as usize;
@@ -333,18 +333,31 @@ impl ToolCalls {
                     return Err("The model requested too many tools at once.".into());
                 }
                 let current = self.0.entry(index).or_default();
-                for (target, value) in [
-                    (&mut current.id, &call["id"]),
-                    (&mut current.name, &call["function"]["name"]),
-                    (&mut current.arguments, &call["function"]["arguments"]),
+                for (target, value, limit) in [
+                    (&mut current.id, &call["id"], 16384),
+                    (&mut current.name, &call["function"]["name"], 16384),
+                    (
+                        &mut current.arguments,
+                        &call["function"]["arguments"],
+                        argument_limit,
+                    ),
                 ] {
                     if let Some(fragment) = value.as_str() {
-                        if target.len() + fragment.len() > 16384 {
+                        if target.len() + fragment.len() > limit {
                             return Err("The model tool request is too large.".into());
                         }
                         target.push_str(fragment);
                     }
                 }
+            }
+            if self
+                .0
+                .values()
+                .map(|call| call.arguments.len())
+                .sum::<usize>()
+                > argument_limit
+            {
+                return Err("The model tool request is too large.".into());
             }
         }
         Ok(())
