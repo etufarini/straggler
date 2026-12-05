@@ -61,13 +61,7 @@ installed separately. The guide below covers setup and switching back.
 
 ## Development
 
-After installing the development prerequisites described in the guide, run from
-the repository root:
-
-```bash
-npm --prefix straggler/desktop ci
-npm --prefix straggler/desktop run desktop
-```
+For prerequisites and setup commands, see [desktop development](straggler/desktop/README.md#setup-and-commands).
 
 Straggler is written for humans to read, maintain, and improve.
 

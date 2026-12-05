@@ -209,6 +209,8 @@ export function createFixture(scenario: Scenario) {
       serverAvailable: !!llamaDir || bundledAvailable,
       bundledAvailable,
       appStore: false,
+      fileToolMinimumContext:
+        Number(localStorage.getItem('straggler-fixture-file-tool-minimum-context')) || 65536,
       settings: structuredClone(settings),
       port: Number(settings.port),
       portStatus: `Port ${settings.port}: ${occupied ? 'IN USE' : 'FREE'}`,

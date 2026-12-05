@@ -573,7 +573,7 @@ fn linked_sheet<'a>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::history::{Conversation, History};
     use pdf_extract::{
@@ -594,7 +594,7 @@ mod tests {
         writer.finish().unwrap();
     }
 
-    fn pdf_document(pages: &[&[u8]]) -> Document {
+    pub(crate) fn pdf_document(pages: &[&[u8]]) -> Document {
         let mut document = Document::with_version("1.4");
         let pages_id = document.new_object_id();
         let font = document.add_object(dictionary! {

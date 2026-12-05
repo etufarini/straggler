@@ -60,20 +60,28 @@ function FileSwitch({
 }
 
 export default function FileToolMenu({ controller }: { controller: WorkspaceController }) {
-  const { fileTools, fileToolUnavailable, fileToolNeedsContext, fileToolContextSize } = controller;
+  const { fileTools, fileToolUnavailable, fileToolContextWarning } = controller;
   const { folder, busy, agents } = fileTools;
   const [reviewAgents, setReviewAgents] = useState(false);
   const disabled = controller.chatOptionsDisabled || !!controller.currentProject?.archived;
-  const unavailable = !!fileToolUnavailable || fileToolNeedsContext;
+  const unavailable = !!(fileToolUnavailable || fileToolContextWarning);
   const effectiveRead = !!folder?.read && !unavailable;
   const edit = folder?.edit;
   const preset = edit ? editPreset(edit) : undefined;
-  const status = fileToolNeedsContext
-    ? 'Needs 64K'
+  const minimum = fileToolContextWarning?.minimum;
+  const minimumContext =
+    minimum === undefined
+      ? undefined
+      : minimum % 1024 === 0
+        ? `${minimum / 1024}K`
+        : minimum.toLocaleString('en-US');
+  const status = fileToolContextWarning
+    ? `Needs ${minimumContext}`
     : !effectiveRead
       ? 'Paused'
       : (preset ?? 'Read only');
-  const context = fileToolContextSize ? `${Math.floor(fileToolContextSize / 1024)}K` : 'unknown';
+  const current = fileToolContextWarning?.current;
+  const context = current ? `${Math.floor(current / 1024)}K` : 'unknown';
   const running = controller.server.runningSettings;
   const recommendCache =
     !controller.cloud.active &&
@@ -83,7 +91,9 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
   return (
     <Popover
       label="Tools"
-      valueLabel={folder ? `${folder.name} · ${status}` : fileToolNeedsContext ? status : undefined}
+      valueLabel={
+        folder ? `${folder.name} · ${status}` : fileToolContextWarning ? status : undefined
+      }
       pressed={effectiveRead}
       className={`file-tool-menu${unavailable ? ' is-unavailable' : ''}`}
       popoverClassName="file-tool-popover"
@@ -99,7 +109,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
           <FolderOpen size={15} aria-hidden="true" />
           <span>Tools</span>
           {folder && <span className="chip-value">{folder.name}</span>}
-          {(folder || fileToolNeedsContext) && (
+          {(folder || fileToolContextWarning) && (
             <span className="file-tool-chip-state">{status}</span>
           )}
         </>
@@ -115,11 +125,12 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
               <strong>{folder.name}</strong>
             </div>
           )}
-          {fileToolNeedsContext ? (
+          {fileToolContextWarning ? (
             <div className="file-tool-status">
               <Info size={15} aria-hidden="true" />
               <p>
-                File tools need at least 64K context (current: {context}). Increase it in{' '}
+                File tools need at least {minimumContext} context (current: {context}). Increase it
+                in{' '}
                 <button
                   type="button"
                   className="text-button"
@@ -152,7 +163,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                 disabled={busy || unavailable}
                 onChange={() => void fileTools.setRead(!folder.read)}
               />
-              {!folder.read && !fileToolNeedsContext && (
+              {!folder.read && !fileToolContextWarning && (
                 <p>Turn on Read files to use these options.</p>
               )}
               <FileSwitch
