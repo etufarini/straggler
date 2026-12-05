@@ -98,7 +98,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
       className={`file-tool-menu${unavailable ? ' is-unavailable' : ''}`}
       popoverClassName="file-tool-popover"
       disabled={disabled}
-      containFocus
+      containFocus="all"
       onTrigger={() => {
         setReviewAgents(false);
         void fileTools.refreshAgents();
