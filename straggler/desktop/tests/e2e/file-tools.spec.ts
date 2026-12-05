@@ -229,6 +229,7 @@ test('32K leaves permissions visible and sends an ordinary model request @smoke'
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   const tools = page.getByRole('button', { name: 'Tools', exact: true });
   const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await expect(tools).toContainText('Needs 64K');
   await tools.click();
   await menu.getByRole('button', { name: 'Link folder…' }).click();
   await expect(tools).toContainText('Needs 64K');

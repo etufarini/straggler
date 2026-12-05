@@ -31,6 +31,13 @@ pub(super) struct TextFile {
     file: File,
 }
 
+pub(super) struct FileBytes {
+    pub bytes: Vec<u8>,
+    pub version: Version,
+    pub parent_identity: (u64, u64),
+    file: File,
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Version {
     device: u64,
@@ -254,6 +261,11 @@ impl Folder {
         self.read_at(&parent, &name, libc::O_RDONLY)
     }
 
+    pub fn read_bytes(&self, path: &str, limit: u64) -> Result<FileBytes> {
+        let (parent, name) = self.parent(path)?;
+        self.read_bytes_at(&parent, &name, libc::O_RDONLY, limit)
+    }
+
     pub fn kind(&self, path: &str) -> Result<Kind> {
         if path == "." {
             return Ok(Kind::Directory);
@@ -299,17 +311,40 @@ impl Folder {
     }
 
     fn read_at(&self, parent: &File, name: &CStr, mode: libc::c_int) -> Result<TextFile> {
+        let input = self.read_bytes_at(parent, name, mode, MAX_FILE_BYTES as u64)?;
+        let text = String::from_utf8(input.bytes)
+            .ok()
+            .filter(|text| !text.contains('\0'))
+            .ok_or("This file is not UTF-8 text. File changes require UTF-8 text.")?;
+        Ok(TextFile {
+            text,
+            version: input.version,
+            parent_identity: input.parent_identity,
+            file: input.file,
+        })
+    }
+
+    fn read_bytes_at(
+        &self,
+        parent: &File,
+        name: &CStr,
+        mode: libc::c_int,
+        limit: u64,
+    ) -> Result<FileBytes> {
         let (file, metadata) = self.open_regular_at(parent, name, mode)?;
-        if metadata.len() > MAX_FILE_BYTES as u64 {
-            return Err("This file exceeds the 1 MiB text limit.".into());
+        if metadata.len() > limit {
+            return Err(format!(
+                "This file exceeds the {} MiB source size limit.",
+                limit / (1024 * 1024)
+            ));
         }
         let mut bytes = Vec::new();
         (&file)
-            .take(MAX_FILE_BYTES as u64 + 1)
+            .take(limit + 1)
             .read_to_end(&mut bytes)
             .map_err(|error| format!("Cannot read the file: {error}"))?;
         let after = file.metadata().map_err(|error| error.to_string())?;
-        if bytes.len() > MAX_FILE_BYTES
+        if bytes.len() as u64 > limit
             || bytes.len() as u64 != after.len()
             || metadata.modified().ok() != after.modified().ok()
             || metadata.ctime() != after.ctime()
@@ -319,12 +354,8 @@ impl Folder {
             return Err("The file changed while reading it. Try again.".into());
         }
         let hash = Sha256::digest(&bytes).into();
-        let text = String::from_utf8(bytes)
-            .ok()
-            .filter(|text| !text.contains('\0'))
-            .ok_or("This file is not UTF-8 text.")?;
-        Ok(TextFile {
-            text,
+        Ok(FileBytes {
+            bytes,
             version: version_of(&metadata, hash),
             parent_identity: identity_of(parent)?,
             file,

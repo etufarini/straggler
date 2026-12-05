@@ -547,16 +547,23 @@ into the program's memory. Its output goes back to the model. To save a
 result, enable **Edit files** as well and review the proposed
 file in the chat. Program activity is kept in memory for the current response.
 
-File tools support UTF-8 text files up to 1 MiB. They skip links, special files
-and protected paths such as `.git`, `.env`, credential folders and private keys.
-Ordinary hidden files such as `.github/workflows/ci.yml` can be read. File tools
-can create a file within an existing directory or replace text in a file. On
-Linux, files with extended attributes
-are available for reading and search. Search and tool results are bounded by the
-available context. Files are read in pages and range information is returned
-with each read. If the response reaches the tool limit before the model reads
-the entire file, chat reports the coverage. The linked folder is accessed on demand, while attachments
-below are copies managed by Straggler.
+File tools skip links, special files and protected paths such as `.git`, `.env`,
+credential folders and private keys. Ordinary hidden files such as
+`.github/workflows/ci.yml` can be read. Reading supports text files up to 1 MiB,
+including detected legacy encodings and UTF-16 with a byte order mark. Editing
+and overwriting require UTF-8 text.
+
+PDF, Word (`.docx`) and Excel (`.xlsx`) sources up to 10 MiB can be read as
+extracted text. Scanned PDFs need OCR first. Converted text is read-only and
+its line numbers refer to the extraction. Extraction limits include 10 MiB of
+text, 64 MiB of expanded Office archive data and one million cells per Excel
+sheet. Listing and finding can locate these documents. Literal text search uses
+UTF-8 files.
+
+File results are bounded by the available context. Each read reports its line
+range and available continuation. If the response reaches the tool limit before
+the whole file is read, chat reports the coverage. Straggler accesses linked
+files on demand and manages its own copies of attachments.
 
 The model can find files using root-relative globs with `*`, `**` and `?`.
 Literal text search can include nearby lines. Listing, finding and searching skip
