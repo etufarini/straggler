@@ -165,7 +165,8 @@ async function resizeComposer(page: Page, width: number) {
 test('all four densities follow measured space with hysteresis and accessible active icons', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 820 });
+  // Leave room for the forced full-density width alongside the desktop sidebars.
+  await page.setViewportSize({ width: 1680, height: 820 });
   await prepare(page, 'on', true);
   const composer = page.locator('.composer');
   const { fullWidth, compactWidth, iconWidth, fullWithHint } = await composer.evaluate(
