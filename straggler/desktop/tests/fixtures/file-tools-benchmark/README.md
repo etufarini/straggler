@@ -1,10 +1,12 @@
 # Manual file tool benchmark
 
-This folder contains synthetic inventory data. Copy the entire folder, including
-`.gitignore`, into a fresh temporary directory for each run. Link the copy to a
-new saved Straggler chat. Enable Read files and leave Web search off. Enable
-Run code where indicated. Use Ask first for write tasks unless the task calls
-for Automatic. Restore or replace the copy before another run.
+This folder contains synthetic inventory data. Copy `.gitignore`, `catalog/`,
+`ignored/` and the `report-*.txt` files into a fresh temporary directory for
+each run. Keep this guide outside the linked directory so search results come
+from the fixture data. Link the copy to a new saved Straggler chat. Enable Read
+files and leave Web search off. Enable Run code where indicated. Use Ask first
+for write tasks unless the task calls for Automatic. Restore or replace the
+copy before another run.
 
 Run the same sequence with a tool-capable local model at 65,536 tokens and
 131,072 tokens per request. At each context size run once with `q8_0` for both
