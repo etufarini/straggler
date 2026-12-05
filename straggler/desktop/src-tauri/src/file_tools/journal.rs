@@ -445,6 +445,10 @@ impl Record {
                 }
             }
             ChangeKind::Move => {
+                let original = self
+                    .original
+                    .as_ref()
+                    .ok_or("The saved original version is missing.")?;
                 let source = self
                     .summary
                     .destination
@@ -459,7 +463,9 @@ impl Record {
                     .as_ref()
                     .ok_or("The saved moved version is missing.")?;
                 folder.move_planned((source, parent), (path, &self.parent), version, || Ok(()))?;
-                Ok(None)
+                // Undoing a later edit may have replaced the inode at the destination.
+                // Carry that version back so earlier changes at the original path can be undone.
+                Ok(Some((original.version.clone(), version.clone())))
             }
             ChangeKind::Delete => {
                 let original = self
@@ -532,8 +538,7 @@ mod tests {
         .unwrap()
     }
 
-    fn edit(folder: &Folder, text: &str) -> Pending {
-        let path = "notes.txt";
+    fn edit(folder: &Folder, path: &str, text: &str) -> Pending {
         let parent = folder.plan_parent(path).unwrap();
         let original = folder.read(path).unwrap();
         Pending::new(
@@ -566,10 +571,20 @@ mod tests {
         let first = Uuid::new_v4();
         let second = Uuid::new_v4();
         store
-            .apply(&folder, &edit(&folder, "first edit"), first, None)
+            .apply(
+                &folder,
+                &edit(&folder, "notes.txt", "first edit"),
+                first,
+                None,
+            )
             .unwrap();
         store
-            .apply(&folder, &edit(&folder, "second edit"), second, None)
+            .apply(
+                &folder,
+                &edit(&folder, "notes.txt", "second edit"),
+                second,
+                None,
+            )
             .unwrap();
         drop(store);
         drop(folder);
@@ -585,7 +600,12 @@ mod tests {
 
         let third = Uuid::new_v4();
         store
-            .apply(&folder, &edit(&folder, "third edit"), third, None)
+            .apply(
+                &folder,
+                &edit(&folder, "notes.txt", "third edit"),
+                third,
+                None,
+            )
             .unwrap();
         fs::write(&file, "external change").unwrap();
         let report = store
@@ -594,5 +614,58 @@ mod tests {
         assert_eq!(report.errors[0].path, "notes.txt");
         assert_eq!(report.log.changes.len(), 1);
         assert_eq!(fs::read_to_string(&file).unwrap(), "external change");
+    }
+
+    #[test]
+    fn file_tool_restore_replays_edits_on_both_sides_of_a_move() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("work");
+        fs::create_dir(&root).unwrap();
+        let file = root.join("notes.txt");
+        fs::write(&file, "original").unwrap();
+        let (folder, _) = Folder::open(&root, fixture.path(), &[]).unwrap();
+        let store = Store::new(
+            fixture.path().join("data/file-tool-journal.json"),
+            Arc::default(),
+            test_environment(fixture.path()),
+        );
+        let first = Uuid::new_v4();
+        store
+            .apply(
+                &folder,
+                &edit(&folder, "notes.txt", "first edit"),
+                first,
+                None,
+            )
+            .unwrap();
+        let original = folder.read("notes.txt").unwrap();
+        let rename = Pending::new(
+            &folder,
+            Operation::Move {
+                from: "notes.txt".into(),
+                to: "renamed.txt".into(),
+                version: original.version,
+            },
+            folder.plan_parent("notes.txt").unwrap(),
+            Vec::new(),
+        )
+        .unwrap();
+        store.apply(&folder, &rename, Uuid::new_v4(), None).unwrap();
+        store
+            .apply(
+                &folder,
+                &edit(&folder, "renamed.txt", "second edit"),
+                Uuid::new_v4(),
+                None,
+            )
+            .unwrap();
+
+        let report = store
+            .undo(&folder, UndoChoice::Restore { id: first })
+            .unwrap();
+        assert_eq!(fs::read_to_string(file).unwrap(), "original");
+        assert!(!root.join("renamed.txt").exists());
+        assert!(report.errors.is_empty());
+        assert!(report.log.changes.is_empty());
     }
 }
