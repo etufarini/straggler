@@ -250,7 +250,9 @@ fn normalize_calls(step: &mut Step, round: usize) -> Vec<Option<&'static str>> {
                 // the call. Keep its ID and return the error as the tool result.
                 call.arguments = "{}".into();
             }
-            if truncated {
+            if call.invalid {
+                Some("The tool call exceeds the supported argument size.")
+            } else if truncated {
                 Some("The tool call was incomplete. Send the complete call again if needed.")
             } else if invalid_name || invalid_arguments {
                 Some("Use the tool’s declared name and a valid JSON argument object.")

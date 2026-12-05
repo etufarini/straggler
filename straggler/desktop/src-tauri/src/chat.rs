@@ -551,7 +551,7 @@ impl Runtime {
                 let event: Value = serde_json::from_str(&data).map_err(|_| {
                     "The model returned an invalid response stream. Partial text was kept."
                 })?;
-                calls.push(&event, argument_limit)?;
+                calls.push(&event, argument_limit, request.file_tools.is_some())?;
                 if let Some(counts) = event["usage"]["prompt_tokens"]
                     .as_u64()
                     .zip(event["usage"]["completion_tokens"].as_u64())

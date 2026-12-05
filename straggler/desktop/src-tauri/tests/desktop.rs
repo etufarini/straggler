@@ -1689,14 +1689,17 @@ fn tool_results(body: &serde_json::Value) -> Vec<(&str, String)> {
 #[tokio::test]
 async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
     use serde_json::{json, Value};
-    let actions = json!([{
-        "calls":[
+    let actions = json!([
+        {"calls":[
             ["list_files", {"depth":2}],
             ["read_file", "{\"path\":"],
             ["read_file", {"path":"benchmark.txt","start_line":2,"end_line":2}]
-        ],
-        "finish":"tool_calls"
-    }]);
+        ],"finish":"tool_calls"},
+        {"calls":[
+            ["read_file", {"path":"long".repeat(5000)}],
+            ["list_files", {"depth":1}]
+        ],"finish":"tool_calls"}
+    ]);
     let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
     fs::create_dir(folder.join("catalog")).unwrap();
     fs::write(folder.join("catalog/note.txt"), "test").unwrap();
@@ -1709,7 +1712,16 @@ async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
     assert_eq!(body["parallel_tool_calls"], true);
     let results = tool_results(&body);
     let ids: Vec<_> = results.iter().map(|(id, _)| *id).collect();
-    assert_eq!(ids, ["file_call_0_0", "file_call_0_1", "file_call_0_2"]);
+    assert_eq!(
+        ids,
+        [
+            "file_call_0_0",
+            "file_call_0_1",
+            "file_call_0_2",
+            "file_call_1_0",
+            "file_call_1_1"
+        ]
+    );
     let assistant = body["messages"]
         .as_array()
         .unwrap()
@@ -1725,6 +1737,14 @@ async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
     let error: Value = serde_json::from_str(&results[1].1).unwrap();
     assert_eq!(error["status"], "error");
     let read: Value = serde_json::from_str(&results[2].1).unwrap();
+    let oversized: Value = serde_json::from_str(&results[3].1).unwrap();
+    assert_eq!(oversized["status"], "error");
+    assert!(oversized["message"]
+        .as_str()
+        .unwrap()
+        .contains("argument size"));
+    let next_list: Value = serde_json::from_str(&results[4].1).unwrap();
+    assert!(next_list["entries"].is_array());
     assert_eq!(read["start_line"], 2);
     assert_eq!(read["end_line"], 2);
     assert_eq!(read["total_lines"], 3);

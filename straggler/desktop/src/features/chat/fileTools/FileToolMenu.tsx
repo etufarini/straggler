@@ -85,7 +85,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
   return (
     <Popover
       label="Tools"
-      valueLabel={folder ? `${folder.name} · ${status}` : undefined}
+      valueLabel={folder ? `${folder.name} · ${status}` : fileToolNeedsContext ? status : undefined}
       pressed={effectiveRead}
       className={`file-tool-menu${unavailable ? ' is-unavailable' : ''}`}
       popoverClassName="file-tool-popover"
@@ -100,11 +100,9 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
         <>
           <FolderOpen size={15} aria-hidden="true" />
           <span>Tools</span>
-          {folder && (
-            <>
-              <span className="chip-value">{folder.name}</span>
-              <span className="file-tool-chip-state">{status}</span>
-            </>
+          {folder && <span className="chip-value">{folder.name}</span>}
+          {(folder || fileToolNeedsContext) && (
+            <span className="file-tool-chip-state">{status}</span>
           )}
         </>
       }
