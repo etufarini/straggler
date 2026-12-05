@@ -730,6 +730,38 @@ impl Folder {
         Ok(())
     }
 
+    #[cfg(any(target_os = "macos", test))]
+    pub(super) fn verify_trash_source(
+        &self,
+        path: &str,
+        plan: &ParentPlan,
+        version: &Version,
+    ) -> Result<()> {
+        let (parent, name) = self.verified_parent(path, plan)?;
+        if self.snapshot_at(&parent, &name)?.version != *version {
+            return Err("The file changed. Request a new change.".into());
+        }
+        // Foundation resolves the absolute URL itself. Check the directory path
+        // and entry again after reading the contents, as close to that call as possible.
+        self.verify_root_path()?;
+        let (parent, name) = self.verified_parent(path, plan)?;
+        self.verify_trash_identity(&parent, &name, version)
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub(super) fn verify_trash_identity(
+        &self,
+        parent: &File,
+        name: &CStr,
+        version: &Version,
+    ) -> Result<()> {
+        let entry = metadata_at(parent, name).map_err(write_error)?;
+        if file_device(&entry) != version.device || entry.st_ino != version.inode {
+            return Err("The file changed. Request a new change.".into());
+        }
+        Ok(())
+    }
+
     fn exchange_edit(
         &self,
         stage: &Stage<'_>,
