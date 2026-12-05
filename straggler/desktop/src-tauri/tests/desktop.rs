@@ -1469,6 +1469,28 @@ async fn web_tools_stream_fragments_cache_and_limit_searches_without_affecting_n
 }
 
 #[tokio::test]
+async fn web_tools_never_call_the_provider_after_the_last_tool_round() {
+    let mut fixture = Fixture::new();
+    fixture.environment.variables.extend([
+        ("TEST_TOOLS".into(), "1".into()),
+        ("TEST_WEB_FINAL_ROUND".into(), "1".into()),
+    ]);
+    let mut runtime = Runtime::new(fixture.environment.clone(), fixture.data.clone()).unwrap();
+    let provider = Arc::new(CountingSearch::default());
+    runtime.web_search =
+        straggler_desktop::web_search::WebSearchService::with_provider(provider.clone());
+    fixture.ready(&runtime).await;
+    let mut request = request(Uuid::new_v4(), "Question for the web tool fixture");
+    request.web_search = true;
+    let error = runtime.generate(request, |_| Ok(())).await.unwrap_err();
+    assert!(error.contains("after the web tool limit"));
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(body.get("tools").is_none());
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn offline_web_search_still_generates_and_temporary_search_does_not_persist() {
     for offline in [false, true] {
         let fixture = Fixture::new();
@@ -1689,14 +1711,17 @@ fn tool_results(body: &serde_json::Value) -> Vec<(&str, String)> {
 #[tokio::test]
 async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
     use serde_json::{json, Value};
-    let actions = json!([{
-        "calls":[
+    let actions = json!([
+        {"calls":[
             ["list_files", {"depth":2}],
             ["read_file", "{\"path\":"],
             ["read_file", {"path":"benchmark.txt","start_line":2,"end_line":2}]
-        ],
-        "finish":"tool_calls"
-    }]);
+        ],"finish":"tool_calls"},
+        {"calls":[
+            ["read_file", {"path":"long".repeat(5000)}],
+            ["list_files", {"depth":1}]
+        ],"finish":"tool_calls"}
+    ]);
     let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
     fs::create_dir(folder.join("catalog")).unwrap();
     fs::write(folder.join("catalog/note.txt"), "test").unwrap();
@@ -1709,7 +1734,16 @@ async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
     assert_eq!(body["parallel_tool_calls"], true);
     let results = tool_results(&body);
     let ids: Vec<_> = results.iter().map(|(id, _)| *id).collect();
-    assert_eq!(ids, ["file_call_0_0", "file_call_0_1", "file_call_0_2"]);
+    assert_eq!(
+        ids,
+        [
+            "file_call_0_0",
+            "file_call_0_1",
+            "file_call_0_2",
+            "file_call_1_0",
+            "file_call_1_1"
+        ]
+    );
     let assistant = body["messages"]
         .as_array()
         .unwrap()
@@ -1725,6 +1759,14 @@ async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
     let error: Value = serde_json::from_str(&results[1].1).unwrap();
     assert_eq!(error["status"], "error");
     let read: Value = serde_json::from_str(&results[2].1).unwrap();
+    let oversized: Value = serde_json::from_str(&results[3].1).unwrap();
+    assert_eq!(oversized["status"], "error");
+    assert!(oversized["message"]
+        .as_str()
+        .unwrap()
+        .contains("argument size"));
+    let next_list: Value = serde_json::from_str(&results[4].1).unwrap();
+    assert!(next_list["entries"].is_array());
     assert_eq!(read["start_line"], 2);
     assert_eq!(read["end_line"], 2);
     assert_eq!(read["total_lines"], 3);

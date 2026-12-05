@@ -121,3 +121,42 @@ test('cloud failures keep partial text and report credit exhaustion', async ({ p
   await expect(page.getByRole('alert')).toContainText('no credit left');
   await expect(page.getByText('An answer from the selected cloud fixture.')).toBeVisible();
 });
+
+test('general cloud consent does not approve sending linked-file contents @smoke', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=cloud-ready');
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  const send = page.getByRole('button', { name: 'Send message', exact: true });
+  await composer.fill('A saved chat');
+  await send.click();
+  await page
+    .getByRole('dialog', { name: 'Send this chat to OpenRouter?' })
+    .getByRole('button', { name: 'Continue', exact: true })
+    .click();
+  await expect(page.getByRole('button', { name: 'Copy response' })).toBeVisible();
+
+  await page.evaluate(() => {
+    const key = 'straggler-fixture-cloud-ready';
+    const chats = JSON.parse(localStorage.getItem(key)!);
+    chats[0].localFiles = true;
+    localStorage.setItem(key, JSON.stringify(chats));
+  });
+  await page.reload();
+  await page
+    .locator('.conversation-row')
+    .getByRole('button', { name: 'A saved chat', exact: true })
+    .click();
+  await composer.fill('Use the linked-file excerpts');
+  await send.click();
+  const notice = page.getByRole('dialog', { name: 'Send linked file contents to OpenRouter?' });
+  await expect(notice).toContainText('including excerpts in earlier messages');
+  expect(await requests(page)).toHaveLength(1);
+  await notice.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Copy response' })).toHaveCount(2);
+  expect(await requests(page)).toHaveLength(2);
+  const saved = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('straggler-fixture-cloud-ready')!)[0],
+  );
+  expect(saved.localFileProviders).toEqual(['openrouter']);
+});

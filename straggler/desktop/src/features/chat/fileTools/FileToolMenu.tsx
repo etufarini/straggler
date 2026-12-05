@@ -1,4 +1,4 @@
-import { FolderOpen, Info } from 'lucide-react';
+import { Check, FolderOpen, Info } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { WorkspaceController } from '../../../app/useWorkspace';
 import Popover from '../../../components/Popover';
@@ -39,13 +39,10 @@ function FileSwitch({
 }) {
   const id = useId();
   return (
-    <div className="setting-switch file-tool-choice">
-      <span>
-        <label htmlFor={id} id={`${id}-label`}>
-          {label}
-        </label>
-        <small id={`${id}-help`}>{help}</small>
-      </span>
+    <div className="file-tool-choice">
+      <label htmlFor={id} id={`${id}-label`}>
+        {label}
+      </label>
       <button
         type="button"
         id={id}
@@ -57,6 +54,7 @@ function FileSwitch({
         disabled={disabled}
         onClick={onChange}
       />
+      <small id={`${id}-help`}>{help}</small>
     </div>
   );
 }
@@ -85,7 +83,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
   return (
     <Popover
       label="Tools"
-      valueLabel={folder ? `${folder.name} · ${status}` : undefined}
+      valueLabel={folder ? `${folder.name} · ${status}` : fileToolNeedsContext ? status : undefined}
       pressed={effectiveRead}
       className={`file-tool-menu${unavailable ? ' is-unavailable' : ''}`}
       popoverClassName="file-tool-popover"
@@ -100,11 +98,9 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
         <>
           <FolderOpen size={15} aria-hidden="true" />
           <span>Tools</span>
-          {folder && (
-            <>
-              <span className="chip-value">{folder.name}</span>
-              <span className="file-tool-chip-state">{status}</span>
-            </>
+          {folder && <span className="chip-value">{folder.name}</span>}
+          {(folder || fileToolNeedsContext) && (
+            <span className="file-tool-chip-state">{status}</span>
           )}
         </>
       }
@@ -168,20 +164,29 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
               />
               {edit && (
                 <fieldset className="file-tool-permissions" disabled={busy || !effectiveRead}>
-                  <legend>Edit permissions</legend>
-                  <div className="row-actions" role="group" aria-label="Edit preset">
-                    {(['Ask first', 'Automatic', 'Custom'] as const).map((name) => (
+                  <legend>
+                    Edit permissions{' '}
+                    <span className="file-tool-custom" role="status">
+                      {preset === 'Custom' ? 'Custom' : ''}
+                    </span>
+                  </legend>
+                  <div
+                    className="row-actions file-tool-presets"
+                    role="group"
+                    aria-label="Edit preset"
+                  >
+                    {(['Ask first', 'Automatic'] as const).map((name) => (
                       <button
                         type="button"
                         key={name}
                         className={preset === name ? 'primary-button' : 'secondary-button'}
                         aria-pressed={preset === name}
-                        disabled={name === 'Custom'}
                         onClick={() =>
                           void fileTools.setEdit(name === 'Automatic' ? automatic : askFirst)
                         }
                       >
                         {name}
+                        <Check size={14} aria-hidden="true" />
                       </button>
                     ))}
                   </div>
@@ -217,6 +222,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                   chat.
                 </p>
               )}
+              <hr className="file-tool-divider" />
               <FileSwitch
                 label="Run code"
                 help="Sandboxed. Can't change your files."

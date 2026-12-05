@@ -17,7 +17,7 @@ export function useCloudModels(
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState<ActiveCloud | null>(null);
+  const [notice, setNotice] = useState<(ActiveCloud & { linkedFiles: boolean }) | null>(null);
   const [noticeBusy, setNoticeBusy] = useState(false);
   const [noticeError, setNoticeError] = useState('');
   const current = useRef({ active: status.active, preferences, onPreferences });
@@ -55,11 +55,13 @@ export function useCloudModels(
       setBusy(false);
     }
   }
-  function ensureConsent(): Promise<boolean> {
+  function ensureConsent(linkedFiles = false): Promise<boolean> {
     const { active, preferences } = current.current;
     if (
       !active ||
       (preferences.cloudNoticeSeen?.[active.selection.providerId] === active.baseUrl &&
+        (!linkedFiles ||
+          preferences.cloudFileNoticeSeen?.[active.selection.providerId] === active.baseUrl) &&
         !failedNoticeSaves.current.has(active.selection.providerId))
     )
       return Promise.resolve(true);
@@ -69,7 +71,7 @@ export function useCloudModels(
       resolve = complete;
     });
     pending.current = { promise, resolve };
-    setNotice(active);
+    setNotice({ ...active, linkedFiles });
     setNoticeError('');
     return promise;
   }
@@ -88,9 +90,18 @@ export function useCloudModels(
           ...current.current.preferences.cloudNoticeSeen,
           [notice.selection.providerId]: notice.baseUrl,
         },
+        ...(notice.linkedFiles && {
+          cloudFileNoticeSeen: {
+            ...current.current.preferences.cloudFileNoticeSeen,
+            [notice.selection.providerId]: notice.baseUrl,
+          },
+        }),
       });
       failedNoticeSaves.current.delete(notice.selection.providerId);
-      pending.current?.resolve(true);
+      pending.current?.resolve(
+        current.current.active?.selection.providerId === notice.selection.providerId &&
+          current.current.active.baseUrl === notice.baseUrl,
+      );
       pending.current = null;
       setNotice(null);
       setNoticeError('');

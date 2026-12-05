@@ -5,6 +5,7 @@ import type { Conversation } from './types';
 // This is the validated native result, never unchecked file JSON.
 export interface ImportedConversation {
   localFiles?: boolean;
+  localFileProviders?: string[];
   title: string | null;
   createdAt: string | null;
   model: string | null;
@@ -30,6 +31,9 @@ export function materializeImport(imported: ImportedConversation, updatedAt: num
     updatedAt,
     model: imported.model,
     ...(imported.localFiles ? { localFiles: true } : {}),
+    ...(imported.localFileProviders?.length
+      ? { localFileProviders: imported.localFileProviders }
+      : {}),
     options: { ...inheritedChatOptions, systemPrompt: imported.systemPrompt ?? '' },
     messages: imported.messages.map((message) => ({
       id: crypto.randomUUID(),

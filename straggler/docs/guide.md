@@ -489,8 +489,10 @@ formats.
 
 ### Read, edit and run code in a linked folder
 
-In a regular chat, use a local model whose chat template supports tools and
-provides at least 65,536 tokens per request. Open **Tools** in the message bar
+In a regular chat, use a model that supports tools and advertises at least
+65,536 tokens per request. For local models, this is the running llama.cpp
+slot context. For API models, Straggler uses the provider’s declared context.
+Open **Tools** in the message bar
 and select **Link folder…**. **Read files** enables listing, finding, searching
 and reading. The folder and its permissions are remembered for this chat.
 Turn off **Read files** to pause access, or select **Unlink folder** to forget
@@ -504,8 +506,9 @@ A `q8_0` K/V cache is recommended for file-tool work.
 
 **Edit files** starts off in a new chat. Choose **Ask first** to review changes
 before applying them. **Automatic** immediately applies editing and moving
-inside the linked folder and still asks before deleting. Choose a policy for
-each action to use a custom combination. Actions set to **Off** are hidden
+inside the linked folder and still asks before deleting. Set a policy for each
+action under **Edit permissions**. The heading shows **Custom** when the
+combination differs from both presets. Actions set to **Off** are hidden
 from the model. Changes to ordinary hidden files and directories always
 require approval. Save settings using the controls in **Tools**.
 
@@ -534,27 +537,34 @@ its snapshots.
 
 Turn on **Run code** to run small calculations
 or analyze one linked text file. For example, ask “Count the rows in `sales.csv`.”
-The local model generates a WebAssembly text program (WAT).
+The selected model generates a WebAssembly text program (WAT).
 Expand the execution entry in the chat to see the program and its input file.
 This permission can be enabled independently of **Edit files**.
 
 Each program runs in fresh memory with limits on source size, memory,
 computation and output. It has no imports, shell, direct filesystem access,
 network access or environment variables. Straggler can copy one linked file
-into the program's memory. Its output goes back to the local model. To save a
+into the program's memory. Its output goes back to the model. To save a
 result, enable **Edit files** as well and review the proposed
 file in the chat. Program activity is kept in memory for the current response.
 
-File tools support UTF-8 text files up to 1 MiB. They skip links, special files
-and protected paths such as `.git`, `.env`, credential folders and private keys.
-Ordinary hidden files such as `.github/workflows/ci.yml` can be read. File tools
-can create a file within an existing directory or replace text in a file. On
-Linux, files with extended attributes
-are available for reading and search. Search and tool results are bounded by the
-available context. Files are read in pages and range information is returned
-with each read. If the response reaches the tool limit before the model reads
-the entire file, chat reports the coverage. The linked folder is accessed on demand, while attachments
-below are copies managed by Straggler.
+File tools skip links, special files and protected paths such as `.git`, `.env`,
+credential folders and private keys. Ordinary hidden files such as
+`.github/workflows/ci.yml` can be read. Reading supports text files up to 1 MiB,
+including detected legacy encodings and UTF-16 with a byte order mark. Editing
+and overwriting require UTF-8 text.
+
+PDF, Word (`.docx`) and Excel (`.xlsx`) sources up to 10 MiB can be read as
+extracted text. Scanned PDFs need OCR first. Converted text is read-only and
+its line numbers refer to the extraction. Extraction limits include 10 MiB of
+text, 64 MiB of expanded Office archive data and one million cells per Excel
+sheet. Listing and finding can locate these documents. Literal text search uses
+UTF-8 files.
+
+File results are bounded by the available context. Each read reports its line
+range and available continuation. If the response reaches the tool limit before
+the whole file is read, chat reports the coverage. Straggler accesses linked
+files on demand and manages its own copies of attachments.
 
 The model can find files using root-relative globs with `*`, `**` and `?`.
 Literal text search can include nearby lines. Listing, finding and searching skip
@@ -563,11 +573,13 @@ simple patterns from the root `.gitignore`. Negation, character classes and
 escapes are skipped. A file excluded from discovery can still be read by its
 exact path if it passes the file access rules.
 
-Once a chat uses file tools, its responses may contain text from the folder.
-The chat and branches made from it stay local after you disconnect or restart.
-Use another chat for Cloud or Web search. JSON exports retain this preference on
-import. The folder link stays in local chat storage. Link a folder separately
-when using an imported chat or a branch.
+Before sharing linked file contents with an API provider, Straggler shows a
+notice for that provider. Earlier replies can also contain excerpts from the
+folder. A different provider or service address requires separate approval.
+Web search is unavailable in chats that use linked files. JSON exports and
+imports retain the linked-file marker and the provider IDs associated with it.
+Folder links, approval, and undo snapshots stay in local app storage. Link a
+folder separately when using an imported chat or a branch.
 
 ### Add documents to a conversation
 
@@ -1212,6 +1224,9 @@ JSON exports use UTF-8 `mir.cpp/conversation` version 1, with optional reasoning
 The name is retained for compatibility with earlier exports. Import also accepts
 a plain array of `{role, content}` messages and recognizes `reasoning` as an alias
 for `reasoning_content`. Invalid imports leave stored history unchanged.
+When present, `localFiles` and `localFileProviders` carry the linked-file marker
+and IDs of providers that may have received those contents. Import does not
+grant a provider permission to receive files.
 
 ### Profile compatibility
 

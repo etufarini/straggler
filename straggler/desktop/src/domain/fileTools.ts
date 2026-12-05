@@ -87,8 +87,8 @@ export interface FileToolActivity {
   executions?: FileToolExecution[];
 }
 
-export const localFilesOnly =
-  'This chat has used local files. Continue with a local model and Web search off.';
+export const linkedFilesWithoutSearch =
+  'This chat has used linked files. Turn Web search off to continue.';
 
 export function visibleFileText(value: string) {
   // Show controls that could otherwise hide or reorder characters in a review.

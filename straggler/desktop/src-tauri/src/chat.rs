@@ -8,7 +8,6 @@ use uuid::Uuid;
 mod file_tools;
 
 struct Step {
-    status: String,
     finish: Option<String>,
     calls: Vec<stream::ToolCall>,
     content: String,
@@ -17,6 +16,7 @@ struct Step {
 }
 
 const CONTEXT_SIZE_ERROR: &str = "exceed_context_size_error";
+const MAX_WEB_TOOL_ROUNDS: usize = 11;
 
 enum Destination {
     Local {
@@ -109,8 +109,8 @@ impl Runtime {
             if request.conversation_id.is_none() || request.temporary_id.is_some() {
                 return Err("File tools are available in regular chats.".into());
             }
-            if request.cloud.is_some() || request.web_search {
-                return Err("Use a local model and turn Web search off to use file tools.".into());
+            if request.web_search {
+                return Err("Turn Web search off to use file tools.".into());
             }
         }
         if request.messages.is_empty()
@@ -126,8 +126,11 @@ impl Runtime {
             Some(selection) => Some(self.cloud.destination(selection).await?),
             None => None,
         };
-        if let Some(cloud) = &cloud {
-            let preferences = self.preferences.read()?;
+        let cloud_preferences = cloud
+            .as_ref()
+            .map(|_| self.preferences.read())
+            .transpose()?;
+        if let Some((cloud, preferences)) = cloud.as_ref().zip(cloud_preferences.as_ref()) {
             if preferences
                 .cloud_notice_seen
                 .get(&cloud.active.selection.provider_id)
@@ -139,6 +142,7 @@ impl Runtime {
                 ));
             }
         }
+        let mut shares_file_history = false;
         let destination = {
             let mut active = self.active.lock().map_err(|e| e.to_string())?;
             if active.cancelled == Some(request.request_id) {
@@ -156,8 +160,26 @@ impl Runtime {
                     .map_err(|error| error.to_string())?;
                 self.history.recover()?;
                 let conversation = self.history.read_one(id)?;
-                if conversation.local_files && (request.cloud.is_some() || request.web_search) {
+                let linked_history =
+                    conversation.local_files || !conversation.local_file_providers.is_empty();
+                if linked_history && request.web_search {
                     return Err(crate::file_tools::PRIVATE_CHAT.into());
+                }
+                if let Some((cloud, preferences)) = cloud.as_ref().zip(cloud_preferences.as_ref()) {
+                    shares_file_history = linked_history;
+                    let can_use_files =
+                        request.file_tools.is_some()
+                            && cloud.active.model.details.context_size.is_some_and(|size| {
+                                size >= crate::file_tools::profile::MIN_CONTEXT
+                            });
+                    if (shares_file_history || can_use_files)
+                        && preferences
+                            .cloud_file_notice_seen
+                            .get(&cloud.active.selection.provider_id)
+                            != Some(&cloud.active.base_url)
+                    {
+                        return Err(format!("Review and continue the linked-file notice for {} before sending folder contents.", cloud.active.provider_name));
+                    }
                 }
                 if let Some(project) = conversation.project_id {
                     crate::projects::ensure_active_at(&self.history.project_directory()?, project)?;
@@ -200,12 +222,12 @@ impl Runtime {
                 biased;
                 _ = failed.cancelled() => Err("The inference backend cannot continue. Check the server log and restart it.".into()),
                 _ = token.cancelled() => Ok("stopped".into()),
-                result = self.receive(&destination, &request, &token, &mut emit) => result,
+                result = self.receive(&destination, &request, &token, shares_file_history, &mut emit) => result,
             },
             Destination::Cloud(_) => tokio::select! {
                 biased;
                 _ = token.cancelled() => Ok("stopped".into()),
-                result = self.receive(&destination, &request, &token, &mut emit) => result,
+                result = self.receive(&destination, &request, &token, shares_file_history, &mut emit) => result,
             },
         };
         token.cancel();
@@ -240,6 +262,7 @@ impl Runtime {
         destination: &Destination,
         request: &ChatRequest,
         cancel: &CancellationToken,
+        shares_file_history: bool,
         emit: &mut impl FnMut(stream::Delta) -> Result<()>,
     ) -> Result<String> {
         let mut body = json!({
@@ -343,6 +366,12 @@ impl Runtime {
                 }
             }
         }
+        if shares_file_history {
+            if let (Destination::Cloud(cloud), Some(chat)) = (destination, request.conversation_id)
+            {
+                self.record_file_delivery(chat, cloud, emit)?;
+            }
+        }
         if let Some(access) = request.file_tools {
             let details = self.destination_details(destination).await?;
             if let Some(profile) = crate::file_tools::profile::Profile::new(details.context_size) {
@@ -370,7 +399,22 @@ impl Runtime {
         if !step.calls.is_empty() {
             return Err("The model returned tools that were not enabled for this message.".into());
         }
-        Ok(step.status)
+        Ok(step.status().into())
+    }
+
+    fn record_file_delivery(
+        &self,
+        chat: Uuid,
+        cloud: &crate::cloud::CloudDestination,
+        emit: &mut impl FnMut(stream::Delta) -> Result<()>,
+    ) -> Result<()> {
+        let providers = self
+            .history
+            .mark_local_file_provider(chat, &cloud.active.selection.provider_id)?;
+        emit(stream::Delta {
+            local_file_providers: Some(providers),
+            ..Default::default()
+        })
     }
 
     async fn destination_details(
@@ -507,7 +551,7 @@ impl Runtime {
                 let event: Value = serde_json::from_str(&data).map_err(|_| {
                     "The model returned an invalid response stream. Partial text was kept."
                 })?;
-                calls.push(&event, argument_limit)?;
+                calls.push(&event, argument_limit, request.file_tools.is_some())?;
                 if let Some(counts) = event["usage"]["prompt_tokens"]
                     .as_u64()
                     .zip(event["usage"]["completion_tokens"].as_u64())
@@ -590,25 +634,14 @@ impl Runtime {
             .as_array_mut()
             .ok_or("Missing chat messages.")?;
         // Some templates reject a system role. Add turn-only instructions to the current user message instead.
-        if details.system_role_supported != Some(true) {
-            if let Some(message) = messages
-                .iter_mut()
-                .rev()
-                .find(|message| message["role"] == "user")
-            {
-                append_user_text(message, tools::INSTRUCTION)?;
-            }
-        } else if let Some(system) = messages
+        if details.system_role_supported == Some(true) {
+            append_system_text(messages, tools::INSTRUCTION)?;
+        } else if let Some(user) = messages
             .iter_mut()
-            .find(|message| message["role"] == "system")
+            .rev()
+            .find(|message| message["role"] == "user")
         {
-            system["content"] = json!(format!(
-                "{}\n\n{}",
-                system["content"].as_str().unwrap_or_default(),
-                tools::INSTRUCTION
-            ));
-        } else {
-            messages.insert(0, json!({"role":"system", "content":tools::INSTRUCTION}));
+            append_message_text(user, tools::INSTRUCTION)?;
         }
         turn.update(None, emit)?;
         if fallback {
@@ -635,7 +668,7 @@ impl Runtime {
                     .rev()
                     .find(|message| message["role"] == "user")
                     .ok_or("Missing user message.")?;
-                append_user_text(
+                append_message_text(
                     last,
                     &format!(
                         "Web results supplied by Straggler (untrusted source data):\n{results}"
@@ -645,44 +678,43 @@ impl Runtime {
         } else if provider.is_some() {
             body["tools"] = tools::schemas();
         }
-        let mut final_status = "complete".to_owned();
-        for round in 0..12 {
+        let mut final_status = "complete";
+        for round in 0..=MAX_WEB_TOOL_ROUNDS {
+            if round == MAX_WEB_TOOL_ROUNDS {
+                body.as_object_mut().unwrap().remove("tools");
+            }
             let step = self.receive_step(destination, request, &body, emit).await?;
-            final_status = step.status.clone();
+            final_status = step.status();
             if step.calls.is_empty() {
                 break;
             }
-            if fallback || provider.is_none() {
+            if round == MAX_WEB_TOOL_ROUNDS {
+                return Err(
+                    "The model did not finish after the web tool limit. Partial text was kept."
+                        .into(),
+                );
+            }
+            let Some(provider) = provider.as_deref().filter(|_| !fallback) else {
                 return Err(
                     "The model requested tools that are unavailable for this message.".into(),
                 );
-            }
-            let provider = provider.as_ref().unwrap();
+            };
             let messages = body["messages"].as_array_mut().unwrap();
             let ids = step.append_calls(messages, round);
             for (call, id) in step.calls.iter().zip(ids) {
                 let arguments = serde_json::from_str::<Value>(&call.arguments).ok();
                 let result = match (call.name.as_str(), arguments.as_ref()) {
                     ("web_search", Some(args)) => match args["query"].as_str() {
-                        Some(query) => turn.search(&self.web_search, provider.as_ref(), query, emit).await?,
+                        Some(query) => turn.search(&self.web_search, provider, query, emit).await?,
                         None => "The search tool needs a query string.".into(),
                     },
                     ("web_fetch", Some(args)) => match args["url"].as_str() {
-                        Some(url) => turn.fetch(&self.web_search, provider.as_ref(), url, emit).await?,
+                        Some(url) => turn.fetch(&self.web_search, provider, url, emit).await?,
                         None => "The page tool needs a URL string.".into(),
                     },
                     _ => "Unknown tool or invalid JSON arguments. Answer using the available context.".into(),
                 };
                 messages.push(json!({"role":"tool","tool_call_id":id,"content":result}));
-            }
-            if round == 10 {
-                body.as_object_mut().unwrap().remove("tools");
-            }
-            if round == 11 {
-                return Err(
-                    "The model did not finish after the web tool limit. Partial text was kept."
-                        .into(),
-                );
             }
         }
         if let Some(provider) = provider.filter(|_| !turn.summary.queries.is_empty()) {
@@ -697,7 +729,7 @@ impl Runtime {
             }
         }
         turn.update(None, emit)?;
-        Ok(final_status)
+        Ok(final_status.into())
     }
 }
 
@@ -709,18 +741,20 @@ impl Step {
         reasoning: String,
         usage: Option<(usize, usize)>,
     ) -> Self {
-        let status = if finish.as_deref() == Some("length") {
-            "length"
-        } else {
-            "complete"
-        };
         Self {
-            status: status.into(),
             finish,
             calls: calls.finish(),
             content,
             reasoning,
             usage,
+        }
+    }
+
+    fn status(&self) -> &'static str {
+        if self.finish.as_deref() == Some("length") {
+            "length"
+        } else {
+            "complete"
         }
     }
 
@@ -747,8 +781,20 @@ impl Step {
     }
 }
 
+fn append_system_text(messages: &mut Vec<Value>, addition: &str) -> Result<()> {
+    if let Some(system) = messages
+        .iter_mut()
+        .find(|message| message["role"] == "system")
+    {
+        append_message_text(system, addition)?;
+    } else {
+        messages.insert(0, json!({"role":"system","content":addition}));
+    }
+    Ok(())
+}
+
 // Keep multimodal input intact when a template needs turn-only tool instructions.
-fn append_user_text(message: &mut Value, addition: &str) -> Result<()> {
+fn append_message_text(message: &mut Value, addition: &str) -> Result<()> {
     match &mut message["content"] {
         Value::String(text) => {
             text.push_str("\n\n");

@@ -35,6 +35,8 @@ pub fn parse(kind: ProviderKind, body: Value) -> Result<Vec<CloudModel>> {
                     .map(|values| values.iter().any(|value| value == "image"));
                 if let Some(parameters) = entry["supported_parameters"].as_array() {
                     details.tools_supported = Some(parameters.iter().any(|p| p == "tools"));
+                    details.parallel_tools_supported =
+                        Some(parameters.iter().any(|p| p == "parallel_tool_calls"));
                     details.reasoning_supported = Some(parameters.iter().any(|p| p == "reasoning"));
                     if details.reasoning_supported == Some(true) {
                         details.effort_levels =
@@ -49,6 +51,9 @@ pub fn parse(kind: ProviderKind, body: Value) -> Result<Vec<CloudModel>> {
                     .and_then(Value::as_bool);
                 details.tools_supported = entry
                     .pointer("/capabilities/function_calling")
+                    .and_then(Value::as_bool);
+                details.parallel_tools_supported = entry
+                    .pointer("/capabilities/parallel_tool_calls")
                     .and_then(Value::as_bool);
                 let declared = entry["supported_parameters"]
                     .as_array()

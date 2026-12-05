@@ -3886,7 +3886,7 @@ input:focus-visible {
   display: grid;
   gap: var(--ui-space-2);
   width: min(352px, calc(100cqw - 22px));
-  padding: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4);
 }
 .file-tool-popover .popover-header button {
   min-width: 24px;
@@ -3941,35 +3941,52 @@ input:focus-visible {
   color: var(--ui-text-1);
 }
 .file-tool-permissions {
+  display: grid;
+  gap: var(--ui-space-1);
   min-inline-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .file-tool-permissions legend {
-  width: 100%;
-  padding: var(--ui-space-2) var(--ui-space-2) 0;
-  border-top: 1px solid var(--ui-section-line);
+  margin-block-end: var(--ui-space-2);
+  padding: 0;
   color: var(--ui-muted);
   font-size: var(--ui-fs-meta);
   font-weight: var(--ui-fw-strong);
 }
-.file-tool-permissions p {
-  padding: var(--ui-space-1) var(--ui-space-2);
+.file-tool-custom {
+  margin-inline-start: var(--ui-space-1);
+  color: var(--ui-accent-text);
+}
+.file-tool-presets button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+.file-tool-presets button[aria-pressed='false'] svg {
+  visibility: hidden;
 }
 .file-tool-choice,
 .file-tool-policy {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 112px;
   align-items: center;
-  gap: var(--ui-space-2);
-  padding: var(--ui-space-1) var(--ui-space-2);
+  column-gap: var(--ui-space-2);
 }
 .file-tool-choice label {
   font-weight: var(--ui-fw-medium);
 }
-.file-tool-policy .ss-button {
-  min-inline-size: 112px;
+.file-tool-choice .toggle-switch {
+  justify-self: end;
+}
+.file-tool-choice small {
+  grid-column: 1 / -1;
+}
+.file-tool-divider {
+  margin: 0;
+  border: 0;
+  border-block-start: 1px solid var(--ui-section-line);
 }
 .file-tool-agents pre {
   max-height: 150px;

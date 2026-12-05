@@ -92,6 +92,8 @@ pub struct Delta {
     pub sources: Option<Vec<crate::web_search::citations::Source>>,
     #[serde(rename = "fileTools", skip_serializing_if = "Option::is_none")]
     pub file_tools: Option<crate::file_tools::Activity>,
+    #[serde(rename = "localFileProviders", skip_serializing_if = "Option::is_none")]
+    pub local_file_providers: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "webSearch")]
     pub web_search: Option<crate::web_search::turn::TurnSummary>,
@@ -323,41 +325,52 @@ pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub arguments: String,
+    pub invalid: bool,
 }
 impl ToolCalls {
-    pub fn push(&mut self, event: &Value, argument_limit: usize) -> Result<()> {
+    pub fn push(
+        &mut self,
+        event: &Value,
+        argument_limit: usize,
+        recover_invalid: bool,
+    ) -> Result<()> {
         if let Some(calls) = event["choices"][0]["delta"]["tool_calls"].as_array() {
             for call in calls {
                 let index = call["index"].as_u64().unwrap_or(0) as usize;
                 if index >= 8 {
                     return Err("The model requested too many tools at once.".into());
                 }
+                let argument_bytes: usize = self.0.values().map(|call| call.arguments.len()).sum();
                 let current = self.0.entry(index).or_default();
+                if current.invalid {
+                    continue;
+                }
+                let available =
+                    argument_limit.saturating_sub(argument_bytes) + current.arguments.len();
                 for (target, value, limit) in [
-                    (&mut current.id, &call["id"], 16384),
-                    (&mut current.name, &call["function"]["name"], 16384),
+                    (&mut current.id, &call["id"], 16 * 1024),
+                    (&mut current.name, &call["function"]["name"], 16 * 1024),
                     (
                         &mut current.arguments,
                         &call["function"]["arguments"],
-                        argument_limit,
+                        available,
                     ),
                 ] {
                     if let Some(fragment) = value.as_str() {
                         if target.len() + fragment.len() > limit {
-                            return Err("The model tool request is too large.".into());
+                            if !recover_invalid {
+                                return Err("The model tool request is too large.".into());
+                            }
+                            target.clear();
+                            current.invalid = true;
+                            break;
                         }
                         target.push_str(fragment);
                     }
                 }
-            }
-            if self
-                .0
-                .values()
-                .map(|call| call.arguments.len())
-                .sum::<usize>()
-                > argument_limit
-            {
-                return Err("The model tool request is too large.".into());
+                if current.invalid {
+                    current.arguments.clear();
+                }
             }
         }
         Ok(())

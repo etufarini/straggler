@@ -63,6 +63,20 @@ describe('Straggler conversation export version 1', () => {
     expect(result.conversation.messages[1].reasoning_content).toBe('Private reasoning');
     expect(result.conversation.messages[0].reasoning_content).toBeUndefined();
   });
+  it('exports linked-file recipient IDs in both JSON formats', () => {
+    const chat = {
+      ...conversation(),
+      localFiles: true,
+      localFileProviders: ['openrouter', 'mistral'],
+    };
+    for (const includeReasoning of [false, true]) {
+      const { conversation: exported } = JSON.parse(
+        serializeConversation(chat, includeReasoning, 'now'),
+      );
+      expect(exported.localFiles).toBe(true);
+      expect(exported.localFileProviders).toEqual(['openrouter', 'mistral']);
+    }
+  });
   it('includes an effective system prompt, respecting explicit empty overrides', () => {
     const chat = conversation();
     const settings = { ...defaultSettings, chat_system_prompt: 'Default instructions' };
