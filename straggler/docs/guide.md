@@ -487,33 +487,42 @@ formats.
 
 ## Working with files and projects
 
-### Read, edit and run calculations in a linked folder
+### Read, edit and run code in a linked folder
 
-In a regular chat, load a local model whose chat template supports tools and
-provides at least 65,536 tokens per request. Open
-**Tools** in the message bar and select **Link folder…**. **Read files** enables
-listing files, searching for literal text and reading excerpts. Straggler
-remembers the linked folder for this chat. After restarting, reopen the chat and
-turn on **Read files** to resume access. If the folder has moved or its system
-permission has expired, select **Change folder…** to link it again. Turn off
-**Read files** to pause access or select **Unlink folder** to forget the folder
-and discard pending changes. If the running model has less than 64K context or
-its context is unknown, the linked folder stays attached and messages are sent
-without file access.
+In a regular chat, use a local model whose chat template supports tools and
+provides at least 65,536 tokens per request. Open **Tools** in the message bar
+and select **Link folder…**. **Read files** enables listing, finding, searching
+and reading. The folder and its permissions are remembered for this chat.
+Turn off **Read files** to pause access, or select **Unlink folder** to forget
+the folder and discard pending changes. If the folder moved or its system
+permission expired, use **Change folder…** to link it again.
 
-To edit, select **Suggest edits** under **Next message only** and send a
-request such as “Find `pippo` in `notes.txt` and replace it with `pluto`.” Say
-“every occurrence” for repeated text, or provide surrounding text to identify one
-occurrence. Review each proposed file in chat and select **Apply** or **Discard**.
-When there are multiple changes, **Apply all** applies them in order and stops
-at the first error. The preview includes any folders Straggler will create.
-Move and rename never overwrite the destination. Deletion moves a file or
-empty folder to system Trash when it is on the same filesystem and accessible.
-If the file changed since the preview, ask for a new proposal. **Suggest edits**
-turns off after sending, and pending changes expire when you send another message
-in that chat.
-If another editor prevents recovery during **Apply**, Straggler reports the
-sibling file that retains the displaced version.
+With less than 64K context, or when the model's context is unknown, the folder
+stays linked and messages are sent without file tools or folder instructions.
+Increase the active context in **Model settings** or attach the file instead.
+A `q8_0` K/V cache is recommended for file-tool work.
+
+**Edit files** starts off in a new chat. Choose **Ask first** to review changes
+before applying them. **Automatic** immediately applies editing and moving
+inside the linked folder and still asks before deleting. Choose a policy for
+each action to use a custom combination. Actions set to **Off** are hidden
+from the model. Changes to ordinary hidden files and directories always
+require approval. Save settings using the controls in **Tools**.
+
+To edit, send a request such as “Find `pippo` in `notes.txt` and replace it with
+`pluto`.” Say “every occurrence” for repeated text, or provide surrounding text
+to identify one occurrence. Review each proposed file and select **Apply** or
+**Discard**. **Apply all** follows the proposal order and stops at the first
+error. Pending changes expire when you send another message. The preview
+includes folders Straggler will create. Move and rename never overwrite the
+destination. Deletion moves a file or empty folder to accessible system Trash
+on the same filesystem. If an external edit prevents safe recovery during
+**Apply**, Straggler shows the sibling path that retains the displaced version.
+
+When the root of the linked folder contains an `AGENTS.md`, **Use AGENTS.md**
+lets you review and approve its instructions. Straggler includes up to the
+first 8 KiB and asks for fresh approval if the file changes. These instructions
+cannot change app permissions and remain subject to Straggler’s rules.
 
 Use **Undo** on an applied change, **Undo all** for one response, or
 **Restore files to before this message** to also undo later messages in reverse
@@ -523,18 +532,17 @@ requires access to the same linked folder after restart. Straggler retains up
 to 16 MiB of recent file change history per chat. Deleting the chat removes
 its snapshots.
 
-Select **Run calculations** under **Next message only** to run small calculations
+Turn on **Run code** to run small calculations
 or analyze one linked text file. For example, ask “Count the rows in `sales.csv`.”
 The local model generates a WebAssembly text program (WAT).
 Expand the execution entry in the chat to see the program and its input file.
-This option turns off after sending. It can be enabled independently of
-**Suggest edits**.
+This permission can be enabled independently of **Edit files**.
 
 Each program runs in fresh memory with limits on source size, memory,
 computation and output. It has no imports, shell, direct filesystem access,
 network access or environment variables. Straggler can copy one linked file
 into the program's memory. Its output goes back to the local model. To save a
-result, enable **Suggest edits** as well and review the proposed
+result, enable **Edit files** as well and review the proposed
 file in the chat. Program activity is kept in memory for the current response.
 
 File tools support UTF-8 text files up to 1 MiB. They skip links, special files

@@ -690,6 +690,8 @@ export function useWorkspace() {
     setWebSearchOn: conversation.setWebSearchOn,
     fileTools: conversation.fileTools,
     fileToolUnavailable: conversation.fileToolUnavailable,
+    fileToolNeedsContext: conversation.fileToolNeedsContext,
+    fileToolContextSize: contextSize,
     fileToolBlock: conversation.fileToolBlock,
     huggingFace,
     temporary: !!conversation.temporaryId,

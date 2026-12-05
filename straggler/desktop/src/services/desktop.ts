@@ -30,7 +30,10 @@ import { listen as nativeListen } from '@tauri-apps/api/event';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { Scenario } from './fixtures';
 import type {
+  AgentsPreview,
   FileChangeLog,
+  FilePreferences,
+  FileSettings,
   FileToolConnection,
   FileUndoChoice,
   FileUndoError,
@@ -65,6 +68,10 @@ export type DesktopCommand =
   | 'web_search_key_save'
   | 'file_tools_connect'
   | 'file_tools_remembered'
+  | 'file_tools_preferences'
+  | 'file_tools_set_preferences'
+  | 'file_tools_agents'
+  | 'file_tools_set_agents'
   | 'file_tools_resume'
   | 'file_tools_disconnect'
   | 'file_tools_review'
@@ -351,7 +358,14 @@ export const projectService = {
 export const fileToolService = {
   connect: (chatId: string, draft?: Conversation) =>
     invoke<FileToolConnection | null>('file_tools_connect', { chatId, draft }),
-  remembered: (chatId: string) => invoke<string | null>('file_tools_remembered', { chatId }),
+  preferences: (chatId: string) =>
+    invoke<FilePreferences | null>('file_tools_preferences', { chatId }),
+  setPreferences: (chatId: string, grantId: string | undefined, settings: FileSettings) =>
+    invoke<FilePreferences>('file_tools_set_preferences', { chatId, grantId, settings }),
+  agents: (chatId: string, grantId: string) =>
+    invoke<AgentsPreview | null>('file_tools_agents', { chatId, grantId }),
+  setAgents: (chatId: string, grantId: string, approved: string | null) =>
+    invoke('file_tools_set_agents', { chatId, grantId, approved }),
   resume: (chatId: string) => invoke<FileToolConnection>('file_tools_resume', { chatId }),
   disconnect: (chatId: string, grantId?: string) =>
     invoke('file_tools_disconnect', { chatId, grantId }),
