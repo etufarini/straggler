@@ -2173,14 +2173,28 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
     assert!(folder.join("trash me.txt").exists());
     let activity = activity.unwrap();
     assert_eq!(activity.proposals.len(), 2);
+    // macOS uses the real system Trash regardless of the fixture's HOME.
+    // The journal tests inject that boundary for deletion and restoration.
+    #[cfg(target_os = "macos")]
+    {
+        let deletion = activity
+            .proposals
+            .iter()
+            .find(|proposal| proposal.path == "trash me.txt")
+            .unwrap();
+        runtime
+            .review_file_tool_edit(chat, grant, deletion.id, false)
+            .unwrap();
+    }
     let report = runtime.review_all_file_tool_edits(chat, grant).unwrap();
     assert!(report.error.is_none(), "{:?}", report.error);
-    assert_eq!(report.removed.len(), 2);
+    let has_isolated_trash = cfg!(target_os = "linux");
+    assert_eq!(report.removed.len(), if has_isolated_trash { 2 } else { 1 });
     assert_eq!(
         fs::read_to_string(folder.join(".github/workflows/ci.yml")).unwrap(),
         "new"
     );
-    assert!(!folder.join("trash me.txt").exists());
+    assert_eq!(folder.join("trash me.txt").exists(), !has_isolated_trash);
     #[cfg(target_os = "linux")]
     {
         let info = fixture.environment.home.join(".local/share/Trash/info");
@@ -2190,19 +2204,41 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
         assert!(record.contains("trash%20me.txt"));
         assert!(record.contains("DeletionDate="));
     }
-    assert_eq!(
-        runtime
+    let changes = runtime
+        .file_tool_changes(chat, Some(grant))
+        .unwrap()
+        .changes;
+    assert_eq!(changes.len(), if has_isolated_trash { 5 } else { 4 });
+    if has_isolated_trash {
+        let restored = runtime
+            .undo_file_tool_change(chat, grant, UndoChoice::Restore { id: message })
+            .unwrap();
+        assert!(restored.errors.is_empty());
+        assert!(restored.log.changes.is_empty());
+        assert!(!folder.join("new/summaries/today.txt").exists());
+    } else {
+        // Undoing a newly created file would also move it to the real Trash.
+        for change in changes
+            .iter()
+            .rev()
+            .filter(|change| change.path != "new/summaries/today.txt")
+        {
+            let restored = runtime
+                .undo_file_tool_change(chat, grant, UndoChoice::Operation { id: change.id })
+                .unwrap();
+            assert!(restored.errors.is_empty());
+        }
+        let remaining = runtime
             .file_tool_changes(chat, Some(grant))
             .unwrap()
-            .changes
-            .len(),
-        5
-    );
-    let restored = runtime
-        .undo_file_tool_change(chat, grant, UndoChoice::Restore { id: message })
-        .unwrap();
-    assert!(restored.errors.is_empty());
-    assert!(restored.log.changes.is_empty());
+            .changes;
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].path, "new/summaries/today.txt");
+        assert_eq!(
+            fs::read_to_string(folder.join(&remaining[0].path)).unwrap(),
+            "today\n"
+        );
+    }
     assert_eq!(
         fs::read_to_string(folder.join("notes.txt")).unwrap(),
         "original\n"
@@ -2213,7 +2249,6 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
     );
     assert!(folder.join("trash me.txt").exists());
     assert!(folder.join("source.txt").exists());
-    assert!(!folder.join("new/summaries/today.txt").exists());
 }
 
 #[tokio::test]

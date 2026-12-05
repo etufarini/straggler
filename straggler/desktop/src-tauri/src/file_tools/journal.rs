@@ -1,7 +1,7 @@
 use super::{
     folder::{validate_path, CreatedFolder, Folder, ParentPlan, Snapshot, Version},
     operations::{ChangeKind, Operation, Pending},
-    trash::Trash,
+    trash::{Location, Trash},
 };
 use crate::{configuration::environment::Environment, files, Result};
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,8 @@ pub(super) struct Store {
     path: PathBuf,
     writer: Arc<Mutex<()>>,
     environment: Environment,
+    #[cfg(test)]
+    mac_trash: Option<super::trash::MacTrash>,
 }
 
 impl Store {
@@ -33,7 +35,17 @@ impl Store {
             path,
             writer,
             environment,
+            #[cfg(test)]
+            mac_trash: None,
         }
+    }
+
+    fn trash(&self) -> Result<Trash> {
+        #[cfg(test)]
+        if let Some(trash) = &self.mac_trash {
+            return Ok(Trash::with_macos(trash.clone()));
+        }
+        Trash::open(&self.environment)
     }
 
     pub fn apply(
@@ -88,13 +100,15 @@ impl Store {
             parent: parent.clone(),
             destination_parent: destination_parent.clone(),
             created: Vec::new(),
+            trash_location: None,
         };
-        let register = |after: Option<Version>| {
+        let register = |after: Option<Version>, trash_location: Option<Location>| {
             if cancel.is_some_and(CancellationToken::is_cancelled) {
                 return Err("The request was stopped.".into());
             }
             let mut record = record;
             record.after = after;
+            record.trash_location = trash_location;
             record.created = folder.created_folders(&record.parent)?;
             record.parent = folder.plan_parent(&record.summary.path)?;
             if let Some(path) = &record.summary.destination {
@@ -114,7 +128,7 @@ impl Store {
                 version,
             } => folder
                 .write_planned(path, text, version.as_ref(), &parent, |after| {
-                    register(Some(after.clone()))
+                    register(Some(after.clone()), None)
                 })
                 .map(|_| ()),
             Operation::Move { from, to, version } => folder.move_planned(
@@ -126,16 +140,20 @@ impl Store {
                         .ok_or("The move destination is missing.")?,
                 ),
                 version,
-                || register(Some(version.clone())),
+                || register(Some(version.clone()), None),
             ),
-            Operation::Delete { path, version } => Trash::open(&self.environment)?.put(
-                folder,
-                path,
-                &parent,
-                version,
-                pending.preview.id,
-                || register(None),
-            ),
+            Operation::Delete { path, version } => {
+                let trash = self.trash()?;
+                trash
+                    .put(folder, path, &parent, version, pending.preview.id, || {
+                        register(None, trash.pending_location())
+                    })
+                    .map(|location| {
+                        if let Some((record, location)) = journal.pending.as_mut().zip(location) {
+                            record.trash_location = Some(location);
+                        }
+                    })
+            }
         };
 
         if journal.pending.is_some() {
@@ -196,7 +214,7 @@ impl Store {
             let result = if record.paths().any(|path| blocked.contains(path)) {
                 Err("This path has a newer change that still needs to be undone.".into())
             } else {
-                record.undo(folder, &self.environment)
+                record.undo(folder, self)
             };
             match result {
                 Ok(replacement) => {
@@ -260,6 +278,12 @@ impl Store {
         for entry in journal.changes.iter().chain(journal.pending.iter()) {
             for path in entry.paths() {
                 validate_path(path)?;
+            }
+            if let Some(location) = &entry.trash_location {
+                if entry.summary.kind != ChangeKind::Delete {
+                    return Err("The saved Trash location is invalid.".into());
+                }
+                location.validate()?;
             }
         }
         Ok(journal)
@@ -362,6 +386,8 @@ struct Record {
     destination_parent: Option<ParentPlan>,
     #[serde(default)]
     created: Vec<CreatedFolder>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trash_location: Option<Location>,
 }
 
 impl Record {
@@ -406,11 +432,7 @@ impl Record {
             })
     }
 
-    fn undo(
-        &self,
-        folder: &Folder,
-        environment: &Environment,
-    ) -> Result<Option<(Version, Version)>> {
+    fn undo(&self, folder: &Folder, store: &Store) -> Result<Option<(Version, Version)>> {
         if !self.after_matches(folder)? {
             return Err(
                 "The file or its folder changed outside Straggler. The current contents were kept."
@@ -433,7 +455,7 @@ impl Record {
                         folder.write_planned(path, text, Some(after), &self.parent, |_| Ok(()))?;
                     Ok(Some((original.version.clone(), restored)))
                 } else {
-                    Trash::open(environment)?.put(
+                    store.trash()?.put(
                         folder,
                         path,
                         &self.parent,
@@ -472,12 +494,13 @@ impl Record {
                     .original
                     .as_ref()
                     .ok_or("The saved deleted version is missing.")?;
-                Trash::open(environment)?.restore(
+                store.trash()?.restore(
                     folder,
                     path,
                     &self.parent,
                     &original.version,
                     self.summary.id,
+                    self.trash_location.as_ref(),
                 )?;
                 Ok(None)
             }
@@ -528,6 +551,7 @@ pub struct UndoReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::file_tools::trash::{open_directory, MacTrash};
     use std::{collections::BTreeMap, ffi::OsString};
 
     fn test_environment(base: &std::path::Path) -> Environment {
@@ -552,6 +576,148 @@ mod tests {
             Vec::new(),
         )
         .unwrap()
+    }
+
+    fn delete(folder: &Folder, path: &str) -> Pending {
+        Pending::new(
+            folder,
+            Operation::Delete {
+                path: path.into(),
+                version: folder.snapshot(path).unwrap().unwrap().version,
+            },
+            folder.plan_parent(path).unwrap(),
+            Vec::new(),
+        )
+        .unwrap()
+    }
+
+    fn trash_with_renamed_item(
+        path: &Path,
+        is_directory: bool,
+        verify: &dyn Fn() -> Result<()>,
+    ) -> Result<Option<PathBuf>> {
+        assert!(!is_directory);
+        let directory = path.parent().unwrap().parent().unwrap().join("trash");
+        let destination = directory.join("notes 2.txt");
+        verify()?;
+        fs::rename(path, &destination).unwrap();
+        Ok(Some(destination))
+    }
+
+    #[test]
+    fn mac_trash_persists_the_resulting_path_and_keeps_denied_or_changed_items() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("work");
+        let file = root.join("notes.txt");
+        let trash = fixture.path().join("trash");
+        let occupied = trash.join("notes.txt");
+        let moved = trash.join("notes 2.txt");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&trash).unwrap();
+        fs::write(&file, "original").unwrap();
+        fs::write(&occupied, "already in Trash").unwrap();
+        let (folder, _) = Folder::open(&root, fixture.path(), &[]).unwrap();
+        let journal = fixture.path().join("data/journal.json");
+        let mut store = Store::new(
+            journal.clone(),
+            Arc::default(),
+            test_environment(fixture.path()),
+        );
+        store.mac_trash = Some(MacTrash::new(
+            fixture.path(),
+            trash_with_renamed_item,
+            open_directory,
+        ));
+        let operation = delete(&folder, "notes.txt");
+        let choice = UndoChoice::Operation {
+            id: operation.preview.id,
+        };
+        store
+            .apply(&folder, &operation, Uuid::new_v4(), None)
+            .unwrap();
+        assert!(!file.exists());
+        assert_eq!(fs::read_to_string(&moved).unwrap(), "original");
+        drop(store);
+
+        let mut store = Store::new(journal, Arc::default(), test_environment(fixture.path()));
+        store.mac_trash = Some(MacTrash::new(
+            fixture.path(),
+            trash_with_renamed_item,
+            |_| Err(std::io::Error::from_raw_os_error(libc::EPERM)),
+        ));
+        let report = store.undo(&folder, choice).unwrap();
+        assert_eq!(
+            report.errors[0].message,
+            "macOS doesn't let Straggler restore items from the Trash. Use Put Back in Finder."
+        );
+        assert_eq!(report.log.changes.len(), 1);
+        assert!(!file.exists());
+        assert_eq!(fs::read_to_string(&moved).unwrap(), "original");
+
+        store.mac_trash = Some(MacTrash::new(
+            fixture.path(),
+            trash_with_renamed_item,
+            open_directory,
+        ));
+        fs::write(&moved, "externally changed").unwrap();
+        let report = store.undo(&folder, choice).unwrap();
+        assert!(report.errors[0].message.contains("The file changed"));
+        assert_eq!(report.log.changes.len(), 1);
+        assert!(!file.exists());
+        assert_eq!(fs::read_to_string(&moved).unwrap(), "externally changed");
+
+        fs::write(&moved, "original").unwrap();
+        let report = store.undo(&folder, choice).unwrap();
+        assert!(report.errors.is_empty());
+        assert!(report.log.changes.is_empty());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "original");
+        assert_eq!(fs::read_to_string(&occupied).unwrap(), "already in Trash");
+        assert!(!moved.exists());
+    }
+
+    #[test]
+    fn mac_trash_rechecks_the_file_and_parent_before_calling_foundation() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("work");
+        let parent = root.join("nested");
+        let file = parent.join("notes.txt");
+        fs::create_dir_all(&parent).unwrap();
+        fs::write(&file, "original").unwrap();
+        let (folder, _) = Folder::open(&root, fixture.path(), &[]).unwrap();
+        let trash = MacTrash::new(
+            fixture.path(),
+            |_, _, verify| {
+                verify()?;
+                panic!("The simulated Foundation call should not move an unverified item");
+            },
+            open_directory,
+        );
+        let version = folder
+            .snapshot("nested/notes.txt")
+            .unwrap()
+            .unwrap()
+            .version;
+        let plan = folder.plan_parent("nested/notes.txt").unwrap();
+        let changed = trash.put(&folder, "nested/notes.txt", &plan, &version, || {
+            fs::write(&file, "late change").unwrap();
+            Ok(())
+        });
+        assert!(changed.err().unwrap().contains("The file changed"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "late change");
+
+        fs::write(&file, "original").unwrap();
+        let replaced = trash.put(&folder, "nested/notes.txt", &plan, &version, || {
+            fs::rename(&parent, root.join("old")).unwrap();
+            fs::create_dir(&parent).unwrap();
+            fs::write(&file, "unrelated replacement").unwrap();
+            Ok(())
+        });
+        assert!(replaced.err().unwrap().contains("folder changed"));
+        assert_eq!(
+            fs::read_to_string(root.join("old/notes.txt")).unwrap(),
+            "original"
+        );
+        assert_eq!(fs::read_to_string(file).unwrap(), "unrelated replacement");
     }
 
     #[test]

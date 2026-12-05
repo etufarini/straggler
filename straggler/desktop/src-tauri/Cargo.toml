@@ -19,7 +19,7 @@ desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:ashpd
 custom-protocol = ["desktop", "tauri/custom-protocol"]
 native-tests = ["desktop", "dep:tauri-plugin-wdio-webdriver"]
 packaging-probe = []
-app-store = ["dep:objc2", "dep:objc2-foundation"]
+app-store = []
 
 [dependencies]
 tantivy = { version = "=0.27.0", default-features = false, features = ["mmap", "lz4-compression", "stemmer"] }
@@ -61,8 +61,8 @@ zbus = { version = "5.19", default-features = false, features = ["blocking-api",
 [target.'cfg(target_os = "macos")'.dependencies]
 libproc = "0.14.11"
 apple-native-keyring-store = { version = "1.0.2", features = ["keychain", "protected"] }
-objc2 = { version = "0.6.3", optional = true }
-objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSString", "NSURL", "NSPathUtilities"] }
+objc2 = "0.6.3"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSFileManager", "NSString", "NSURL", "NSPathUtilities"] }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }
