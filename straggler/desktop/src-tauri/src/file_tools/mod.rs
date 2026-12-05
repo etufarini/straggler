@@ -5,6 +5,9 @@ mod glob;
 mod journal;
 mod operations;
 pub(crate) mod profile;
+// Exercise the native store before connecting it to user-facing delete and undo.
+#[cfg(all(target_os = "macos", test))]
+mod recovery;
 mod remembered;
 mod trash;
 

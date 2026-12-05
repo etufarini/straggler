@@ -1095,10 +1095,10 @@ impl Drop for Stage<'_> {
     }
 }
 
-struct DirectoryStream(*mut libc::DIR);
+pub(super) struct DirectoryStream(*mut libc::DIR);
 
 impl DirectoryStream {
-    fn open(directory: &File) -> Result<Self> {
+    pub(super) fn open(directory: &File) -> Result<Self> {
         // Use a separate open description so scanning never advances a grant handle.
         let scan = open_at(directory, c".", libc::O_RDONLY | libc::O_DIRECTORY)
             .map_err(|error| format!("Cannot list this folder: {error}"))?;
@@ -1114,7 +1114,7 @@ impl DirectoryStream {
         Ok(Self(stream))
     }
 
-    fn next(&mut self) -> Result<Option<&CStr>> {
+    pub(super) fn next(&mut self) -> Result<Option<&CStr>> {
         // POSIX distinguishes EOF from an error through errno.
         #[cfg(target_os = "linux")]
         let errno = unsafe { libc::__errno_location() };
