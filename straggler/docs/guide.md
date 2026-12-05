@@ -549,7 +549,9 @@ result, enable **Edit files** as well and review the proposed
 file in the chat. Program activity is kept in memory for the current response.
 
 File tools skip links, special files and protected paths such as `.git`, `.env`,
-credential folders and private keys. Ordinary hidden files such as
+credential folders and private keys. The standard SSH key names `id_rsa`,
+`id_dsa`, `id_ecdsa`, `id_ed25519`, `id_ecdsa_sk` and `id_ed25519_sk` are
+protected with or without the `.pub` suffix. Ordinary hidden files such as
 `.github/workflows/ci.yml` can be read. Reading supports text files up to 1 MiB,
 including detected legacy encodings and UTF-16 with a byte order mark. Editing
 and overwriting require UTF-8 text.
