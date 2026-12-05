@@ -196,6 +196,9 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   const read = menu.getByRole('switch', { name: 'Read files', exact: true });
   const write = menu.getByRole('switch', { name: 'Edit files', exact: true });
   const run = menu.getByRole('switch', { name: 'Run code', exact: true });
+  const askFirst = menu.getByRole('button', { name: 'Ask first', exact: true });
+  const automatic = menu.getByRole('button', { name: 'Automatic', exact: true });
+  const custom = menu.getByRole('status').filter({ hasText: /^Custom$/ });
   const savedChat = page
     .locator('.conversation-row')
     .getByRole('button', { name: 'New chat', exact: true });
@@ -206,7 +209,11 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(savedChat).toBeVisible();
   await tools.click();
   await write.click();
-  await menu.getByRole('button', { name: 'Automatic', exact: true }).click();
+  await expect(askFirst).toHaveAttribute('aria-pressed', 'true');
+  await expect(custom).toHaveCount(0);
+  await automatic.click();
+  await expect(automatic).toHaveAttribute('aria-pressed', 'true');
+  await expect(custom).toHaveCount(0);
   await expect(
     menu.getByText(
       'Changes apply right away, only inside sample-files. You can undo them from the chat.',
@@ -215,10 +222,9 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(menu.getByRole('combobox', { name: 'Delete', exact: true })).toContainText('Ask');
   await menu.getByRole('combobox', { name: 'Move and rename', exact: true }).click();
   await menu.getByRole('option', { name: 'Off', exact: true }).click();
-  await expect(menu.getByRole('button', { name: 'Custom', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(custom).toBeVisible();
+  await expect(askFirst).toHaveAttribute('aria-pressed', 'false');
+  await expect(automatic).toHaveAttribute('aria-pressed', 'false');
   await run.click();
 
   await page.reload();
@@ -229,6 +235,7 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(read).toBeChecked();
   await expect(write).toBeChecked();
   await expect(run).toBeChecked();
+  await expect(custom).toBeVisible();
   await expect(menu.getByRole('combobox', { name: 'Move and rename', exact: true })).toContainText(
     'Off',
   );
