@@ -4,6 +4,7 @@ import { chatDefaultKeys } from '../../domain/chatDefaults';
 export type Section =
   | 'overview'
   | 'model-files'
+  | 'file-recovery'
   | 'chat-defaults'
   | 'cloud'
   | 'prompts'

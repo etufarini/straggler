@@ -22,7 +22,7 @@ opens the system Trash directly. [Folder operations](../desktop/src-tauri/src/fi
 · [Trash adapter](../desktop/src-tauri/src/file_tools/trash.rs)
 · [File tool guide](guide.md#read-edit-and-run-code-in-a-linked-folder)
 
-The draft Foundation adapter in PR #94 passes an absolute file URL to
+The closed Foundation draft in PR #94 passes an absolute file URL to
 `trashItemAtURL`. The source check runs before Foundation acts on the URL. The
 API documents the resulting Trash location but provides no contract for moving
 through the verified directory handle or comparing the approved file version.
@@ -86,5 +86,26 @@ draft's Finder and sandbox behavior remain unverified. [PR #94](https://github.c
    without Full Disk Access. Check explicit restore, conflicts, app restart and
    loss of the folder grant. Keep automated filesystem tests in temporary roots.
 
-Before implementation, select the count and byte limits, define the recovery
-view and confirm the durability and storage behavior on supported macOS builds.
+## Native store validation
+
+The native store runs on macOS. Each operation has a
+private directory keyed by its UUID, with a record and a payload outside the
+conversation directory. The store accepts up to 256 operations and 64 MiB of
+payloads, using the larger of each payload's logical and allocated sizes
+reported by the filesystem. The private records contain version metadata and
+relative paths.
+
+The store requests a full storage flush for the staged record and directory
+before a move and for both sides of the move before recording completion.
+Storage with extended ACLs on the recovery directories or records is refused.
+A restore
+verifies the record and keeps the payload if the destination is occupied. If a
+process stops mid-operation, reopening the store and retrying compares the
+stored version with the items at both locations before removing a record.
+The host filesystem tests exercise interrupted process transitions. They do
+not simulate an abrupt loss of power.
+
+The chat journal keeps its existing format and refers to the recovery operation
+by UUID. The recovery store keeps its completed record until the journal no
+longer references the operation. Settings requires the user to select the
+original root again for a restore and confirms permanent removal per item.

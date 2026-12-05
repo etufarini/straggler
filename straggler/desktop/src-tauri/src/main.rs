@@ -668,6 +668,76 @@ async fn file_tools_undo(
     .map_err(|error| error.to_string())?
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn file_recovery_list(
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::RecoveryList> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.file_recovery_list())
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn file_recovery_restore(
+    id: Uuid,
+    app: tauri::AppHandle,
+    state: State<'_, Application>,
+) -> Result<bool> {
+    use tauri_plugin_dialog::DialogExt;
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(selected) = app
+            .dialog()
+            .file()
+            .set_title("Select the original linked folder")
+            .blocking_pick_folder()
+        else {
+            return Ok(false);
+        };
+        let path = selected.into_path().map_err(|error| error.to_string())?;
+        runtime.restore_recoverable_file(id, &path)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn file_recovery_delete(
+    id: Uuid,
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: State<'_, Application>,
+) -> Result<bool> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = runtime.recoverable_file_name(id)?;
+        let confirmed = app
+            .dialog()
+            .message(format!(
+                "Permanently remove {name} from File recovery? This action cannot be undone."
+            ))
+            .title("Delete recoverable item")
+            .parent(&window)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Delete permanently".into(),
+                "Cancel".into(),
+            ))
+            .blocking_show();
+        if confirmed {
+            runtime.delete_recoverable_file(id)?;
+        }
+        Ok(confirmed)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn generate(
     request: ChatRequest,
@@ -1242,6 +1312,12 @@ fn main() {
             file_tools_review_all,
             file_tools_changes,
             file_tools_undo,
+            #[cfg(target_os = "macos")]
+            file_recovery_list,
+            #[cfg(target_os = "macos")]
+            file_recovery_restore,
+            #[cfg(target_os = "macos")]
+            file_recovery_delete,
             generate,
             cancel_generation,
             temporary_begin,

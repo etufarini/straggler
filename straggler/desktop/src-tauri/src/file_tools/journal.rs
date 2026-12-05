@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+use super::recovery::{ArchiveReference, EntryState, RecoveryStore};
 use super::{
     folder::{validate_path, CreatedFolder, Folder, ParentPlan, Snapshot, Version},
     operations::{ChangeKind, Operation, Pending},
@@ -25,6 +27,8 @@ pub(super) struct Store {
     path: PathBuf,
     writer: Arc<Mutex<()>>,
     environment: Environment,
+    #[cfg(target_os = "macos")]
+    recovery: Option<(PathBuf, Uuid)>,
 }
 
 impl Store {
@@ -33,7 +37,33 @@ impl Store {
             path,
             writer,
             environment,
+            #[cfg(target_os = "macos")]
+            recovery: None,
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn with_recovery(mut self, data: PathBuf, chat: Uuid) -> Self {
+        self.recovery = Some((data, chat));
+        self
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn forget_recoverable_change(&self, id: Uuid) -> Result<()> {
+        let mut journal = self.load()?;
+        let count = journal.changes.len();
+        journal.changes.retain(|record| record.summary.id != id);
+        let pending = journal
+            .pending
+            .as_ref()
+            .is_some_and(|record| record.summary.id == id);
+        if pending {
+            journal.pending = None;
+        }
+        if pending || count != journal.changes.len() {
+            self.save(&journal)?;
+        }
+        Ok(())
     }
 
     pub fn apply(
@@ -74,6 +104,15 @@ impl Store {
             .map(|(path, plan)| folder.reconcile_parent(path, plan, created()))
             .transpose()?;
         let before = pending.check_original(folder)?;
+        #[cfg(target_os = "macos")]
+        let before = before.map(|mut original| {
+            // The archive holds the original bytes. Keep the existing journal format
+            // and its version field so a downgrade can still read older changes.
+            if self.recovery.is_some() && matches!(&pending.operation, Operation::Delete { .. }) {
+                original.text = None;
+            }
+            original
+        });
         let record = Record {
             summary: Change {
                 id: pending.preview.id,
@@ -128,14 +167,11 @@ impl Store {
                 version,
                 || register(Some(version.clone())),
             ),
-            Operation::Delete { path, version } => Trash::open(&self.environment)?.put(
-                folder,
-                path,
-                &parent,
-                version,
-                pending.preview.id,
-                || register(None),
-            ),
+            Operation::Delete { path, version } => {
+                self.delete(folder, path, &parent, version, pending.preview.id, || {
+                    register(None)
+                })
+            }
         };
 
         if journal.pending.is_some() {
@@ -196,7 +232,7 @@ impl Store {
             let result = if record.paths().any(|path| blocked.contains(path)) {
                 Err("This path has a newer change that still needs to be undone.".into())
             } else {
-                record.undo(folder, &self.environment)
+                self.undo_record(folder, record)
             };
             match result {
                 Ok(replacement) => {
@@ -214,6 +250,16 @@ impl Store {
                         }
                     }
                     self.save(&journal)?;
+                    #[cfg(target_os = "macos")]
+                    if record.summary.kind == ChangeKind::Delete {
+                        if let Some((store, chat)) = self.open_recovery()? {
+                            if record.archive_state(folder, &store, chat)?
+                                == Some(EntryState::Complete)
+                            {
+                                store.finish(record.summary.id)?;
+                            }
+                        }
+                    }
                 }
                 Err(error) => {
                     blocked.extend(record.paths().map(str::to_owned));
@@ -308,7 +354,78 @@ impl Store {
         self.save(journal)
     }
 
+    fn delete(
+        &self,
+        folder: &Folder,
+        path: &str,
+        parent: &ParentPlan,
+        version: &Version,
+        id: Uuid,
+        before_move: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        if let Some((data, chat)) = &self.recovery {
+            return RecoveryStore::open(data)?.put(
+                folder,
+                path,
+                parent,
+                version,
+                (*chat, id),
+                before_move,
+            );
+        }
+        Trash::open(&self.environment)?.put(folder, path, parent, version, id, before_move)
+    }
+
+    fn undo_record(&self, folder: &Folder, record: &Record) -> Result<Option<(Version, Version)>> {
+        #[cfg(target_os = "macos")]
+        {
+            if record.summary.kind == ChangeKind::Delete {
+                if let Some((mut store, chat)) = self.open_recovery()? {
+                    if record.archive_state(folder, &store, chat)?.is_some() {
+                        store.restore(folder, record.summary.id)?;
+                        return Ok(None);
+                    }
+                }
+            }
+            if self.recovery.is_some()
+                && record.summary.kind == ChangeKind::Write
+                && record.original.is_none()
+            {
+                if !record.after_matches(folder)? {
+                    return Err("The file or its folder changed outside Straggler. The current contents were kept.".into());
+                }
+                let version = record
+                    .after
+                    .as_ref()
+                    .ok_or("The saved written version is missing.")?;
+                self.delete(
+                    folder,
+                    &record.summary.path,
+                    &record.parent,
+                    version,
+                    record.summary.id,
+                    || Ok(()),
+                )?;
+                return Ok(None);
+            }
+        }
+        record.undo(folder, &self.environment)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn open_recovery(&self) -> Result<Option<(RecoveryStore, Uuid)>> {
+        let Some((data, chat)) = &self.recovery else {
+            return Ok(None);
+        };
+        Ok(RecoveryStore::open_existing(data)?.map(|store| (store, *chat)))
+    }
+
     fn recover(&self, folder: &Folder, journal: &mut Journal) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        if let Some((store, chat)) = self.open_recovery()? {
+            self.recover_archive(folder, journal, &store, chat)?;
+        }
         let Some(pending) = &journal.pending else {
             return Ok(());
         };
@@ -326,6 +443,68 @@ impl Store {
         } else {
             Err("An interrupted file change conflicts with the folder’s current contents.".into())
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn recover_archive(
+        &self,
+        folder: &Folder,
+        journal: &mut Journal,
+        store: &RecoveryStore,
+        chat: Uuid,
+    ) -> Result<()> {
+        let mut finished = Vec::new();
+        let mut changed = false;
+        if let Some(pending) = &journal.pending {
+            if pending.root == folder.identity() && pending.summary.kind == ChangeKind::Delete {
+                let id = pending.summary.id;
+                match pending.archive_state(folder, store, chat)? {
+                    Some(EntryState::Available) => {
+                        journal.changes.push(journal.pending.take().unwrap());
+                        changed = true;
+                    }
+                    Some(EntryState::Complete | EntryState::Unmoved) => {
+                        journal.pending = None;
+                        finished.push(id);
+                        changed = true;
+                    }
+                    None => (),
+                }
+            }
+        }
+        journal.changes.retain(|entry| {
+            if entry.root != folder.identity()
+                || !(entry.summary.kind == ChangeKind::Delete
+                    || (entry.summary.kind == ChangeKind::Write && entry.original.is_none()))
+            {
+                return true;
+            }
+            let id = entry.summary.id;
+            // Keep uncertain entries visible so Undo can explain the conflict.
+            match entry.archive_state(folder, store, chat) {
+                Ok(Some(EntryState::Complete)) => {
+                    finished.push(id);
+                    changed = true;
+                    false
+                }
+                Ok(Some(EntryState::Available)) if entry.summary.kind == ChangeKind::Write => {
+                    changed = true;
+                    false
+                }
+                Ok(Some(EntryState::Unmoved)) if entry.summary.kind == ChangeKind::Write => {
+                    finished.push(id);
+                    true
+                }
+                _ => true,
+            }
+        });
+        if changed {
+            self.save_bounded(journal)?;
+        }
+        for id in finished {
+            store.finish(id)?;
+        }
+        Ok(())
     }
 }
 
@@ -365,6 +544,32 @@ struct Record {
 }
 
 impl Record {
+    #[cfg(target_os = "macos")]
+    fn archive_state(
+        &self,
+        folder: &Folder,
+        store: &RecoveryStore,
+        chat: Uuid,
+    ) -> Result<Option<EntryState>> {
+        let version = match self.summary.kind {
+            ChangeKind::Delete => self.original.as_ref().map(|original| &original.version),
+            ChangeKind::Write if self.original.is_none() => self.after.as_ref(),
+            _ => None,
+        };
+        let Some(version) = version else {
+            return Ok(None);
+        };
+        store.state(
+            folder,
+            (chat, self.summary.id),
+            ArchiveReference {
+                path: &self.summary.path,
+                parent: &self.parent,
+                version,
+            },
+        )
+    }
+
     fn paths(&self) -> impl Iterator<Item = &str> {
         std::iter::once(self.summary.path.as_str()).chain(self.summary.destination.as_deref())
     }
@@ -552,6 +757,103 @@ mod tests {
             Vec::new(),
         )
         .unwrap()
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn archive_reconciles_interrupted_delete_and_restore_journal_writes() {
+        let fixture = tempfile::tempdir().unwrap();
+        let data = fixture.path().join("data");
+        let root = fixture.path().join("linked");
+        fs::create_dir(&data).unwrap();
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("note.txt"), "Recovery text").unwrap();
+        let (folder, _) = Folder::open(&root, fixture.path(), &[&data]).unwrap();
+        let path = "note.txt";
+        let chat = Uuid::new_v4();
+        let store = Store::new(
+            data.join("chat/file-tool-journal.json"),
+            Arc::default(),
+            test_environment(fixture.path()),
+        )
+        .with_recovery(data.clone(), chat);
+        let pending = Pending::new(
+            &folder,
+            Operation::Delete {
+                path: path.into(),
+                version: folder.snapshot(path).unwrap().unwrap().version,
+            },
+            folder.plan_parent(path).unwrap(),
+            Vec::new(),
+        )
+        .unwrap();
+        let id = pending.preview.id;
+        store
+            .apply(&folder, &pending, Uuid::new_v4(), None)
+            .unwrap();
+        let mut journal = store.load().unwrap();
+        assert!(journal.changes[0].original.as_ref().unwrap().text.is_none());
+        journal.pending = journal.changes.pop();
+        store.save(&journal).unwrap();
+        assert!(!root.join(path).exists());
+        assert_eq!(store.summary(Some(&folder)).unwrap().changes[0].id, id);
+
+        RecoveryStore::open(&data)
+            .unwrap()
+            .restore(&folder, id)
+            .unwrap();
+        assert_eq!(store.load().unwrap().changes[0].summary.id, id);
+        assert!(store.summary(Some(&folder)).unwrap().changes.is_empty());
+        assert_eq!(
+            fs::read_to_string(root.join(path)).unwrap(),
+            "Recovery text"
+        );
+        let recovery = RecoveryStore::open(&data).unwrap();
+        assert!(recovery.owner(id).is_err());
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "app-store")))]
+    #[test]
+    fn macos_undo_reads_legacy_system_trash_when_the_archive_has_no_record() {
+        let fixture = tempfile::tempdir().unwrap();
+        let data = fixture.path().join("data");
+        let root = fixture.path().join("linked");
+        fs::create_dir(&data).unwrap();
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("legacy.txt"), "Legacy recovery").unwrap();
+        let (folder, _) = Folder::open(&root, fixture.path(), &[&data]).unwrap();
+        let pending = Pending::new(
+            &folder,
+            Operation::Delete {
+                path: "legacy.txt".into(),
+                version: folder.snapshot("legacy.txt").unwrap().unwrap().version,
+            },
+            folder.plan_parent("legacy.txt").unwrap(),
+            Vec::new(),
+        )
+        .unwrap();
+        let store = Store::new(
+            data.join("chat/file-tool-journal.json"),
+            Arc::default(),
+            test_environment(fixture.path()),
+        );
+        store
+            .apply(&folder, &pending, Uuid::new_v4(), None)
+            .unwrap();
+        let store = store.with_recovery(data, Uuid::new_v4());
+        let report = store
+            .undo(
+                &folder,
+                UndoChoice::Operation {
+                    id: pending.preview.id,
+                },
+            )
+            .unwrap();
+        assert!(report.errors.is_empty());
+        assert_eq!(
+            fs::read_to_string(root.join("legacy.txt")).unwrap(),
+            "Legacy recovery"
+        );
     }
 
     #[test]

@@ -37,6 +37,7 @@ import type {
   FileToolConnection,
   FileUndoChoice,
   FileUndoError,
+  RecoveryList,
 } from '../domain/fileTools';
 
 // Fixture code is loaded only by the development server and is excluded from releases.
@@ -78,6 +79,9 @@ export type DesktopCommand =
   | 'file_tools_review_all'
   | 'file_tools_changes'
   | 'file_tools_undo'
+  | 'file_recovery_list'
+  | 'file_recovery_restore'
+  | 'file_recovery_delete'
   | 'open_web_url'
   | 'preferences_read'
   | 'preferences_save'
@@ -384,6 +388,12 @@ export const fileToolService = {
       grantId,
       choice,
     }),
+};
+
+export const fileRecoveryService = {
+  list: () => invoke<RecoveryList>('file_recovery_list'),
+  restore: (id: string) => invoke<boolean>('file_recovery_restore', { id }),
+  delete: (id: string) => invoke<boolean>('file_recovery_delete', { id }),
 };
 
 export async function openWebUrl(url: string): Promise<void> {

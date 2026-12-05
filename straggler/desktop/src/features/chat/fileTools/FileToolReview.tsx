@@ -72,7 +72,7 @@ export default function FileToolReview({
         <section key={proposal.id} aria-label={`Proposed change to ${proposal.path}`}>
           <h3>
             {proposal.kind === 'delete'
-              ? 'Move to Trash'
+              ? 'Remove'
               : proposal.kind === 'move'
                 ? 'Move'
                 : proposal.create

@@ -44,6 +44,7 @@ export type Scenario =
   | 'web-no-tools'
   | 'web-no-key'
   | 'file-tools'
+  | 'file-recovery'
   | 'cloud-ready'
   | 'cloud-unknown'
   | 'cloud-error'
@@ -87,6 +88,7 @@ export const scenarios: Scenario[] = [
   'web-no-tools',
   'web-no-key',
   'file-tools',
+  'file-recovery',
   'cloud-ready',
   'cloud-unknown',
   'cloud-error',
@@ -117,6 +119,18 @@ export const scenarios: Scenario[] = [
 ];
 
 export function createFixture(scenario: Scenario) {
+  const recoverable = [
+    { id: 'notes', folderName: 'Example folder', path: 'notes.txt', canDelete: true },
+    { id: 'draft', folderName: 'Example folder', path: 'draft.txt', canDelete: true },
+  ];
+  let restoreConflict = true;
+  let removalCancelled = true;
+  function removeRecoverable(id: unknown) {
+    const index = recoverable.findIndex((item) => item.id === id);
+    if (index === -1) throw new Error('This item is no longer available.');
+    recoverable.splice(index, 1);
+    return true;
+  }
   const webSearch = createWebSearchFixture(scenario);
   const initialModel =
     localStorage.getItem('straggler-fixture-model') ??
@@ -209,6 +223,7 @@ export function createFixture(scenario: Scenario) {
       serverAvailable: !!llamaDir || bundledAvailable,
       bundledAvailable,
       appStore: false,
+      fileRecoveryAvailable: scenario === 'file-recovery',
       fileToolMinimumContext:
         Number(localStorage.getItem('straggler-fixture-file-tool-minimum-context')) || 65536,
       settings: structuredClone(settings),
@@ -324,6 +339,20 @@ export function createFixture(scenario: Scenario) {
     if (command === 'projects_list' || command.startsWith('project_'))
       return projectFixture.invoke(command, args);
     switch (command) {
+      case 'file_recovery_list':
+        return { items: [...recoverable], unavailable: false };
+      case 'file_recovery_restore':
+        if (restoreConflict) {
+          restoreConflict = false;
+          throw new Error('The original location is occupied. The recoverable item was kept.');
+        }
+        return removeRecoverable(args.id);
+      case 'file_recovery_delete':
+        if (removalCancelled) {
+          removalCancelled = false;
+          return false;
+        }
+        return removeRecoverable(args.id);
       case 'file_tools_connect': {
         const chatId = String(args.chatId);
         if (!history.some((chat) => chat.id === chatId)) {

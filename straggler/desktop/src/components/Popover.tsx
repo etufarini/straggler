@@ -29,7 +29,7 @@ export default function Popover({
   disabled?: boolean;
   controlId?: string;
   closeControlId?: string;
-  containFocus?: boolean;
+  containFocus?: boolean | 'all';
   popoverClassName?: string;
   heading?: string;
   pressed?: boolean;
@@ -81,7 +81,12 @@ export default function Popover({
       )
     )?.focus();
     function keydown(event: KeyboardEvent) {
-      if (containFocus) containTabFocus(event, root.current?.querySelector('.composer-popover'));
+      if (containFocus)
+        containTabFocus(
+          event,
+          root.current?.querySelector('.composer-popover'),
+          containFocus === 'all',
+        );
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();

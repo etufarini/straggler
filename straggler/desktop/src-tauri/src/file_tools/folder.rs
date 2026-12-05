@@ -48,6 +48,19 @@ pub(super) struct Version {
     hash: [u8; 32],
 }
 
+#[cfg(target_os = "macos")]
+impl Version {
+    pub(super) fn matches_entry(&self, entry: &libc::stat) -> bool {
+        let kind = entry.st_mode & libc::S_IFMT;
+        (kind == libc::S_IFDIR || (kind == libc::S_IFREG && entry.st_nlink == 1))
+            && self.device == file_device(entry)
+            && self.inode == entry.st_ino
+            && self.mode == u32::from(entry.st_mode)
+            && self.uid == entry.st_uid
+            && self.gid == entry.st_gid
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Snapshot {
     pub version: Version,
@@ -1095,10 +1108,10 @@ impl Drop for Stage<'_> {
     }
 }
 
-struct DirectoryStream(*mut libc::DIR);
+pub(super) struct DirectoryStream(*mut libc::DIR);
 
 impl DirectoryStream {
-    fn open(directory: &File) -> Result<Self> {
+    pub(super) fn open(directory: &File) -> Result<Self> {
         // Use a separate open description so scanning never advances a grant handle.
         let scan = open_at(directory, c".", libc::O_RDONLY | libc::O_DIRECTORY)
             .map_err(|error| format!("Cannot list this folder: {error}"))?;
@@ -1114,7 +1127,7 @@ impl DirectoryStream {
         Ok(Self(stream))
     }
 
-    fn next(&mut self) -> Result<Option<&CStr>> {
+    pub(super) fn next(&mut self) -> Result<Option<&CStr>> {
         // POSIX distinguishes EOF from an error through errno.
         #[cfg(target_os = "linux")]
         let errno = unsafe { libc::__errno_location() };

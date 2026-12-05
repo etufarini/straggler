@@ -89,6 +89,14 @@ install system packages. See the guide for
 [headless Linux behavior and CI coverage](../docs/guide.md#run-the-checks).
 Windows is not a supported native target.
 
+On macOS, the runtime suite exercises the private linked-file recovery store in
+temporary directories on the host filesystem. Fixtures cover real same-volume
+renames, interrupted archive and journal transitions, recovery after removing a
+chat, original-location conflicts, record validation and storage limits. The
+cross-filesystem guard is tested with a mismatched
+device identifier. See the [recovery design](../docs/macos-file-trash-design.md)
+for the checks that require a signed sandbox and a picker grant.
+
 To exercise the same flows with an existing Chromium installation, run from the
 repository root:
 

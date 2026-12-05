@@ -518,8 +518,9 @@ to identify one occurrence. Review each proposed file and select **Apply** or
 **Discard**. **Apply all** follows the proposal order and stops at the first
 error. Pending changes expire when you send another message. The preview
 includes folders Straggler will create. Move and rename never overwrite the
-destination. Deletion moves a file or empty folder to accessible system Trash
-on the same filesystem. If an external edit prevents safe recovery during
+destination. Deletion moves a file or empty folder to Straggler’s private
+recovery store on macOS and the system Trash on Linux. The item and its recovery
+location must be on the same filesystem. If an external edit prevents safe recovery during
 **Apply**, Straggler shows the sibling path that retains the displaced version.
 
 When the root of the linked folder contains an `AGENTS.md`, **Use AGENTS.md**
@@ -534,6 +535,14 @@ conflicts caused by external changes. Undo history is stored with the chat and
 requires access to the same linked folder after restart. Straggler retains up
 to 16 MiB of recent file change history per chat. Deleting the chat removes
 its snapshots.
+
+On macOS, **Settings → File recovery** lists items independently of the chat.
+Choose **Restore** and select the original folder. Straggler keeps the item if
+the original location is occupied or the folder has changed. **Delete
+permanently** asks for confirmation for that item. The store holds up to 256
+items and 64 MiB of payloads. If it fills up, restore or clear items before
+deleting more. Older macOS deletions recorded in system Trash still use the
+original Undo behavior when macOS allows access.
 
 Turn on **Run code** to run small calculations
 or analyze one linked text file. For example, ask “Count the rows in `sales.csv`.”
