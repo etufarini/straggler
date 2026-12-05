@@ -16,6 +16,7 @@ pub use operations::{ActionPolicy, EditPolicy, Preview};
 use operations::{Delete, Edit, Move, Operation, Pending, Write};
 use profile::{Profile, MAX_LINE_CHARS, MAX_PAGE_BYTES, MAX_PAGE_LINES, MIN_RESULT_BYTES};
 use remembered::RememberedFolder;
+pub use remembered::{FilePreferences, FileSettings};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -35,6 +36,8 @@ const MAX_CONTEXT_LINES: usize = 10;
 const SEARCH_EXCERPT_BYTES: usize = 360;
 const MAX_SCAN_BYTES: usize = 2 * 1024 * 1024;
 const MAX_EXECUTIONS: usize = 3;
+const MAX_AGENTS_BYTES: usize = 8 * 1024;
+const AGENTS_PATH: &str = "AGENTS.md";
 
 pub const PRIVATE_CHAT: &str =
     "This chat has used local files. Continue with a local model and Web search off.";
@@ -68,6 +71,25 @@ impl Access {
             EditPolicy::OFF
         })
     }
+
+    fn restrict(self, settings: FileSettings) -> Self {
+        let requested = self.policy();
+        let allowed = settings.edit.unwrap_or(EditPolicy::OFF);
+        let strictest = |requested, allowed| match (requested, allowed) {
+            (ActionPolicy::Off, _) | (_, ActionPolicy::Off) => ActionPolicy::Off,
+            (ActionPolicy::Ask, _) | (_, ActionPolicy::Ask) => ActionPolicy::Ask,
+            _ => ActionPolicy::Automatic,
+        };
+        Self::new(
+            self.grant_id,
+            Some(EditPolicy {
+                edit: strictest(requested.edit, allowed.edit),
+                r#move: strictest(requested.r#move, allowed.r#move),
+                delete: strictest(requested.delete, allowed.delete),
+            }),
+            self.execute && settings.execute,
+        )
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -75,6 +97,16 @@ impl Access {
 pub struct Connection {
     pub grant_id: Uuid,
     pub name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentsPreview {
+    text: String,
+    fingerprint: String,
+    truncated: bool,
+    enabled: bool,
+    changed: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -243,6 +275,12 @@ impl Runtime {
     }
 
     pub fn remembered_file_tool_folder(&self, chat: Uuid) -> Result<Option<String>> {
+        Ok(self
+            .remembered_file_tool_preferences(chat)?
+            .map(|record| record.name))
+    }
+
+    pub fn remembered_file_tool_preferences(&self, chat: Uuid) -> Result<Option<FilePreferences>> {
         self.ensure_file_tool_chat(chat)?;
         let _history = self
             .history
@@ -254,7 +292,116 @@ impl Runtime {
             return Ok(None);
         };
         self.history.read_one(chat)?;
-        Ok(Some(record.name()?.to_owned()))
+        Ok(Some(record.preferences(false)?))
+    }
+
+    pub fn set_file_tool_preferences(
+        &self,
+        chat: Uuid,
+        grant_id: Option<Uuid>,
+        settings: FileSettings,
+    ) -> Result<FilePreferences> {
+        let _active = self.idle_file_tools()?;
+        self.ensure_file_tool_chat(chat)?;
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        self.history.recover()?;
+        self.history
+            .ensure_writable(&self.history.read_one(chat)?)?;
+        let directory = self.file_tool_directory(chat);
+        let mut record = RememberedFolder::load(&directory)?.ok_or("Link a folder first.")?;
+        if let Some(grant_id) = grant_id {
+            self.check_file_tool_record(chat, grant_id, &record)?;
+        } else if self
+            .file_tools
+            .lock()
+            .map_err(|error| error.to_string())?
+            .0
+            .contains_key(&chat)
+        {
+            return Err("Reopen Tools before changing these permissions.".into());
+        }
+        let show_warning =
+            settings.edit.is_some_and(EditPolicy::has_automatic) && !record.automatic_notice_seen;
+        record.settings = settings;
+        record.automatic_notice_seen |= show_warning;
+        record.save(&directory)?;
+        record.preferences(show_warning)
+    }
+
+    pub fn file_tool_agents(&self, chat: Uuid, grant_id: Uuid) -> Result<Option<AgentsPreview>> {
+        self.ensure_file_tool_chat(chat)?;
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        let record = RememberedFolder::load(&self.file_tool_directory(chat))?
+            .ok_or("Link a folder first.")?;
+        let folder = self.check_file_tool_record(chat, grant_id, &record)?;
+        Ok(folder
+            .text_preview(AGENTS_PATH, MAX_AGENTS_BYTES)?
+            .map(|preview| {
+                let enabled = record.agents_fingerprint.as_deref() == Some(&preview.fingerprint);
+                AgentsPreview {
+                    text: preview.text,
+                    fingerprint: preview.fingerprint,
+                    truncated: preview.truncated,
+                    enabled,
+                    changed: record.agents_fingerprint.is_some() && !enabled,
+                }
+            }))
+    }
+
+    pub fn set_file_tool_agents(
+        &self,
+        chat: Uuid,
+        grant_id: Uuid,
+        approved: Option<String>,
+    ) -> Result<()> {
+        let _active = self.idle_file_tools()?;
+        self.ensure_file_tool_chat(chat)?;
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        self.history.recover()?;
+        self.history
+            .ensure_writable(&self.history.read_one(chat)?)?;
+        let directory = self.file_tool_directory(chat);
+        let mut record = RememberedFolder::load(&directory)?.ok_or("Link a folder first.")?;
+        let folder = self.check_file_tool_record(chat, grant_id, &record)?;
+        if let Some(approved) = &approved {
+            let preview = folder.text_preview(AGENTS_PATH, MAX_AGENTS_BYTES)?;
+            if preview.is_none_or(|preview| preview.fingerprint != *approved) {
+                return Err("AGENTS.md changed. Review it again before enabling it.".into());
+            }
+        }
+        record.agents_fingerprint = approved;
+        record.save(&directory)
+    }
+
+    fn check_file_tool_record(
+        &self,
+        chat: Uuid,
+        grant_id: Uuid,
+        record: &RememberedFolder,
+    ) -> Result<Arc<Folder>> {
+        let folder = self
+            .file_tools
+            .lock()
+            .map_err(|error| error.to_string())?
+            .get(chat, grant_id)?
+            .folder
+            .clone();
+        if !record.matches(&folder) {
+            return Err("Link the folder again to use these permissions.".into());
+        }
+        Ok(folder)
     }
 
     pub fn resume_file_tools(&self, chat: Uuid) -> Result<Connection> {
@@ -480,17 +627,25 @@ impl Runtime {
         access: Access,
         cancel: CancellationToken,
     ) -> Result<Turn> {
-        let folder = self
-            .file_tools
-            .lock()
-            .map_err(|error| error.to_string())?
-            .get(chat, access.grant_id)?
-            .folder
-            .clone();
+        let (folder, record) = {
+            let _history = self
+                .history
+                .writer
+                .lock()
+                .map_err(|error| error.to_string())?;
+            let record = RememberedFolder::load(&self.file_tool_directory(chat))?
+                .ok_or("Link a folder first.")?;
+            let folder = self.check_file_tool_record(chat, access.grant_id, &record)?;
+            (folder, record)
+        };
+        if !record.settings.read {
+            return Err("Turn on Read files before using file tools.".into());
+        }
         self.history.mark_local_files(chat)?;
         Ok(Turn {
             folder,
-            access,
+            access: access.restrict(record.settings),
+            agents_fingerprint: record.agents_fingerprint,
             cancel,
             activity: Activity::default(),
             proposals: Vec::new(),
@@ -531,6 +686,7 @@ pub struct ReviewReport {
 pub(crate) struct Turn {
     folder: Arc<Folder>,
     access: Access,
+    agents_fingerprint: Option<String>,
     cancel: CancellationToken,
     activity: Activity,
     proposals: Vec<Pending>,
@@ -548,6 +704,19 @@ pub(crate) struct Output {
 }
 
 impl Turn {
+    pub fn access(&self) -> Access {
+        self.access
+    }
+
+    pub fn agents_text(&self) -> Option<String> {
+        let approved = self.agents_fingerprint.as_ref()?;
+        let preview = self
+            .folder
+            .text_preview(AGENTS_PATH, MAX_AGENTS_BYTES)
+            .ok()??;
+        (preview.fingerprint == *approved).then_some(preview.text)
+    }
+
     pub fn into_incomplete_activity(mut self) -> Activity {
         self.activity.proposals.clear();
         self.activity
@@ -1237,6 +1406,7 @@ mod tests {
         let mut turn = Turn {
             folder: Arc::new(folder),
             access: Access::new(Uuid::nil(), None, false),
+            agents_fingerprint: None,
             cancel: CancellationToken::new(),
             activity: Activity::default(),
             proposals: Vec::new(),

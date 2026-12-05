@@ -1649,6 +1649,28 @@ fn file_tool_request(chat: Uuid, grant: Uuid, prompt: &str) -> ChatRequest {
     turn
 }
 
+fn configure_file_tool_access(
+    runtime: &Runtime,
+    chat: Uuid,
+    grant: Uuid,
+    edit: Option<straggler_desktop::file_tools::EditPolicy>,
+    execute: bool,
+) -> straggler_desktop::file_tools::Access {
+    use straggler_desktop::file_tools::{Access, FileSettings};
+    runtime
+        .set_file_tool_preferences(
+            chat,
+            Some(grant),
+            FileSettings {
+                read: true,
+                edit,
+                execute,
+            },
+        )
+        .unwrap();
+    Access::new(grant, edit, execute)
+}
+
 fn tool_results(body: &serde_json::Value) -> Vec<(&str, String)> {
     body["messages"]
         .as_array()
@@ -1908,9 +1930,102 @@ async fn file_tool_find_caps_results_and_keeps_paths_within_the_supported_depth(
 }
 
 #[tokio::test]
+async fn file_tool_project_instructions_require_fresh_explicit_approval() {
+    use serde_json::{json, to_value};
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, json!([]), false).await;
+    assert!(runtime.file_tool_agents(chat, grant).unwrap().is_none());
+    let path = folder.join("AGENTS.md");
+    let prefix = format!("Use synthetic project formatting.\n{}", "x".repeat(8192));
+    fs::write(&path, format!("{prefix}unshown suffix")).unwrap();
+    let preview = to_value(runtime.file_tool_agents(chat, grant).unwrap()).unwrap();
+    assert_eq!(preview["truncated"], true);
+    assert_eq!(preview["text"].as_str().unwrap().len(), 8192);
+    assert_eq!(preview["enabled"], false);
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    assert!(!body["messages"]
+        .to_string()
+        .contains("synthetic project formatting"));
+    let fingerprint = preview["fingerprint"].as_str().unwrap().to_owned();
+    runtime
+        .set_file_tool_agents(chat, grant, Some(fingerprint.clone()))
+        .unwrap();
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    assert!(body["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .contains("from the linked folder’s AGENTS.md"));
+    assert!(body["messages"]
+        .to_string()
+        .contains("synthetic project formatting"));
+    assert!(!body["messages"].to_string().contains("unshown suffix"));
+
+    fs::write(&path, format!("{prefix}changed suffix")).unwrap();
+    let preview = to_value(runtime.file_tool_agents(chat, grant).unwrap()).unwrap();
+    assert_eq!(preview["changed"], true);
+    assert_eq!(preview["enabled"], false);
+    assert!(runtime
+        .set_file_tool_agents(chat, grant, Some(fingerprint))
+        .is_err());
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    assert!(!body["messages"]
+        .to_string()
+        .contains("synthetic project formatting"));
+}
+
+#[tokio::test]
+async fn file_tool_saved_preferences_cannot_be_broadened_by_a_request() {
+    use serde_json::{json, Value};
+    use straggler_desktop::file_tools::{Access, ActionPolicy, EditPolicy, FileSettings};
+    let actions = json!([["write_file", {"path":"off.txt","text":"do not write"}, "tool_calls"]]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
+    let mut turn = file_tool_request(chat, grant, "Create a file");
+    turn.file_tools = Some(Access::new(
+        grant,
+        Some(EditPolicy {
+            edit: ActionPolicy::Automatic,
+            ..EditPolicy::OFF
+        }),
+        true,
+    ));
+    runtime.generate(turn, |_| Ok(())).await.unwrap();
+    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(tool_results(&body)[0].1.contains("off"));
+    assert!(!folder.join("off.txt").exists());
+    assert_eq!(body["tools"].as_array().unwrap().len(), 4);
+
+    let settings = FileSettings {
+        read: true,
+        execute: true,
+        edit: Some(EditPolicy {
+            edit: ActionPolicy::Automatic,
+            r#move: ActionPolicy::Automatic,
+            delete: ActionPolicy::Ask,
+        }),
+    };
+    assert!(
+        runtime
+            .set_file_tool_preferences(chat, Some(grant), settings)
+            .unwrap()
+            .show_automatic_warning
+    );
+    assert!(
+        !runtime
+            .set_file_tool_preferences(chat, Some(grant), settings)
+            .unwrap()
+            .show_automatic_warning
+    );
+    let saved = runtime
+        .remembered_file_tool_preferences(chat)
+        .unwrap()
+        .unwrap()
+        .settings;
+    assert!(saved.read && saved.execute && saved.edit == settings.edit);
+}
+
+#[tokio::test]
 async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edits() {
     use serde_json::{json, Value};
-    use straggler_desktop::file_tools::{Access, ActionPolicy, EditPolicy, UndoChoice};
+    use straggler_desktop::file_tools::{ActionPolicy, EditPolicy, UndoChoice};
     let actions = json!([
         {
             "calls":[
@@ -1952,7 +2067,9 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
 
     let mut turn = file_tool_request(chat, grant, "Work on synthetic files");
     let message = turn.request_id;
-    turn.file_tools = Some(Access::new(
+    turn.file_tools = Some(configure_file_tool_access(
+        &runtime,
+        chat,
         grant,
         Some(EditPolicy {
             edit: ActionPolicy::Automatic,
@@ -2060,7 +2177,7 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
 #[tokio::test]
 async fn file_tool_apply_all_preserves_order_and_stops_at_the_first_conflict() {
     use serde_json::{json, Value};
-    use straggler_desktop::file_tools::{Access, ActionPolicy, EditPolicy};
+    use straggler_desktop::file_tools::{ActionPolicy, EditPolicy};
     let actions = json!([{
         "calls":[
             ["write_file",{"path":"planned/first.txt","text":"first"}],
@@ -2073,7 +2190,9 @@ async fn file_tool_apply_all_preserves_order_and_stops_at_the_first_conflict() {
     }]);
     let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
     let mut turn = file_tool_request(chat, grant, "Create three files");
-    turn.file_tools = Some(Access::new(
+    turn.file_tools = Some(configure_file_tool_access(
+        &runtime,
+        chat,
         grant,
         Some(EditPolicy {
             edit: ActionPolicy::Ask,
@@ -2112,7 +2231,7 @@ async fn file_tool_apply_all_preserves_order_and_stops_at_the_first_conflict() {
 #[tokio::test]
 async fn file_tool_write_rechecks_the_version_seen_by_read_file() {
     use serde_json::{json, Value};
-    use straggler_desktop::file_tools::{Access, ActionPolicy, EditPolicy};
+    use straggler_desktop::file_tools::{ActionPolicy, EditPolicy};
     let actions = json!([
         ["read_file", {"path":"notes.txt"}, "tool_calls"],
         {"calls":[["write_file", {"path":"notes.txt","text":"do not write"}]],"finish":"tool_calls","reasoning":"about to write"}
@@ -2121,7 +2240,9 @@ async fn file_tool_write_rechecks_the_version_seen_by_read_file() {
     let path = folder.join("notes.txt");
     fs::write(&path, "original").unwrap();
     let mut turn = file_tool_request(chat, grant, "Overwrite notes.txt");
-    turn.file_tools = Some(Access::new(
+    turn.file_tools = Some(configure_file_tool_access(
+        &runtime,
+        chat,
         grant,
         Some(EditPolicy {
             edit: ActionPolicy::Automatic,
@@ -2184,6 +2305,13 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     ) -> straggler_desktop::file_tools::Activity {
         let mut turn = request(Uuid::new_v4(), "Replace every pippo with pluto.");
         turn.conversation_id = Some(chat);
+        configure_file_tool_access(
+            runtime,
+            chat,
+            grant,
+            write.then_some(straggler_desktop::file_tools::EditPolicy::ASK_EDIT),
+            false,
+        );
         // A client sending the earlier access shape leaves Execute off.
         turn.file_tools = Some(
             serde_json::from_value(serde_json::json!({"grantId": grant, "write": write})).unwrap(),
@@ -2316,8 +2444,8 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
 
     let mut turn = request(Uuid::new_v4(), "Read and analyze notes.txt");
     turn.conversation_id = Some(chat.id);
-    turn.file_tools = Some(straggler_desktop::file_tools::Access::new(
-        grant, None, true,
+    turn.file_tools = Some(configure_file_tool_access(
+        &runtime, chat.id, grant, None, true,
     ));
     let mut runs = Vec::new();
     let mut activity = None;
@@ -2396,7 +2524,9 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
     fixture.ready(&runtime).await;
     let mut turn = request(Uuid::new_v4(), "Create a file");
     turn.conversation_id = Some(chat.id);
-    turn.file_tools = Some(straggler_desktop::file_tools::Access::new(
+    turn.file_tools = Some(configure_file_tool_access(
+        &runtime,
+        chat.id,
         grant,
         Some(straggler_desktop::file_tools::EditPolicy::ASK_EDIT),
         false,
