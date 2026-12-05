@@ -211,6 +211,15 @@ try {
       args: [],
     });
   }
+  async function reloadPage() {
+    const previousOrigin = await evaluate('performance.timeOrigin');
+    await evaluate('location.reload()');
+    // Reload can return while the old document still contains the target controls.
+    await until(async () => {
+      const currentOrigin = await evaluate('performance.timeOrigin');
+      return typeof currentOrigin === 'number' && currentOrigin !== previousOrigin;
+    }, 'new native document after reload');
+  }
   async function screenshot() {
     return request('GET', `/session/${session}/screenshot`);
   }
@@ -619,7 +628,7 @@ try {
     });
     const imported = await invokeNative('read_conversation_import', { path: exported });
     assert.equal(imported.messages[0].content, 'Imported text');
-    await evaluate('location.reload()');
+    await reloadPage();
     await until(
       () => evaluate(`!!document.querySelector('[title="Attachment contract"]')`),
       'native attachment history',
@@ -686,7 +695,7 @@ try {
     assert.equal(projectRecord.files[0].id, projectFile.id);
     assert.equal(Object.hasOwn(projectRecord.files[0], 'text'), false);
     assert.equal(await readFile(projectTextPath, 'utf8'), projectSourceText);
-    await evaluate('location.reload()');
+    await reloadPage();
     await until(
       () =>
         evaluate(`!!document.querySelector('[data-control-id="button-project-native-project"]')`),
@@ -734,7 +743,7 @@ try {
     assert.equal(detached.attachments.length, 2);
     assert.equal(await readFile(projectSource, 'utf8'), projectSourceText);
     assert.ok(!(await readdir(projectsRoot)).includes(projectId));
-    await evaluate('location.reload()');
+    await reloadPage();
     await until(
       () => evaluate(`!!document.querySelector('[title="Attachment contract"]')`),
       'detached conversation reloaded from native storage',
