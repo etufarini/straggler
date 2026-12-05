@@ -255,7 +255,7 @@ export default function useFileTools(
           notice:
             apply &&
             activity.value.proposals.find((proposal) => proposal.id === id)?.kind === 'delete'
-              ? 'Moved to Trash.'
+              ? 'Item removed.'
               : apply
                 ? 'File saved.'
                 : 'File change discarded.',

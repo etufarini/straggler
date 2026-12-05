@@ -98,3 +98,14 @@ export function visibleFileText(value: string) {
       : `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
 }
+export interface RecoveryItem {
+  id: string;
+  folderName: string;
+  path: string;
+  canDelete: boolean;
+}
+
+export interface RecoveryList {
+  items: RecoveryItem[];
+  unavailable: boolean;
+}

@@ -9,13 +9,14 @@ import {
   Globe,
   Layers,
   HardDrive,
+  RotateCcw,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Section } from './sections';
 
 type Entry = { id: Section; label: string; icon: LucideIcon };
 export const overviewEntry: Entry = { id: 'overview', label: 'Overview', icon: LayoutDashboard };
-export const sectionGroups: { label: string; icon: LucideIcon; sections: Entry[] }[] = [
+const sectionGroups: { label: string; icon: LucideIcon; sections: Entry[] }[] = [
   {
     label: 'All models',
     icon: Layers,
@@ -31,6 +32,7 @@ export const sectionGroups: { label: string; icon: LucideIcon; sections: Entry[]
       { id: 'model', label: 'Model settings', icon: Cpu },
       { id: 'llama', label: 'llama.cpp', icon: Server },
       { id: 'model-files', label: 'Model files', icon: Folder },
+      { id: 'file-recovery', label: 'File recovery', icon: RotateCcw },
     ],
   },
   {
@@ -42,3 +44,11 @@ export const sectionGroups: { label: string; icon: LucideIcon; sections: Entry[]
     ],
   },
 ];
+
+export function availableSectionGroups(fileRecoveryAvailable?: boolean) {
+  if (fileRecoveryAvailable) return sectionGroups;
+  return sectionGroups.map((group) => ({
+    ...group,
+    sections: group.sections.filter(({ id }) => id !== 'file-recovery'),
+  }));
+}

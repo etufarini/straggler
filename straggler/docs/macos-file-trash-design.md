@@ -88,22 +88,24 @@ draft's Finder and sandbox behavior remain unverified. [PR #94](https://github.c
 
 ## Native store validation
 
-The initial native store runs in macOS runtime tests. Each operation has a
+The native store runs on macOS. Each operation has a
 private directory keyed by its UUID, with a record and a payload outside the
 conversation directory. The store accepts up to 256 operations and 64 MiB of
 payloads, using the larger of each payload's logical and allocated sizes
 reported by the filesystem. The private records contain version metadata and
 relative paths.
 
-The store synchronizes the staged record and directory before a move, and
-synchronizes both sides of the move before recording completion. A restore
+The store requests a full storage flush for the staged record and directory
+before a move and for both sides of the move before recording completion.
+Storage with extended ACLs on the recovery directories or records is refused.
+A restore
 verifies the record and keeps the payload if the destination is occupied. If a
 process stops mid-operation, reopening the store and retrying compares the
 stored version with the items at both locations before removing a record.
-Durability after abrupt power loss on supported filesystems remains to be
-validated.
+The host filesystem tests exercise interrupted process transitions. They do
+not simulate an abrupt loss of power.
 
-The existing delete and undo actions still use system Trash. Before rollout,
-connect the new store to current native grants and the chat journal, provide the
-independent recovery view, and validate a signed sandboxed build with a
-picker-granted folder.
+The chat journal keeps its existing format and refers to the recovery operation
+by UUID. The recovery store keeps its completed record until the journal no
+longer references the operation. Settings requires the user to select the
+original root again for a restore and confirms permanent removal per item.

@@ -7,7 +7,7 @@ import { fileName } from '../../domain/types';
 import { statusLabel } from '../../components/statusLabels';
 import StatusChip from '../../components/StatusChip';
 import { usePromptPresets } from '../prompts/PromptPresets';
-import { sectionGroups } from './settingsNavigation';
+import { availableSectionGroups } from './settingsNavigation';
 
 export default function SettingsOverview({
   controller,
@@ -84,6 +84,10 @@ export default function SettingsOverview({
         detail: `Hugging Face token: ${tokenStatus === null ? 'status unavailable' : tokenStatus.saved ? 'saved' : tokenStatus.available === false ? 'status unavailable' : 'none (optional)'}`,
         link: 'Manage model files',
       },
+      'file-recovery': {
+        value: 'Items removed from linked folders',
+        link: 'View recoverable files',
+      },
       cloud: {
         value: `${services.length} of ${cloud.status.providers.length} services set up`,
         detail: services.length
@@ -118,7 +122,7 @@ export default function SettingsOverview({
           )}
         </section>
       )}
-      {sectionGroups.map((group) => (
+      {availableSectionGroups(config.fileRecoveryAvailable).map((group) => (
         <section className="overview-group" key={group.label} aria-label={group.label}>
           <h3 className="settings-eyebrow">
             <group.icon size={14} aria-hidden="true" />

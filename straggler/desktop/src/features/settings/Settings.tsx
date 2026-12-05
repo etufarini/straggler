@@ -26,7 +26,8 @@ import SettingsOverview from './SettingsOverview';
 import UnifiedModelSettings, { focusSettingsTarget } from './UnifiedModelSettings';
 import { ChangedSettingsContext } from './ChangedSetting';
 import { loadConfiguration } from './configurations';
-import { overviewEntry, sectionGroups } from './settingsNavigation';
+import { availableSectionGroups, overviewEntry } from './settingsNavigation';
+import FileRecoverySettings from './FileRecoverySettings';
 
 const scopes: Partial<Record<Section, string>> = {
   overview: 'What Straggler uses now. Select a card to change it.',
@@ -38,6 +39,7 @@ const scopes: Partial<Record<Section, string>> = {
   llama: 'The llama.cpp backend on this computer. Stop the server before changing its build.',
   'model-files':
     'Model files on this computer. Folders are saved after you accept and validate them.',
+  'file-recovery': 'Restore items to their original linked folder.',
   cloud:
     'Optional services for chatting with models hosted elsewhere. Messages leave this computer only when you choose a cloud model and send.',
   websearch:
@@ -86,6 +88,7 @@ export default function Settings({
     section === 'model' ? !busy && native : section === 'websearch' ? null : false,
     onPrimaryActionChange,
   );
+  const sectionGroups = availableSectionGroups(config.fileRecoveryAvailable);
   const group = sectionGroups.find((group) => group.sections.some((entry) => entry.id === section));
   const entry = group?.sections.find((entry) => entry.id === section) ?? overviewEntry;
   useLayoutEffect(() => {
@@ -293,6 +296,9 @@ export default function Settings({
               )}
               {section === 'cloud' && <CloudSettings controller={cloud} />}
               {section === 'prompts' && <SystemPromptsSettings confirm={props.confirm} />}
+              {section === 'file-recovery' && config.fileRecoveryAvailable && (
+                <FileRecoverySettings />
+              )}
               {section === 'chat-defaults' && (
                 <ChatDefaults controller={controller} cloud={cloud} defaults={defaults} />
               )}

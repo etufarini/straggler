@@ -5293,3 +5293,21 @@ body {
 .port-status-row .status-chip {
   align-self: center;
 }
+.file-recovery-items {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+
+.file-recovery-items li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.file-recovery-items li > span {
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+}
