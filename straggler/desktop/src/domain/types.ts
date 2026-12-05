@@ -153,6 +153,7 @@ interface ChatSummary {
 }
 export interface Conversation {
   localFiles?: boolean;
+  localFileProviders?: string[];
   summary?: ChatSummary;
   id: string;
   title: string;
@@ -170,6 +171,7 @@ export interface Conversation {
 }
 export interface Delta {
   fileTools?: FileToolActivity;
+  localFileProviders?: string[];
   sources?: WebSource[];
   webSearch?: WebSearchTurn;
   metrics?: GenerationMetrics;
@@ -276,6 +278,7 @@ export interface UiPreferences {
   presenceExpanded: boolean | null;
   webSearchNoticeSeen?: boolean;
   cloudNoticeSeen?: Record<string, string>;
+  cloudFileNoticeSeen?: Record<string, string>;
   webSearchMaxSearches?: number;
   webSearchProvider?: string;
 }

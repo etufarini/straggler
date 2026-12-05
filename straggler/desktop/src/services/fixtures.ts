@@ -1013,14 +1013,8 @@ export function createFixture(scenario: Scenario) {
         if (request.fileTools && request.conversationId) {
           const grant = fileGrants.get(request.conversationId);
           const current = history.find((value) => value.id === request.conversationId);
-          if (
-            !grant ||
-            grant.id !== request.fileTools.grantId ||
-            !current ||
-            request.cloud ||
-            request.webSearch
-          )
-            throw new Error('File tools require a connected local chat.');
+          if (!grant || grant.id !== request.fileTools.grantId || !current || request.webSearch)
+            throw new Error('File tools require a connected regular chat.');
           grant.messageId = request.requestId;
           grant.proposal =
             request.fileTools.write || request.fileTools.edit?.edit === 'ask'
@@ -1051,6 +1045,16 @@ export function createFixture(scenario: Scenario) {
               ],
             }),
           };
+        }
+        if (request.cloud && request.conversationId) {
+          const current = history.find((value) => value.id === request.conversationId);
+          if (current?.localFiles) {
+            current.localFileProviders = [
+              ...new Set([...(current.localFileProviders ?? []), request.cloud.providerId]),
+            ];
+            delta.localFileProviders = current.localFileProviders;
+            persistHistory();
+          }
         }
         const webResult = await webSearch.search(request, channel);
         Object.assign(delta, webResult);

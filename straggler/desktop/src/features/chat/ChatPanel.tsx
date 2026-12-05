@@ -850,10 +850,10 @@ export default function ChatPanel({
         )}
         <p className="composer-note">
           {controller.fileToolBlock ??
-            (chat.localFiles
-              ? 'Local chat · File contents stay on this computer.'
-              : controller.cloud.active
-                ? `Sent to ${controller.cloud.active.providerName} · ${controller.temporary ? 'Not saved on this computer · Models can make mistakes.' : 'Models can make mistakes. Check important information.'}`
+            (controller.cloud.active
+              ? `Sent to ${controller.cloud.active.providerName} · ${controller.temporary ? 'Not saved on this computer · Models can make mistakes.' : 'Models can make mistakes. Check important information.'}`
+              : chat.localFiles
+                ? 'Linked files · Web search is off.'
                 : 'Models can make mistakes. Check important information.')}
         </p>
       </div>

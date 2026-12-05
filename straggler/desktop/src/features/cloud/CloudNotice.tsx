@@ -38,11 +38,20 @@ export default function CloudNotice({ controller }: { controller: CloudControlle
       aria-modal="true"
       aria-labelledby="cloud-notice-title"
     >
-      <h3 id="cloud-notice-title">Send this chat to {provider.providerName}?</h3>
+      <h3 id="cloud-notice-title">
+        Send {provider.linkedFiles ? 'linked file contents' : 'this chat'} to{' '}
+        {provider.providerName}?
+      </h3>
       <p>
         Messages, project files and attachments in this chat are sent to {provider.providerName}.
         Your saved chats stay on this computer.
       </p>
+      {provider.linkedFiles && (
+        <p>
+          Linked folder contents used by this chat, including excerpts in earlier messages, will be
+          sent to {provider.providerName}.
+        </p>
+      )}
       <p>{provider.providerName}’s own terms apply to what it receives.</p>
       {provider.kind === 'custom' && <p className="popover-note">Service: {provider.baseUrl}</p>}
       {controller.noticeError && (
