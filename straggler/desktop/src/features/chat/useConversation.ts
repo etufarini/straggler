@@ -398,7 +398,7 @@ export function useConversation(
       status: 'complete',
     };
     const assistant: Message = {
-      id: crypto.randomUUID(),
+      id: fileToolAccess ? requestId : crypto.randomUUID(),
       role: 'assistant',
       ...(cloud
         ? {
@@ -752,6 +752,7 @@ export function useConversation(
           await save(current).catch(() => {});
         }
       }
+      if (fileToolAccess) void fileTools.refreshChanges();
       requestRef.current = null;
       setGenerating(false);
     }

@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorDetail } from '../../../domain/errors';
-import type { FileToolAccess, FileToolActivity } from '../../../domain/fileTools';
+import type {
+  FileChangeLog,
+  FileToolAccess,
+  FileToolActivity,
+  FileUndoChoice,
+  FileUndoError,
+} from '../../../domain/fileTools';
 import type { Conversation } from '../../../domain/types';
 import { fileToolService } from '../../../services/desktop';
 
@@ -26,8 +32,15 @@ export default function useFileTools(
   const operation = useRef(false);
   const [busy, setBusy] = useState(false);
   const [checkedChat, setCheckedChat] = useState<string>();
+  const [history, setHistory] = useState<Record<string, FileChangeLog>>({});
+  const [undoResult, setUndoResult] = useState<{
+    chatId: string;
+    messageId: string;
+    errors: FileUndoError[];
+  }>();
   const folder = chats[chatId];
   const hasFolder = !!folder;
+  const grantId = folder?.grantId;
 
   useEffect(() => {
     if (!saved || hasFolder) return;
@@ -55,6 +68,31 @@ export default function useFileTools(
     };
   }, [chatId, hasFolder, saved]);
 
+  useEffect(() => {
+    if (!saved) return;
+    let active = true;
+    void fileToolService.changes(chatId, grantId).then(
+      (log) => {
+        if (active) setHistory((previous) => ({ ...previous, [chatId]: log }));
+      },
+      (error) => {
+        if (active) setFeedback({ chatId, text: errorDetail(error).message });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [chatId, grantId, saved]);
+
+  async function refreshChanges() {
+    try {
+      const log = await fileToolService.changes(chatId, grantId);
+      setHistory((previous) => ({ ...previous, [chatId]: log }));
+    } catch (error) {
+      setFeedback({ chatId, text: errorDetail(error).message });
+    }
+  }
+
   function update(change: (folder: LinkedFolder) => LinkedFolder) {
     setChats((previous) =>
       previous[chatId] ? { ...previous, [chatId]: change(previous[chatId]) } : previous,
@@ -78,6 +116,9 @@ export default function useFileTools(
 
   return {
     folder,
+    changes: history[chatId],
+    undoResult: undoResult?.chatId === chatId ? undoResult : undefined,
+    refreshChanges,
     busy: busy || (saved && !hasFolder && checkedChat !== chatId),
     error: feedback?.chatId === chatId ? feedback.text : undefined,
     getRequest(): FileToolAccess | undefined {
@@ -85,6 +126,7 @@ export default function useFileTools(
         return {
           grantId: folder.grantId,
           write: folder.write,
+          ...(folder.write && { edit: { edit: 'ask', move: 'ask', delete: 'ask' } }),
           execute: folder.execute,
         };
     },
@@ -161,8 +203,50 @@ export default function useFileTools(
         }
         update((current) => ({
           ...current,
-          notice: apply ? 'File saved.' : 'File change discarded.',
+          notice:
+            apply &&
+            activity.value.proposals.find((proposal) => proposal.id === id)?.kind === 'delete'
+              ? 'Moved to Trash.'
+              : apply
+                ? 'File saved.'
+                : 'File change discarded.',
         }));
+        if (apply) await refreshChanges();
+      }),
+    reviewAll: () =>
+      perform(async () => {
+        const activity = folder?.activity;
+        if (!grantId || !activity) return;
+        const result = await fileToolService.reviewAll(chatId, grantId);
+        update((current) => ({
+          ...current,
+          activity: {
+            ...activity,
+            value: {
+              ...activity.value,
+              proposals: activity.value.proposals.filter(
+                (item) => !result.removed.includes(item.id),
+              ),
+            },
+          },
+          notice: result.error ?? 'File changes applied.',
+        }));
+        await refreshChanges();
+      }),
+    undo: (messageId: string, choice: FileUndoChoice) =>
+      perform(async () => {
+        if (!grantId) return;
+        try {
+          const result = await fileToolService.undo(chatId, grantId, choice);
+          setHistory((previous) => ({ ...previous, [chatId]: result.log }));
+          setUndoResult({ chatId, messageId, errors: result.errors });
+        } catch (error) {
+          setUndoResult({
+            chatId,
+            messageId,
+            errors: [{ path: '', message: errorDetail(error).message }],
+          });
+        }
       }),
   };
 }

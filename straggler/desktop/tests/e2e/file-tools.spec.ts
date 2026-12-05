@@ -38,6 +38,14 @@ test('a linked chat can read and review a write without persisting the folder gr
   expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-file-result'))).toBe(
     'pluto',
   );
+  await expect(
+    page.getByRole('button', { name: 'Restore files to before this message' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Undo change to example.txt' }).click();
+  await expect(page.getByText('File changes undone.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-file-result'))).toBe(
+    'pippo',
+  );
   await tools.click();
   await expect(write).not.toBeChecked();
   await menu.getByRole('button', { name: 'Unlink folder' }).click();

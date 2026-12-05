@@ -27,7 +27,12 @@ import {
 } from '../domain/attachments';
 import { createProjectFixture } from './projectFixtures';
 import { createHuggingFaceFixture } from './huggingFaceFixtures';
-import type { FileToolAccess, FileToolPreview } from '../domain/fileTools';
+import type {
+  FileChange,
+  FileToolAccess,
+  FileToolPreview,
+  FileUndoChoice,
+} from '../domain/fileTools';
 
 export type Scenario =
   | 'web-normal'
@@ -134,7 +139,14 @@ export function createFixture(scenario: Scenario) {
   let occupied = scenario === 'occupied';
   let memoryFailureSeen = false;
   let generatingConversation: string | null = null;
-  const fileGrants = new Map<string, { id: string; proposal?: FileToolPreview }>();
+  const fileGrants = new Map<
+    string,
+    { id: string; messageId?: string; proposal?: FileToolPreview }
+  >();
+  const fileChangesKey = `${historyKey}-file-changes`;
+  const fileChanges: Record<string, FileChange[]> = JSON.parse(
+    localStorage.getItem(fileChangesKey) || '{}',
+  );
   const folderKey = `${historyKey}-linked-folders`;
   const linkedFolders: Record<string, string> = JSON.parse(localStorage.getItem(folderKey) || '{}');
   let temporary: { id: string; attachments: Map<string, Attachment> } | null = null;
@@ -327,12 +339,47 @@ export function createFixture(scenario: Scenario) {
         localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         return null;
       case 'file_tools_review': {
-        const grant = fileGrants.get(String(args.chatId));
+        const chatId = String(args.chatId);
+        const grant = fileGrants.get(chatId);
         if (grant?.id !== args.grantId || grant?.proposal?.id !== args.proposalId)
           throw new Error('This change is no longer available.');
-        if (args.apply) localStorage.setItem('straggler-fixture-file-result', 'pluto');
+        if (args.apply && grant?.proposal && grant.messageId) {
+          localStorage.setItem('straggler-fixture-file-result', 'pluto');
+          (fileChanges[chatId] ??= []).push({
+            id: grant.proposal.id,
+            messageId: grant.messageId,
+            path: grant.proposal.path,
+            kind: 'write',
+          });
+          localStorage.setItem(fileChangesKey, JSON.stringify(fileChanges));
+        }
         if (grant) grant.proposal = undefined;
         return null;
+      }
+      case 'file_tools_changes':
+        return {
+          changes: structuredClone(fileChanges[String(args.chatId)] ?? []),
+          discarded: false,
+        };
+      case 'file_tools_undo': {
+        const chatId = String(args.chatId);
+        const change = args.choice as FileUndoChoice;
+        if (fileGrants.get(chatId)?.id !== args.grantId) throw new Error('Reconnect the folder.');
+        const changes = fileChanges[chatId] ?? [];
+        const first = changes.findIndex((entry) => entry.messageId === change.id);
+        fileChanges[chatId] = changes.filter((entry, index) =>
+          change.scope === 'operation'
+            ? entry.id !== change.id
+            : change.scope === 'message'
+              ? entry.messageId !== change.id
+              : index < first,
+        );
+        localStorage.setItem('straggler-fixture-file-result', 'pippo');
+        localStorage.setItem(fileChangesKey, JSON.stringify(fileChanges));
+        return {
+          log: { changes: structuredClone(fileChanges[chatId]), discarded: false },
+          errors: [],
+        };
       }
       case 'create_models_folder':
         modelsDir = '/fixture/app-data/io.github.etufarini.straggler/models';
@@ -789,6 +836,8 @@ export function createFixture(scenario: Scenario) {
         persistHistory();
         fileGrants.delete(String(args.id));
         delete linkedFolders[String(args.id)];
+        delete fileChanges[String(args.id)];
+        localStorage.setItem(fileChangesKey, JSON.stringify(fileChanges));
         localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         return;
       case 'temporary_begin':
@@ -901,14 +950,16 @@ export function createFixture(scenario: Scenario) {
             request.webSearch
           )
             throw new Error('File tools require a connected local chat.');
-          grant.proposal = request.fileTools.write
-            ? {
-                id: crypto.randomUUID(),
-                path: 'example.txt',
-                create: false,
-                hunks: [{ line: 1, before: 'pippo', after: 'pluto' }],
-              }
-            : undefined;
+          grant.messageId = request.requestId;
+          grant.proposal =
+            request.fileTools.write || request.fileTools.edit?.edit === 'ask'
+              ? {
+                  id: crypto.randomUUID(),
+                  path: 'example.txt',
+                  create: false,
+                  hunks: [{ line: 1, before: 'pippo', after: 'pluto' }],
+                }
+              : undefined;
           current.localFiles = true;
           persistHistory();
           delta.fileTools = {

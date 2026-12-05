@@ -5,8 +5,42 @@ export interface FileToolConnection {
 
 export interface FileToolAccess {
   grantId: string;
-  write: boolean;
+  write?: boolean;
+  edit?: EditPolicy;
   execute: boolean;
+}
+
+export type ActionPolicy = 'ask' | 'automatic' | 'off';
+
+export interface EditPolicy {
+  edit: ActionPolicy;
+  move: ActionPolicy;
+  delete: ActionPolicy;
+}
+
+export type FileChangeKind = 'write' | 'move' | 'delete';
+
+export interface FileChange {
+  id: string;
+  messageId: string;
+  path: string;
+  destination?: string;
+  kind: FileChangeKind;
+}
+
+export interface FileChangeLog {
+  changes: FileChange[];
+  discarded: boolean;
+}
+
+export interface FileUndoError {
+  path: string;
+  message: string;
+}
+
+export interface FileUndoChoice {
+  scope: 'operation' | 'message' | 'restore';
+  id: string;
 }
 
 export interface FileToolExecution {
@@ -20,6 +54,9 @@ export interface FileToolPreview {
   id: string;
   path: string;
   create: boolean;
+  kind?: FileChangeKind;
+  destination?: string;
+  folders?: string[];
   hunks: { line: number; before: string; after: string }[];
 }
 

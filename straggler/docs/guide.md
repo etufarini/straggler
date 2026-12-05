@@ -505,11 +505,23 @@ To edit, select **Suggest edits** under **Next message only** and send a
 request such as “Find `pippo` in `notes.txt` and replace it with `pluto`.” Say
 “every occurrence” for repeated text, or provide surrounding text to identify one
 occurrence. Review each proposed file in chat and select **Apply** or **Discard**.
+When there are multiple changes, **Apply all** applies them in order and stops
+at the first error. The preview includes any folders Straggler will create.
+Move and rename never overwrite the destination. Deletion moves a file or
+empty folder to system Trash when it is on the same filesystem and accessible.
 If the file changed since the preview, ask for a new proposal. **Suggest edits**
 turns off after sending, and pending changes expire when you send another message
 in that chat.
 If another editor prevents recovery during **Apply**, Straggler reports the
 sibling file that retains the displaced version.
+
+Use **Undo** on an applied change, **Undo all** for one response, or
+**Restore files to before this message** to also undo later messages in reverse
+order. Straggler checks the affected paths before restoring them and reports
+conflicts caused by external changes. Undo history is stored with the chat and
+requires access to the same linked folder after restart. Straggler retains up
+to 16 MiB of recent file change history per chat. Deleting the chat removes
+its snapshots.
 
 Select **Run calculations** under **Next message only** to run small calculations
 or analyze one linked text file. For example, ask “Count the rows in `sales.csv`.”

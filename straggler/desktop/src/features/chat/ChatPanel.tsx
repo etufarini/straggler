@@ -346,8 +346,8 @@ export default function ChatPanel({
                   {message.attachmentSources && (
                     <ProjectSearchActivity sources={message.attachmentSources} attachments />
                   )}
-                  {controller.fileTools.folder?.activity?.messageId === message.id && (
-                    <FileToolReview controller={controller} />
+                  {message.role === 'assistant' && (
+                    <FileToolReview controller={controller} messageId={message.id} />
                   )}
                   {message.reasoning && (
                     <details className="reasoning">
