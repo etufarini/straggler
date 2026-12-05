@@ -494,7 +494,8 @@ export function createFixture(scenario: Scenario) {
           runId: status.runId!,
           contextSize: localStorage.getItem('straggler-fixture-context-unavailable')
             ? null
-            : Number(localStorage.getItem('straggler-fixture-context-size')) || 4096,
+            : Number(localStorage.getItem('straggler-fixture-context-size')) ||
+              (scenario === 'file-tools' ? 65536 : 4096),
           reasoningSupported: scenario !== 'no-reasoning',
           ...(scenario === 'file-tools' ? { toolsSupported: true } : {}),
           effortLevels:
@@ -912,6 +913,11 @@ export function createFixture(scenario: Scenario) {
           persistHistory();
           delta.fileTools = {
             reads: ['example.txt'],
+            ...(request.messages.at(-1)?.content.includes('partial file') && {
+              incompleteReads: [
+                { path: 'example.txt', readLines: 160, totalLines: 300, partialLine: false },
+              ],
+            }),
             proposals: grant.proposal ? [grant.proposal] : [],
             ...(request.fileTools.execute && {
               executions: [

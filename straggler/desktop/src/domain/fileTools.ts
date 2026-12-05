@@ -25,6 +25,7 @@ export interface FileToolPreview {
 
 export interface FileToolActivity {
   reads: string[];
+  incompleteReads?: { path: string; readLines: number; totalLines: number; partialLine: boolean }[];
   proposals: FileToolPreview[];
   executions?: FileToolExecution[];
 }

@@ -50,6 +50,19 @@ test('a linked chat can read and review a write without persisting the folder gr
   expect(stored).not.toContain('hunks');
 });
 
+test('reports file coverage when the tool budget runs out @smoke', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Tools', exact: true })
+    .getByRole('button', { name: 'Link folder…' })
+    .click();
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Read the partial file');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Read 160 of 300 lines' })).toBeVisible();
+});
+
 test('Execute requires permission for the current message and shows the program in chat', async ({
   page,
 }) => {

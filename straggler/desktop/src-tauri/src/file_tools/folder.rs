@@ -1,3 +1,4 @@
+use super::profile::MAX_FILE_BYTES;
 use crate::Result;
 use sha2::{Digest, Sha256};
 use std::{
@@ -12,7 +13,6 @@ use std::{
 };
 use uuid::Uuid;
 
-const MAX_FILE_BYTES: usize = 256 * 1024;
 const MAX_ENTRIES: usize = 2048;
 const MAX_DEPTH: usize = 12;
 
@@ -144,7 +144,7 @@ impl Folder {
         Ok((self.directory(parent)?, name))
     }
 
-    pub fn entries(&self, path: &str, walk: &mut Walk) -> Result<Vec<(String, Kind)>> {
+    pub fn entries(&self, path: &str, walk: &mut Walk) -> Result<Vec<(String, Kind, u64)>> {
         let directory = self.directory(path)?;
         // Open a separate description so directory enumeration never advances the root handle.
         let scan = open_at(&directory, c".", libc::O_RDONLY | libc::O_DIRECTORY)
@@ -181,7 +181,7 @@ impl Folder {
                 libc::S_IFREG if metadata.st_nlink == 1 => Kind::File,
                 _ => continue,
             };
-            entries.push((text.to_owned(), kind));
+            entries.push((text.to_owned(), kind, metadata.st_size.max(0) as u64));
         }
         walk.truncated |= walk.remaining == 0;
         entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
@@ -230,7 +230,7 @@ impl Folder {
             return Err("The file changed while opening it. Try again.".into());
         }
         if metadata.len() > MAX_FILE_BYTES as u64 {
-            return Err("This file exceeds the 256 KiB text limit.".into());
+            return Err("This file exceeds the 1 MiB text limit.".into());
         }
         let mut bytes = Vec::new();
         (&file)
@@ -419,7 +419,7 @@ fn preserve_edit_metadata(original: &File, staged: &File) -> Result<()> {
 
 pub(super) fn validate_content(content: &str) -> Result<()> {
     if content.len() > MAX_FILE_BYTES || content.contains('\0') {
-        return Err("The result must be UTF-8 text within 256 KiB.".into());
+        return Err("The result must be UTF-8 text within 1 MiB.".into());
     }
     Ok(())
 }
@@ -674,7 +674,7 @@ mod tests {
             assert!(folder.read(path).is_err(), "{path}");
         }
         let entries = folder.entries(".", &mut Walk::default()).unwrap();
-        let names: Vec<_> = entries.iter().map(|(name, _)| name.as_str()).collect();
+        let names: Vec<_> = entries.iter().map(|(name, _, _)| name.as_str()).collect();
         assert_eq!(names, ["binary.dat", "note.txt"]);
         assert!(folder.write("outside/new.txt", "outside", None).is_err());
         assert!(!data.join("new.txt").exists());

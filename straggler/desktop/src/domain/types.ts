@@ -284,6 +284,7 @@ export interface ServerDetails {
   runId: string;
   contextSize: number | null;
   toolsSupported?: boolean | null;
+  parallelToolsSupported?: boolean;
   visionSupported?: boolean | null;
   reasoningSupported: boolean | null;
   effortLevels: string[];

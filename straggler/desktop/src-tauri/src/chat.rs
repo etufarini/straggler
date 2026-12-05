@@ -13,6 +13,7 @@ struct Step {
     calls: Vec<stream::ToolCall>,
     content: String,
     reasoning: String,
+    usage: Option<(usize, usize)>,
 }
 
 const CONTEXT_SIZE_ERROR: &str = "exceed_context_size_error";
@@ -343,9 +344,22 @@ impl Runtime {
             }
         }
         if let Some(access) = request.file_tools {
-            return self
-                .receive_with_file_tools(destination, request, body, access, cancel, emit)
-                .await;
+            let details = self.destination_details(destination).await?;
+            if let Some(profile) = crate::file_tools::profile::Profile::new(details.context_size) {
+                if details.tools_supported != Some(true) {
+                    return Err("The loaded chat template must advertise tool calling.".into());
+                }
+                return self
+                    .receive_with_file_tools(
+                        destination,
+                        request,
+                        body,
+                        (access, details, profile),
+                        cancel,
+                        emit,
+                    )
+                    .await;
+            }
         }
         if request.web_search {
             return self
@@ -466,6 +480,7 @@ impl Runtime {
         let mut bytes = response.bytes_stream();
         let mut decoder = stream::Decoder::default();
         let mut finish = None;
+        let mut usage = None;
         while let Some(chunk) = bytes.next().await {
             for data in decoder.push(&chunk.map_err(|e| match destination {
                 Destination::Local { .. } => format!("Response interrupted: {e}"),
@@ -474,12 +489,18 @@ impl Runtime {
                 }
             })?)? {
                 if data == "[DONE]" {
-                    return Ok(Step::new(finish, calls, content, reasoning));
+                    return Ok(Step::new(finish, calls, content, reasoning, usage));
                 }
                 let event: Value = serde_json::from_str(&data).map_err(|_| {
                     "The model returned an invalid response stream. Partial text was kept."
                 })?;
                 calls.push(&event)?;
+                if let Some(counts) = event["usage"]["prompt_tokens"]
+                    .as_u64()
+                    .zip(event["usage"]["completion_tokens"].as_u64())
+                {
+                    usage = Some((counts.0 as usize, counts.1 as usize));
+                }
                 let (delta, reason) = match destination {
                     Destination::Local { .. } => stream::parse(&data)?,
                     Destination::Cloud(_) => stream::parse_cloud(&data)?,
@@ -498,7 +519,7 @@ impl Runtime {
             }
         }
         match finish {
-            Some(_) => Ok(Step::new(finish, calls, content, reasoning)),
+            Some(_) => Ok(Step::new(finish, calls, content, reasoning, usage)),
             None => Err(match destination {
                 Destination::Local { .. } => "The response ended unexpectedly. Partial text was kept; check the server log.",
                 Destination::Cloud(_) => "The cloud response ended unexpectedly. Partial text was kept; check your connection and try again.",
@@ -673,6 +694,7 @@ impl Step {
         calls: stream::ToolCalls,
         content: String,
         reasoning: String,
+        usage: Option<(usize, usize)>,
     ) -> Self {
         let status = if finish.as_deref() == Some("length") {
             "length"
@@ -685,6 +707,7 @@ impl Step {
             calls: calls.finish(),
             content,
             reasoning,
+            usage,
         }
     }
 

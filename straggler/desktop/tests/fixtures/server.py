@@ -48,11 +48,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/slots':
             data = [{'id': 7, 'is_processing': False}]
         if self.path == '/props':
-            data = {'modalities': {'vision': os.path.exists(os.environ['TEST_REQUEST'] + '.vision')}, 'default_generation_settings': {'n_ctx': int(os.environ.get('TEST_CONTEXT', '4096'))},
+            default_context = '65536' if os.environ.get('TEST_FILE_TOOLS') else '4096'
+            data = {'modalities': {'vision': os.path.exists(os.environ['TEST_REQUEST'] + '.vision')}, 'default_generation_settings': {'n_ctx': int(os.environ.get('TEST_CONTEXT', default_context))},
                     'chat_template_caps': {'supports_system_role': True, 'supports_reasoning_effort': True,
                                            'reasoning_effort_levels': ['low', 'high', 'low']}}
             if os.environ.get('TEST_TOOLS') or os.environ.get('TEST_FILE_TOOLS'):
                 data['chat_template_caps'].update({'supports_tools': True, 'supports_tool_calls': True})
+            if os.environ.get('TEST_PARALLEL_TOOLS'):
+                data['chat_template_caps']['supports_parallel_tool_calls'] = True
+                data['total_slots'] = 2
             if os.path.exists(os.environ['TEST_REQUEST'] + '.context-unavailable'):
                 data['default_generation_settings'] = {}
         body = json.dumps(data).encode()
@@ -78,7 +82,8 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.environ['TEST_REQUEST'] + '.tokenize', 'w') as record:
                 json.dump(request, record)
             content = request['content']
-            body = json.dumps({'tokens': list(range((len(content.encode()) + 3) // 4))}).encode()
+            bytes_per_token = int(os.environ.get('TEST_BYTES_PER_TOKEN', '4'))
+            body = json.dumps({'tokens': list(range((len(content.encode()) + bytes_per_token - 1) // bytes_per_token))}).encode()
             self.send_response(200)
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
@@ -151,16 +156,23 @@ class Handler(BaseHTTPRequestHandler):
             file_tools = os.environ.get('TEST_FILE_TOOLS')
             if request.get('tools') and file_tools:
                 actions = json.loads(file_tools)
-                if tool_count < len(actions):
-                    name, arguments, finish = actions[tool_count]
-                    arguments = json.dumps(arguments)
-                    middle = len(arguments) // 2
-                    fragments = [
-                        {'index': 0, 'id': f'file_call_{tool_count}', 'type': 'function',
-                         'function': {'name': name[:4], 'arguments': arguments[:middle]}},
-                        {'index': 0, 'function': {'name': name[4:], 'arguments': arguments[middle:]}},
-                    ]
-                    self.send_tool_fragments(fragments, finish)
+                round_index = sum(bool(message.get('tool_calls')) for message in request['messages'])
+                if round_index < len(actions):
+                    action = actions[round_index]
+                    if isinstance(action, list):
+                        name, arguments, finish = action
+                        action = {'calls': [[name, arguments]], 'finish': finish}
+                    fragments = []
+                    for index, (name, arguments) in enumerate(action['calls']):
+                        if not isinstance(arguments, str):
+                            arguments = json.dumps(arguments)
+                        middle = len(arguments) // 2
+                        fragments.extend([
+                            {'index': index, 'id': f'file_call_{round_index}_{index}', 'type': 'function',
+                             'function': {'name': name[:4], 'arguments': arguments[:middle]}},
+                            {'index': index, 'function': {'name': name[4:], 'arguments': arguments[middle:]}},
+                        ])
+                    self.send_tool_fragments(fragments, action['finish'], action.get('reasoning'))
                     return
             elif request.get('tools') and tool_count < int(os.environ.get('TEST_TOOL_ROUNDS', '1')):
                 fragments = [
@@ -212,7 +224,10 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def send_tool_fragments(self, fragments, finish):
+    def send_tool_fragments(self, fragments, finish, reasoning=None):
+        if reasoning:
+            event = {'choices': [{'delta': {'reasoning_content': reasoning}}]}
+            self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
         for fragment in fragments:
             event = {'choices': [{'delta': {'tool_calls': [fragment]}}]}
             self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
