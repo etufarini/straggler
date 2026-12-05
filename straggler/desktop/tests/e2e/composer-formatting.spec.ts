@@ -7,16 +7,18 @@ const message = (page: Page) => page.getByRole('textbox', { name: 'Message', exa
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Formatting' }).last();
 
 async function moveToBlockStart(page: Page, text: string) {
-  for (let index = 0; index < text.length; index++) await message(page).press('ArrowLeft');
-  // Native selectionchange is asynchronous; wait until the editor sees the caret.
-  await expect
-    .poll(() =>
-      message(page).evaluate(
-        (field) =>
-          (field as HTMLElement & { editor: Editor }).editor.state.selection.$from.parentOffset,
-      ),
-    )
-    .toBe(0);
+  const field = message(page);
+  const offset = () =>
+    field.evaluate(
+      (element) =>
+        (element as HTMLElement & { editor: Editor }).editor.state.selection.$from.parentOffset,
+    );
+  await expect.poll(offset).toBe(text.length);
+  // WebKit can stop twice at an inline text boundary. Observe the caret
+  // between keys and allow one extra press to reach the start of the block.
+  for (let index = 0; index <= text.length && (await offset()) > 0; index++)
+    await field.press('ArrowLeft');
+  await expect.poll(offset).toBe(0);
 }
 
 async function start(page: Page) {
