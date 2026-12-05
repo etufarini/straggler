@@ -489,14 +489,17 @@ formats.
 
 ### Read, edit and run calculations in a linked folder
 
-In a regular chat, load a local model whose chat template supports tools. Open
+In a regular chat, load a local model whose chat template supports tools and
+provides at least 65,536 tokens per request. Open
 **Tools** in the message bar and select **Link folder…**. **Read files** enables
 listing files, searching for literal text and reading excerpts. Straggler
 remembers the linked folder for this chat. After restarting, reopen the chat and
 turn on **Read files** to resume access. If the folder has moved or its system
 permission has expired, select **Change folder…** to link it again. Turn off
 **Read files** to pause access or select **Unlink folder** to forget the folder
-and discard pending changes.
+and discard pending changes. If the running model has less than 64K context or
+its context is unknown, the linked folder stays attached and messages are sent
+without file access.
 
 To edit, select **Suggest edits** under **Next message only** and send a
 request such as “Find `pippo` in `notes.txt` and replace it with `pluto`.” Say
@@ -522,12 +525,23 @@ into the program's memory. Its output goes back to the local model. To save a
 result, enable **Suggest edits** as well and review the proposed
 file in the chat. Program activity is kept in memory for the current response.
 
-File tools support visible UTF-8 text files up to 256 KiB. They skip links,
-special files and protected paths. They can create a file within an existing
-directory or replace text in a file. On Linux, files with extended attributes
+File tools support UTF-8 text files up to 1 MiB. They skip links, special files
+and protected paths such as `.git`, `.env`, credential folders and private keys.
+Ordinary hidden files such as `.github/workflows/ci.yml` can be read. File tools
+can create a file within an existing directory or replace text in a file. On
+Linux, files with extended attributes
 are available for reading and search. Search and tool results are bounded by the
-available context. The linked folder is accessed on demand, while attachments
+available context. Files are read in pages and range information is returned
+with each read. If the response reaches the tool limit before the model reads
+the entire file, chat reports the coverage. The linked folder is accessed on demand, while attachments
 below are copies managed by Straggler.
+
+The model can find files using root-relative globs with `*`, `**` and `?`.
+Literal text search can include nearby lines. Listing, finding and searching skip
+common generated directories such as `node_modules` and `build`, and apply
+simple patterns from the root `.gitignore`. Negation, character classes and
+escapes are skipped. A file excluded from discovery can still be read by its
+exact path if it passes the file access rules.
 
 Once a chat uses file tools, its responses may contain text from the folder.
 The chat and branches made from it stay local after you disconnect or restart.

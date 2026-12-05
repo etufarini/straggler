@@ -10,6 +10,8 @@ pub struct ServerDetails {
     pub run_id: Uuid,
     pub context_size: Option<u64>,
     pub tools_supported: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parallel_tools_supported: Option<bool>,
     pub vision_supported: Option<bool>,
     pub reasoning_supported: Option<bool>,
     pub effort_levels: Vec<String>,
@@ -23,6 +25,7 @@ impl ServerDetails {
             run_id,
             context_size: None,
             tools_supported: None,
+            parallel_tools_supported: None,
             vision_supported: None,
             reasoning_supported: None,
             effort_levels: Vec::new(),
@@ -82,6 +85,7 @@ impl Runtime {
             .await
             .map_err(|e| format!("Invalid model properties: {e}"))?;
         details.vision_supported = props["modalities"]["vision"].as_bool();
+        // llama-server reports slot_n_ctx here, independently of total_slots.
         details.context_size = props["default_generation_settings"]["n_ctx"]
             .as_u64()
             .filter(|&n| n > 0);
@@ -93,6 +97,7 @@ impl Runtime {
                 supported && capabilities["supports_tools"].as_bool() == Some(true) && jinja
             });
         details.system_role_supported = capabilities["supports_system_role"].as_bool();
+        details.parallel_tools_supported = capabilities["supports_parallel_tool_calls"].as_bool();
         details.effort_levels = capabilities["reasoning_effort_levels"]
             .as_array()
             .map(|levels| {

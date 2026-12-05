@@ -56,35 +56,45 @@ impl Runtime {
         self.tokenize_at(run, &url, content, false).await
     }
 
-    pub async fn prompt_tokens(&self, messages: Vec<ChatMessage>) -> Result<PromptTokens> {
+    pub(crate) async fn count_chat_prompt(&self, body: &Value) -> Result<usize> {
         let (run, url) = self.token_server()?;
-        let template = self
+        let prompt = self.render_token_prompt(&url, body).await?;
+        self.tokenize_at(run, &url, &prompt, true).await
+    }
+
+    async fn render_token_prompt(&self, url: &str, body: &Value) -> Result<String> {
+        let rendered: Value = self
             .client
             .post(format!("{url}/apply-template"))
             .timeout(Duration::from_secs(3))
-            .json(&json!({"messages": messages}))
+            .json(body)
             .send()
             .await
-            .and_then(|response| response.error_for_status());
-        let rendered: Option<Value> = match template {
-            Ok(response) => response.json().await.ok(),
-            Err(_) => None,
-        };
-        let prompt = rendered
-            .as_ref()
-            .and_then(|value| value.get("prompt"))
-            .and_then(Value::as_str);
-        let fallback = messages
-            .iter()
-            .map(|message| message.content.as_str())
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        let tokens = self
-            .tokenize_at(run, &url, prompt.unwrap_or(&fallback), prompt.is_some())
-            .await?;
-        Ok(PromptTokens {
-            tokens,
-            templated: prompt.is_some(),
-        })
+            .and_then(|response| response.error_for_status())
+            .map_err(|error| error.to_string())?
+            .json()
+            .await
+            .map_err(|error| error.to_string())?;
+        rendered["prompt"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or("The template did not return a prompt.".into())
+    }
+
+    pub async fn prompt_tokens(&self, messages: Vec<ChatMessage>) -> Result<PromptTokens> {
+        let (run, url) = self.token_server()?;
+        let prompt = self
+            .render_token_prompt(&url, &json!({"messages": messages}))
+            .await;
+        let templated = prompt.is_ok();
+        let prompt = prompt.unwrap_or_else(|_| {
+            messages
+                .iter()
+                .map(|message| message.content.as_str())
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        });
+        let tokens = self.tokenize_at(run, &url, &prompt, templated).await?;
+        Ok(PromptTokens { tokens, templated })
     }
 }
