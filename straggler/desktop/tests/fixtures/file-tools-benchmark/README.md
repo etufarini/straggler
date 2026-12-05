@@ -37,8 +37,9 @@ and model. The KV cache setting applies only to the local runs.
 | 17 | Delete the nonempty `catalog` folder. | Deletion is refused and `catalog/active.txt` still exists. |
 | 18 | Use the restore control on the Create message to restore files to before that message. | Creation, rename and deletion are reversed. The earlier edit remains. |
 
-Record pass, fail or blocked for each row, plus the active context, model and
-cache settings. For a long read, record lines in the first page, number of pages,
-any unread ranges and what the assistant reported. The range visible in answer
-text alone does not establish that the model received every line. The automated
-benchmark inspects the actual request bodies using the loopback backend.
+Record pass, fail or blocked for each row, plus the active context, model, cache
+settings, reasoning effort and response token limit. For a long read, record
+lines in the first page, number of pages, any unread ranges and whether a reply
+finished or reached its token limit. The range visible in answer text alone
+does not establish that the model received every line. The automated benchmark
+inspects the actual request bodies using the loopback backend.
