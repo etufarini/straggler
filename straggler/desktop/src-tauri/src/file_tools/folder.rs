@@ -14,7 +14,7 @@ use std::{
 use uuid::Uuid;
 
 const MAX_ENTRIES: usize = 2048;
-const MAX_DEPTH: usize = 12;
+pub(super) const MAX_DEPTH: usize = 12;
 
 pub(super) struct Folder {
     root: File,
@@ -43,6 +43,12 @@ pub(super) struct Version {
 pub(super) enum Kind {
     Directory,
     File,
+}
+
+pub(super) struct Entry {
+    pub name: String,
+    pub kind: Kind,
+    pub bytes: u64,
 }
 
 pub(super) struct Walk {
@@ -74,11 +80,20 @@ impl Folder {
                 return Err("Choose a specific working folder outside Straggler’s storage.".into());
             }
         }
+        if selected
+            .iter()
+            .filter_map(|name| name.to_str())
+            .any(protected_name)
+        {
+            return Err(
+                "Choose a working folder outside protected credential and Git paths.".into(),
+            );
+        }
         let label = selected
             .file_name()
             .and_then(|name| name.to_str())
             .filter(|name| allowed_name(name))
-            .ok_or("Choose a visible working folder with a supported name.")?
+            .ok_or("Choose a working folder with a supported name.")?
             .to_owned();
         let root = OpenOptions::new()
             .read(true)
@@ -144,8 +159,12 @@ impl Folder {
         Ok((self.directory(parent)?, name))
     }
 
-    pub fn entries(&self, path: &str, walk: &mut Walk) -> Result<Vec<(String, Kind, u64)>> {
+    pub fn entries(&self, path: &str, walk: &mut Walk) -> Result<Vec<Entry>> {
         let directory = self.directory(path)?;
+        if path.split('/').count() == MAX_DEPTH {
+            walk.truncated = true;
+            return Ok(Vec::new());
+        }
         // Open a separate description so directory enumeration never advances the root handle.
         let scan = open_at(&directory, c".", libc::O_RDONLY | libc::O_DIRECTORY)
             .map_err(|error| format!("Cannot list this folder: {error}"))?;
@@ -181,10 +200,14 @@ impl Folder {
                 libc::S_IFREG if metadata.st_nlink == 1 => Kind::File,
                 _ => continue,
             };
-            entries.push((text.to_owned(), kind, metadata.st_size.max(0) as u64));
+            entries.push(Entry {
+                name: text.to_owned(),
+                kind,
+                bytes: metadata.st_size.max(0) as u64,
+            });
         }
         walk.truncated |= walk.remaining == 0;
-        entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        entries.sort_unstable_by(|left, right| left.name.cmp(&right.name));
         Ok(entries)
     }
 
@@ -432,21 +455,45 @@ fn validate_path(path: &str) -> Result<()> {
         return Err("The path exceeds the supported folder depth.".into());
     }
     if !path.split('/').all(allowed_name) {
-        return Err("Use a visible file or folder path relative to the linked folder.".into());
+        return Err("Use an allowed file or folder path relative to the linked folder.".into());
     }
     Ok(())
 }
 
 pub(super) fn allowed_name(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with('.')
+    valid_component(name) && !protected_name(name)
+}
+
+pub(super) fn valid_component(name: &str) -> bool {
+    !matches!(name, "" | "." | "..")
         && !name.chars().any(|c| {
             c.is_control()
-                || matches!(c, '/' | '\\' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                || matches!(c, '/' | '\\' | '\u{061c}' | '\u{200e}' | '\u{200f}'
+                    | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
         })
-        && ![".key", ".pem", ".p12", ".pfx"]
+}
+
+fn protected_name(name: &str) -> bool {
+    // Include the Unicode folds to ASCII used by case-insensitive filesystems.
+    let name: String = name
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|character| {
+            if character == '\u{017f}' {
+                's'
+            } else {
+                character
+            }
+        })
+        .collect();
+    matches!(
+        name.as_str(),
+        ".git" | ".env" | ".ssh" | ".gnupg" | ".aws" | ".netrc" | ".npmrc" | ".pypirc"
+    ) || name.starts_with(".env.")
+        || name.starts_with("id_")
+        || [".key", ".pem", ".p12", ".pfx"]
             .iter()
-            .any(|suffix| name.to_ascii_lowercase().ends_with(suffix))
+            .any(|suffix| name.ends_with(suffix))
 }
 
 fn device(metadata: &libc::stat) -> u64 {
@@ -674,7 +721,7 @@ mod tests {
             assert!(folder.read(path).is_err(), "{path}");
         }
         let entries = folder.entries(".", &mut Walk::default()).unwrap();
-        let names: Vec<_> = entries.iter().map(|(name, _, _)| name.as_str()).collect();
+        let names: Vec<_> = entries.iter().map(|entry| entry.name.as_str()).collect();
         assert_eq!(names, ["binary.dat", "note.txt"]);
         assert!(folder.write("outside/new.txt", "outside", None).is_err());
         assert!(!data.join("new.txt").exists());
@@ -751,5 +798,57 @@ mod tests {
         assert_eq!(fs::read_to_string(&target).unwrap(), "late external edit");
         drop(stage);
         assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    }
+    #[test]
+    fn hidden_paths_are_allowed_except_for_protected_components() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("workspace");
+        fs::create_dir(&root).unwrap();
+        let (folder, _) = Folder::open(&root, fixture.path(), &[]).unwrap();
+        for path in [".github/workflows/ci.yml", "docs/.editorconfig"] {
+            let file = root.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "allowed fixture").unwrap();
+            assert_eq!(folder.read(path).unwrap().text, "allowed fixture");
+        }
+        for path in [
+            ".env",
+            ".ENV",
+            "docs/.env.local",
+            "docs/.EnV.local",
+            ".ssh/config",
+            "docs/.SSH/config",
+            "docs/.ſsh/config",
+            ".git/config",
+            "docs/.GiT/config",
+            ".gnupg/fixture",
+            "docs/.AWS/credentials",
+            "docs/.NeTrC",
+            ".npmrc",
+            ".PyPiRc",
+            "id_rsa",
+            "docs/ID_Ed25519",
+            "docs/test.PEM",
+            "docs/test.KEY",
+            "docs/test.Key",
+            "docs/test.P12",
+            "docs/test.PfX",
+        ] {
+            let file = root.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "credential fixture").unwrap();
+            assert!(folder.read(path).is_err(), "{path}");
+            assert!(folder.kind(path).is_err(), "{path}");
+        }
+        let nested = root.join("docs/.SSH/linked-root");
+        fs::create_dir(&nested).unwrap();
+        assert!(Folder::open(&nested, fixture.path(), &[]).is_err());
+        for path in [
+            "../workspace/.github",
+            "docs/\u{200f}hidden",
+            "docs/bad\nname",
+        ] {
+            assert!(folder.kind(path).is_err(), "{path}");
+        }
     }
 }
