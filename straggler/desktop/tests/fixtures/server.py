@@ -154,6 +154,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             tool_count = sum(message['role'] == 'tool' for message in request['messages'])
             file_tools = os.environ.get('TEST_FILE_TOOLS')
+            web_final_round = os.environ.get('TEST_WEB_FINAL_ROUND')
             if request.get('tools') and file_tools:
                 actions = json.loads(file_tools)
                 round_index = sum(bool(message.get('tool_calls')) for message in request['messages'])
@@ -174,10 +175,14 @@ class Handler(BaseHTTPRequestHandler):
                         ])
                     self.send_tool_fragments(fragments, action['finish'], action.get('reasoning'))
                     return
-            elif request.get('tools') and tool_count < int(os.environ.get('TEST_TOOL_ROUNDS', '1')):
+            elif web_final_round or (
+                request.get('tools') and tool_count < int(os.environ.get('TEST_TOOL_ROUNDS', '1'))
+            ):
+                # Leave the provider budget available until the final request without tools.
+                name = 'unknown_search' if web_final_round and request.get('tools') else 'web_search'
                 fragments = [
-                    {'index': 0, 'id': 'call_fixture', 'type': 'function', 'function': {'name': 'web_', 'arguments': '{"que'}},
-                    {'index': 0, 'function': {'name': 'search', 'arguments': 'ry":"contract query"}'}},
+                    {'index': 0, 'id': 'call_fixture', 'type': 'function', 'function': {'name': name[:4], 'arguments': '{"que'}},
+                    {'index': 0, 'function': {'name': name[4:], 'arguments': 'ry":"contract query"}'}},
                 ]
                 self.send_tool_fragments(fragments, 'tool_calls')
                 return

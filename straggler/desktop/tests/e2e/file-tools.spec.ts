@@ -58,6 +58,31 @@ test('a linked chat can read and review a write without persisting the folder gr
   expect(stored).not.toContain('hunks');
 });
 
+test('Apply all moves the reviewed proposals into file history in order', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await tools.click();
+  await menu.getByRole('button', { name: 'Link folder…' }).click();
+  await tools.click();
+  await menu.getByRole('switch', { name: 'Edit files', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('textbox', { name: 'Message', exact: true })
+    .fill('Replace pippo with pluto in both files');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+
+  const proposals = page.getByRole('region', { name: /^Proposed change to / });
+  const applied = page.getByRole('region', { name: 'Applied file changes' });
+  await expect(proposals).toHaveCount(2);
+  await expect(applied).toHaveCount(0);
+  await page.getByRole('button', { name: 'Apply all', exact: true }).click();
+  await expect(page.getByText('File changes applied.', { exact: true })).toBeVisible();
+  await expect(proposals).toHaveCount(0);
+  await expect(applied.locator('code')).toHaveText(['example.txt', 'second.txt']);
+});
+
 test('reports file coverage when the tool budget runs out @smoke', async ({ page }) => {
   await page.goto('/?scenario=file-tools');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
@@ -171,6 +196,9 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   const read = menu.getByRole('switch', { name: 'Read files', exact: true });
   const write = menu.getByRole('switch', { name: 'Edit files', exact: true });
   const run = menu.getByRole('switch', { name: 'Run code', exact: true });
+  const askFirst = menu.getByRole('button', { name: 'Ask first', exact: true });
+  const automatic = menu.getByRole('button', { name: 'Automatic', exact: true });
+  const custom = menu.getByRole('status').filter({ hasText: /^Custom$/ });
   const savedChat = page
     .locator('.conversation-row')
     .getByRole('button', { name: 'New chat', exact: true });
@@ -181,7 +209,11 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(savedChat).toBeVisible();
   await tools.click();
   await write.click();
-  await menu.getByRole('button', { name: 'Automatic', exact: true }).click();
+  await expect(askFirst).toHaveAttribute('aria-pressed', 'true');
+  await expect(custom).toHaveCount(0);
+  await automatic.click();
+  await expect(automatic).toHaveAttribute('aria-pressed', 'true');
+  await expect(custom).toHaveCount(0);
   await expect(
     menu.getByText(
       'Changes apply right away, only inside sample-files. You can undo them from the chat.',
@@ -190,10 +222,9 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(menu.getByRole('combobox', { name: 'Delete', exact: true })).toContainText('Ask');
   await menu.getByRole('combobox', { name: 'Move and rename', exact: true }).click();
   await menu.getByRole('option', { name: 'Off', exact: true }).click();
-  await expect(menu.getByRole('button', { name: 'Custom', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(custom).toBeVisible();
+  await expect(askFirst).toHaveAttribute('aria-pressed', 'false');
+  await expect(automatic).toHaveAttribute('aria-pressed', 'false');
   await run.click();
 
   await page.reload();
@@ -204,6 +235,7 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(read).toBeChecked();
   await expect(write).toBeChecked();
   await expect(run).toBeChecked();
+  await expect(custom).toBeVisible();
   await expect(menu.getByRole('combobox', { name: 'Move and rename', exact: true })).toContainText(
     'Off',
   );

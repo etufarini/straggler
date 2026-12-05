@@ -1,4 +1,4 @@
-use super::{append_user_text, Destination, Step};
+use super::{append_message_text, append_system_text, Destination, Step};
 use crate::{
     file_tools::{
         self,
@@ -52,21 +52,14 @@ impl Runtime {
             instructions.push_str("\n</project_instructions>");
         }
         if details.system_role_supported == Some(true) {
-            if let Some(system) = messages
-                .iter_mut()
-                .find(|message| message["role"] == "system")
-            {
-                append_user_text(system, &instructions)?;
-            } else {
-                messages.insert(0, json!({"role":"system","content":instructions}));
-            }
+            append_system_text(messages, &instructions)?;
         } else {
             let user = messages
                 .iter_mut()
                 .rev()
                 .find(|message| message["role"] == "user")
                 .ok_or("File tools need a user message.")?;
-            append_user_text(user, &instructions)?;
+            append_message_text(user, &instructions)?;
         }
         body["tools"] = file_tools::schemas(access);
         if matches!(destination, Destination::Local { .. })
@@ -143,7 +136,8 @@ impl Runtime {
                     .and_then(|(prompt, completion)| prompt.checked_add(completion)),
             };
             if step.calls.is_empty() && matches!(step.finish.as_deref(), Some("stop" | "length")) {
-                let activity = if step.status == "complete" {
+                let status = step.status();
+                let activity = if status == "complete" {
                     self.finish_file_tool_turn(chat, turn)?
                 } else {
                     turn.into_incomplete_activity()
@@ -152,7 +146,7 @@ impl Runtime {
                     file_tools: Some(activity),
                     ..Default::default()
                 })?;
-                return Ok(step.status);
+                return Ok(status.into());
             }
             if !allow_calls || step.calls.is_empty() {
                 return Err(
@@ -168,36 +162,28 @@ impl Runtime {
             history.used = history.used.saturating_add(call_size + MESSAGE_OVERHEAD);
             let first_result = messages.len();
 
-            for ((call, id), error) in step.calls.into_iter().zip(ids).zip(errors) {
-                let (name, arguments) = (call.name, call.arguments);
-                let mut remaining = history.remaining(&profile);
-                let summary_name = name.clone();
-                let (next_turn, name, arguments, output) = tokio::task::spawn_blocking(move || {
-                    let output = match error {
-                        Some(message) => file_tools::Output {
-                            value: json!({"status":"error","message":message}),
-                            page_limited: false,
-                        },
-                        None => turn.dispatch(&name, &arguments, remaining),
-                    };
-                    (turn, name, arguments, output)
-                })
-                .await
-                .map_err(|_| "The file tool could not finish.")?;
-                turn = next_turn;
-                let output = if output.page_limited && history.compact(messages, &profile) {
-                    sample.previous_prompt_and_output = None;
-                    remaining = history.remaining(&profile);
-                    let (next_turn, output) = tokio::task::spawn_blocking(move || {
-                        let output = turn.dispatch(&name, &arguments, remaining);
-                        (turn, output)
-                    })
-                    .await
-                    .map_err(|_| "The file tool could not finish.")?;
-                    turn = next_turn;
-                    output
+            for ((mut call, id), error) in step.calls.into_iter().zip(ids).zip(errors) {
+                let value = if let Some(message) = error {
+                    json!({"status":"error","message":message})
                 } else {
-                    output
+                    loop {
+                        let remaining = history.remaining(&profile);
+                        let (next_turn, next_call, output) =
+                            tokio::task::spawn_blocking(move || {
+                                let output = turn.dispatch(&call.name, &call.arguments, remaining);
+                                (turn, call, output)
+                            })
+                            .await
+                            .map_err(|_| "The file tool could not finish.")?;
+                        turn = next_turn;
+                        call = next_call;
+                        // Only reads can request space. Compaction frees everything
+                        // it can at this budget before the next dispatch.
+                        if !output.page_limited || !history.compact(messages, &profile) {
+                            break output.value;
+                        }
+                        sample.previous_prompt_and_output = None;
+                    }
                 };
                 if let Some(activity) = turn.execution_activity_since(reported_executions) {
                     reported_executions = activity.executions.len();
@@ -207,7 +193,7 @@ impl Runtime {
                     })?;
                 }
                 let index = messages.len();
-                let content = history.record(index, &summary_name, output.value);
+                let content = history.record(index, &call.name, value);
                 messages.push(json!({"role":"tool","tool_call_id":id,"content":content}));
             }
             for message in &messages[first_result..] {

@@ -506,8 +506,9 @@ A `q8_0` K/V cache is recommended for file-tool work.
 
 **Edit files** starts off in a new chat. Choose **Ask first** to review changes
 before applying them. **Automatic** immediately applies editing and moving
-inside the linked folder and still asks before deleting. Choose a policy for
-each action to use a custom combination. Actions set to **Off** are hidden
+inside the linked folder and still asks before deleting. Set a policy for each
+action under **Edit permissions**. The heading shows **Custom** when the
+combination differs from both presets. Actions set to **Off** are hidden
 from the model. Changes to ordinary hidden files and directories always
 require approval. Save settings using the controls in **Tools**.
 
