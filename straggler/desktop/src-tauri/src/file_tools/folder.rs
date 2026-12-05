@@ -925,7 +925,10 @@ fn protected_name(name: &str) -> bool {
         ".git" | ".env" | ".ssh" | ".gnupg" | ".aws" | ".netrc" | ".npmrc" | ".pypirc"
     ) || name.starts_with(".env.")
         || name.starts_with(".straggler-edit-")
-        || name.starts_with("id_")
+        || matches!(
+            name.strip_suffix(".pub").unwrap_or(&name),
+            "id_rsa" | "id_dsa" | "id_ecdsa" | "id_ed25519" | "id_ecdsa_sk" | "id_ed25519_sk"
+        )
         || [".key", ".pem", ".p12", ".pfx"]
             .iter()
             .any(|suffix| name.ends_with(suffix))
@@ -1264,7 +1267,15 @@ mod tests {
         let root = fixture.path().join("workspace");
         fs::create_dir(&root).unwrap();
         let (folder, _) = Folder::open(&root, fixture.path(), &[]).unwrap();
-        for path in [".github/workflows/ci.yml", "docs/.editorconfig"] {
+        for path in [
+            ".github/workflows/ci.yml",
+            "docs/.editorconfig",
+            "id_utils.ts",
+            "src/id_generator.py",
+            "id_map.json",
+            "ids.txt",
+            "rapid_test.rs",
+        ] {
             let file = root.join(path);
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(file, "allowed fixture").unwrap();
@@ -1287,6 +1298,12 @@ mod tests {
             ".PyPiRc",
             "id_rsa",
             "docs/ID_Ed25519",
+            "id_ed25519.pub",
+            ".ssh/id_ecdsa_sk",
+            "ID_DSA.PUB",
+            "id_ecdsa",
+            "id_ecdsa_sk.pub",
+            "id_ed25519_sk",
             "docs/test.PEM",
             "docs/test.KEY",
             "docs/test.Key",
