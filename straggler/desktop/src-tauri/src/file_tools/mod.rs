@@ -5,9 +5,10 @@ mod glob;
 mod journal;
 mod operations;
 pub(crate) mod profile;
-// Exercise the native store before connecting it to user-facing delete and undo.
-#[cfg(all(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 mod recovery;
+#[cfg(target_os = "macos")]
+pub use recovery::RecoveryList;
 mod remembered;
 mod trash;
 
@@ -562,12 +563,79 @@ impl Runtime {
     }
 
     fn file_tool_store(&self, chat: Uuid) -> Store {
-        Store::new(
+        let store = Store::new(
             self.file_tool_directory(chat)
                 .join("file-tool-journal.json"),
             self.history.writer.clone(),
             self.native.store.environment.clone(),
-        )
+        );
+        #[cfg(target_os = "macos")]
+        if let Ok(data) = self.recovery_data() {
+            return store.with_recovery(data.to_path_buf(), chat);
+        }
+        store
+    }
+
+    #[cfg(target_os = "macos")]
+    fn recovery_data(&self) -> Result<&Path> {
+        self.history
+            .directory
+            .parent()
+            .ok_or("App storage is unavailable.".into())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn file_recovery_list(&self) -> Result<RecoveryList> {
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        let Some(store) = recovery::RecoveryStore::open_existing(self.recovery_data()?)? else {
+            return Ok(RecoveryList::default());
+        };
+        store.list(|chat, id| self.file_tool_store(chat).forget_recoverable_change(id))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn restore_recoverable_file(&self, id: Uuid, path: &Path) -> Result<()> {
+        let _active = self.idle_file_tools()?;
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        let mut store = recovery::RecoveryStore::open_required(self.recovery_data()?)?;
+        let chat = store.owner(id)?;
+        let (folder, _) = self.open_file_tool_folder(path)?;
+        store.restore(&folder, id)?;
+        self.file_tool_store(chat).forget_recoverable_change(id)?;
+        store.finish(id)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn delete_recoverable_file(&self, id: Uuid) -> Result<()> {
+        let _active = self.idle_file_tools()?;
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        let mut store = recovery::RecoveryStore::open_required(self.recovery_data()?)?;
+        let chat = store.owner(id)?;
+        store.purge(id)?;
+        self.file_tool_store(chat).forget_recoverable_change(id)?;
+        store.finish(id)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn recoverable_file_name(&self, id: Uuid) -> Result<String> {
+        let _history = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        recovery::RecoveryStore::open_required(self.recovery_data()?)?.display_name(id)
     }
 
     pub fn file_tool_changes(&self, chat: Uuid, grant_id: Option<Uuid>) -> Result<ChangeLog> {
@@ -1387,7 +1455,7 @@ pub(crate) fn schemas(access: Access) -> Value {
     if policy.delete != ActionPolicy::Off {
         tools.push(schema(
             "delete_file",
-            "Move a file or empty folder into the system Trash.",
+            "Remove a file or empty folder and keep it available for recovery.",
             json!({"path":path}),
             &["path"],
         ));

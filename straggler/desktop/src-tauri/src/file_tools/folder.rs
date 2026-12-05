@@ -48,6 +48,19 @@ pub(super) struct Version {
     hash: [u8; 32],
 }
 
+#[cfg(target_os = "macos")]
+impl Version {
+    pub(super) fn matches_entry(&self, entry: &libc::stat) -> bool {
+        let kind = entry.st_mode & libc::S_IFMT;
+        (kind == libc::S_IFDIR || (kind == libc::S_IFREG && entry.st_nlink == 1))
+            && self.device == file_device(entry)
+            && self.inode == entry.st_ino
+            && self.mode == u32::from(entry.st_mode)
+            && self.uid == entry.st_uid
+            && self.gid == entry.st_gid
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Snapshot {
     pub version: Version,

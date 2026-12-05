@@ -2227,6 +2227,88 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
     assert!(!folder.join("new/summaries/today.txt").exists());
 }
 
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn file_recovery_survives_chat_deletion_and_requires_a_matching_folder() {
+    use serde_json::json;
+    use straggler_desktop::file_tools::{ActionPolicy, EditPolicy};
+    let actions = json!([{
+        "calls": [
+            ["delete_file", {"path":"restore.txt"}],
+            ["delete_file", {"path":"remove.txt"}],
+            ["delete_file", {"path":"relink.txt"}]
+        ],
+        "finish": "tool_calls"
+    }]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
+    for path in ["restore.txt", "remove.txt", "relink.txt"] {
+        fs::write(folder.join(path), "Original disposable bytes").unwrap();
+    }
+    let mut turn = file_tool_request(chat, grant, "Remove three disposable files");
+    turn.file_tools = Some(configure_file_tool_access(
+        &runtime,
+        chat,
+        grant,
+        Some(EditPolicy {
+            delete: ActionPolicy::Ask,
+            ..EditPolicy::OFF
+        }),
+        false,
+    ));
+    runtime.generate(turn, |_| Ok(())).await.unwrap();
+    let applied = runtime.review_all_file_tool_edits(chat, grant).unwrap();
+    assert!(applied.error.is_none(), "{:?}", applied.error);
+    assert_eq!(applied.removed.len(), 3);
+
+    runtime.delete_conversation(chat).unwrap();
+    runtime.shutdown().unwrap();
+    drop(runtime);
+    let reopened = fixture.runtime();
+    let items = serde_json::to_value(reopened.file_recovery_list().unwrap()).unwrap();
+    let items = items["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    let item_id = |path| {
+        items.iter().find(|item| item["path"] == path).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .parse::<Uuid>()
+            .unwrap()
+    };
+    assert!(items
+        .iter()
+        .all(|item| item.get("version").is_none() && item.get("root").is_none()));
+    assert!(!serde_json::to_string(items)
+        .unwrap()
+        .contains("Original disposable bytes"));
+    let wrong = fixture.environment.home.join("different-folder");
+    fs::create_dir(&wrong).unwrap();
+    assert!(reopened
+        .restore_recoverable_file(item_id("relink.txt"), &wrong)
+        .is_err());
+    assert!(!wrong.join("relink.txt").exists());
+    let conflict = folder.join("restore.txt");
+    fs::write(&conflict, "Later file").unwrap();
+    assert!(reopened
+        .restore_recoverable_file(item_id("restore.txt"), &folder)
+        .is_err());
+    assert_eq!(fs::read_to_string(&conflict).unwrap(), "Later file");
+    fs::rename(&conflict, folder.join("later.txt")).unwrap();
+    reopened
+        .restore_recoverable_file(item_id("restore.txt"), &folder)
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(conflict).unwrap(),
+        "Original disposable bytes"
+    );
+    reopened
+        .delete_recoverable_file(item_id("remove.txt"))
+        .unwrap();
+    assert!(!folder.join("remove.txt").exists());
+    let remaining = serde_json::to_value(reopened.file_recovery_list().unwrap()).unwrap();
+    assert_eq!(remaining["items"].as_array().unwrap().len(), 1);
+    assert_eq!(remaining["items"][0]["path"], "relink.txt");
+}
+
 #[tokio::test]
 async fn file_tool_apply_all_preserves_order_and_stops_at_the_first_conflict() {
     use serde_json::{json, Value};

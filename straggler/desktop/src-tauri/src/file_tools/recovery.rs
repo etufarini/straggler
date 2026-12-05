@@ -1,5 +1,5 @@
 use super::folder::{
-    metadata_at, open_at, validate_path, DirectoryStream, Folder, ParentPlan, Version,
+    allowed_name, metadata_at, open_at, validate_path, DirectoryStream, Folder, ParentPlan, Version,
 };
 use crate::Result;
 use serde::{Deserialize, Serialize};
@@ -13,7 +13,6 @@ use std::{
     },
     path::Path,
 };
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 const STORE: &CStr = c"linked-file-recovery";
@@ -40,11 +39,15 @@ enum Phase {
     Storing,
     Stored,
     Restoring,
+    Purging,
+    Complete,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
+    chat: Uuid,
+    folder_name: String,
     root: (u64, u64),
     path: String,
     parent: ParentPlan,
@@ -52,8 +55,49 @@ struct Record {
     phase: Phase,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EntryState {
+    Unmoved,
+    Available,
+    Complete,
+}
+
+pub(super) struct ArchiveReference<'a> {
+    pub path: &'a str,
+    pub parent: &'a ParentPlan,
+    pub version: &'a Version,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryItem {
+    id: Uuid,
+    folder_name: String,
+    path: String,
+    can_delete: bool,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryList {
+    items: Vec<RecoveryItem>,
+    unavailable: bool,
+}
+
 impl RecoveryStore {
     pub fn open(data: &Path) -> Result<Self> {
+        Self::open_at_data(data, true)?.ok_or("Linked-file recovery is unavailable.".into())
+    }
+
+    pub fn open_existing(data: &Path) -> Result<Option<Self>> {
+        Self::open_at_data(data, false)
+    }
+
+    pub fn open_required(data: &Path) -> Result<Self> {
+        Self::open_existing(data)?.ok_or("There are no recoverable linked files.".into())
+    }
+
+    fn open_at_data(data: &Path, create: bool) -> Result<Option<Self>> {
         if !data.is_absolute() {
             return Err("The linked-file recovery store needs an absolute data directory.".into());
         }
@@ -63,25 +107,28 @@ impl RecoveryStore {
             .open(data)
             .map_err(storage_error)?;
         let metadata = parent.metadata().map_err(storage_error)?;
-        require_owned(&metadata, 0o022)?;
-        mkdir(&parent, STORE)
-            .or_else(|error| {
-                if error.kind() == io::ErrorKind::AlreadyExists {
-                    Ok(())
-                } else {
-                    Err(error)
-                }
-            })
-            .map_err(storage_error)?;
+        if entry_metadata(&parent, STORE)?.is_none() {
+            if !create {
+                return Ok(None);
+            }
+            require_owned(&parent, &metadata, 0o022)?;
+            match mkdir(&parent, STORE) {
+                Ok(()) => (),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => (),
+                Err(error) => return Err(storage_error(error)),
+            }
+            sync_directory(&parent)?;
+        } else {
+            require_owned(&parent, &metadata, 0o022)?;
+        }
         let directory = private_child(&parent, STORE, metadata.dev())?;
         // Serialize capacity checks and record transitions even across processes.
         check(unsafe { libc::flock(directory.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) })
             .map_err(storage_error)?;
-        sync_directory(&parent)?;
-        Ok(Self {
+        Ok(Some(Self {
             directory,
             device: metadata.dev(),
-        })
+        }))
     }
 
     pub fn put(
@@ -90,12 +137,12 @@ impl RecoveryStore {
         path: &str,
         parent: &ParentPlan,
         version: &Version,
-        id: Uuid,
-        cancel: &CancellationToken,
+        (chat, id): (Uuid, Uuid),
+        before_move: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
         let name = entry_name(id)?;
-        if cancel.is_cancelled() {
-            return Err("The request was stopped.".into());
+        if chat.is_nil() {
+            return Err(INVALID.into());
         }
         folder.verify_root_path()?;
         let (source, item) = folder.verified_parent(path, parent)?;
@@ -107,12 +154,32 @@ impl RecoveryStore {
         if &folder.snapshot_at(&source, &item)?.version != version {
             return Err("The file changed. Request a new change.".into());
         }
-        let bytes = payload_size(&metadata_at(&source, &item).map_err(storage_error)?);
+        let metadata = metadata_at(&source, &item).map_err(storage_error)?;
+        if !version.matches_entry(&metadata) {
+            return Err("The file changed. Request a new change.".into());
+        }
+        let payload =
+            open_at(&source, &item, libc::O_RDONLY | libc::O_NONBLOCK).map_err(storage_error)?;
+        let opened = payload.metadata().map_err(storage_error)?;
+        if opened.ino() != metadata.st_ino || opened.dev() != self.device {
+            return Err("The file changed. Request a new change.".into());
+        }
+        sync_directory(&payload)?;
+        sync_directory(&source)?;
+        let bytes = payload_size(&metadata);
         self.check_capacity(bytes)?;
 
         mkdir(&self.directory, &name).map_err(storage_error)?;
         let entry = private_child(&self.directory, &name, self.device)?;
         let mut record = Record {
+            chat,
+            folder_name: folder
+                .path()
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|name| allowed_name(name))
+                .ok_or(INVALID)?
+                .into(),
             root: folder.identity(),
             path: path.into(),
             parent: parent.clone(),
@@ -122,8 +189,9 @@ impl RecoveryStore {
         save_record(&entry, &record)?;
         sync_directory(&self.directory)?;
 
-        if cancel.is_cancelled() {
-            return Err("The request was stopped.".into());
+        if let Err(error) = before_move() {
+            self.remove_empty_entry(&entry, &name)?;
+            return Err(error);
         }
         folder.verify_root_path()?;
         let (source, item) = folder.verified_parent(path, parent)?;
@@ -141,6 +209,12 @@ impl RecoveryStore {
         if record.root != folder.identity() {
             return Err("Reconnect the original linked folder to restore this item.".into());
         }
+        if record.phase == Phase::Complete {
+            return Ok(());
+        }
+        if record.phase == Phase::Purging {
+            return Err("Permanent removal of this item was interrupted. Retry the removal from File recovery.".into());
+        }
         folder.verify_root_path()?;
         let (target, item) = folder.verified_parent(&record.path, &record.parent)?;
         if entry_metadata(&entry, ITEM)?.is_none() {
@@ -150,7 +224,9 @@ impl RecoveryStore {
                 return Err(CONFLICT.into());
             }
             sync_directory(&target)?;
-            return self.remove_empty_entry(&entry, &name);
+            sync_directory(&entry)?;
+            record.phase = Phase::Complete;
+            return save_record(&entry, &record);
         }
         if folder.snapshot_at(&entry, ITEM)?.version != record.version {
             return Err(CONFLICT.into());
@@ -158,6 +234,7 @@ impl RecoveryStore {
         if entry_metadata(&target, &item)?.is_some() {
             return Err("The original location is occupied. The recoverable item was kept.".into());
         }
+        sync_directory(&target)?;
 
         // A stored payload can survive an interrupted delete or restore. In both
         // cases it remains the source for this retry until the rename succeeds.
@@ -167,7 +244,172 @@ impl RecoveryStore {
         let (target, item) = folder.verified_parent(&record.path, &record.parent)?;
         folder.transfer_verified((&entry, ITEM), (&target, &item), &record.version)?;
         sync_directory(&target)?;
-        self.remove_empty_entry(&entry, &name)
+        sync_directory(&entry)?;
+        record.phase = Phase::Complete;
+        save_record(&entry, &record)
+    }
+
+    pub fn owner(&self, id: Uuid) -> Result<Uuid> {
+        let entry = self.entry(id)?.ok_or(INVALID)?;
+        Ok(load_record(&entry)?.chat)
+    }
+
+    pub fn display_name(&self, id: Uuid) -> Result<String> {
+        let entry = self.entry(id)?.ok_or(INVALID)?;
+        let record = load_record(&entry)?;
+        Ok(format!("{}/{}", record.folder_name, record.path))
+    }
+
+    pub fn state(
+        &self,
+        folder: &Folder,
+        (chat, id): (Uuid, Uuid),
+        expected: ArchiveReference<'_>,
+    ) -> Result<Option<EntryState>> {
+        let Some(entry) = self.entry(id)? else {
+            return Ok(None);
+        };
+        let record = load_record(&entry)?;
+        if record.chat != chat
+            || record.root != folder.identity()
+            || record.path != expected.path
+            || &record.parent != expected.parent
+            || &record.version != expected.version
+        {
+            return Err(CONFLICT.into());
+        }
+        if record.phase == Phase::Complete {
+            return Ok(Some(EntryState::Complete));
+        }
+        if entry_metadata(&entry, ITEM)?.is_some() {
+            if folder.snapshot_at(&entry, ITEM)?.version != record.version {
+                return Err(CONFLICT.into());
+            }
+            return Ok(Some(EntryState::Available));
+        }
+        folder.verify_root_path()?;
+        let (source, item) = folder.verified_parent(&record.path, &record.parent)?;
+        if matches!(record.phase, Phase::Stored | Phase::Purging)
+            || entry_metadata(&source, &item)?.is_none()
+            || folder.snapshot_at(&source, &item)?.version != record.version
+        {
+            return Err(CONFLICT.into());
+        }
+        if record.phase == Phase::Storing {
+            return Ok(Some(EntryState::Unmoved));
+        }
+        sync_directory(&source)?;
+        Ok(Some(EntryState::Complete))
+    }
+
+    pub fn finish(&self, id: Uuid) -> Result<()> {
+        let Some(entry) = self.entry(id)? else {
+            return Ok(());
+        };
+        self.remove_empty_entry(&entry, &entry_name(id)?)
+    }
+
+    pub fn purge(&mut self, id: Uuid) -> Result<()> {
+        let entry = self.entry(id)?.ok_or(INVALID)?;
+        let mut record = load_record(&entry)?;
+        let item = entry_metadata(&entry, ITEM)?;
+        if let Some(item) = item {
+            if !record.version.matches_entry(&item) || record.phase == Phase::Complete {
+                return Err(CONFLICT.into());
+            }
+            record.phase = Phase::Purging;
+            save_record(&entry, &record)?;
+            let current = metadata_at(&entry, ITEM).map_err(storage_error)?;
+            if !record.version.matches_entry(&current) {
+                return Err(CONFLICT.into());
+            }
+            let flags = if current.st_mode & libc::S_IFMT == libc::S_IFDIR {
+                libc::AT_REMOVEDIR
+            } else {
+                0
+            };
+            check(unsafe { libc::unlinkat(entry.as_raw_fd(), ITEM.as_ptr(), flags) })
+                .map_err(storage_error)?;
+        } else if !matches!(record.phase, Phase::Purging | Phase::Complete) {
+            return Err(CONFLICT.into());
+        }
+        sync_directory(&entry)?;
+        record.phase = Phase::Complete;
+        save_record(&entry, &record)
+    }
+
+    pub fn list(&self, mut forget: impl FnMut(Uuid, Uuid) -> Result<()>) -> Result<RecoveryList> {
+        let mut list = RecoveryList::default();
+        let mut completed = Vec::new();
+        let mut stream = DirectoryStream::open(&self.directory)?;
+        let mut scanned = 0;
+        while let Some(name) = stream.next()? {
+            if name == c"." || name == c".." {
+                continue;
+            }
+            scanned += 1;
+            if scanned > MAX_ITEMS * 2 {
+                list.unavailable = true;
+                break;
+            }
+            let result = (|| {
+                let id = parse_entry_name(name).ok_or(INVALID)?;
+                let entry = private_child(&self.directory, name, self.device)?;
+                let item = entry_metadata(&entry, ITEM)?;
+                if item.is_none() && entry_metadata(&entry, RECORD)?.is_none() {
+                    return Ok::<_, String>(None);
+                }
+                let record = load_record(&entry)?;
+                if item.is_none() && record.phase == Phase::Complete {
+                    completed.push((record.chat, id));
+                    return Ok(None);
+                }
+                let can_delete = match item {
+                    Some(item)
+                        if record.version.matches_entry(&item)
+                            && record.phase != Phase::Complete =>
+                    {
+                        true
+                    }
+                    None if matches!(record.phase, Phase::Storing | Phase::Restoring) => false,
+                    None if record.phase == Phase::Purging => true,
+                    _ => return Err(CONFLICT.into()),
+                };
+                Ok(Some(RecoveryItem {
+                    id,
+                    folder_name: record.folder_name,
+                    path: record.path,
+                    can_delete,
+                }))
+            })();
+            match result {
+                Ok(Some(item)) => list.items.push(item),
+                Ok(None) => (),
+                Err(_) => list.unavailable = true,
+            }
+        }
+        drop(stream);
+        for (chat, id) in completed {
+            if forget(chat, id).and_then(|()| self.finish(id)).is_err() {
+                list.unavailable = true;
+            }
+        }
+        list.items.sort_by(|left, right| {
+            (&left.folder_name, &left.path, left.id).cmp(&(
+                &right.folder_name,
+                &right.path,
+                right.id,
+            ))
+        });
+        Ok(list)
+    }
+
+    fn entry(&self, id: Uuid) -> Result<Option<File>> {
+        let name = entry_name(id)?;
+        if entry_metadata(&self.directory, &name)?.is_none() {
+            return Ok(None);
+        }
+        private_child(&self.directory, &name, self.device).map(Some)
     }
 
     fn check_capacity(&self, mut bytes: u64) -> Result<()> {
@@ -178,13 +420,7 @@ impl RecoveryStore {
             if name == c"." || name == c".." {
                 continue;
             }
-            let id = name
-                .to_str()
-                .ok()
-                .and_then(|text| Uuid::parse_str(text).ok());
-            if !id.is_some_and(|id| {
-                entry_name(id).is_ok_and(|canonical| canonical.as_c_str() == name)
-            }) {
+            if parse_entry_name(name).is_none() {
                 return Err(INVALID.into());
             }
             let entry = private_child(&self.directory, name, self.device)?;
@@ -242,6 +478,11 @@ fn entry_name(id: Uuid) -> Result<CString> {
     Ok(CString::new(id.to_string()).unwrap())
 }
 
+fn parse_entry_name(name: &CStr) -> Option<Uuid> {
+    let id = Uuid::parse_str(name.to_str().ok()?).ok()?;
+    (entry_name(id).ok()?.as_c_str() == name).then_some(id)
+}
+
 fn entry_metadata(parent: &File, name: &CStr) -> Result<Option<libc::stat>> {
     match metadata_at(parent, name) {
         Ok(metadata) => Ok(Some(metadata)),
@@ -257,30 +498,43 @@ fn payload_size(metadata: &libc::stat) -> u64 {
 fn private_child(parent: &File, name: &CStr, device: u64) -> Result<File> {
     let child = open_at(parent, name, libc::O_RDONLY | libc::O_DIRECTORY).map_err(storage_error)?;
     let metadata = child.metadata().map_err(storage_error)?;
-    require_owned(&metadata, 0o077)?;
+    require_owned(&child, &metadata, 0o077)?;
     if metadata.dev() != device {
         return Err("The recovery directory is on an unexpected filesystem.".into());
     }
     Ok(child)
 }
 
-fn require_owned(metadata: &std::fs::Metadata, forbidden: u32) -> Result<()> {
+fn require_owned(file: &File, metadata: &std::fs::Metadata, forbidden: u32) -> Result<()> {
     if metadata.uid() != unsafe { libc::geteuid() } || metadata.mode() & forbidden != 0 {
         return Err("The linked-file recovery directory permissions are unsafe.".into());
     }
-    Ok(())
+    // Darwin ACLs can grant access in addition to the POSIX mode bits.
+    unsafe extern "C" {
+        fn acl_get_fd_np(fd: libc::c_int, kind: libc::c_int) -> *mut libc::c_void;
+        fn acl_free(acl: *mut libc::c_void) -> libc::c_int;
+    }
+    const ACL_TYPE_EXTENDED: libc::c_int = 0x100;
+    let acl = unsafe { acl_get_fd_np(file.as_raw_fd(), ACL_TYPE_EXTENDED) };
+    if !acl.is_null() {
+        unsafe { acl_free(acl) };
+        return Err(
+            "Linked-file recovery needs storage without an extended access control list.".into(),
+        );
+    }
+    match io::Error::last_os_error().kind() {
+        io::ErrorKind::NotFound => Ok(()),
+        _ => Err("Cannot verify linked-file recovery storage permissions.".into()),
+    }
 }
 
 fn load_record(entry: &File) -> Result<Record> {
     let file = open_at(entry, RECORD, libc::O_RDONLY | libc::O_NONBLOCK).map_err(storage_error)?;
     let metadata = file.metadata().map_err(storage_error)?;
-    if !metadata.is_file()
-        || metadata.nlink() != 1
-        || metadata.uid() != unsafe { libc::geteuid() }
-        || metadata.mode() & 0o077 != 0
-    {
+    if !metadata.is_file() || metadata.nlink() != 1 {
         return Err(INVALID.into());
     }
+    require_owned(&file, &metadata, 0o077)?;
     let mut bytes = Vec::new();
     file.take((RECORD_LIMIT + 1) as u64)
         .read_to_end(&mut bytes)
@@ -289,6 +543,9 @@ fn load_record(entry: &File) -> Result<Record> {
         return Err(INVALID.into());
     }
     let record: Record = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if record.chat.is_nil() || !allowed_name(&record.folder_name) {
+        return Err(INVALID.into());
+    }
     validate_path(&record.path).map_err(|_| INVALID)?;
     Ok(record)
 }
@@ -310,9 +567,8 @@ fn save_record(entry: &File, record: &Record) -> Result<()> {
     };
     check(fd).map_err(storage_error)?;
     let mut file = unsafe { File::from_raw_fd(fd) };
-    file.write_all(&bytes)
-        .and_then(|()| file.sync_all())
-        .map_err(storage_error)?;
+    file.write_all(&bytes).map_err(storage_error)?;
+    sync_directory(&file)?;
     check(unsafe { libc::renameat(directory, STAGE.as_ptr(), directory, RECORD.as_ptr()) })
         .map_err(storage_error)?;
     sync_directory(entry)
@@ -331,7 +587,8 @@ fn unlink_file(parent: &File, name: &CStr) -> Result<()> {
 }
 
 fn sync_directory(directory: &File) -> Result<()> {
-    directory.sync_all().map_err(storage_error)
+    // F_FULLFSYNC requests a storage flush as well as flushing filesystem state.
+    check(unsafe { libc::fcntl(directory.as_raw_fd(), libc::F_FULLFSYNC) }).map_err(storage_error)
 }
 
 fn check(status: libc::c_int) -> io::Result<()> {
@@ -356,6 +613,7 @@ mod tests {
         linked: PathBuf,
         data: PathBuf,
         folder: Folder,
+        chat: Uuid,
     }
 
     impl Fixture {
@@ -371,6 +629,7 @@ mod tests {
                 linked,
                 data,
                 folder,
+                chat: Uuid::new_v4(),
             }
         }
 
@@ -380,6 +639,8 @@ mod tests {
 
         fn record(&self, path: &str, phase: Phase) -> Record {
             Record {
+                chat: self.chat,
+                folder_name: "linked".into(),
                 root: self.folder.identity(),
                 path: path.into(),
                 parent: self.folder.plan_parent(path).unwrap(),
@@ -399,8 +660,8 @@ mod tests {
                 path,
                 &record.parent,
                 &record.version,
-                id,
-                &CancellationToken::new(),
+                (self.chat, id),
+                || Ok(()),
             )
         }
 
@@ -442,6 +703,8 @@ mod tests {
             (original.ino(), original.mode())
         );
         assert_eq!(fs::metadata(folder).unwrap().ino(), initial_folder.ino());
+        reopened.finish(file_id).unwrap();
+        reopened.finish(folder_id).unwrap();
         assert!(!fixture.entry(file_id).exists() && !fixture.entry(folder_id).exists());
     }
 
@@ -473,7 +736,9 @@ mod tests {
                     .unwrap();
             }
             drop(store);
-            fixture.store().restore(&fixture.folder, id).unwrap();
+            let mut store = fixture.store();
+            store.restore(&fixture.folder, id).unwrap();
+            store.finish(id).unwrap();
             assert_eq!(fs::read_to_string(&file).unwrap(), "Disposable text");
             assert!(!fixture.entry(id).exists());
         }
@@ -555,7 +820,6 @@ mod tests {
         fs::write(&file, "Disposable text").unwrap();
         let record = fixture.record(path, Phase::Storing);
         let mut store = fixture.store();
-        let cancel = CancellationToken::new();
         let id = Uuid::new_v4();
         fs::write(&file, "Changed text").unwrap();
         assert!(store
@@ -564,22 +828,20 @@ mod tests {
                 path,
                 &record.parent,
                 &record.version,
-                id,
-                &cancel
+                (fixture.chat, id),
+                || Ok(())
             )
             .is_err());
         assert!(!fixture.entry(id).exists());
         let record = fixture.record(path, Phase::Storing);
-        let cancelled = CancellationToken::new();
-        cancelled.cancel();
         assert!(store
             .put(
                 &fixture.folder,
                 path,
                 &record.parent,
                 &record.version,
-                id,
-                &cancelled
+                (fixture.chat, id),
+                || Err("The request was stopped.".into())
             )
             .is_err());
         assert!(file.exists() && !fixture.entry(id).exists());
