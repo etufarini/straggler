@@ -439,6 +439,7 @@ mod tests {
         let history = History::new(storage.clone()).unwrap();
         let chat = Conversation {
             local_files: false,
+            local_file_providers: Vec::new(),
             id: Uuid::new_v4(),
             title: "PDF attachments".into(),
             starred: None,

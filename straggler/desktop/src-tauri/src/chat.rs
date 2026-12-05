@@ -109,8 +109,8 @@ impl Runtime {
             if request.conversation_id.is_none() || request.temporary_id.is_some() {
                 return Err("File tools are available in regular chats.".into());
             }
-            if request.cloud.is_some() || request.web_search {
-                return Err("Use a local model and turn Web search off to use file tools.".into());
+            if request.web_search {
+                return Err("Turn Web search off to use file tools.".into());
             }
         }
         if request.messages.is_empty()
@@ -126,8 +126,11 @@ impl Runtime {
             Some(selection) => Some(self.cloud.destination(selection).await?),
             None => None,
         };
-        if let Some(cloud) = &cloud {
-            let preferences = self.preferences.read()?;
+        let cloud_preferences = cloud
+            .as_ref()
+            .map(|_| self.preferences.read())
+            .transpose()?;
+        if let Some((cloud, preferences)) = cloud.as_ref().zip(cloud_preferences.as_ref()) {
             if preferences
                 .cloud_notice_seen
                 .get(&cloud.active.selection.provider_id)
@@ -139,6 +142,7 @@ impl Runtime {
                 ));
             }
         }
+        let mut shares_file_history = false;
         let destination = {
             let mut active = self.active.lock().map_err(|e| e.to_string())?;
             if active.cancelled == Some(request.request_id) {
@@ -156,8 +160,26 @@ impl Runtime {
                     .map_err(|error| error.to_string())?;
                 self.history.recover()?;
                 let conversation = self.history.read_one(id)?;
-                if conversation.local_files && (request.cloud.is_some() || request.web_search) {
+                let linked_history =
+                    conversation.local_files || !conversation.local_file_providers.is_empty();
+                if linked_history && request.web_search {
                     return Err(crate::file_tools::PRIVATE_CHAT.into());
+                }
+                if let Some((cloud, preferences)) = cloud.as_ref().zip(cloud_preferences.as_ref()) {
+                    shares_file_history = linked_history;
+                    let can_use_files =
+                        request.file_tools.is_some()
+                            && cloud.active.model.details.context_size.is_some_and(|size| {
+                                size >= crate::file_tools::profile::MIN_CONTEXT
+                            });
+                    if (shares_file_history || can_use_files)
+                        && preferences
+                            .cloud_file_notice_seen
+                            .get(&cloud.active.selection.provider_id)
+                            != Some(&cloud.active.base_url)
+                    {
+                        return Err(format!("Review and continue the linked-file notice for {} before sending folder contents.", cloud.active.provider_name));
+                    }
                 }
                 if let Some(project) = conversation.project_id {
                     crate::projects::ensure_active_at(&self.history.project_directory()?, project)?;
@@ -200,12 +222,12 @@ impl Runtime {
                 biased;
                 _ = failed.cancelled() => Err("The inference backend cannot continue. Check the server log and restart it.".into()),
                 _ = token.cancelled() => Ok("stopped".into()),
-                result = self.receive(&destination, &request, &token, &mut emit) => result,
+                result = self.receive(&destination, &request, &token, shares_file_history, &mut emit) => result,
             },
             Destination::Cloud(_) => tokio::select! {
                 biased;
                 _ = token.cancelled() => Ok("stopped".into()),
-                result = self.receive(&destination, &request, &token, &mut emit) => result,
+                result = self.receive(&destination, &request, &token, shares_file_history, &mut emit) => result,
             },
         };
         token.cancel();
@@ -240,6 +262,7 @@ impl Runtime {
         destination: &Destination,
         request: &ChatRequest,
         cancel: &CancellationToken,
+        shares_file_history: bool,
         emit: &mut impl FnMut(stream::Delta) -> Result<()>,
     ) -> Result<String> {
         let mut body = json!({
@@ -343,6 +366,12 @@ impl Runtime {
                 }
             }
         }
+        if shares_file_history {
+            if let (Destination::Cloud(cloud), Some(chat)) = (destination, request.conversation_id)
+            {
+                self.record_file_delivery(chat, cloud, emit)?;
+            }
+        }
         if let Some(access) = request.file_tools {
             let details = self.destination_details(destination).await?;
             if let Some(profile) = crate::file_tools::profile::Profile::new(details.context_size) {
@@ -371,6 +400,21 @@ impl Runtime {
             return Err("The model returned tools that were not enabled for this message.".into());
         }
         Ok(step.status)
+    }
+
+    fn record_file_delivery(
+        &self,
+        chat: Uuid,
+        cloud: &crate::cloud::CloudDestination,
+        emit: &mut impl FnMut(stream::Delta) -> Result<()>,
+    ) -> Result<()> {
+        let providers = self
+            .history
+            .mark_local_file_provider(chat, &cloud.active.selection.provider_id)?;
+        emit(stream::Delta {
+            local_file_providers: Some(providers),
+            ..Default::default()
+        })
     }
 
     async fn destination_details(

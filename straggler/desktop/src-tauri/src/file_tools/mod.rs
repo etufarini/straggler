@@ -39,8 +39,7 @@ const MAX_EXECUTIONS: usize = 3;
 const MAX_AGENTS_BYTES: usize = 8 * 1024;
 const AGENTS_PATH: &str = "AGENTS.md";
 
-pub const PRIVATE_CHAT: &str =
-    "This chat has used local files. Continue with a local model and Web search off.";
+pub const PRIVATE_CHAT: &str = "This chat has used linked files. Turn Web search off to continue.";
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

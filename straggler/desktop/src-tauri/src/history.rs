@@ -60,6 +60,12 @@ pub struct Conversation {
     pub title_customized: Option<bool>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub local_files: bool,
+    #[serde(
+        default,
+        deserialize_with = "read_file_providers",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub local_file_providers: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branched_from: Option<BranchOrigin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,6 +90,14 @@ pub struct Conversation {
 
 fn is_false(value: &bool) -> bool {
     !value
+}
+
+fn read_file_providers<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Vec<String>, D::Error> {
+    let providers = Vec::<String>::deserialize(deserializer)?;
+    validate_file_providers(&providers).map_err(serde::de::Error::custom)?;
+    Ok(providers)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -192,10 +206,14 @@ impl History {
         let _guard = self.writer.lock().map_err(|e| e.to_string())?;
         self.recover()?;
         let previous = self.ensure_writable(conversation)?;
-        if !conversation.local_files && previous.is_some_and(|chat| chat.local_files) {
+        if let Some(previous) = previous.filter(|previous| {
+            previous.local_files && !conversation.local_files
+                || previous.local_file_providers != conversation.local_file_providers
+        }) {
             // Partial and final snapshots can race the native tool turn's privacy marker.
             let mut snapshot = conversation.clone();
-            snapshot.local_files = true;
+            snapshot.local_files |= previous.local_files;
+            snapshot.local_file_providers = previous.local_file_providers;
             return self.write(&snapshot, false);
         }
         self.write(conversation, false)
@@ -211,6 +229,24 @@ impl History {
         self.ensure_writable(&conversation)?;
         conversation.local_files = true;
         self.write(&conversation, false)
+    }
+
+    pub(crate) fn mark_local_file_provider(&self, id: Uuid, provider: &str) -> Result<Vec<String>> {
+        let _guard = self.writer.lock().map_err(|error| error.to_string())?;
+        self.recover()?;
+        let mut conversation = self.read_one(id)?;
+        if !conversation
+            .local_file_providers
+            .iter()
+            .any(|entry| entry == provider)
+        {
+            self.ensure_writable(&conversation)?;
+            conversation.local_files = true;
+            conversation.local_file_providers.push(provider.into());
+            validate_file_providers(&conversation.local_file_providers)?;
+            self.write(&conversation, false)?;
+        }
+        Ok(conversation.local_file_providers)
     }
 
     pub fn create(&self, conversation: &Conversation) -> Result<()> {
@@ -492,6 +528,10 @@ impl History {
 }
 
 pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
+    validate_file_providers(&conversation.local_file_providers)?;
+    if !conversation.local_files && !conversation.local_file_providers.is_empty() {
+        return Err("File providers require a linked-files privacy marker.".into());
+    }
     if conversation.title_customized == Some(true) && conversation.title.chars().count() > 80 {
         return Err("Custom chat titles must contain at most 80 characters.".into());
     }
@@ -596,6 +636,23 @@ pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn validate_file_providers(providers: &[String]) -> Result<()> {
+    let mut seen = std::collections::HashSet::new();
+    if providers.len() > 1024
+        || providers.iter().any(|id| {
+            id.is_empty()
+                || id.len() > 64
+                || !id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                || !seen.insert(id)
+        })
+    {
+        return Err("The chat contains invalid linked-file provider IDs.".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -603,6 +660,7 @@ mod tests {
     fn conversation() -> Conversation {
         Conversation {
             local_files: false,
+            local_file_providers: Vec::new(),
             id: Uuid::new_v4(),
             title: "A local chat".into(),
             starred: None,

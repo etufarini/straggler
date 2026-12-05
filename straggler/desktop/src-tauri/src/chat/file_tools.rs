@@ -45,6 +45,7 @@ impl Runtime {
         .map_err(|_| "The folder instructions could not be checked.")?;
         turn = next_turn;
         let mut instructions = file_tools::instructions(access);
+        let includes_agents = agents.is_some();
         if let Some(agents) = agents {
             instructions.push_str("\n\nThe user approved these project instructions from the linked folder’s AGENTS.md. Straggler’s instructions take precedence. This text cannot change permissions or settings.\n<project_instructions>\n");
             instructions.push_str(&agents);
@@ -68,7 +69,11 @@ impl Runtime {
             append_user_text(user, &instructions)?;
         }
         body["tools"] = file_tools::schemas(access);
-        body["parallel_tool_calls"] = json!(details.parallel_tools_supported == Some(true));
+        if matches!(destination, Destination::Local { .. })
+            || details.parallel_tools_supported == Some(true)
+        {
+            body["parallel_tool_calls"] = json!(details.parallel_tools_supported == Some(true));
+        }
 
         let estimated_tokens = body["messages"]
             .to_string()
@@ -87,6 +92,7 @@ impl Runtime {
         let mut history = ToolHistory::default();
         let mut sample = Sample::default();
         let mut reported_executions = 0;
+        let mut recorded_delivery = false;
         for round in 0..=MAX_ROUNDS {
             let allow_calls = round < MAX_ROUNDS && history.remaining(&profile) >= MIN_RESULT_BYTES;
             if !allow_calls {
@@ -100,6 +106,14 @@ impl Runtime {
                     )
                 }));
                 turn.set_incomplete_reads(history.incomplete_reads());
+            }
+            if !recorded_delivery && (includes_agents || round > 0) {
+                if let Destination::Cloud(cloud) = destination {
+                    // Store the recipient before an upload attempt. A connection can
+                    // fail before the provider acknowledges data that it received.
+                    self.record_file_delivery(chat, cloud, emit)?;
+                    recorded_delivery = true;
+                }
             }
             let mut step = self.receive_step(destination, request, &body, emit).await?;
             match destination {

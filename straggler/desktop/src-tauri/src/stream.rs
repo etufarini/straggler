@@ -92,6 +92,8 @@ pub struct Delta {
     pub sources: Option<Vec<crate::web_search::citations::Source>>,
     #[serde(rename = "fileTools", skip_serializing_if = "Option::is_none")]
     pub file_tools: Option<crate::file_tools::Activity>,
+    #[serde(rename = "localFileProviders", skip_serializing_if = "Option::is_none")]
+    pub local_file_providers: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "webSearch")]
     pub web_search: Option<crate::web_search::turn::TurnSummary>,
