@@ -195,14 +195,16 @@ export function useConversation(
       : serverDetails?.runId !== server.runId || serverDetails?.toolsSupported !== true
         ? 'Load a local model with a chat template that supports tools.'
         : undefined;
-  const fileToolNeedsContext =
+  const fileToolContextWarning =
     fileToolMinimumContext !== undefined &&
-    !!(cloud || (server.phase === 'ready' && serverDetails?.runId === server.runId)) &&
-    (contextSize ?? 0) < fileToolMinimumContext;
+    (cloud || (server.phase === 'ready' && serverDetails?.runId === server.runId)) &&
+    (contextSize ?? 0) < fileToolMinimumContext
+      ? { minimum: fileToolMinimumContext, current: contextSize }
+      : undefined;
   const fileToolBlock =
     chat.localFiles && webSearchOn
       ? linkedFilesWithoutSearch
-      : fileTools.folder?.read && !fileToolNeedsContext
+      : fileTools.folder?.read && !fileToolContextWarning
         ? ((!cloud ? fileToolUnavailable : undefined) ??
           (webSearchOn ? 'Turn Web search off to use file tools.' : undefined))
         : undefined;
@@ -363,7 +365,7 @@ export function useConversation(
       return;
     }
     const fileToolAccess =
-      fileToolNeedsContext || fileToolUnavailable ? undefined : fileTools.getRequest();
+      fileToolContextWarning || fileToolUnavailable ? undefined : fileTools.getRequest();
     if (
       cloud &&
       !compacted &&
@@ -925,7 +927,7 @@ export function useConversation(
     const draft = input;
     const revision = inputRevision.current;
     const mayUseFolder =
-      !!continuation && !fileToolNeedsContext && !fileToolUnavailable && !!fileTools.getRequest();
+      !!continuation && !fileToolContextWarning && !fileToolUnavailable && !!fileTools.getRequest();
     if (cloud && !(await ensureCloudConsent(!!target.localFiles || mayUseFolder))) return;
     if (compactReason(target) || (continuation && revision !== inputRevision.current)) return;
     const original = structuredClone(chatRef.current);
@@ -1353,7 +1355,7 @@ export function useConversation(
     setWebSearchOn,
     fileTools,
     fileToolUnavailable,
-    fileToolNeedsContext,
+    fileToolContextWarning,
     fileToolBlock,
     temporaryId,
     temporaryRef,

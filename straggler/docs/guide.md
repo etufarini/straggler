@@ -572,8 +572,8 @@ The model can find files using root-relative globs with `*`, `**` and `?`.
 Literal text search can include nearby lines. Listing, finding and searching skip
 common generated directories such as `node_modules` and `build`, and apply
 simple patterns from the root `.gitignore`. Lines with negation (`!`), character
-classes (`[...]`) or escapes are unsupported and are skipped. An ignored
-negation can leave a file the project intended to keep out of search results.
+classes (`[...]`) or escapes are skipped. Skipped negations cannot re-include a
+file. Skipped exclusion patterns can leave files visible in discovery.
 Files excluded from discovery can still be read by exact path when they pass
 the file access rules.
 
@@ -1296,16 +1296,9 @@ Clippy, and the platform's [Tauri development prerequisites](https://v2.tauri.ap
 Python 3.9+ is needed for test fixtures and packaging. Dependencies are installed
 explicitly using existing platform tools; there is no private toolchain bootstrap.
 
-From the repository root:
-
-```bash
-npm --prefix straggler/desktop ci
-npm --prefix straggler/desktop run desktop
-```
-
-The second command starts Vite and opens the native Tauri window. Use it again
-after setup. To chat with a model during development, select an existing external
-llama.cpp build under **Settings → llama.cpp**.
+Follow the [desktop setup commands](../desktop/README.md#setup-and-commands) to
+start Vite and open the native Tauri window. To chat with a model during
+development, select an existing external llama.cpp build under **Settings → llama.cpp**.
 
 For browser-only UI work, run `npm --prefix straggler/desktop run dev` and open
 `http://127.0.0.1:1420/?scenario=empty`. Named scenarios provide clearly labelled

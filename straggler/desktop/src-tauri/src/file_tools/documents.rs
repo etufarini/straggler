@@ -8,6 +8,8 @@ use tokio_util::sync::CancellationToken;
 
 const MAX_CACHED_DOCUMENTS: usize = 4;
 const MAX_CACHED_TEXT_BYTES: usize = 16 * 1024 * 1024;
+// Every successfully extracted document must fit in an empty cache.
+const _: () = assert!(attachments::MAX_FILE_BYTES <= MAX_CACHED_TEXT_BYTES as u64);
 
 pub(super) struct SourceText<'a> {
     pub text: Cow<'a, str>,
@@ -63,7 +65,8 @@ impl Cache {
         let file = folder.read_bytes(path, limit)?;
         let source_bytes = file.bytes.len();
         let (text, editable_version) = if let Some(extension) = extension {
-            (self.convert(path, &extension, file, cancel)?, None)
+            let text = self.convert(path, &extension, file, cancel)?;
+            (Cow::Borrowed(text), None)
         } else if let Some(text) = std::str::from_utf8(&file.bytes)
             .ok()
             .filter(|text| !text.contains('\0'))
@@ -94,7 +97,7 @@ impl Cache {
         extension: &str,
         file: FileBytes,
         cancel: &CancellationToken,
-    ) -> Result<Cow<'_, str>> {
+    ) -> Result<&str> {
         let cached = self
             .documents
             .iter()
@@ -108,16 +111,12 @@ impl Cache {
                 self.extractions += 1;
             }
             let text = attachments::extract_linked_text(extension, &file.bytes, cancel)?;
-            if text.len() > MAX_CACHED_TEXT_BYTES {
-                return Ok(Cow::Owned(text));
-            }
             CachedDocument {
                 path: path.into(),
                 version: file.version,
                 text: text.into_boxed_str(),
             }
         };
-        // Keep the most recently requested documents within both cache limits.
         let mut bytes = self
             .documents
             .iter()
@@ -129,6 +128,6 @@ impl Cache {
             bytes -= self.documents.pop_front().unwrap().text.len();
         }
         self.documents.push_back(entry);
-        Ok(Cow::Borrowed(&self.documents.back().unwrap().text))
+        Ok(&self.documents.back().unwrap().text)
     }
 }

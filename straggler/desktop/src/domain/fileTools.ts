@@ -38,7 +38,7 @@ export interface AgentsPreview {
   changed: boolean;
 }
 
-export type FileChangeKind = 'write' | 'move' | 'delete';
+type FileChangeKind = 'write' | 'move' | 'delete';
 
 export interface FileChange {
   id: string;
@@ -63,7 +63,7 @@ export interface FileUndoChoice {
   id: string;
 }
 
-export interface FileToolExecution {
+interface FileToolExecution {
   id: string;
   program: string;
   inputPath?: string;

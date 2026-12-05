@@ -38,7 +38,7 @@ for a specific task.
 | `npm run lint` | Check frontend and TypeScript tests with ESLint |
 | `npm run typecheck` | Check TypeScript without building assets |
 | `npm test` | Run frontend/domain unit tests |
-| `npm run test:runtime` | Run Rust unit/integration tests without the desktop feature |
+| `npm run test:runtime` | Run Rust unit/integration tests without the desktop feature, serially by default |
 | `npm run test:e2e` | Run browser flows with WebKit by default |
 | `npm run test:native` | Build and exercise the actual Tauri window with a fake backend |
 
@@ -402,12 +402,9 @@ ESLint's supported TypeScript range. Node types follow the Node 24 CI environmen
 
 ## Packaging commands
 
-Use the [packaging guide](../docs/guide.md#building-packages) for native GUI packages
-with the pinned backend, signing and future release candidates. The published
-1.0.0 packages are macOS Apple Silicon and Ubuntu x86-64; other build targets do
-not imply published downloads. Plain `npm run bundle` builds the Tauri app without
-preparing that backend. Python, Node and Rust are
-build/test dependencies only. Local candidate builds do not publish releases.
+Plain `npm run bundle` builds the Tauri app. Python, Node and Rust are build/test
+dependencies only. For packages that include the pinned backend, signing steps,
+and the list of published platforms, see the [packaging guide](../docs/guide.md#packaging-and-releases).
 
 ## Branding assets
 
