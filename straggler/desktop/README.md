@@ -386,15 +386,16 @@ entries. Keep lockfile packages for other platforms so Linux/macOS installs rema
 portable. Optional packages for other platforms or unused integrations reported
 by `npm ls --all` do not all need to be installed.
 
-The current development toolchain scopes temporary overrides to
-`eslint@^10.14.0`, `@eslint/config-array@0.23.5` and
-`@typescript-eslint/typescript-estree@8.72.2`, selecting `minimatch@11.0.8` for the
-[glob-pattern resource-exhaustion fix](https://github.com/advisories/GHSA-g3hv-75wg-m249).
-These overrides are compatibility exceptions to the parents' minimatch 10 ranges.
-Review the actual callers, file selection and diagnostics when updating them:
-Minimatch 11 changes APIs and matching behavior. Revalidate each override when its
-parent changes and remove it once the parent supports a patched release. Do not
-suppress audit output or apply audit-suggested ESLint/TypeScript ESLint downgrades.
+`rehype-katex@7.0.1` and `micromark-extension-math@3.1.0` declare KaTeX 0.16 ranges.
+Their scoped overrides use the app's KaTeX version for both rendering and its
+bundled styles, including the
+[KaTeX trust fix](https://github.com/advisories/GHSA-238p-pmpm-9mq7).
+Review each override when its parent changes and remove it once the parent
+supports the patched KaTeX range. Verify rendered math, copy behavior and error
+fallbacks with `tests/e2e/markdown-math.spec.ts` when updating KaTeX.
+
+ESLint and TypeScript ESLint now declare support for Minimatch 11. When updating
+the lint toolchain, verify file selection and diagnostics along with the audit.
 
 Review major upgrades against the build pipeline, icon changes and TypeScript
 ESLint's supported TypeScript range. Node types follow the Node 24 CI environment.
