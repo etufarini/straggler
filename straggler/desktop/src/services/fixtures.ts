@@ -142,7 +142,7 @@ export function createFixture(scenario: Scenario) {
   let generatingConversation: string | null = null;
   const fileGrants = new Map<
     string,
-    { id: string; messageId?: string; proposal?: FileToolPreview }
+    { id: string; messageId?: string; proposals: FileToolPreview[] }
   >();
   const fileChangesKey = `${historyKey}-file-changes`;
   const fileChanges: Record<string, FileChange[]> = JSON.parse(
@@ -335,7 +335,7 @@ export function createFixture(scenario: Scenario) {
         filePreferences[chatId] = { settings: folderSettings(true) };
         persistFilePreferences();
         const grantId = crypto.randomUUID();
-        fileGrants.set(chatId, { id: grantId });
+        fileGrants.set(chatId, { id: grantId, proposals: [] });
         return { grantId, name: linkedFolders[chatId] };
       }
       case 'file_tools_remembered':
@@ -397,7 +397,7 @@ export function createFixture(scenario: Scenario) {
         const name = linkedFolders[chatId];
         if (!name) throw new Error('Link a folder to this chat first.');
         const grantId = crypto.randomUUID();
-        fileGrants.set(chatId, { id: grantId });
+        fileGrants.set(chatId, { id: grantId, proposals: [] });
         return { grantId, name };
       }
       case 'file_tools_disconnect':
@@ -407,23 +407,30 @@ export function createFixture(scenario: Scenario) {
         persistFilePreferences();
         localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         return null;
-      case 'file_tools_review': {
+      case 'file_tools_review':
+      case 'file_tools_review_all': {
         const chatId = String(args.chatId);
         const grant = fileGrants.get(chatId);
-        if (grant?.id !== args.grantId || grant?.proposal?.id !== args.proposalId)
+        if (!grant || grant.id !== args.grantId)
           throw new Error('This change is no longer available.');
-        if (args.apply && grant?.proposal && grant.messageId) {
+        const reviewAll = command === 'file_tools_review_all';
+        const proposals = reviewAll
+          ? grant.proposals
+          : grant.proposals.filter(({ id }) => id === args.proposalId);
+        if (!reviewAll && proposals.length === 0)
+          throw new Error('This change is no longer available.');
+        if ((reviewAll || args.apply === true) && proposals.length > 0) {
+          const messageId = grant.messageId;
+          if (!messageId) throw new Error('These changes have no saved message.');
+          const changes = (fileChanges[chatId] ??= []);
+          for (const { id, path } of proposals)
+            changes.push({ id, path, messageId, kind: 'write' });
           localStorage.setItem('straggler-fixture-file-result', 'pluto');
-          (fileChanges[chatId] ??= []).push({
-            id: grant.proposal.id,
-            messageId: grant.messageId,
-            path: grant.proposal.path,
-            kind: 'write',
-          });
           localStorage.setItem(fileChangesKey, JSON.stringify(fileChanges));
         }
-        if (grant) grant.proposal = undefined;
-        return null;
+        const removed = proposals.map(({ id }) => id);
+        grant.proposals = grant.proposals.filter(({ id }) => !removed.includes(id));
+        return reviewAll ? { removed, error: null } : null;
       }
       case 'file_tools_changes':
         return {
@@ -1015,26 +1022,30 @@ export function createFixture(scenario: Scenario) {
           const current = history.find((value) => value.id === request.conversationId);
           if (!grant || grant.id !== request.fileTools.grantId || !current || request.webSearch)
             throw new Error('File tools require a connected regular chat.');
+          const prompt = request.messages.at(-1)?.content;
+          const paths = prompt?.includes('both files')
+            ? ['example.txt', 'second.txt']
+            : ['example.txt'];
           grant.messageId = request.requestId;
-          grant.proposal =
+          grant.proposals =
             request.fileTools.write || request.fileTools.edit?.edit === 'ask'
-              ? {
+              ? paths.map((path) => ({
                   id: crypto.randomUUID(),
-                  path: 'example.txt',
+                  path,
                   create: false,
                   hunks: [{ line: 1, before: 'pippo', after: 'pluto' }],
-                }
-              : undefined;
+                }))
+              : [];
           current.localFiles = true;
           persistHistory();
           delta.fileTools = {
-            reads: ['example.txt'],
-            ...(request.messages.at(-1)?.content.includes('partial file') && {
+            reads: paths,
+            ...(prompt?.includes('partial file') && {
               incompleteReads: [
                 { path: 'example.txt', readLines: 160, totalLines: 300, partialLine: false },
               ],
             }),
-            proposals: grant.proposal ? [grant.proposal] : [],
+            proposals: grant.proposals,
             ...(request.fileTools.execute && {
               executions: [
                 {

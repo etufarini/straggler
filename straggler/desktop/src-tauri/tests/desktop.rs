@@ -1469,6 +1469,28 @@ async fn web_tools_stream_fragments_cache_and_limit_searches_without_affecting_n
 }
 
 #[tokio::test]
+async fn web_tools_never_call_the_provider_after_the_last_tool_round() {
+    let mut fixture = Fixture::new();
+    fixture.environment.variables.extend([
+        ("TEST_TOOLS".into(), "1".into()),
+        ("TEST_WEB_FINAL_ROUND".into(), "1".into()),
+    ]);
+    let mut runtime = Runtime::new(fixture.environment.clone(), fixture.data.clone()).unwrap();
+    let provider = Arc::new(CountingSearch::default());
+    runtime.web_search =
+        straggler_desktop::web_search::WebSearchService::with_provider(provider.clone());
+    fixture.ready(&runtime).await;
+    let mut request = request(Uuid::new_v4(), "Question for the web tool fixture");
+    request.web_search = true;
+    let error = runtime.generate(request, |_| Ok(())).await.unwrap_err();
+    assert!(error.contains("after the web tool limit"));
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(body.get("tools").is_none());
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn offline_web_search_still_generates_and_temporary_search_does_not_persist() {
     for offline in [false, true] {
         let fixture = Fixture::new();

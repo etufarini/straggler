@@ -823,7 +823,7 @@ fn identity_of(file: &File) -> Result<(u64, u64)> {
     Ok((metadata.dev(), metadata.ino()))
 }
 
-fn join_relative(parent: &str, component: &str) -> String {
+pub(super) fn join_relative(parent: &str, component: &str) -> String {
     if parent == "." {
         component.into()
     } else {
