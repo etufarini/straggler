@@ -3874,9 +3874,13 @@ input:focus-visible {
   color: var(--ui-subtle);
 }
 .file-tool-menu .chip-value {
-  max-width: 9ch;
+  max-width: 12ch;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.file-tool-chip-state {
+  white-space: nowrap;
+  color: var(--ui-muted);
 }
 .file-tool-popover {
   display: grid;
@@ -3936,13 +3940,6 @@ input:focus-visible {
 .file-tool-status strong {
   color: var(--ui-text-1);
 }
-.file-tool-read {
-  min-height: 28px;
-  padding-inline: var(--ui-space-2);
-}
-.file-tool-read label {
-  font-weight: var(--ui-fw-medium);
-}
 .file-tool-permissions {
   min-inline-size: 0;
   margin: 0;
@@ -3960,57 +3957,27 @@ input:focus-visible {
 .file-tool-permissions p {
   padding: var(--ui-space-1) var(--ui-space-2);
 }
-.file-tool-choice {
+.file-tool-choice,
+.file-tool-policy {
   display: grid;
-  /* Match the trailing column of the Read files switch. */
-  grid-template-columns: minmax(0, 1fr) 34px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--ui-space-2);
   padding: var(--ui-space-1) var(--ui-space-2);
-  border-radius: var(--ui-radius);
 }
-.file-tool-choice input {
-  appearance: none;
-  display: grid;
-  place-content: center;
-  justify-self: center;
-  width: 16px;
-  height: 16px;
-  margin: 2px 0 0;
-  padding: 0;
-  border: 1px solid var(--ui-subtle);
-  border-radius: var(--ui-radius-xs);
+.file-tool-choice label {
+  font-weight: var(--ui-fw-medium);
+}
+.file-tool-policy .ss-button {
+  min-inline-size: 112px;
+}
+.file-tool-agents pre {
+  max-height: 150px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--ui-space-2);
   background: var(--ui-field);
-}
-.file-tool-choice input:checked {
-  border-color: var(--ui-control-accent);
-  background: var(--ui-control-accent);
-}
-.file-tool-choice input:checked::after {
-  content: '';
-  width: 8px;
-  height: 5px;
-  border: solid var(--ui-deep);
-  border-width: 0 0 2px 2px;
-  transform: translateY(-1px) rotate(-45deg);
-}
-@media (forced-colors: active) {
-  .file-tool-choice input {
-    appearance: auto;
-  }
-  .file-tool-choice input:checked::after {
-    content: none;
-  }
-}
-.file-tool-choice:has(input:enabled):hover {
-  background: var(--ui-hover);
-  cursor: pointer;
-}
-.file-tool-choice:has(input:disabled) {
-  color: var(--ui-muted);
-}
-.file-tool-choice:has(input:disabled) small {
-  display: none;
 }
 .file-tool-actions {
   display: flex;

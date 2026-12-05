@@ -31,6 +31,7 @@ import type {
   FileChange,
   FileToolAccess,
   FileToolPreview,
+  FileSettings,
   FileUndoChoice,
 } from '../domain/fileTools';
 
@@ -149,6 +150,18 @@ export function createFixture(scenario: Scenario) {
   );
   const folderKey = `${historyKey}-linked-folders`;
   const linkedFolders: Record<string, string> = JSON.parse(localStorage.getItem(folderKey) || '{}');
+  const filePreferencesKey = `${folderKey}-settings`;
+  const filePreferences: Record<
+    string,
+    {
+      settings: FileSettings;
+      automaticSeen?: boolean;
+      approvedAgents?: string | null;
+    }
+  > = JSON.parse(localStorage.getItem(filePreferencesKey) || '{}');
+  const folderSettings = (read = false): FileSettings => ({ read, edit: null, execute: false });
+  const persistFilePreferences = () =>
+    localStorage.setItem(filePreferencesKey, JSON.stringify(filePreferences));
   let temporary: { id: string; attachments: Map<string, Attachment> } | null = null;
   const downloadedModels: { path: string; label: string }[] = [];
   const huggingFace = createHuggingFaceFixture(configuration, (model) => {
@@ -319,12 +332,66 @@ export function createFixture(scenario: Scenario) {
         }
         linkedFolders[chatId] = 'sample-files';
         localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
+        filePreferences[chatId] = { settings: folderSettings(true) };
+        persistFilePreferences();
         const grantId = crypto.randomUUID();
         fileGrants.set(chatId, { id: grantId });
         return { grantId, name: linkedFolders[chatId] };
       }
       case 'file_tools_remembered':
         return linkedFolders[String(args.chatId)] ?? null;
+      case 'file_tools_preferences': {
+        const chatId = String(args.chatId);
+        const name = linkedFolders[chatId];
+        return name
+          ? {
+              name,
+              settings: filePreferences[chatId]?.settings ?? folderSettings(),
+              showAutomaticWarning: false,
+            }
+          : null;
+      }
+      case 'file_tools_set_preferences': {
+        const chatId = String(args.chatId);
+        const name = linkedFolders[chatId];
+        if (!name) throw new Error('Link a folder first.');
+        const current = filePreferences[chatId] ?? { settings: folderSettings() };
+        const settings = args.settings as FileSettings;
+        const showAutomaticWarning =
+          !!settings.edit &&
+          Object.values(settings.edit).includes('automatic') &&
+          !current.automaticSeen;
+        filePreferences[chatId] = {
+          ...current,
+          settings,
+          automaticSeen: current.automaticSeen || showAutomaticWarning,
+        };
+        persistFilePreferences();
+        return { name, settings, showAutomaticWarning };
+      }
+      case 'file_tools_agents': {
+        const chatId = String(args.chatId);
+        const content = localStorage.getItem('straggler-fixture-agents');
+        if (content === null) return null;
+        const approved = filePreferences[chatId]?.approvedAgents;
+        return {
+          text: content.slice(0, 8192),
+          fingerprint: content,
+          truncated: content.length > 8192,
+          enabled: approved === content,
+          changed: !!approved && approved !== content,
+        };
+      }
+      case 'file_tools_set_agents': {
+        const chatId = String(args.chatId);
+        const current = filePreferences[chatId] ?? { settings: folderSettings() };
+        const approved = args.approved as string | null;
+        if (approved !== null && approved !== localStorage.getItem('straggler-fixture-agents'))
+          throw new Error('AGENTS.md changed.');
+        filePreferences[chatId] = { ...current, approvedAgents: approved };
+        persistFilePreferences();
+        return;
+      }
       case 'file_tools_resume': {
         const chatId = String(args.chatId);
         const name = linkedFolders[chatId];
@@ -336,6 +403,8 @@ export function createFixture(scenario: Scenario) {
       case 'file_tools_disconnect':
         fileGrants.delete(String(args.chatId));
         delete linkedFolders[String(args.chatId)];
+        delete filePreferences[String(args.chatId)];
+        persistFilePreferences();
         localStorage.setItem(folderKey, JSON.stringify(linkedFolders));
         return null;
       case 'file_tools_review': {
@@ -836,6 +905,8 @@ export function createFixture(scenario: Scenario) {
         persistHistory();
         fileGrants.delete(String(args.id));
         delete linkedFolders[String(args.id)];
+        delete filePreferences[String(args.id)];
+        persistFilePreferences();
         delete fileChanges[String(args.id)];
         localStorage.setItem(fileChangesKey, JSON.stringify(fileChanges));
         localStorage.setItem(folderKey, JSON.stringify(linkedFolders));

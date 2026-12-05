@@ -18,6 +18,26 @@ export interface EditPolicy {
   delete: ActionPolicy;
 }
 
+export interface FileSettings {
+  read: boolean;
+  edit: EditPolicy | null;
+  execute: boolean;
+}
+
+export interface FilePreferences {
+  name: string;
+  settings: FileSettings;
+  showAutomaticWarning: boolean;
+}
+
+export interface AgentsPreview {
+  text: string;
+  fingerprint: string;
+  truncated: boolean;
+  enabled: boolean;
+  changed: boolean;
+}
+
 export type FileChangeKind = 'write' | 'move' | 'delete';
 
 export interface FileChange {
@@ -69,3 +89,12 @@ export interface FileToolActivity {
 
 export const localFilesOnly =
   'This chat has used local files. Continue with a local model and Web search off.';
+
+export function visibleFileText(value: string) {
+  // Show controls that could otherwise hide or reorder characters in a review.
+  return value.replace(/[\p{Cc}\p{Bidi_Control}]/gu, (character) =>
+    character === '\n' || character === '\t'
+      ? character
+      : `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}

@@ -45,6 +45,10 @@ impl EditPolicy {
             _ => ActionPolicy::Off,
         }
     }
+
+    pub(super) fn has_automatic(self) -> bool {
+        [self.edit, self.r#move, self.delete].contains(&ActionPolicy::Automatic)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

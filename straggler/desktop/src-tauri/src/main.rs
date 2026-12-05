@@ -534,6 +534,59 @@ async fn file_tools_remembered(
 }
 
 #[tauri::command]
+async fn file_tools_preferences(
+    chat_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<Option<straggler_desktop::file_tools::FilePreferences>> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.remembered_file_tool_preferences(chat_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_set_preferences(
+    chat_id: Uuid,
+    grant_id: Option<Uuid>,
+    settings: straggler_desktop::file_tools::FileSettings,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::file_tools::FilePreferences> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.set_file_tool_preferences(chat_id, grant_id, settings)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_agents(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    state: State<'_, Application>,
+) -> Result<Option<straggler_desktop::file_tools::AgentsPreview>> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.file_tool_agents(chat_id, grant_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn file_tools_set_agents(
+    chat_id: Uuid,
+    grant_id: Uuid,
+    approved: Option<String>,
+    state: State<'_, Application>,
+) -> Result<()> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.set_file_tool_agents(chat_id, grant_id, approved)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn file_tools_resume(
     chat_id: Uuid,
     state: State<'_, Application>,
@@ -1172,6 +1225,10 @@ fn main() {
             server_details,
             file_tools_connect,
             file_tools_remembered,
+            file_tools_preferences,
+            file_tools_set_preferences,
+            file_tools_agents,
+            file_tools_set_agents,
             file_tools_resume,
             file_tools_disconnect,
             file_tools_review,

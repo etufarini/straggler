@@ -1,4 +1,7 @@
-use super::folder::{allowed_name, Folder};
+use super::{
+    folder::{allowed_name, Folder},
+    EditPolicy,
+};
 use crate::{files::write_atomic, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -14,6 +17,22 @@ use std::{
 
 const MAX_RECORD_BYTES: u64 = 256 * 1024;
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileSettings {
+    pub read: bool,
+    pub edit: Option<EditPolicy>,
+    pub execute: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilePreferences {
+    pub name: String,
+    pub settings: FileSettings,
+    pub show_automatic_warning: bool,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RememberedFolder {
@@ -21,6 +40,12 @@ pub(super) struct RememberedFolder {
     identity: (u64, u64),
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bookmark: Option<Vec<u8>>,
+    #[serde(default)]
+    pub settings: FileSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents_fingerprint: Option<String>,
+    #[serde(default)]
+    pub automatic_notice_seen: bool,
 }
 
 impl RememberedFolder {
@@ -35,9 +60,23 @@ impl RememberedFolder {
             ),
             #[cfg(not(feature = "app-store"))]
             bookmark: None,
+            settings: FileSettings {
+                read: true,
+                ..FileSettings::default()
+            },
+            agents_fingerprint: None,
+            automatic_notice_seen: false,
         };
         record.name()?;
         Ok(record)
+    }
+
+    pub fn preferences(&self, show_automatic_warning: bool) -> Result<FilePreferences> {
+        Ok(FilePreferences {
+            name: self.name()?.to_owned(),
+            settings: self.settings,
+            show_automatic_warning,
+        })
     }
 
     pub fn path(&self) -> &Path {
@@ -127,5 +166,25 @@ impl RememberedFolder {
         }
         // Chat deletion and project recovery already own this private directory.
         Ok(directory.join("linked-folder.json"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn legacy_folder_records_keep_their_identity_and_start_paused() {
+        let record: RememberedFolder = serde_json::from_value(json!({
+            "path": b"/synthetic/folder", "identity": [7, 42]
+        }))
+        .unwrap();
+        assert_eq!(record.name().unwrap(), "folder");
+        assert_eq!(record.identity, (7, 42));
+        assert!(!record.settings.read);
+        assert!(record.settings.edit.is_none());
+        assert!(!record.settings.execute);
+        assert!(record.agents_fingerprint.is_none());
     }
 }

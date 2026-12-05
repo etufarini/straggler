@@ -192,10 +192,13 @@ export function useConversation(
       : serverDetails?.runId !== server.runId || serverDetails?.toolsSupported !== true
         ? 'Load a local model with a chat template that supports tools.'
         : undefined;
+  const fileToolNeedsContext =
+    !!(cloud || (server.phase === 'ready' && serverDetails?.runId === server.runId)) &&
+    (contextSize ?? 0) < 65536;
   const fileToolBlock =
     chat.localFiles && (cloud || webSearchOn)
       ? localFilesOnly
-      : fileTools.folder?.read
+      : fileTools.folder?.read && !fileToolNeedsContext
         ? (fileToolUnavailable ??
           (webSearchOn ? 'Turn Web search off to use file tools.' : undefined))
         : undefined;
@@ -370,7 +373,7 @@ export function useConversation(
       return;
     }
     const useWebSearch = webSearchOn;
-    const fileToolAccess = fileTools.getRequest();
+    const fileToolAccess = fileToolNeedsContext ? undefined : fileTools.getRequest();
     const requestId = crypto.randomUUID();
     requestRef.current = requestId;
     setGenerating(true);
@@ -752,7 +755,10 @@ export function useConversation(
           await save(current).catch(() => {});
         }
       }
-      if (fileToolAccess) void fileTools.refreshChanges();
+      if (fileToolAccess) {
+        void fileTools.refreshChanges();
+        void fileTools.refreshAgents();
+      }
       requestRef.current = null;
       setGenerating(false);
     }
@@ -1321,6 +1327,7 @@ export function useConversation(
     setWebSearchOn,
     fileTools,
     fileToolUnavailable,
+    fileToolNeedsContext,
     fileToolBlock,
     temporaryId,
     temporaryRef,

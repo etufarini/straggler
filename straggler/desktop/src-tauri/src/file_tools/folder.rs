@@ -72,6 +72,12 @@ struct PreparedParent {
     keep: bool,
 }
 
+pub(super) struct TextPreview {
+    pub text: String,
+    pub fingerprint: String,
+    pub truncated: bool,
+}
+
 impl Drop for PreparedParent {
     fn drop(&mut self) {
         if self.keep {
@@ -265,7 +271,12 @@ impl Folder {
         Err("Choose a regular file or folder without links on the linked filesystem.".into())
     }
 
-    fn read_at(&self, parent: &File, name: &CStr, mode: libc::c_int) -> Result<TextFile> {
+    fn open_regular_at(
+        &self,
+        parent: &File,
+        name: &CStr,
+        mode: libc::c_int,
+    ) -> Result<(File, Metadata)> {
         let observed =
             metadata_at(parent, name).map_err(|error| format!("Cannot find the file: {error}"))?;
         if observed.st_mode & libc::S_IFMT != libc::S_IFREG
@@ -284,6 +295,11 @@ impl Folder {
         {
             return Err("The file changed while opening it. Try again.".into());
         }
+        Ok((file, metadata))
+    }
+
+    fn read_at(&self, parent: &File, name: &CStr, mode: libc::c_int) -> Result<TextFile> {
+        let (file, metadata) = self.open_regular_at(parent, name, mode)?;
         if metadata.len() > MAX_FILE_BYTES as u64 {
             return Err("This file exceeds the 1 MiB text limit.".into());
         }
@@ -313,6 +329,58 @@ impl Folder {
             parent_identity: identity_of(parent)?,
             file,
         })
+    }
+
+    pub fn text_preview(&self, path: &str, limit: usize) -> Result<Option<TextPreview>> {
+        let (parent, name) = self.parent(path)?;
+        if metadata_at(&parent, &name).is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
+            return Ok(None);
+        }
+        let (file, metadata) = self.open_regular_at(&parent, &name, libc::O_RDONLY)?;
+        let mut bytes = Vec::new();
+        (&file)
+            .take(limit as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(write_error)?;
+        let after = file.metadata().map_err(write_error)?;
+        if after.nlink() != 1
+            || after.ctime() != metadata.ctime()
+            || after.ctime_nsec() != metadata.ctime_nsec()
+            || after.len() != metadata.len()
+            || bytes.len() as u64 != metadata.len().min(limit as u64 + 1)
+        {
+            return Err("The instructions file changed while reading it.".into());
+        }
+        let truncated = bytes.len() > limit;
+        bytes.truncate(limit);
+        if let Err(error) = std::str::from_utf8(&bytes) {
+            if truncated && error.error_len().is_none() {
+                bytes.truncate(error.valid_up_to());
+            } else {
+                return Err("The instructions file must contain UTF-8 text.".into());
+            }
+        }
+        if bytes.contains(&0) {
+            return Err("The instructions file must contain UTF-8 text.".into());
+        }
+        let mut hash = Sha256::new();
+        hash.update(&bytes);
+        if truncated {
+            // Metadata also invalidates a confirmation when the unread suffix changes.
+            for value in [
+                after.len(),
+                after.ino(),
+                after.ctime() as u64,
+                after.ctime_nsec() as u64,
+            ] {
+                hash.update(value.to_le_bytes());
+            }
+        }
+        Ok(Some(TextPreview {
+            text: String::from_utf8(bytes).unwrap(),
+            fingerprint: format!("{:x}", hash.finalize()),
+            truncated,
+        }))
     }
 
     pub fn plan_parent(&self, path: &str) -> Result<ParentPlan> {

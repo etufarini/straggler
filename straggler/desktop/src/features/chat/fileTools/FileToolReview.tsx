@@ -1,14 +1,6 @@
 import { useRef } from 'react';
+import { visibleFileText } from '../../../domain/fileTools';
 import type { WorkspaceController } from '../../../app/useWorkspace';
-
-function visibleText(value: string) {
-  // Show controls that could otherwise hide or reorder characters in a review.
-  return value.replace(/[\p{Cc}\p{Bidi_Control}]/gu, (character) =>
-    character === '\n' || character === '\t'
-      ? character
-      : `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-}
 
 export default function FileToolReview({
   controller,
@@ -64,7 +56,7 @@ export default function FileToolReview({
             </p>
           )}
           <div className="file-tool-diff" tabIndex={0} aria-label="WebAssembly program">
-            <pre>{visibleText(execution.program)}</pre>
+            <pre>{visibleFileText(execution.program)}</pre>
           </div>
         </details>
       ))}
@@ -112,13 +104,13 @@ export default function FileToolReview({
                     <>
                       <p>Before</p>
                       <pre className="file-tool-before" aria-label="Before">
-                        {visibleText(hunk.before)}
+                        {visibleFileText(hunk.before)}
                       </pre>
                     </>
                   )}
                   <p>After</p>
                   <pre className="file-tool-after" aria-label="After">
-                    {visibleText(hunk.after)}
+                    {visibleFileText(hunk.after)}
                   </pre>
                 </div>
               ))}

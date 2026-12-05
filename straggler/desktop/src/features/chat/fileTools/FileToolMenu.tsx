@@ -1,34 +1,111 @@
 import { FolderOpen, Info } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { WorkspaceController } from '../../../app/useWorkspace';
 import Popover from '../../../components/Popover';
+import Select from '../../../components/Select';
+import { type ActionPolicy, type EditPolicy, visibleFileText } from '../../../domain/fileTools';
+
+const askFirst: EditPolicy = { edit: 'ask', move: 'ask', delete: 'ask' };
+const automatic: EditPolicy = { edit: 'automatic', move: 'automatic', delete: 'ask' };
+const actions = [
+  { id: 'edit', label: 'Edit and create' },
+  { id: 'move', label: 'Move and rename' },
+  { id: 'delete', label: 'Delete' },
+] as const;
+const actionOptions = [
+  { value: 'ask', label: 'Ask' },
+  { value: 'automatic', label: 'Automatic' },
+  { value: 'off', label: 'Off' },
+];
+
+function editPreset(edit: EditPolicy) {
+  if (actions.every(({ id }) => edit[id] === askFirst[id])) return 'Ask first';
+  if (actions.every(({ id }) => edit[id] === automatic[id])) return 'Automatic';
+  return 'Custom';
+}
+
+function FileSwitch({
+  label,
+  help,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  help: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: () => void;
+}) {
+  const id = useId();
+  return (
+    <div className="setting-switch file-tool-choice">
+      <span>
+        <label htmlFor={id} id={`${id}-label`}>
+          {label}
+        </label>
+        <small id={`${id}-help`}>{help}</small>
+      </span>
+      <button
+        type="button"
+        id={id}
+        className="toggle-switch"
+        role="switch"
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-help`}
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={onChange}
+      />
+    </div>
+  );
+}
 
 export default function FileToolMenu({ controller }: { controller: WorkspaceController }) {
-  const { fileTools, fileToolUnavailable } = controller;
-  const { folder, busy } = fileTools;
+  const { fileTools, fileToolUnavailable, fileToolNeedsContext, fileToolContextSize } = controller;
+  const { folder, busy, agents } = fileTools;
+  const [reviewAgents, setReviewAgents] = useState(false);
   const disabled = controller.chatOptionsDisabled || !!controller.currentProject?.archived;
-  const permissionsDisabled = busy || !folder?.read || !!fileToolUnavailable;
-  const readPaused = folder?.read === false && !fileToolUnavailable;
-  const id = useId();
-  const statusId = `${id}-status`;
-  const connect = (close: () => void) => {
-    close();
-    void fileTools.connect();
-  };
+  const unavailable = !!fileToolUnavailable || fileToolNeedsContext;
+  const effectiveRead = !!folder?.read && !unavailable;
+  const edit = folder?.edit;
+  const preset = edit ? editPreset(edit) : undefined;
+  const status = fileToolNeedsContext
+    ? 'Needs 64K'
+    : !effectiveRead
+      ? 'Paused'
+      : (preset ?? 'Read only');
+  const context = fileToolContextSize ? `${Math.floor(fileToolContextSize / 1024)}K` : 'unknown';
+  const running = controller.server.runningSettings;
+  const recommendCache =
+    !controller.cloud.active &&
+    !!running &&
+    (running.cache_type_k === 'q4_0' || running.cache_type_v === 'q4_0');
+
   return (
     <Popover
       label="Tools"
-      valueLabel={folder?.name}
-      pressed={!!folder?.read}
-      className={`file-tool-menu${fileToolUnavailable ? ' is-unavailable' : ''}`}
+      valueLabel={folder ? `${folder.name} · ${status}` : undefined}
+      pressed={effectiveRead}
+      className={`file-tool-menu${unavailable ? ' is-unavailable' : ''}`}
       popoverClassName="file-tool-popover"
-      disabled={disabled || busy}
+      disabled={disabled}
       containFocus
+      onTrigger={() => {
+        setReviewAgents(false);
+        void fileTools.refreshAgents();
+        return true;
+      }}
       trigger={
         <>
           <FolderOpen size={15} aria-hidden="true" />
           <span>Tools</span>
-          {folder && <span className="chip-value">{folder.name}</span>}
+          {folder && (
+            <>
+              <span className="chip-value">{folder.name}</span>
+              <span className="file-tool-chip-state">{status}</span>
+            </>
+          )}
         </>
       }
     >
@@ -39,82 +116,184 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
               <span className="file-tool-folder-icon">
                 <FolderOpen size={18} aria-hidden="true" />
               </span>
-              <div>
-                <strong>{folder.name}</strong>
-                <small>This chat only</small>
-              </div>
+              <strong>{folder.name}</strong>
             </div>
           )}
-          {fileToolUnavailable && (
-            <div className="file-tool-status" id={statusId}>
+          {fileToolNeedsContext ? (
+            <div className="file-tool-status">
               <Info size={15} aria-hidden="true" />
               <p>
-                <strong>File tools unavailable</strong>. {fileToolUnavailable}
+                File tools need at least 64K context (current: {context}). Increase it in{' '}
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    close();
+                    controller.reviewSettings('model', 'context-size');
+                  }}
+                >
+                  Model settings
+                </button>
+                , or attach the file instead.
               </p>
             </div>
+          ) : (
+            fileToolUnavailable && (
+              <div className="file-tool-status">
+                <Info size={15} aria-hidden="true" />
+                <p>
+                  <strong>File tools unavailable</strong>. {fileToolUnavailable}
+                </p>
+              </div>
+            )
           )}
           {folder ? (
             <>
-              <div className="setting-switch file-tool-read">
-                <label htmlFor={`${id}-read`}>Read files</label>
-                <button
-                  type="button"
-                  id={`${id}-read`}
-                  className="toggle-switch"
-                  role="switch"
-                  aria-checked={folder.read}
-                  aria-describedby={fileToolUnavailable ? statusId : undefined}
-                  disabled={busy || (!folder.read && !!fileToolUnavailable)}
-                  onClick={() => fileTools.setRead(!folder.read)}
-                />
-              </div>
-              <fieldset
-                className="file-tool-permissions"
-                aria-describedby={fileToolUnavailable || readPaused ? statusId : undefined}
-              >
-                <legend>Next message only</legend>
-                {readPaused && <p id={statusId}>Turn on Read files to use these options.</p>}
-                <label className="file-tool-choice">
-                  <span>
-                    <span id={`${id}-write-label`}>Suggest edits</span>
-                    <small id={`${id}-write-help`}>You approve changes in chat.</small>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={folder.write}
-                    disabled={permissionsDisabled}
-                    aria-labelledby={`${id}-write-label`}
-                    aria-describedby={`${id}-write-help`}
-                    onChange={(event) => fileTools.setWrite(event.currentTarget.checked)}
+              <FileSwitch
+                label="Read files"
+                help="List, search and read. Never asks."
+                checked={effectiveRead}
+                disabled={busy || unavailable}
+                onChange={() => void fileTools.setRead(!folder.read)}
+              />
+              {!folder.read && !fileToolNeedsContext && (
+                <p>Turn on Read files to use these options.</p>
+              )}
+              <FileSwitch
+                label="Edit files"
+                help="Create, change, move and delete."
+                checked={effectiveRead && !!edit}
+                disabled={busy || !effectiveRead}
+                onChange={() => void fileTools.setEdit(folder.edit ? null : askFirst)}
+              />
+              {edit && (
+                <fieldset className="file-tool-permissions" disabled={busy || !effectiveRead}>
+                  <legend>Edit permissions</legend>
+                  <div className="row-actions" role="group" aria-label="Edit preset">
+                    {(['Ask first', 'Automatic', 'Custom'] as const).map((name) => (
+                      <button
+                        type="button"
+                        key={name}
+                        className={preset === name ? 'primary-button' : 'secondary-button'}
+                        aria-pressed={preset === name}
+                        disabled={name === 'Custom'}
+                        onClick={() =>
+                          void fileTools.setEdit(name === 'Automatic' ? automatic : askFirst)
+                        }
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                  {actions.map(({ id, label }) => (
+                    <div className="file-tool-policy" key={id}>
+                      <span>{label}</span>
+                      <Select
+                        aria-label={label}
+                        value={edit[id]}
+                        options={actionOptions}
+                        disabled={busy || !effectiveRead}
+                        onChange={(value) =>
+                          void fileTools.setEdit({
+                            ...edit,
+                            [id]: value as ActionPolicy,
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+                  <p>
+                    {preset === 'Ask first'
+                      ? 'You approve each change in chat.'
+                      : preset === 'Automatic'
+                        ? 'Changes apply right away inside this folder. Deleting still asks. Undo from the chat.'
+                        : 'Actions set to Off are hidden from the model.'}
+                  </p>
+                </fieldset>
+              )}
+              {folder.automaticWarning && (
+                <p role="status">
+                  Changes apply right away, only inside {folder.name}. You can undo them from the
+                  chat.
+                </p>
+              )}
+              <FileSwitch
+                label="Run code"
+                help="Sandboxed. Can't change your files."
+                checked={effectiveRead && folder.execute}
+                disabled={busy || !effectiveRead}
+                onChange={() => void fileTools.setExecute(!folder.execute)}
+              />
+              {agents && (
+                <>
+                  <FileSwitch
+                    label="Use AGENTS.md"
+                    help="Adds the folder's AGENTS.md to the instructions."
+                    checked={agents.enabled && effectiveRead}
+                    disabled={busy || !effectiveRead}
+                    onChange={() => {
+                      if (agents.enabled) void fileTools.setAgents(null);
+                      else setReviewAgents(true);
+                    }}
                   />
-                </label>
-                <label className="file-tool-choice">
-                  <span>
-                    <span id={`${id}-execute-label`}>Run calculations</span>
-                    <small id={`${id}-execute-help`}>Can use a copy of one linked text file.</small>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={folder.execute}
-                    disabled={permissionsDisabled}
-                    aria-labelledby={`${id}-execute-label`}
-                    aria-describedby={`${id}-execute-help`}
-                    onChange={(event) => fileTools.setExecute(event.currentTarget.checked)}
-                  />
-                </label>
-              </fieldset>
+                  {agents.changed && (
+                    <p role="status">AGENTS.md changed. Review it again to enable it.</p>
+                  )}
+                  {reviewAgents && !agents.enabled && (
+                    <section className="file-tool-agents" aria-label="Review AGENTS.md">
+                      <pre tabIndex={0}>{visibleFileText(agents.text)}</pre>
+                      {agents.truncated && <p>Preview limited to the first 8 KiB.</p>}
+                      <div className="row-actions">
+                        <button type="button" onClick={() => setReviewAgents(false)}>
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={busy || !effectiveRead}
+                          onClick={() => void fileTools.setAgents(agents.fingerprint)}
+                        >
+                          Use these instructions
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                </>
+              )}
+              {recommendCache && (
+                <p>
+                  For file tools, a q8_0 KV cache is recommended.{' '}
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      close();
+                      controller.reviewSettings(
+                        'model',
+                        running.cache_type_k === 'q4_0' ? 'cache_type_k' : 'cache_type_v',
+                      );
+                    }}
+                  >
+                    Memory settings
+                  </button>
+                </p>
+              )}
             </>
           ) : (
             !fileToolUnavailable && (
               <p className="file-tool-intro">Link a folder to use its files in this chat.</p>
             )
           )}
+          {fileTools.error && <p role="status">{fileTools.error}</p>}
           <div className="file-tool-actions">
             <button
               type="button"
               className={folder ? 'secondary-button' : 'primary-button'}
               disabled={busy || !!fileToolUnavailable}
-              onClick={() => connect(close)}
+              onClick={() => {
+                close();
+                void fileTools.connect();
+              }}
             >
               {folder ? 'Change folder…' : 'Link folder…'}
             </button>
