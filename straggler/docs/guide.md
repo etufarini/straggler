@@ -514,9 +514,12 @@ require approval. Save settings using the controls in **Tools**.
 
 To edit, send a request such as “Find `pippo` in `notes.txt` and replace it with
 `pluto`.” Say “every occurrence” for repeated text, or provide surrounding text
-to identify one occurrence. Review each proposed file and select **Apply** or
-**Discard**. **Apply all** follows the proposal order and stops at the first
-error. Pending changes expire when you send another message. The preview
+to identify one occurrence. Each message allows one file change per path.
+Include all replacements for the same file in that message so the model can
+group them into one edit. The model can still read the file to verify an
+applied change. Review each proposed file and select **Apply** or **Discard**.
+**Apply all** follows the proposal order and stops at the first error.
+Pending changes expire when you send another message. The preview
 includes folders Straggler will create. Move and rename never overwrite the
 destination. Deletion moves a file or empty folder to Straggler’s private
 recovery store on macOS and the system Trash on Linux. The item and its recovery

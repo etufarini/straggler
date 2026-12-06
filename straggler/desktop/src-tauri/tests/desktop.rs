@@ -2099,6 +2099,10 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
                 ["delete_file", {"path":"trash me.txt"}],
                 ["delete_file", {"path":"nonempty"}],
                 ["write_file", {"path":"new/summaries/today.txt","text":"today\n"}],
+                ["edit_file", {"path":"multi.txt","edits":[
+                    {"old_text":"alpha","new_text":"beta"},
+                    {"old_text":"beta","new_text":"gamma"}
+                ]}],
                 ["edit_file", {"path":"notes.txt","old_text":"replacement","new_text":"duplicate"}]
             ],
             "finish":"tool_calls"
@@ -2145,10 +2149,25 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
         "complete"
     );
     let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
-    let statuses: Vec<Value> = tool_results(&body)
+    assert!(body["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .contains("Each path allows only one file change per message."));
+    let edit = body["tools"]
+        .as_array()
+        .unwrap()
         .iter()
-        .map(|(_, text)| serde_json::from_str::<Value>(text).unwrap()["status"].clone())
+        .find(|tool| tool["function"]["name"] == "edit_file")
+        .unwrap();
+    assert!(edit["function"]["description"]
+        .as_str()
+        .unwrap()
+        .contains("Group multiple replacements for the same file in one ordered edits list."));
+    let results: Vec<Value> = tool_results(&body)
+        .iter()
+        .map(|(_, text)| serde_json::from_str(text).unwrap())
         .collect();
+    let statuses: Vec<_> = results.iter().map(|result| &result["status"]).collect();
     assert_eq!(
         statuses,
         [
@@ -2161,16 +2180,21 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
             "pending_review",
             "error",
             "applied",
+            "applied",
             "error"
         ]
     );
+    assert!(results.last().unwrap()["message"]
+        .as_str()
+        .unwrap()
+        .contains("A further change to this path requires a new user message."));
     assert_eq!(
         fs::read_to_string(folder.join("notes.txt")).unwrap(),
         "replacement\n"
     );
     assert_eq!(
         fs::read_to_string(folder.join("multi.txt")).unwrap(),
-        "alpha\n"
+        "gamma\n"
     );
     assert_eq!(
         fs::read_to_string(folder.join(".github/workflows/ci.yml")).unwrap(),
@@ -2207,7 +2231,7 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
             .unwrap()
             .changes
             .len(),
-        5
+        6
     );
     let restored = runtime
         .undo_file_tool_change(chat, grant, UndoChoice::Restore { id: message })
@@ -2217,6 +2241,10 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
     assert_eq!(
         fs::read_to_string(folder.join("notes.txt")).unwrap(),
         "original\n"
+    );
+    assert_eq!(
+        fs::read_to_string(folder.join("multi.txt")).unwrap(),
+        "alpha\n"
     );
     assert_eq!(
         fs::read_to_string(folder.join(".github/workflows/ci.yml")).unwrap(),
