@@ -99,7 +99,7 @@ test('unknown capabilities show Default and cancellation preserves cloud partial
   expect(saved.messages[1].content).toContain('cloud fixture');
 });
 
-test('DeepSeek file tools request linked-file consent and replay assistant reasoning', async ({
+test('DeepSeek file tools request linked-file consent and replay assistant reasoning @smoke', async ({
   page,
 }) => {
   await page.goto('/?scenario=cloud-deepseek-tools');
