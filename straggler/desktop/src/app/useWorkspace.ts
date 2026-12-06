@@ -144,6 +144,7 @@ export function useWorkspace() {
     conversation.resourceSearch,
     cloud.active,
     conversation.webSearchOn,
+    conversation.reasoningProviderId,
   );
   const {
     chatOptionsDisabled,

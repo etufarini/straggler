@@ -432,14 +432,31 @@ impl CloudService {
             .await?
             .ok_or("Save and verify a cloud API key first.")?;
         let models = self.fetch_models(&provider, &key).await?;
-        self.update(|providers| {
-            providers
-                .iter_mut()
-                .find(|p| p.id == id)
-                .ok_or("The cloud provider is unavailable.")?
-                .models = models;
-            Ok(())
-        })?;
+        {
+            let mut active = self.active.lock().map_err(|error| error.to_string())?;
+            let refreshed = active
+                .as_mut()
+                .filter(|active| active.selection.provider_id == id)
+                .and_then(|active| {
+                    let model = models.iter().find(|model| model.id == active.model.id)?;
+                    Some((active, model.clone()))
+                });
+            self.update(|providers| {
+                providers
+                    .iter_mut()
+                    .find(|p| p.id == id)
+                    .ok_or("The cloud provider is unavailable.")?
+                    .models = models;
+                Ok(())
+            })?;
+            if let Some((active, model)) = refreshed {
+                active.output_limit_supported = crate::generation::output_limit_supported(
+                    active.kind,
+                    model.supported_parameters.as_deref(),
+                );
+                active.model = model;
+            }
+        }
         self.status_async().await
     }
     async fn fetch_models(&self, provider: &Provider, key: &str) -> Result<Vec<CloudModel>> {

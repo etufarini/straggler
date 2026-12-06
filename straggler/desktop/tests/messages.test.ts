@@ -28,4 +28,31 @@ describe('conversation context', () => {
       { role: 'assistant', content: 'A stopped but useful answer' },
     ]);
   });
+
+  it('only replays reasoning produced by the selected provider', () => {
+    const messages: Message[] = [
+      {
+        id: 'local',
+        role: 'assistant',
+        status: 'complete',
+        content: 'Local answer',
+        reasoning: 'Local reasoning',
+      },
+      {
+        id: 'deepseek',
+        role: 'assistant',
+        status: 'complete',
+        content: 'DeepSeek answer',
+        reasoning: 'DeepSeek reasoning',
+        cloud: { providerId: 'deepseek', name: 'DeepSeek' },
+      },
+    ];
+    expect(requestMessages(messages, 'deepseek')).toEqual([
+      {
+        role: 'assistant',
+        content: 'Local answer\n\nDeepSeek answer',
+        reasoning_content: 'DeepSeek reasoning',
+      },
+    ]);
+  });
 });

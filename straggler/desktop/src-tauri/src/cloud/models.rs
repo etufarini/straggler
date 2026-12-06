@@ -73,7 +73,21 @@ pub fn parse(kind: ProviderKind, body: Value) -> Result<Vec<CloudModel>> {
                         .unwrap_or_default();
                 }
             }
-            ProviderKind::DeepSeek | ProviderKind::Custom => {}
+            ProviderKind::DeepSeek => {
+                details.context_size = entry["context_window"].as_u64().filter(|n| *n > 0);
+                // DeepSeek lists context in /models and documents Chat Completions
+                // tool support in https://api-docs.deepseek.com/quick_start/pricing/.
+                if matches!(
+                    id,
+                    "deepseek-flash"
+                        | "deepseek-v4-pro"
+                        | "deepseek-v4-flash"
+                        | "deepseek-v4-flash-vision-exp"
+                ) {
+                    details.tools_supported = Some(true);
+                }
+            }
+            ProviderKind::Custom => {}
         }
         models.push(CloudModel {
             id: id.into(),

@@ -326,8 +326,12 @@ In the model selector, select a model under **Cloud · ‹service›** and choos
 model**. This stops only the llama.cpp process owned by Straggler and frees its
 memory. Choose **On this computer → Use model** to return to local inference.
 Selection lasts for this app session; provider setup and visible models are saved.
-Chat defaults also apply to cloud models; unsupported generation parameters are omitted. Capabilities and context capacity
-appear only when the service declares them; missing capabilities remain unknown.
+Chat defaults also apply to cloud models; unsupported generation parameters are omitted.
+Capabilities and context capacity come from the service's model list and API
+documentation. DeepSeek tool calling is recognized for the Flash and V4 Pro
+models documented by DeepSeek. Choose **Refresh models** if an older cached
+DeepSeek model shows an unknown context. When tools are enabled with DeepSeek,
+the request can include reasoning from earlier replies by that provider.
 
 Before the first message to each service, **Continue** acknowledges that the chat
 history, applicable project instructions/files and included attachments leave this
@@ -501,7 +505,9 @@ permission expired, use **Change folder…** to link it again.
 
 With less than 64K context, or when the model's context is unknown, the folder
 stays linked and messages are sent without file tools or folder instructions.
-Increase the active context in **Model settings** or attach the file instead.
+For local models, increase the active context in **Model settings**. For API
+models, refresh the provider's model list or choose a model with a larger
+declared context. You can also attach the file directly.
 A `q8_0` K/V cache is recommended for file-tool work.
 
 **Edit files** starts off in a new chat. Choose **Ask first** to review changes

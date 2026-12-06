@@ -81,13 +81,13 @@ export function composeRequest(
   messages: Message[],
   systemPrompt: string,
   attachments: Attachment[],
-  includeReasoning = false,
+  reasoningProviderId?: string,
 ) {
   const turns: {
     role: 'system' | 'user' | 'assistant';
     content: string;
     reasoning_content?: string;
-  }[] = requestMessages(messages, includeReasoning);
+  }[] = requestMessages(messages, reasoningProviderId);
   const documents = attachments.filter((attachment) => !attachment.image);
   if (documents.length) {
     const blocks = attachmentBlocks(documents);

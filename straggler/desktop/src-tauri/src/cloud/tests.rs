@@ -99,6 +99,37 @@ impl HttpFixture {
                     ]},"finish_reason":"tool_calls"}]});
                     response_body = format!("data: {calls}\n\ndata: {{\"usage\":{{\"prompt_tokens\":100,\"completion_tokens\":50}}}}\n\ndata: [DONE]\n\n");
                 }
+                if headers.contains("X-Fixture-Provider-Tools")
+                    && body["tools"].is_array()
+                    && body["messages"]
+                        .as_array()
+                        .and_then(|messages| messages.last())
+                        .is_some_and(|last| last["role"] != "tool")
+                {
+                    let mut delta = json!({"tool_calls":[{"index":0,"id":"ReadCall1","type":"function",
+                        "function":{"name":"read_file","arguments":r#"{"path":"fixture.txt"}"#}}]});
+                    response_body.clear();
+                    match body["model"].as_str().unwrap() {
+                        "deepseek-flash" => delta["reasoning_content"] = json!("Tool reasoning"),
+                        "deepseek/deepseek-v4-pro" => {
+                            let first = json!({"choices":[{"delta":{"reasoning_details":[
+                                {"type":"reasoning.text","index":0,"id":"thought","text":"Read "}
+                            ]}}]});
+                            response_body = format!("data: {first}\n\n");
+                            delta["reasoning_details"] = json!([
+                                {"type":"reasoning.text","index":0,"text":"the file","signature":"fixture-signature"},
+                                {"type":"reasoning.encrypted","index":1,"id":"opaque","data":"fixture-opaque-data"}
+                            ]);
+                        }
+                        "mistral-large-latest" => {
+                            delta["tool_calls"][0]["function"]["arguments"] =
+                                json!({"path":"fixture.txt"});
+                        }
+                        _ => panic!("Unexpected provider fixture model"),
+                    }
+                    let event = json!({"choices":[{"delta":delta,"finish_reason":"tool_calls"}]});
+                    response_body.push_str(&format!("data: {event}\n\ndata: [DONE]\n\n"));
+                }
                 let body = response_body;
                 let wire = format!("HTTP/1.1 {status} fixture\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n{body}", body.len() + if headers.contains("X-Fixture-Hold") {1024} else {0});
                 let _ = socket.write_all(wire.as_bytes());
@@ -134,14 +165,18 @@ fn service(root: &std::path::Path, fixture: &HttpFixture) -> CloudService {
     CloudService::loopback_fixture(root.into(), Some(&fixture.base)).unwrap()
 }
 async fn configured(service: &CloudService, id: &str) -> Selection {
+    configured_model(service, id, "example").await
+}
+
+async fn configured_model(service: &CloudService, id: &str, model: &str) -> Selection {
     service
         .save_key(id, Some(Uuid::new_v4().to_string()))
         .await
         .unwrap();
-    service.show_models(id, vec!["example".into()]).unwrap();
+    service.show_models(id, vec![model.into()]).unwrap();
     Selection {
         provider_id: id.into(),
-        model_id: "example".into(),
+        model_id: model.into(),
     }
 }
 
@@ -334,6 +369,26 @@ async fn cloud_generation_reads_blocking_keychain_without_a_nested_runtime() {
         "Fixture keychain read failed."
     );
     assert_eq!(fixture.count(), count);
+}
+
+#[test]
+fn deepseek_catalog_requires_valid_context_and_only_recognizes_documented_tool_models() {
+    let models = models::parse(
+        ProviderKind::DeepSeek,
+        json!({"data":[
+            {"id":"deepseek-flash","context_window":"1048576"},
+            {"id":"deepseek-v4-pro","context_window":0},
+            {"id":"deepseek-v4-flash-vision-exp","context_window":1048576},
+            {"id":"deepseek-flash-preview","context_window":1048576,
+                "api_capabilities":{"anthropic_messages":{"tool_update":"addition-only"}}}
+        ]}),
+    )
+    .unwrap();
+    assert_eq!(models[0].details.context_size, None);
+    assert_eq!(models[1].details.context_size, None);
+    assert_eq!(models[2].details.context_size, Some(1048576));
+    assert_eq!(models[2].details.tools_supported, Some(true));
+    assert_eq!(models[3].details.tools_supported, None);
 }
 
 #[tokio::test]
@@ -617,6 +672,178 @@ async fn cloud_linked_files_require_per_provider_consent_and_preserve_the_recipi
     let imported = crate::conversation_import::parse(&exported.to_string()).unwrap();
     assert_eq!(imported.local_files, Some(true));
     assert_eq!(imported.local_file_providers, ["openrouter", "mistral"]);
+}
+
+#[tokio::test]
+async fn advertised_cloud_models_round_trip_linked_file_calls() {
+    use crate::file_tools::{Access, FileSettings};
+
+    for (provider, model, metadata) in [
+        (
+            "deepseek",
+            "deepseek-flash",
+            json!({"context_window":1048576}),
+        ),
+        (
+            "openrouter",
+            "deepseek/deepseek-v4-pro",
+            json!({"context_length":1048576,"supported_parameters":["tools","reasoning"]}),
+        ),
+        (
+            "mistral",
+            "mistral-large-latest",
+            json!({"max_context_length":262144,"capabilities":{"function_calling":true}}),
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let fixture = HttpFixture::new();
+        let runtime = runtime(root.path(), &fixture);
+        let mut entry = metadata;
+        entry["id"] = json!(model);
+        let models = json!({"data":[entry]}).to_string();
+        if provider == "deepseek" {
+            // An existing installation can have a cached list without context.
+            fixture.respond(200, "", &json!({"data":[{"id":model}]}).to_string());
+        } else {
+            fixture.respond(200, "", &models);
+        }
+        let selection = configured_model(&runtime.cloud, provider, model).await;
+        let mut active = runtime
+            .choose_cloud_model(selection.clone())
+            .unwrap()
+            .active
+            .unwrap();
+        if provider == "deepseek" {
+            assert_eq!(active.model.details.context_size, None);
+            fixture.respond(200, "", &models);
+            active = runtime
+                .cloud
+                .refresh(provider)
+                .await
+                .unwrap()
+                .active
+                .unwrap();
+        }
+        assert!(active.model.details.context_size.unwrap() >= 65_536);
+        assert_eq!(active.model.details.tools_supported, Some(true));
+
+        let chat = file_tool_chat(&runtime);
+        let folder = root.path().join("workspace");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("fixture.txt"), "Synthetic tool result").unwrap();
+        let grant = runtime
+            .connect_file_tools(chat.id, &folder)
+            .unwrap()
+            .grant_id;
+        runtime
+            .set_file_tool_preferences(
+                chat.id,
+                Some(grant),
+                FileSettings {
+                    read: true,
+                    edit: None,
+                    execute: false,
+                },
+            )
+            .unwrap();
+        let mut prefs = runtime.preferences.read().unwrap();
+        prefs
+            .cloud_notice_seen
+            .insert(provider.into(), active.base_url.clone());
+        runtime.preferences.save(&prefs).unwrap();
+        let turn = || {
+            let mut turn = request(selection.clone());
+            turn.conversation_id = Some(chat.id);
+            turn.file_tools = Some(Access::new(grant, None, false));
+            turn.messages.insert(
+                0,
+                ChatMessage {
+                    role: "assistant".into(),
+                    content: "Earlier answer".into(),
+                    reasoning_content: Some("Earlier reasoning".into()),
+                },
+            );
+            turn
+        };
+        let before = fixture.count();
+        assert!(runtime
+            .generate(turn(), |_| Ok(()))
+            .await
+            .unwrap_err()
+            .contains("linked-file notice"));
+        assert_eq!(fixture.count(), before);
+        prefs
+            .cloud_file_notice_seen
+            .insert(provider.into(), active.base_url);
+        runtime.preferences.save(&prefs).unwrap();
+        let finish = if provider == "mistral" {
+            "model_length"
+        } else {
+            "stop"
+        };
+        let reply = json!({"choices":[{"delta":{"content":"Answer"},"finish_reason":finish}]});
+        fixture.respond(
+            200,
+            "Content-Type: text/event-stream\r\nX-Fixture-Provider-Tools: true\r\n",
+            &format!("data: {reply}\n\ndata: [DONE]\n\n"),
+        );
+        let mut content = String::new();
+        assert_eq!(
+            runtime
+                .generate(turn(), |delta| {
+                    content.push_str(&delta.content);
+                    Ok(())
+                })
+                .await
+                .unwrap(),
+            if provider == "mistral" {
+                "length"
+            } else {
+                "complete"
+            }
+        );
+        assert_eq!(content, "Answer");
+        let records = fixture.requests.lock().unwrap();
+        assert_eq!(records.len(), before + 2);
+        let first = &records[before].1;
+        assert!(first["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["function"]["name"] == "read_file"));
+        let messages = records[before + 1].1["messages"].as_array().unwrap();
+        let assistant = &messages[messages.len() - 2];
+        let result = messages.last().unwrap();
+        assert_eq!(assistant["tool_calls"][0]["id"], "ReadCall1");
+        assert_eq!(result["tool_call_id"], "ReadCall1");
+        assert!(result["content"]
+            .as_str()
+            .unwrap()
+            .contains("Synthetic tool result"));
+        match provider {
+            "deepseek" => {
+                assert_eq!(messages[0]["reasoning_content"], "Earlier reasoning");
+                assert_eq!(assistant["reasoning_content"], "Tool reasoning");
+            }
+            "openrouter" => {
+                assert_eq!(
+                    assistant["reasoning_details"],
+                    json!([
+                        {"type":"reasoning.text","index":0,"id":"thought","text":"Read the file","signature":"fixture-signature"},
+                        {"type":"reasoning.encrypted","index":1,"id":"opaque","data":"fixture-opaque-data"},
+                    ])
+                );
+            }
+            "mistral" => {
+                assert_eq!(
+                    assistant["tool_calls"][0]["function"]["arguments"],
+                    r#"{"path":"fixture.txt"}"#
+                );
+                assert!(assistant.get("reasoning_details").is_none());
+            }
+            _ => unreachable!(),
+        }
+    }
 }
 
 #[tokio::test]
@@ -913,19 +1140,13 @@ async fn deepseek_tool_rounds_replay_all_reasoning_from_history() {
     runtime.web_search = crate::web_search::WebSearchService::with_provider(Arc::new(
         crate::web_search::providers::mock::MockProvider::default(),
     ));
-    let selection = configured(&runtime.cloud, "deepseek").await;
+    fixture.respond(
+        200,
+        "",
+        r#"{"data":[{"id":"deepseek-flash","context_window":1048576}]}"#,
+    );
+    let selection = configured_model(&runtime.cloud, "deepseek", "deepseek-flash").await;
     runtime.choose_cloud_model(selection.clone()).unwrap();
-    // Synthetic explicit metadata exercises the adapter; ID-only production lists stay unknown.
-    runtime
-        .cloud
-        .active
-        .lock()
-        .unwrap()
-        .as_mut()
-        .unwrap()
-        .model
-        .details
-        .tools_supported = Some(true);
     let mut prefs = runtime.preferences.read().unwrap();
     prefs
         .cloud_notice_seen

@@ -47,6 +47,7 @@ export type Scenario =
   | 'file-recovery'
   | 'cloud-ready'
   | 'cloud-unknown'
+  | 'cloud-deepseek-tools'
   | 'cloud-error'
   | 'cloud-cancel'
   | 'normal'
@@ -91,6 +92,7 @@ export const scenarios: Scenario[] = [
   'file-recovery',
   'cloud-ready',
   'cloud-unknown',
+  'cloud-deepseek-tools',
   'cloud-error',
   'cloud-cancel',
   'normal',

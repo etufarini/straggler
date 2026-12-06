@@ -78,6 +78,13 @@ test('unknown capabilities show Default and cancellation preserves cloud partial
   await page.goto('/?scenario=cloud-unknown');
   await expect(page.getByRole('button', { name: /Reasoning/ })).toContainText('Default');
   await expect(page.getByRole('button', { name: /Reasoning/ })).toBeDisabled();
+  const toolButton = page.getByRole('button', { name: 'Tools', exact: true });
+  await expect(toolButton).toContainText('Needs 64K');
+  await toolButton.click();
+  const tools = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await expect(tools.getByText(/current: unknown/)).toBeVisible();
+  await tools.getByRole('button', { name: 'Cloud models', exact: true }).click();
+  await expect(page.locator('.cloud-provider').filter({ hasText: 'DeepSeek' })).toBeVisible();
   await page.goto('/?scenario=cloud-cancel');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A question');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
@@ -90,6 +97,36 @@ test('unknown capabilities show Default and cancellation preserves cloud partial
   );
   expect(saved.messages[1].status).toBe('stopped');
   expect(saved.messages[1].content).toContain('cloud fixture');
+});
+
+test('DeepSeek file tools request linked-file consent and replay assistant reasoning', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=cloud-deepseek-tools');
+  const toolButton = page.getByRole('button', { name: 'Tools', exact: true });
+  await toolButton.click();
+  const tools = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await tools.getByRole('button', { name: 'Link folder…' }).click();
+  await expect(toolButton).toHaveAttribute('aria-pressed', 'true');
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  const send = page.getByRole('button', { name: 'Send message', exact: true });
+  await composer.fill('Read the linked file');
+  await send.click();
+  const notice = page.getByRole('dialog', { name: 'Send linked file contents to DeepSeek?' });
+  await expect(notice).toBeVisible();
+  expect(await requests(page)).toEqual([]);
+  await notice.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Copy response' })).toHaveCount(1);
+  await composer.fill('Continue reading');
+  await send.click();
+  await expect(page.getByRole('button', { name: 'Copy response' })).toHaveCount(2);
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('straggler-fixture-request')!),
+  );
+  expect(request.fileTools.grantId).toBeTruthy();
+  expect(request.messages).toContainEqual(
+    expect.objectContaining({ role: 'assistant', reasoning_content: 'Example reasoning text.' }),
+  );
 });
 
 test('temporary cloud chat declares its destination and keeps messages out of saved history', async ({

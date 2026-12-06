@@ -51,6 +51,7 @@ export function useContextEstimate(
   searchFiles: boolean,
   cloud: ActiveCloud | null,
   searchWeb: boolean,
+  reasoningProviderId: string | undefined,
 ) {
   const unavailable = !!chat.projectId && project?.id !== chat.projectId;
   const available = !unavailable && (!!cloud || server.phase === 'ready');
@@ -64,8 +65,6 @@ export function useContextEstimate(
     const messages = historyForDraft(chat.messages, rejectedUserId);
     return messages === chat.messages ? chat : { ...chat, messages };
   }, [chat, rejectedUserId]);
-  const includeReasoning =
-    searchWeb && cloud?.kind === 'deepseek' && details?.toolsSupported === true;
   const promptFor = useCallback(
     (conversation: Conversation) => {
       const history = historyForDraft(conversation.messages, rejectedUserId);
@@ -81,10 +80,10 @@ export function useContextEstimate(
         project,
         searchFiles ? [] : undefined,
         searchFiles ? [] : undefined,
-        includeReasoning,
+        reasoningProviderId,
       );
     },
-    [draft, rejectedUserId, defaultPrompt, project, searchFiles, includeReasoning],
+    [draft, rejectedUserId, defaultPrompt, project, searchFiles, reasoningProviderId],
   );
   const messages = unavailable ? [] : promptFor(draftChat);
   const key = JSON.stringify(messages);

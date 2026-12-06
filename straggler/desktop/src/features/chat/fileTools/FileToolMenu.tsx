@@ -82,6 +82,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
       : (preset ?? 'Read only');
   const current = fileToolContextWarning?.current;
   const context = current ? `${Math.floor(current / 1024)}K` : 'unknown';
+  const cloud = controller.cloud.active;
   const running = controller.server.runningSettings;
   const recommendCache =
     !controller.cloud.active &&
@@ -129,19 +130,32 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
             <div className="file-tool-status">
               <Info size={15} aria-hidden="true" />
               <p>
-                File tools need at least {minimumContext} context (current: {context}). Increase it
-                in{' '}
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => {
-                    close();
-                    controller.reviewSettings('model', 'context-size');
-                  }}
-                >
-                  Model settings
-                </button>
-                , or attach the file instead.
+                File tools need at least {minimumContext} context (current: {context}).{' '}
+                {cloud && current ? (
+                  'Choose an API model with a larger context window or attach the file instead.'
+                ) : (
+                  <>
+                    {cloud ? 'Refresh models in ' : 'Increase it in '}
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => {
+                        close();
+                        if (cloud) {
+                          controller.reviewSettings(
+                            'cloud',
+                            `cloud-provider-${cloud.selection.providerId}`,
+                          );
+                        } else {
+                          controller.reviewSettings('model', 'context-size');
+                        }
+                      }}
+                    >
+                      {cloud ? 'Cloud models' : 'Model settings'}
+                    </button>
+                    , or attach the file instead.
+                  </>
+                )}
               </p>
             </div>
           ) : (

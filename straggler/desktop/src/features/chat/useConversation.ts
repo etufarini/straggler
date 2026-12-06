@@ -201,6 +201,14 @@ export function useConversation(
     (contextSize ?? 0) < fileToolMinimumContext
       ? { minimum: fileToolMinimumContext, current: contextSize }
       : undefined;
+  const fileToolAccess =
+    fileToolContextWarning || fileToolUnavailable ? undefined : fileTools.getRequest();
+  const reasoningProviderId =
+    cloud?.kind === 'deepseek' &&
+    cloud.model.details.toolsSupported === true &&
+    (webSearchOn || !!fileToolAccess)
+      ? cloud.selection.providerId
+      : undefined;
   const fileToolBlock =
     chat.localFiles && webSearchOn
       ? linkedFilesWithoutSearch
@@ -364,8 +372,6 @@ export function useConversation(
       setContextError({ message: fileToolBlock, kind: 'other' });
       return;
     }
-    const fileToolAccess =
-      fileToolContextWarning || fileToolUnavailable ? undefined : fileTools.getRequest();
     if (
       cloud &&
       !compacted &&
@@ -455,8 +461,6 @@ export function useConversation(
     const imageAllowance =
       compacted && visionSupported ? estimateImageTokens(current.attachments) : 0;
     const inputLimit = contextSize ? contextSize - replyReserve - imageAllowance : null;
-    const includeReasoning =
-      cloud?.kind === 'deepseek' && useWebSearch && cloud.model.details.toolsSupported === true;
     const history = current.messages.slice(0, -1);
     let messages = assembleProjectRequest(
       current,
@@ -465,7 +469,7 @@ export function useConversation(
       project,
       undefined,
       undefined,
-      includeReasoning,
+      reasoningProviderId,
     );
     const query = replacement
       ? ([...history].reverse().find((message) => message.role === 'user')?.content ?? '')
@@ -505,7 +509,7 @@ export function useConversation(
             project,
             [],
             [],
-            includeReasoning,
+            reasoningProviderId,
           );
           const baseCount = await estimatePromptTokens(base);
           const budgets = passageBudgets(
@@ -536,7 +540,7 @@ export function useConversation(
               project,
               projectPassages,
               attachmentPassages,
-              includeReasoning,
+              reasoningProviderId,
             );
             const [resourceTokens, promptCount] = await Promise.all([
               estimateTextTokens(
@@ -926,8 +930,7 @@ export function useConversation(
     if (compactReason(target)) return;
     const draft = input;
     const revision = inputRevision.current;
-    const mayUseFolder =
-      !!continuation && !fileToolContextWarning && !fileToolUnavailable && !!fileTools.getRequest();
+    const mayUseFolder = !!continuation && !!fileToolAccess;
     if (cloud && !(await ensureCloudConsent(!!target.localFiles || mayUseFolder))) return;
     if (compactReason(target) || (continuation && revision !== inputRevision.current)) return;
     const original = structuredClone(chatRef.current);
@@ -1351,6 +1354,7 @@ export function useConversation(
     },
     resourceSearch,
     attachmentSearch,
+    reasoningProviderId,
     webSearchOn,
     setWebSearchOn,
     fileTools,

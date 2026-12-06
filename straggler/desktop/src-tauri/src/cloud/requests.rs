@@ -2,6 +2,74 @@ use super::{CloudDestination, ProviderKind};
 use crate::Result;
 use serde_json::{json, Value};
 
+// Keep OpenRouter's original reasoning blocks in this request only. Signed text
+// and opaque data are needed when replaying an assistant's tool calls.
+#[derive(Default)]
+pub(crate) struct OpenRouterReasoning {
+    blocks: Vec<Value>,
+    bytes: usize,
+}
+
+impl OpenRouterReasoning {
+    pub(crate) fn push(&mut self, event: &Value, event_bytes: usize) -> Result<()> {
+        let Some(blocks) = event["choices"][0]["delta"]["reasoning_details"].as_array() else {
+            return Ok(());
+        };
+        if blocks.is_empty() {
+            return Ok(());
+        }
+        self.bytes = self.bytes.saturating_add(event_bytes);
+        if self.bytes > 2 * 1024 * 1024 {
+            return Err(
+                "The cloud tool reasoning is too large to replay. Partial text was kept.".into(),
+            );
+        }
+        for block in blocks {
+            let field = match block["type"].as_str() {
+                Some("reasoning.text") => "text",
+                Some("reasoning.summary") => "summary",
+                Some("reasoning.encrypted") => {
+                    self.blocks.push(block.clone());
+                    continue;
+                }
+                _ => continue,
+            };
+            if let Some(previous) = self.blocks.last_mut().filter(|previous| {
+                previous["type"] == block["type"]
+                    && previous["index"] == block["index"]
+                    && (previous["id"].is_null()
+                        || block["id"].is_null()
+                        || previous["id"] == block["id"])
+                    && (previous["format"].is_null()
+                        || block["format"].is_null()
+                        || previous["format"] == block["format"])
+            }) {
+                if let Some(part) = block[field].as_str() {
+                    if let Value::String(text) = &mut previous[field] {
+                        text.push_str(part);
+                    } else {
+                        previous[field] = Value::String(part.into());
+                    }
+                }
+                for field in ["id", "format", "signature"] {
+                    if !block[field].is_null() {
+                        previous[field] = block[field].clone();
+                    }
+                }
+            } else {
+                self.blocks.push(block.clone());
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn append_to(&self, message: &mut Value) {
+        if !self.blocks.is_empty() {
+            message["reasoning_details"] = Value::Array(self.blocks.clone());
+        }
+    }
+}
+
 pub(crate) fn reasoning(
     body: &mut Value,
     destination: &CloudDestination,
