@@ -372,23 +372,55 @@ async fn cloud_generation_reads_blocking_keychain_without_a_nested_runtime() {
 }
 
 #[test]
-fn deepseek_catalog_requires_valid_context_and_only_recognizes_documented_tool_models() {
+fn deepseek_catalog_prefers_advertised_context_and_limits_fallback_to_documented_models() {
     let models = models::parse(
         ProviderKind::DeepSeek,
         json!({"data":[
-            {"id":"deepseek-flash","context_window":"1048576"},
+            {"id":"deepseek-flash","context_window":32768},
             {"id":"deepseek-v4-pro","context_window":0},
-            {"id":"deepseek-v4-flash-vision-exp","context_window":1048576},
-            {"id":"deepseek-flash-preview","context_window":1048576,
+            {"id":"deepseek-v4-flash-vision-exp","context_window":"invalid"},
+            {"id":"deepseek-flash-preview",
                 "api_capabilities":{"anthropic_messages":{"tool_update":"addition-only"}}}
         ]}),
     )
     .unwrap();
-    assert_eq!(models[0].details.context_size, None);
-    assert_eq!(models[1].details.context_size, None);
-    assert_eq!(models[2].details.context_size, Some(1048576));
+    assert_eq!(models[0].details.context_size, Some(32_768));
+    assert_eq!(models[1].details.context_size, Some(1_048_576));
+    assert_eq!(models[2].details.context_size, Some(1_048_576));
     assert_eq!(models[2].details.tools_supported, Some(true));
+    assert_eq!(models[3].details.context_size, None);
     assert_eq!(models[3].details.tools_supported, None);
+}
+
+#[tokio::test]
+async fn old_deepseek_catalog_can_be_used_without_refresh_or_rewriting_storage() {
+    let root = tempfile::tempdir().unwrap();
+    let fixture = HttpFixture::new();
+    let service = service(root.path(), &fixture);
+    fixture.respond(
+        200,
+        "",
+        r#"{"data":[{"id":"deepseek-v4-pro","object":"model","owned_by":"deepseek"}]}"#,
+    );
+    let selection = configured_model(&service, "deepseek", "deepseek-v4-pro").await;
+    service
+        .update(|providers| {
+            let deepseek = providers.iter_mut().find(|p| p.id == "deepseek").unwrap();
+            deepseek.models[0].details = models::unknown_details();
+            Ok(())
+        })
+        .unwrap();
+    let old_cache = fs::read(&service.path).unwrap();
+    let before = fixture.count();
+    let status = service.status().unwrap();
+    let listed = &status.providers[0].provider.models[0].details;
+    assert_eq!(listed.context_size, Some(1_048_576));
+    assert_eq!(listed.tools_supported, Some(true));
+    let chosen = service.choose(&selection).unwrap().model.details;
+    assert_eq!(chosen.context_size, Some(1_048_576));
+    assert_eq!(chosen.tools_supported, Some(true));
+    assert_eq!(fixture.count(), before);
+    assert_eq!(fs::read(&service.path).unwrap(), old_cache);
 }
 
 #[tokio::test]
@@ -682,7 +714,7 @@ async fn advertised_cloud_models_round_trip_linked_file_calls() {
         (
             "deepseek",
             "deepseek-flash",
-            json!({"context_window":1048576}),
+            json!({"object":"model","owned_by":"deepseek"}),
         ),
         (
             "openrouter",
@@ -702,8 +734,12 @@ async fn advertised_cloud_models_round_trip_linked_file_calls() {
         entry["id"] = json!(model);
         let models = json!({"data":[entry]}).to_string();
         if provider == "deepseek" {
-            // An existing installation can have a cached list without context.
-            fixture.respond(200, "", &json!({"data":[{"id":model}]}).to_string());
+            // A live positive value takes precedence until the active catalog is refreshed.
+            fixture.respond(
+                200,
+                "",
+                &json!({"data":[{"id":model,"context_window":32768}]}).to_string(),
+            );
         } else {
             fixture.respond(200, "", &models);
         }
@@ -714,7 +750,7 @@ async fn advertised_cloud_models_round_trip_linked_file_calls() {
             .active
             .unwrap();
         if provider == "deepseek" {
-            assert_eq!(active.model.details.context_size, None);
+            assert_eq!(active.model.details.context_size, Some(32_768));
             fixture.respond(200, "", &models);
             active = runtime
                 .cloud
@@ -723,6 +759,7 @@ async fn advertised_cloud_models_round_trip_linked_file_calls() {
                 .unwrap()
                 .active
                 .unwrap();
+            assert_eq!(active.model.details.context_size, Some(1_048_576));
         }
         assert!(active.model.details.context_size.unwrap() >= 65_536);
         assert_eq!(active.model.details.tools_supported, Some(true));

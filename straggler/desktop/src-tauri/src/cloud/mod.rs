@@ -223,12 +223,21 @@ impl CloudService {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(registry()),
             Err(_) => return Err("Couldn’t read cloud settings. The file was kept.".into()),
         };
-        let stored: Stored = serde_json::from_slice(&bytes)
+        let mut stored: Stored = serde_json::from_slice(&bytes)
             .map_err(|_| "Couldn’t read cloud settings. The file was kept.")?;
         if stored.version != 1 {
             return Err("Unsupported cloud settings version. The file was kept.".into());
         }
         self.validate(&stored.providers)?;
+        // Resolve older cached catalogs on read so users can keep their key
+        // and model selection without refreshing the service first.
+        for provider in &mut stored.providers {
+            if provider.kind == ProviderKind::DeepSeek {
+                for model in &mut provider.models {
+                    models::fill_documented_deepseek_details(&model.id, &mut model.details);
+                }
+            }
+        }
         Ok(stored.providers)
     }
     fn validate(&self, providers: &[Provider]) -> Result<()> {

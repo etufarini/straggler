@@ -328,10 +328,10 @@ memory. Choose **On this computer → Use model** to return to local inference.
 Selection lasts for this app session; provider setup and visible models are saved.
 Chat defaults also apply to cloud models; unsupported generation parameters are omitted.
 Capabilities and context capacity come from the service's model list and API
-documentation. DeepSeek tool calling is recognized for the Flash and V4 Pro
-models documented by DeepSeek. Choose **Refresh models** if an older cached
-DeepSeek model shows an unknown context. When tools are enabled with DeepSeek,
-the request can include reasoning from earlier replies by that provider.
+documentation. DeepSeek Flash and V4 Pro support tool calling. If the catalog
+omits their context size, Straggler uses DeepSeek's documented 1,048,576-token
+window, including for previously cached catalogs. When tools are enabled with
+DeepSeek, the request can include reasoning from earlier replies by that provider.
 
 Before the first message to each service, **Continue** acknowledges that the chat
 history, applicable project instructions/files and included attachments leave this

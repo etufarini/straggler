@@ -7,6 +7,19 @@ pub fn unknown_details() -> ServerDetails {
     ServerDetails::unknown(Uuid::nil())
 }
 
+pub(super) fn fill_documented_deepseek_details(id: &str, details: &mut ServerDetails) {
+    // /models can omit context_window. The official Chat Completions catalog
+    // documents tool calling and a 1M-token window for these models and aliases:
+    // https://api-docs.deepseek.com/quick_start/pricing/
+    if matches!(
+        id,
+        "deepseek-flash" | "deepseek-v4-pro" | "deepseek-v4-flash" | "deepseek-v4-flash-vision-exp"
+    ) {
+        details.context_size.get_or_insert(1_048_576);
+        details.tools_supported.get_or_insert(true);
+    }
+}
+
 pub fn parse(kind: ProviderKind, body: Value) -> Result<Vec<CloudModel>> {
     let entries = body
         .get("data")
@@ -75,17 +88,7 @@ pub fn parse(kind: ProviderKind, body: Value) -> Result<Vec<CloudModel>> {
             }
             ProviderKind::DeepSeek => {
                 details.context_size = entry["context_window"].as_u64().filter(|n| *n > 0);
-                // DeepSeek lists context in /models and documents Chat Completions
-                // tool support in https://api-docs.deepseek.com/quick_start/pricing/.
-                if matches!(
-                    id,
-                    "deepseek-flash"
-                        | "deepseek-v4-pro"
-                        | "deepseek-v4-flash"
-                        | "deepseek-v4-flash-vision-exp"
-                ) {
-                    details.tools_supported = Some(true);
-                }
+                fill_documented_deepseek_details(id, &mut details);
             }
             ProviderKind::Custom => {}
         }
