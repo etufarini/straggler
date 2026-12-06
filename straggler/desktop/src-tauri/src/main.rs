@@ -775,6 +775,9 @@ async fn generate(
                 app.emit(event.name, &event.payload)
                     .map_err(|e| e.to_string())?;
             }
+            if delta.replace_content {
+                content.clear();
+            }
             content.push_str(&delta.content);
             reasoning.push_str(&delta.reasoning);
             on_delta.send(delta).map_err(|e| e.to_string())

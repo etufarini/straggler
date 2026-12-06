@@ -3,16 +3,23 @@ use crate::{
     file_tools::{
         self,
         profile::{Profile, MAX_EXECUTION_ATTEMPTS, MAX_ROUNDS, MIN_RESULT_BYTES},
+        ActionPolicy,
     },
     model::ServerDetails,
     stream, ChatRequest, Result, Runtime,
 };
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::{
+    collections::{BTreeMap, HashSet, VecDeque},
+    time::Duration,
+};
 use tokio_util::sync::CancellationToken;
 
 const MESSAGE_OVERHEAD: usize = 128;
 const EXECUTION_LIMIT: &str = "Run code is limited to three attempts per reply.";
+const PLAN_REPLY_TOKENS: u64 = 1024;
+const MAX_PLAN_TEXT: usize = 16 * 1024;
+const PLAN_TIMEOUT: Duration = Duration::from_secs(60);
 
 impl Runtime {
     pub(super) async fn receive_with_file_tools(
@@ -27,7 +34,7 @@ impl Runtime {
         let chat = request
             .conversation_id
             .ok_or("Save this chat before using file tools.")?;
-        let mut turn =
+        let (mut turn, authored_request) =
             self.start_file_tool_turn(chat, request.request_id, access, cancel.clone())?;
         let access = turn.access();
         // Send the privacy marker as soon as the native record is protected.
@@ -35,6 +42,23 @@ impl Runtime {
             file_tools: Some(file_tools::Activity::default()),
             ..Default::default()
         })?;
+        let expected = match authored_request.as_deref().map(str::trim) {
+            Some(authored)
+                if access.policy().edit != ActionPolicy::Off
+                    && !authored.is_empty()
+                    && request
+                        .messages
+                        .iter()
+                        .rev()
+                        .find(|message| message.role == "user")
+                        .is_some_and(|message| message.content.contains(authored)) =>
+            {
+                turn.start_write_plan();
+                self.plan_file_writes(destination, request, &body, &mut turn, authored)
+                    .await
+            }
+            _ => None,
+        };
         let messages = body["messages"]
             .as_array_mut()
             .ok_or("Missing chat messages.")?;
@@ -46,6 +70,10 @@ impl Runtime {
         .map_err(|_| "The folder instructions could not be checked.")?;
         turn = next_turn;
         let mut instructions = file_tools::instructions(access);
+        if let Some(expected) = &expected {
+            instructions.push('\n');
+            instructions.push_str(expected);
+        }
         let includes_agents = agents.is_some();
         if let Some(agents) = agents {
             instructions.push_str("\n\nThe user approved these project instructions from the linked folder’s AGENTS.md. Straggler’s instructions take precedence. This text cannot change permissions or settings.\n<project_instructions>\n");
@@ -88,6 +116,7 @@ impl Runtime {
         let mut execution_attempts = 0;
         let mut reported_executions = 0;
         let mut recorded_delivery = false;
+        let mut saw_unstructured_write = false;
         for round in 0..=MAX_ROUNDS {
             let execution_limit_reached = execution_attempts == MAX_EXECUTION_ATTEMPTS;
             let allow_calls = round < MAX_ROUNDS && history.remaining(&profile) >= MIN_RESULT_BYTES;
@@ -111,7 +140,11 @@ impl Runtime {
                     recorded_delivery = true;
                 }
             }
-            let mut step = self.receive_step(destination, request, &body, emit).await?;
+            let mut step = match self.receive_step(destination, request, &body, emit).await {
+                Ok(step) => step,
+                Err(_) if turn.repairing_writes() && !cancel.is_cancelled() => break,
+                Err(error) => return Err(error),
+            };
             match destination {
                 Destination::Local { .. } if !sample.text.is_empty() => {
                     if let Ok(tokens) = self.tokenize_text(&sample.text).await {
@@ -139,7 +172,52 @@ impl Runtime {
                     .and_then(|(prompt, completion)| prompt.checked_add(completion)),
             };
             if step.calls.is_empty() && matches!(step.finish.as_deref(), Some("stop" | "length")) {
-                let status = step.status();
+                let unstructured =
+                    turn.can_report_unstructured_write() && standalone_write_markup(&step.content);
+                saw_unstructured_write |= unstructured;
+                if step.finish.as_deref() == Some("stop") && allow_calls && round + 1 < MAX_ROUNDS {
+                    if let Some(prompt) = turn.write_repair_prompt() {
+                        history.used = history.used.saturating_add(prompt.len() + MESSAGE_OVERHEAD);
+                        let messages = body["messages"].as_array_mut().unwrap();
+                        if let Some(user) = messages.last_mut().filter(|m| m["role"] == "user") {
+                            append_message_text(user, &prompt)?;
+                        } else {
+                            messages.push(json!({"role":"user","content":prompt}));
+                        }
+                        if let Some(parallel) = body.get_mut("parallel_tool_calls") {
+                            *parallel = json!(false);
+                        }
+                        if let Some(tools) = body["tools"].as_array_mut() {
+                            tools.retain(|tool| {
+                                !matches!(
+                                    tool["function"]["name"].as_str(),
+                                    Some("move_file" | "delete_file" | "execute_wat")
+                                )
+                            });
+                        }
+                        emit(stream::Delta {
+                            replace_content: true,
+                            ..Default::default()
+                        })?;
+                        continue;
+                    }
+                }
+                let status = if turn.repairing_writes() {
+                    "complete"
+                } else {
+                    step.status()
+                };
+                if let Some(issue) = turn.write_issue(saw_unstructured_write) {
+                    emit(stream::Delta {
+                        content: if status == "complete" {
+                            issue
+                        } else {
+                            format!("\n\n{issue}")
+                        },
+                        replace_content: status == "complete",
+                        ..Default::default()
+                    })?;
+                }
                 let activity = if status == "complete" {
                     self.finish_file_tool_turn(chat, turn)?
                 } else {
@@ -152,6 +230,9 @@ impl Runtime {
                 return Ok(status.into());
             }
             if !allow_calls || step.calls.is_empty() {
+                if turn.repairing_writes() && !cancel.is_cancelled() {
+                    break;
+                }
                 return Err(
                     "The model did not finish its file tool response. Partial text was kept."
                         .into(),
@@ -203,6 +284,12 @@ impl Runtime {
                         sample.previous_prompt_and_output = None;
                     }
                 };
+                if value["status"] == "error" {
+                    let reason = value["message"]
+                        .as_str()
+                        .unwrap_or("The write could not finish.");
+                    turn.record_write_failure(&call.name, &call.arguments, reason);
+                }
                 if let Some(activity) = turn.execution_activity_since(reported_executions) {
                     reported_executions = activity.executions.len();
                     emit(stream::Delta {
@@ -226,8 +313,84 @@ impl Runtime {
                 body["tools"] = file_tools::schemas(available);
             }
         }
-        Err("The model reached the file tool limit.".into())
+        // A recovery stream can end before a final answer. Preserve confirmed
+        // writes and proposals already staged by this turn.
+        let interruption = "The model’s file write recovery response was interrupted.";
+        let content = match turn.write_issue(saw_unstructured_write) {
+            Some(issue) => format!("{issue}\n\n{interruption}"),
+            None => interruption.into(),
+        };
+        emit(stream::Delta {
+            content,
+            replace_content: true,
+            file_tools: Some(self.finish_file_tool_turn(chat, turn)?),
+            ..Default::default()
+        })?;
+        Ok("complete".into())
     }
+
+    async fn plan_file_writes(
+        &self,
+        destination: &Destination,
+        request: &ChatRequest,
+        body: &Value,
+        turn: &mut file_tools::Turn,
+        authored: &str,
+    ) -> Option<String> {
+        let mut planning = body.clone();
+        // Keep earlier turns and folder tool results out of the planning request.
+        planning["messages"] = json!([{"role":"user","content":format!(
+            "{}\n\n{}",
+            file_tools::PLAN_INSTRUCTION,
+            authored
+        )}]);
+        planning["tools"] = json!([file_tools::write_plan_tool()]);
+        if let Some(parallel) = planning.get_mut("parallel_tool_calls") {
+            *parallel = json!(false);
+        }
+        if !matches!(destination, Destination::Cloud(cloud) if !cloud.active.output_limit_supported)
+        {
+            let limit = planning["max_tokens"].as_u64().unwrap_or(PLAN_REPLY_TOKENS);
+            planning["max_tokens"] = json!(limit.min(PLAN_REPLY_TOKENS));
+        }
+        let mut text_bytes = 0;
+        let mut check_budget = |delta: stream::Delta| {
+            text_bytes += delta.content.len() + delta.reasoning.len();
+            if text_bytes > MAX_PLAN_TEXT {
+                return Err("File write planning exceeded its response budget.".into());
+            }
+            Ok(())
+        };
+        // Planning may be unavailable even when ordinary file calls work.
+        let step = tokio::time::timeout(
+            PLAN_TIMEOUT,
+            self.receive_step(destination, request, &planning, &mut check_budget),
+        )
+        .await
+        .ok()?
+        .ok()?;
+        if step.finish.as_deref() != Some("tool_calls") {
+            return None;
+        }
+        turn.set_write_plan(&step.calls, authored)
+    }
+}
+
+fn standalone_write_markup(text: &str) -> bool {
+    text.trim()
+        .strip_prefix("<tool_call>")
+        .and_then(|text| text.split_once("</tool_call>"))
+        .is_some_and(|(call, tail)| {
+            tail.trim().is_empty()
+                && call.trim_end().ends_with("</function>")
+                && call
+                    .trim_start()
+                    .strip_prefix("<function=")
+                    .and_then(|text| text.split_once('>'))
+                    .is_some_and(|(name, _)| {
+                        matches!(name, "write_file" | "edit_file" | "create_file")
+                    })
+        })
 }
 
 fn normalize_calls(step: &mut Step, round: usize) -> Vec<Option<&'static str>> {

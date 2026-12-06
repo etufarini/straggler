@@ -219,16 +219,21 @@ impl History {
         self.write(conversation, false)
     }
 
-    pub(crate) fn mark_local_files(&self, id: Uuid) -> Result<()> {
+    pub(crate) fn mark_local_files(&self, id: Uuid) -> Result<Option<String>> {
         let _guard = self.writer.lock().map_err(|error| error.to_string())?;
         self.recover()?;
         let mut conversation = self.read_one(id)?;
-        if conversation.local_files {
-            return Ok(());
+        if !conversation.local_files {
+            self.ensure_writable(&conversation)?;
+            conversation.local_files = true;
+            self.write(&conversation, false)?;
         }
-        self.ensure_writable(&conversation)?;
-        conversation.local_files = true;
-        self.write(&conversation, false)
+        Ok(conversation
+            .messages
+            .into_iter()
+            .rev()
+            .find(|message| message.role == "user")
+            .map(|message| message.content))
     }
 
     pub(crate) fn mark_local_file_provider(&self, id: Uuid, provider: &str) -> Result<Vec<String>> {

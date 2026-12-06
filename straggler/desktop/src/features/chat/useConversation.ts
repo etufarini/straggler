@@ -641,7 +641,7 @@ export function useConversation(
     }
     onDelta.onmessage = (delta) => {
       if (requestRef.current !== requestId) return;
-      assistant.content += delta.content;
+      assistant.content = delta.replaceContent ? delta.content : assistant.content + delta.content;
       assistant.reasoning += delta.reasoning;
       if (delta.sources) assistant.sources = delta.sources;
       if (delta.webSearch) assistant.webSearch = delta.webSearch;

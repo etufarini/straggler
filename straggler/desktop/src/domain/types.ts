@@ -172,6 +172,7 @@ export interface Conversation {
   ownSystemPrompt?: string | null;
 }
 export interface Delta {
+  replaceContent?: boolean;
   fileTools?: FileToolActivity;
   localFileProviders?: string[];
   sources?: WebSource[];

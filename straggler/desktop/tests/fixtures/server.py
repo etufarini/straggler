@@ -98,10 +98,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        with open(os.environ['TEST_REQUEST'], 'w') as record:
-            json.dump(request, record)
-        with open(os.environ['TEST_REQUEST'] + '.turns', 'a') as record:
-            record.write(json.dumps(request) + '\n')
+        planning = any(tool.get('function', {}).get('name') == 'plan_file_writes'
+                       for tool in request.get('tools', []))
+        if not planning:
+            with open(os.environ['TEST_REQUEST'], 'w') as record:
+                json.dump(request, record)
+            with open(os.environ['TEST_REQUEST'] + '.turns', 'a') as record:
+                record.write(json.dumps(request) + '\n')
         # Failed assistant turns are omitted, so consecutive user turns can be
         # merged. Fixture control words belong to the final user paragraph.
         content = request['messages'][-1]['content']
@@ -153,18 +156,33 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         try:
             tool_count = sum(message['role'] == 'tool' for message in request['messages'])
-            file_tools = os.environ.get('TEST_FILE_TOOLS')
+            file_tools = json.loads(os.environ.get('TEST_FILE_TOOLS', 'null'))
             web_final_round = os.environ.get('TEST_WEB_FINAL_ROUND')
+            if planning:
+                writes = file_tools.get('plan', []) if isinstance(file_tools, dict) else []
+                fragments = [{'index': 0, 'id': 'fixture_plan', 'type': 'function',
+                              'function': {'name': 'plan_file_writes',
+                                           'arguments': json.dumps({'writes': writes})}}]
+                self.send_tool_fragments(fragments, 'tool_calls')
+                return
             if request.get('tools') and file_tools:
-                actions = json.loads(file_tools)
+                actions = file_tools['actions'] if isinstance(file_tools, dict) else file_tools
                 round_index = sum(bool(message.get('tool_calls')) for message in request['messages'])
+                round_index += any(
+                    message.get('role') == 'user'
+                    and 'Straggler is finishing incomplete file writes.' in message.get('content', '')
+                    for message in request['messages']
+                )
                 if round_index < len(actions):
                     action = actions[round_index]
                     if isinstance(action, list):
                         name, arguments, finish = action
                         action = {'calls': [[name, arguments]], 'finish': finish}
                     fragments = []
-                    for index, (name, arguments) in enumerate(action['calls']):
+                    if 'content' in action:
+                        event = {'choices': [{'delta': {'content': action['content']}}]}
+                        self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+                    for index, (name, arguments) in enumerate(action.get('calls', [])):
                         if not isinstance(arguments, str):
                             arguments = json.dumps(arguments)
                         middle = len(arguments) // 2
