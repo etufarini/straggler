@@ -27,6 +27,7 @@ export function createCloudFixture(scenario: string, stopLocal: () => void) {
       keyError: null,
     }));
   let active: ActiveCloud | null = null;
+  const deepseekTools = scenario === 'cloud-deepseek-tools';
   function listed(provider: CloudProvider) {
     return [
       {
@@ -34,9 +35,12 @@ export function createCloudFixture(scenario: string, stopLocal: () => void) {
         name: 'Example cloud model',
         details: {
           runId: '00000000-0000-0000-0000-000000000000',
-          contextSize: provider.kind === 'deepseek' ? null : 8192,
+          contextSize: provider.kind === 'deepseek' ? (deepseekTools ? 1048576 : null) : 8192,
           visionSupported: provider.kind === 'openrouter' ? true : null,
-          toolsSupported: provider.kind === 'openrouter' ? true : null,
+          toolsSupported:
+            provider.kind === 'openrouter' || (provider.kind === 'deepseek' && deepseekTools)
+              ? true
+              : null,
           reasoningSupported: provider.kind === 'openrouter' ? true : null,
           systemRoleSupported: null,
           effortLevels: provider.kind === 'openrouter' ? ['low', 'medium', 'high'] : [],
@@ -63,7 +67,7 @@ export function createCloudFixture(scenario: string, stopLocal: () => void) {
     };
   }
   if (scenario.startsWith('cloud-')) {
-    const provider = providers[scenario === 'cloud-unknown' ? 0 : 1];
+    const provider = providers[scenario === 'cloud-unknown' || deepseekTools ? 0 : 1];
     provider.saved = true;
     provider.models = listed(provider);
     provider.shown = provider.models.map((model) => model.id);

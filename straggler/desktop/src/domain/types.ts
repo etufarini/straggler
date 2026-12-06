@@ -249,26 +249,30 @@ export function newConversation(): Conversation {
     messages: [],
   };
 }
-export function requestMessages(messages: Message[], includeReasoning = false) {
+export function requestMessages(messages: Message[], reasoningProviderId?: string) {
   // Empty or failed assistant placeholders must not become chat template input.
   const result: { role: Message['role']; content: string; reasoning_content?: string }[] = [];
   for (const message of messages) {
     if (!message.content.trim() || (message.role === 'assistant' && message.status === 'error'))
       continue;
+    const reasoning =
+      reasoningProviderId &&
+      message.role === 'assistant' &&
+      message.cloud?.providerId === reasoningProviderId
+        ? message.reasoning
+        : undefined;
     const previous = result[result.length - 1];
     if (previous?.role === message.role) {
       previous.content += `\n\n${message.content}`;
-      if (includeReasoning && message.role === 'assistant')
-        previous.reasoning_content = [previous.reasoning_content, message.reasoning]
+      if (reasoning)
+        previous.reasoning_content = [previous.reasoning_content, reasoning]
           .filter(Boolean)
           .join('\n\n');
     } else
       result.push({
         role: message.role,
         content: message.content,
-        ...(includeReasoning && message.role === 'assistant'
-          ? { reasoning_content: message.reasoning }
-          : {}),
+        ...(reasoning && { reasoning_content: reasoning }),
       });
   }
   return result;

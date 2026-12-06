@@ -164,7 +164,7 @@ export function assembleProjectRequest(
   project?: Project,
   passages?: ProjectPassage[],
   attachmentPassages?: ProjectPassage[],
-  includeReasoning = false,
+  reasoningProviderId?: string,
 ) {
   const systemPrompt = resolveProjectSystemPrompt(conversation, settings, project);
   const prefix =
@@ -176,7 +176,7 @@ export function assembleProjectRequest(
     withoutRejectedPartialExchanges(retained),
     prefix,
     attachmentPassages === undefined ? (conversation.attachments ?? []) : [],
-    includeReasoning,
+    reasoningProviderId,
   );
   if (conversation.summary && retained !== messages) {
     const quoted = conversation.summary.text

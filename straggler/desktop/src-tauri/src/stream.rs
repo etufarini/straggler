@@ -333,6 +333,7 @@ impl ToolCalls {
         event: &Value,
         argument_limit: usize,
         recover_invalid: bool,
+        accept_object_arguments: bool,
     ) -> Result<()> {
         if let Some(calls) = event["choices"][0]["delta"]["tool_calls"].as_array() {
             for call in calls {
@@ -347,16 +348,26 @@ impl ToolCalls {
                 }
                 let available =
                     argument_limit.saturating_sub(argument_bytes) + current.arguments.len();
+                let arguments = &call["function"]["arguments"];
+                // Mistral's Chat Completions stream accepts an object as well
+                // as string fragments. Apply the same size limit to either form.
+                let object_arguments;
+                let arguments = if accept_object_arguments && arguments.is_object() {
+                    object_arguments = arguments.to_string();
+                    Some(object_arguments.as_str())
+                } else {
+                    arguments.as_str()
+                };
                 for (target, value, limit) in [
-                    (&mut current.id, &call["id"], 16 * 1024),
-                    (&mut current.name, &call["function"]["name"], 16 * 1024),
+                    (&mut current.id, call["id"].as_str(), 16 * 1024),
                     (
-                        &mut current.arguments,
-                        &call["function"]["arguments"],
-                        available,
+                        &mut current.name,
+                        call["function"]["name"].as_str(),
+                        16 * 1024,
                     ),
+                    (&mut current.arguments, arguments, available),
                 ] {
-                    if let Some(fragment) = value.as_str() {
+                    if let Some(fragment) = value {
                         if target.len() + fragment.len() > limit {
                             if !recover_invalid {
                                 return Err("The model tool request is too large.".into());

@@ -12,6 +12,7 @@ struct Step {
     calls: Vec<stream::ToolCall>,
     content: String,
     reasoning: String,
+    openrouter_reasoning: crate::cloud::requests::OpenRouterReasoning,
     usage: Option<(usize, usize)>,
 }
 
@@ -489,6 +490,14 @@ impl Runtime {
         emit: &mut impl FnMut(stream::Delta) -> Result<()>,
     ) -> Result<Step> {
         let mut calls = stream::ToolCalls::default();
+        let provider = match destination {
+            Destination::Cloud(cloud) => Some(cloud.active.kind),
+            Destination::Local { .. } => None,
+        };
+        let mistral = provider == Some(crate::cloud::ProviderKind::Mistral);
+        let keep_openrouter_reasoning =
+            provider == Some(crate::cloud::ProviderKind::OpenRouter) && body.get("tools").is_some();
+        let mut openrouter_reasoning = crate::cloud::requests::OpenRouterReasoning::default();
         let argument_limit = if body["tools"].as_array().is_some_and(|tools| {
             tools.iter().any(|tool| {
                 matches!(
@@ -546,12 +555,27 @@ impl Runtime {
                 }
             })?)? {
                 if data == "[DONE]" {
-                    return Ok(Step::new(finish, calls, content, reasoning, usage));
+                    return Ok(Step::new(
+                        finish,
+                        calls,
+                        content,
+                        reasoning,
+                        openrouter_reasoning,
+                        usage,
+                    ));
                 }
                 let event: Value = serde_json::from_str(&data).map_err(|_| {
                     "The model returned an invalid response stream. Partial text was kept."
                 })?;
-                calls.push(&event, argument_limit, request.file_tools.is_some())?;
+                calls.push(
+                    &event,
+                    argument_limit,
+                    request.file_tools.is_some(),
+                    mistral,
+                )?;
+                if keep_openrouter_reasoning {
+                    openrouter_reasoning.push(&event, data.len())?;
+                }
                 if let Some(counts) = event["usage"]["prompt_tokens"]
                     .as_u64()
                     .zip(event["usage"]["completion_tokens"].as_u64())
@@ -570,13 +594,19 @@ impl Runtime {
                 {
                     emit(delta)?;
                 }
-                if reason.is_some() {
-                    finish = reason;
+                if let Some(reason) = reason {
+                    finish = Some(if mistral && reason == "model_length" {
+                        "length".into()
+                    } else {
+                        reason
+                    });
                 }
             }
         }
         match finish {
-            Some(_) => Ok(Step::new(finish, calls, content, reasoning, usage)),
+            Some(_) => Ok(Step::new(
+                finish, calls, content, reasoning, openrouter_reasoning, usage,
+            )),
             None => Err(match destination {
                 Destination::Local { .. } => "The response ended unexpectedly. Partial text was kept; check the server log.",
                 Destination::Cloud(_) => "The cloud response ended unexpectedly. Partial text was kept; check your connection and try again.",
@@ -739,6 +769,7 @@ impl Step {
         calls: stream::ToolCalls,
         content: String,
         reasoning: String,
+        openrouter_reasoning: crate::cloud::requests::OpenRouterReasoning,
         usage: Option<(usize, usize)>,
     ) -> Self {
         Self {
@@ -746,6 +777,7 @@ impl Step {
             calls: calls.finish(),
             content,
             reasoning,
+            openrouter_reasoning,
             usage,
         }
     }
@@ -774,9 +806,11 @@ impl Step {
         let calls: Vec<_> = self.calls.iter().zip(&ids).map(|(call, id)| json!({
             "id":id, "type":"function", "function":{"name":call.name,"arguments":call.arguments}
         })).collect();
-        messages.push(json!({
+        let mut message = json!({
             "role":"assistant", "content":self.content, "reasoning_content":self.reasoning, "tool_calls":calls
-        }));
+        });
+        self.openrouter_reasoning.append_to(&mut message);
+        messages.push(message);
         ids
     }
 }
