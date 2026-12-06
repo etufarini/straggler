@@ -1719,6 +1719,17 @@ fn tool_results(body: &serde_json::Value) -> Vec<(&str, String)> {
         .collect()
 }
 
+fn tool_description<'a>(body: &'a serde_json::Value, name: &str) -> &'a str {
+    body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["function"]["name"] == name)
+        .unwrap()["function"]["description"]
+        .as_str()
+        .unwrap()
+}
+
 #[tokio::test]
 async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
     use serde_json::{json, Value};
@@ -1781,7 +1792,12 @@ async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
     assert_eq!(read["start_line"], 2);
     assert_eq!(read["end_line"], 2);
     assert_eq!(read["total_lines"], 3);
+    assert_eq!(read["next_line"], Value::Null);
     assert_eq!(read["partial_line"], true);
+    let description = tool_description(&body, "read_file");
+    assert!(description.contains("Continue at next_line only if it advances."));
+    assert!(description.contains("A null next_line ends the requested range."));
+    assert!(description.contains("lines 1 through total_lines and no page has partial_line set"));
     let text = read["text"].as_str().unwrap();
     assert_eq!(text, format!("{} […]\n", "é".repeat(2000)));
     assert_eq!(read["bytes"], text.len());
@@ -1977,6 +1993,9 @@ async fn file_tool_find_caps_results_and_keeps_paths_within_the_supported_depth(
         json!([format!("{allowed_depth}edge.txt")])
     );
     assert_eq!(results[1]["truncated"], true);
+    for tool in ["list_files", "find_files", "search_files"] {
+        assert!(tool_description(&body, tool).contains("If truncated is true, narrow"));
+    }
     for result in &results[2..] {
         assert_eq!(result["status"], "error");
     }
@@ -2090,7 +2109,11 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
                     {"old_text":"missing","new_text":"discard"}
                 ]}],
                 ["edit_file", {"path":".github/workflows/ci.yml","old_text":"old","new_text":"new"}],
-                ["move_file", {"from":"source.txt","to":"out/archive/destination.txt"}]
+                ["move_file", {"from":"source.txt","to":"out/archive/destination.txt"}],
+                ["edit_file", {"path":".review.txt","edits":[
+                    {"old_text":"first","new_text":"one"},
+                    {"old_text":"last","new_text":"two"}
+                ]}]
             ],
             "finish":"tool_calls"
         },
@@ -2099,6 +2122,10 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
                 ["delete_file", {"path":"trash me.txt"}],
                 ["delete_file", {"path":"nonempty"}],
                 ["write_file", {"path":"new/summaries/today.txt","text":"today\n"}],
+                ["edit_file", {"path":"multi.txt","edits":[
+                    {"old_text":"alpha","new_text":"beta"},
+                    {"old_text":"beta","new_text":"gamma"}
+                ]}],
                 ["edit_file", {"path":"notes.txt","old_text":"replacement","new_text":"duplicate"}]
             ],
             "finish":"tool_calls"
@@ -2117,6 +2144,8 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, text).unwrap();
     }
+    let large_review = format!("first\n{}\nlast\n", "x".repeat(13 * 1024));
+    fs::write(folder.join(".review.txt"), &large_review).unwrap();
 
     let mut turn = file_tool_request(chat, grant, "Work on synthetic files");
     let message = turn.request_id;
@@ -2145,10 +2174,17 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
         "complete"
     );
     let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
-    let statuses: Vec<Value> = tool_results(&body)
+    let instruction = body["messages"][0]["content"].as_str().unwrap();
+    assert!(instruction.contains("Each path allows only one file change per message."));
+    assert!(instruction.contains("select Apply or Discard before sending another message"));
+    assert!(instruction.contains("must fit a 24 KiB preview"));
+    assert!(tool_description(&body, "edit_file")
+        .contains("Group multiple replacements for the same file in one ordered edits list."));
+    let results: Vec<Value> = tool_results(&body)
         .iter()
-        .map(|(_, text)| serde_json::from_str::<Value>(text).unwrap()["status"].clone())
+        .map(|(_, text)| serde_json::from_str(text).unwrap())
         .collect();
+    let statuses: Vec<_> = results.iter().map(|result| &result["status"]).collect();
     assert_eq!(
         statuses,
         [
@@ -2158,19 +2194,33 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
             "error",
             "pending_review",
             "applied",
+            "error",
             "pending_review",
             "error",
+            "applied",
             "applied",
             "error"
         ]
     );
+    assert!(results[6]["message"]
+        .as_str()
+        .unwrap()
+        .contains("preview is too large"));
+    assert_eq!(
+        fs::read_to_string(folder.join(".review.txt")).unwrap(),
+        large_review
+    );
+    assert!(results.last().unwrap()["message"]
+        .as_str()
+        .unwrap()
+        .contains("A further change to this path requires a new user message."));
     assert_eq!(
         fs::read_to_string(folder.join("notes.txt")).unwrap(),
         "replacement\n"
     );
     assert_eq!(
         fs::read_to_string(folder.join("multi.txt")).unwrap(),
-        "alpha\n"
+        "gamma\n"
     );
     assert_eq!(
         fs::read_to_string(folder.join(".github/workflows/ci.yml")).unwrap(),
@@ -2207,7 +2257,7 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
             .unwrap()
             .changes
             .len(),
-        5
+        6
     );
     let restored = runtime
         .undo_file_tool_change(chat, grant, UndoChoice::Restore { id: message })
@@ -2217,6 +2267,10 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
     assert_eq!(
         fs::read_to_string(folder.join("notes.txt")).unwrap(),
         "original\n"
+    );
+    assert_eq!(
+        fs::read_to_string(folder.join("multi.txt")).unwrap(),
+        "alpha\n"
     );
     assert_eq!(
         fs::read_to_string(folder.join(".github/workflows/ci.yml")).unwrap(),
@@ -2573,6 +2627,11 @@ async fn run_code_limits_attempts_including_invalid_calls() {
     assert_eq!(error, "Run code is limited to three attempts per reply.");
     assert_eq!(executions, 1);
 
+    let turns = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
+    let first_request: Value = serde_json::from_str(turns.lines().next().unwrap()).unwrap();
+    let description = tool_description(&first_request, "execute_wat");
+    assert!(description.contains("3 attempts per reply, including invalid calls and failed runs"));
+    assert!(description.contains("For HTML, this tool can only inspect source text."));
     let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
     let tools: Vec<&str> = body["tools"]
         .as_array()
