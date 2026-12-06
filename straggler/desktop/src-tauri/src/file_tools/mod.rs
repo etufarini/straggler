@@ -11,6 +11,7 @@ mod recovery;
 pub use recovery::RecoveryList;
 mod remembered;
 mod trash;
+mod write_plan;
 
 use crate::{history::Conversation, Result, Runtime};
 use folder::{join_relative, Entry, Folder, Kind, Version, Walk};
@@ -33,6 +34,7 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+pub(crate) use write_plan::{tool as write_plan_tool, PLAN_INSTRUCTION};
 
 const MAX_GRANTS: usize = 32;
 const MAX_MATCHES: usize = 20;
@@ -67,7 +69,7 @@ impl Access {
         }
     }
 
-    fn policy(self) -> EditPolicy {
+    pub(crate) fn policy(self) -> EditPolicy {
         self.edit.unwrap_or(if self.legacy_write {
             EditPolicy::ASK_EDIT
         } else {
@@ -696,7 +698,7 @@ impl Runtime {
         message: Uuid,
         access: Access,
         cancel: CancellationToken,
-    ) -> Result<Turn> {
+    ) -> Result<(Turn, Option<String>)> {
         let (folder, record) = {
             let _history = self
                 .history
@@ -711,22 +713,26 @@ impl Runtime {
         if !record.settings.read {
             return Err("Turn on Read files before using file tools.".into());
         }
-        self.history.mark_local_files(chat)?;
-        Ok(Turn {
-            folder,
-            access: access.restrict(record.settings),
-            agents_fingerprint: record.agents_fingerprint,
-            cancel,
-            activity: Activity::default(),
-            proposals: Vec::new(),
-            ignore: OnceCell::new(),
-            documents: documents::Cache::default(),
-            store: Some(self.file_tool_store(chat)),
-            message,
-            touched: HashSet::new(),
-            writes: 0,
-            read_versions: HashMap::new(),
-        })
+        let authored_request = self.history.mark_local_files(chat)?;
+        Ok((
+            Turn {
+                folder,
+                access: access.restrict(record.settings),
+                agents_fingerprint: record.agents_fingerprint,
+                cancel,
+                activity: Activity::default(),
+                proposals: Vec::new(),
+                ignore: OnceCell::new(),
+                documents: documents::Cache::default(),
+                store: Some(self.file_tool_store(chat)),
+                message,
+                touched: HashSet::new(),
+                writes: 0,
+                read_versions: HashMap::new(),
+                write_plan: write_plan::WritePlan::default(),
+            },
+            authored_request,
+        ))
     }
 
     pub(crate) fn finish_file_tool_turn(&self, chat: Uuid, turn: Turn) -> Result<Activity> {
@@ -768,6 +774,7 @@ pub(crate) struct Turn {
     touched: HashSet<String>,
     writes: usize,
     read_versions: HashMap<String, (Version, (u64, u64))>,
+    write_plan: write_plan::WritePlan,
 }
 
 pub(crate) struct Output {
@@ -849,6 +856,9 @@ impl Turn {
                 self.mutate(name, arguments, policy)
             }
             "execute_wat" if !self.access.execute => Err("Execute is off for this message.".into()),
+            "execute_wat" if self.repairing_writes() => {
+                Err("Run code is unavailable during file write recovery.".into())
+            }
             "execute_wat" => self.execute(parse(arguments)?, budget),
             _ => Err("This tool is unavailable. Use one of the supplied file tools.".into()),
         }
@@ -1218,6 +1228,9 @@ impl Turn {
             .chain(pending.operation.destination())
             .map(str::to_lowercase)
             .collect();
+        let path = pending.operation.path();
+        let created = pending.preview.create;
+        self.check_write_repair(name, path, created)?;
         if paths.iter().any(|path| self.touched.contains(path)) {
             return Err("Only one operation can use a path in this message. A further change to this path requires a new user message.".into());
         }
@@ -1226,6 +1239,9 @@ impl Turn {
         self.touched.extend(paths);
         self.writes += 1;
         let result = if policy == ActionPolicy::Ask || pending.operation.always_review() {
+            if write_plan::is_write(name) {
+                self.record_write_success(path, created);
+            }
             let path = pending.preview.path.clone();
             self.activity.proposals.push(pending.preview.clone());
             self.proposals.push(pending);
@@ -1236,6 +1252,9 @@ impl Turn {
                 .as_ref()
                 .ok_or("File change history is unavailable.")?;
             store.apply(&self.folder, &pending, self.message, Some(&self.cancel))?;
+            if write_plan::is_write(name) {
+                self.record_write_success(path, created);
+            }
             json!({"status":"applied","path":pending.preview.path,"destination":pending.preview.destination})
         };
         Ok(result)
@@ -1514,6 +1533,7 @@ pub(crate) mod tests {
             touched: HashSet::new(),
             writes: 0,
             read_versions: HashMap::new(),
+            write_plan: write_plan::WritePlan::default(),
         }
     }
 

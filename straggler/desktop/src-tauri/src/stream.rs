@@ -88,6 +88,8 @@ fn metrics(event: &Value, allow_timings: bool) -> Option<GenerationMetrics> {
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Delta {
+    #[serde(rename = "replaceContent", skip_serializing_if = "std::ops::Not::not")]
+    pub replace_content: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sources: Option<Vec<crate::web_search::citations::Source>>,
     #[serde(rename = "fileTools", skip_serializing_if = "Option::is_none")]

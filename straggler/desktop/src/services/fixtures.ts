@@ -1149,6 +1149,14 @@ export function createFixture(scenario: Scenario) {
               reasoning: offset === 0 ? delta.reasoning : '',
             });
           localStorage.setItem('straggler-fixture-burst-emitted', '1');
+        } else if (
+          scenario === 'file-tools' &&
+          request.fileTools &&
+          request.messages.at(-1)?.content === 'Update example.txt and create missing.txt'
+        ) {
+          channel.onmessage({ content: 'Both files were saved.', reasoning: '' });
+          delta.content = '**File changes incomplete.**\n\n- `missing.txt` · Write not completed';
+          channel.onmessage({ ...delta, replaceContent: true });
         } else if (scenario === 'reasoning-stream') {
           channel.onmessage({ content: '', reasoning: delta.reasoning });
           await new Promise((resolve) => setTimeout(resolve, 1200));

@@ -518,6 +518,14 @@ combination differs from both presets. Actions set to **Off** are hidden
 from the model. Changes to ordinary hidden files and directories always
 require approval. Save settings using the controls in **Tools**.
 
+When editing is enabled, Straggler asks the active model to identify the file
+writes explicitly requested in your latest message. Straggler checks the plan
+against the tool results and makes one recovery attempt for pending targets that
+can be safely retried. Applied changes and proposals awaiting approval stay in
+the same reply. If writes are still incomplete, Straggler lists the outstanding
+paths and available errors in the chat. The selected edit permissions still govern
+each tool call. Planning uses an additional request to the active model.
+
 To edit, send a request such as “Find `pippo` in `notes.txt` and replace it with
 `pluto`.” Say “every occurrence” for repeated text, or provide surrounding text
 to identify one occurrence. Each message allows one file change per path.

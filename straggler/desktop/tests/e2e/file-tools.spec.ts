@@ -83,6 +83,37 @@ test('Apply all moves the reviewed proposals into file history in order', async 
   await expect(applied.locator('code')).toHaveText(['example.txt', 'second.txt']);
 });
 
+test('a verified recovery report replaces the streamed claim and keeps the file proposal', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=file-tools');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await tools.click();
+  await menu.getByRole('button', { name: 'Link folder…' }).click();
+  await tools.click();
+  await menu.getByRole('switch', { name: 'Edit files', exact: true }).click();
+  await page.keyboard.press('Escape');
+  const prompt = 'Update example.txt and create missing.txt';
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill(prompt);
+  await page.evaluate(() => localStorage.setItem('straggler-fixture-response-paused', '1'));
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+
+  const answer = page.locator('.message.assistant .markdown');
+  await expect(answer).toContainText('File changes incomplete.');
+  await expect(answer).toContainText('missing.txt');
+  await expect(answer).not.toContainText('Both files were saved.');
+  await expect(page.getByRole('button', { name: 'Stop response' })).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem('straggler-fixture-response-paused'));
+  await expect(page.getByRole('region', { name: 'Proposed change to example.txt' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy response' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: prompt, exact: true }).click();
+  await expect(answer).toContainText('File changes incomplete.');
+  await expect(answer).not.toContainText('Both files were saved.');
+});
+
 test('reports file coverage when the tool budget runs out @smoke', async ({ page }) => {
   await page.goto('/?scenario=file-tools');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
