@@ -40,7 +40,6 @@ const MAX_FILE_MATCHES: usize = 100;
 const MAX_CONTEXT_LINES: usize = 10;
 const SEARCH_EXCERPT_BYTES: usize = 360;
 const MAX_SCAN_BYTES: usize = 2 * 1024 * 1024;
-const MAX_EXECUTIONS: usize = 3;
 const MAX_AGENTS_BYTES: usize = 8 * 1024;
 const AGENTS_PATH: &str = "AGENTS.md";
 
@@ -977,9 +976,6 @@ impl Turn {
     }
 
     fn execute(&mut self, args: Execute, budget: usize) -> Result<Value> {
-        if self.activity.executions.len() >= MAX_EXECUTIONS {
-            return Err("This message has reached the limit of three program runs.".into());
-        }
         let sandbox = execute::Sandbox::new(&args.program)?;
         let input = match &args.input_path {
             Some(path) => {

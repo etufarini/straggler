@@ -2541,6 +2541,69 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
 }
 
 #[tokio::test]
+async fn run_code_limits_attempts_including_invalid_calls() {
+    use serde_json::{json, Value};
+
+    let program = r#"(module (func (export "run") (result i64) i64.const 42))"#;
+    let actions = json!([
+        ["execute_wat", "{\"program\":", "tool_calls"],
+        ["execute_wat", {"program":"(module"}, "tool_calls"],
+        {"calls":[
+            ["execute_wat", {"program":program}],
+            ["execute_wat", {"program":program}]
+        ],"finish":"tool_calls"},
+        ["list_files", {}, "tool_calls"],
+        ["execute_wat", {"program":program}, "tool_calls"]
+    ]);
+    let (fixture, runtime, chat, grant, _) = file_tool_fixture(65_536, actions, true).await;
+    let mut turn = file_tool_request(chat, grant, "Run a small calculation.");
+    turn.file_tools = Some(configure_file_tool_access(
+        &runtime, chat, grant, None, true,
+    ));
+    let mut executions = 0;
+    let error = runtime
+        .generate(turn, |delta| {
+            if let Some(activity) = delta.file_tools {
+                executions = executions.max(activity.executions.len());
+            }
+            Ok(())
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error, "Run code is limited to three attempts per reply.");
+    assert_eq!(executions, 1);
+
+    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let tools: Vec<&str> = body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["function"]["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        tools,
+        ["list_files", "find_files", "search_files", "read_file"]
+    );
+    let results: Vec<Value> = tool_results(&body)
+        .iter()
+        .map(|(_, result)| serde_json::from_str(result).unwrap())
+        .collect();
+    assert_eq!(results.len(), 5);
+    assert!(results[0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("valid JSON"));
+    assert!(results[1]["message"]
+        .as_str()
+        .unwrap()
+        .contains("Invalid WAT"));
+    assert_eq!(results[2], json!({"status":"ok","value":42}));
+    assert_eq!(results[3]["message"], error);
+    assert_eq!(results[4]["status"], "ok");
+    assert!(results[4]["entries"].is_array());
+}
+
+#[tokio::test]
 async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the_answer() {
     let mut fixture = Fixture::new();
     let echo = r#"(module (memory (export "memory") 1)
@@ -2552,8 +2615,6 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
         serde_json::json!([
             ["execute_wat", {"program":echo,"input_path":"notes.txt"}, "tool_calls"],
             ["execute_wat", {"program":echo,"input_path":"../outside.txt"}, "tool_calls"],
-            ["execute_wat", {"program":trap}, "tool_calls"],
-            ["execute_wat", {"program":trap}, "tool_calls"],
             ["execute_wat", {"program":trap}, "tool_calls"],
             ["write_file", {"path":"unexpected.txt","text":"Never publish"}, "tool_calls"]
         ])
@@ -2599,7 +2660,7 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
             .unwrap(),
         "complete"
     );
-    assert_eq!(runs, [0, 1, 2, 3, 3]);
+    assert_eq!(runs, [0, 1, 2, 2]);
     let activity = activity.unwrap();
     assert_eq!(activity.reads, ["notes.txt"]);
     assert!(activity.proposals.is_empty());
@@ -2611,8 +2672,10 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
     let body: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
     let tools = body["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 5);
-    assert_eq!(tools[4]["function"]["name"], "execute_wat");
+    assert_eq!(tools.len(), 4);
+    assert!(tools
+        .iter()
+        .all(|tool| tool["function"]["name"] != "execute_wat"));
     let results: Vec<serde_json::Value> = body["messages"]
         .as_array()
         .unwrap()
@@ -2624,11 +2687,7 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
     assert_eq!(results[1]["status"], "error");
     assert!(!results[1].to_string().contains("outside-secret"));
     assert!(results[2]["message"].as_str().unwrap().contains("trapped"));
-    assert!(results[4]["message"]
-        .as_str()
-        .unwrap()
-        .contains("three program runs"));
-    assert!(results[5]["message"]
+    assert!(results[3]["message"]
         .as_str()
         .unwrap()
         .contains("This file action is off"));

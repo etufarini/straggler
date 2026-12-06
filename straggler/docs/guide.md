@@ -549,6 +549,8 @@ or analyze one linked text file. For example, ask “Count the rows in `sales.cs
 The selected model generates a WebAssembly text program (WAT).
 Expand the execution entry in the chat to see the program and its input file.
 This permission can be enabled independently of **Edit files**.
+Run code allows three attempts per reply, including invalid calls and failed
+runs. Other permitted file tools can continue after that limit.
 
 Each program runs in fresh memory with limits on source size, memory,
 computation and output. It has no imports, shell, direct filesystem access,

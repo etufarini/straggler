@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, HashSet, VecDeque};
 use tokio_util::sync::CancellationToken;
 
 const MESSAGE_OVERHEAD: usize = 128;
+const MAX_EXECUTION_ATTEMPTS: usize = 3;
+const EXECUTION_LIMIT: &str = "Run code is limited to three attempts per reply.";
 
 impl Runtime {
     pub(super) async fn receive_with_file_tools(
@@ -84,9 +86,11 @@ impl Runtime {
 
         let mut history = ToolHistory::default();
         let mut sample = Sample::default();
+        let mut execution_attempts = 0;
         let mut reported_executions = 0;
         let mut recorded_delivery = false;
         for round in 0..=MAX_ROUNDS {
+            let execution_limit_reached = execution_attempts == MAX_EXECUTION_ATTEMPTS;
             let allow_calls = round < MAX_ROUNDS && history.remaining(&profile) >= MIN_RESULT_BYTES;
             if !allow_calls {
                 body.as_object_mut().unwrap().remove("tools");
@@ -154,6 +158,10 @@ impl Runtime {
                         .into(),
                 );
             }
+            // End the loop if the model keeps asking only for the removed tool.
+            if execution_limit_reached && step.calls.iter().all(|call| call.name == "execute_wat") {
+                return Err(EXECUTION_LIMIT.into());
+            }
 
             let messages = body["messages"].as_array_mut().unwrap();
             let errors = normalize_calls(&mut step, round);
@@ -163,6 +171,17 @@ impl Runtime {
             let first_result = messages.len();
 
             for ((mut call, id), error) in step.calls.into_iter().zip(ids).zip(errors) {
+                let error = if access.execute && call.name == "execute_wat" {
+                    if execution_attempts == MAX_EXECUTION_ATTEMPTS {
+                        Some(EXECUTION_LIMIT)
+                    } else {
+                        // Invalid arguments and rejected programs still cost a model round.
+                        execution_attempts += 1;
+                        error
+                    }
+                } else {
+                    error
+                };
                 let value = if let Some(message) = error {
                     json!({"status":"error","message":message})
                 } else {
@@ -201,6 +220,11 @@ impl Runtime {
                     .text
                     .push_str(message["content"].as_str().unwrap_or_default());
                 sample.text.push('\n');
+            }
+            if !execution_limit_reached && execution_attempts == MAX_EXECUTION_ATTEMPTS {
+                let mut available = access;
+                available.execute = false;
+                body["tools"] = file_tools::schemas(available);
             }
         }
         Err("The model reached the file tool limit.".into())
