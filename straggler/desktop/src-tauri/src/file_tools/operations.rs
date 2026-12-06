@@ -6,7 +6,7 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-const MAX_HUNK_BYTES: usize = 24 * 1024;
+pub(super) const MAX_HUNK_BYTES: usize = 24 * 1024;
 const MAX_REPLACEMENTS: usize = 20;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

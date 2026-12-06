@@ -517,9 +517,11 @@ To edit, send a request such as “Find `pippo` in `notes.txt` and replace it wi
 to identify one occurrence. Each message allows one file change per path.
 Include all replacements for the same file in that message so the model can
 group them into one edit. The model can still read the file to verify an
-applied change. Review each proposed file and select **Apply** or **Discard**.
-**Apply all** follows the proposal order and stops at the first error.
-Pending changes expire when you send another message. The preview
+applied change. Edits that require approval must fit a 24 KiB preview, counting
+before-and-after text together. For large changes, review smaller parts
+across multiple messages. Select **Apply** or **Discard** before sending
+another message, which expires pending changes. **Apply all** follows the
+proposal order and stops at the first error. The preview
 includes folders Straggler will create. Move and rename never overwrite the
 destination. Deletion moves a file or empty folder to Straggler’s private
 recovery store on macOS and the system Trash on Linux. The item and its recovery
@@ -560,7 +562,8 @@ computation and output. It has no imports, shell, direct filesystem access,
 network access or environment variables. Straggler can copy one linked file
 into the program's memory. Its output goes back to the model. To save a
 result, enable **Edit files** as well and review the proposed
-file in the chat. Program activity is kept in memory for the current response.
+file in the chat. Use a browser to verify HTML rendering or JavaScript behavior.
+Program activity is kept in memory for the current response.
 
 File tools skip links, special files and protected paths such as `.git`, `.env`,
 credential folders and private keys. The standard SSH key names `id_rsa`,
@@ -579,10 +582,13 @@ per turn, with a combined 16 MiB limit. It extracts the text again if the file
 changes. Listing and finding can locate these documents. Literal text search
 uses UTF-8 files.
 
-File results are bounded by the available context. Each read reports its line
-range and available continuation. If the response reaches the tool limit before
-the whole file is read, chat reports the coverage. Straggler accesses linked
-files on demand and manages its own copies of attachments.
+File results are bounded by the available context. Each read reports which
+lines it returned, whether any were shortened and where to continue. Reaching
+the end of a requested range may leave other parts of the file unread. If the
+response reaches the tool limit before the whole file is read, chat reports
+the coverage. Narrow the folder or query when listing or search results are
+truncated. Straggler accesses linked files on demand and manages its own copies
+of attachments.
 
 The model can find files using root-relative globs with `*`, `**` and `?`.
 Literal text search can include nearby lines. Listing, finding and searching skip
