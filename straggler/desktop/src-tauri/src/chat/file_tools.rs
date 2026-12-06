@@ -2,7 +2,7 @@ use super::{append_message_text, append_system_text, Destination, Step};
 use crate::{
     file_tools::{
         self,
-        profile::{Profile, MAX_ROUNDS, MIN_RESULT_BYTES},
+        profile::{Profile, MAX_EXECUTION_ATTEMPTS, MAX_ROUNDS, MIN_RESULT_BYTES},
     },
     model::ServerDetails,
     stream, ChatRequest, Result, Runtime,
@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, HashSet, VecDeque};
 use tokio_util::sync::CancellationToken;
 
 const MESSAGE_OVERHEAD: usize = 128;
-const MAX_EXECUTION_ATTEMPTS: usize = 3;
 const EXECUTION_LIMIT: &str = "Run code is limited to three attempts per reply.";
 
 impl Runtime {
