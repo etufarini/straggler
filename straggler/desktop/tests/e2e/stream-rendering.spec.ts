@@ -99,34 +99,45 @@ test('a burst of deltas paints together and the final snapshot cancels queued pa
   await expect(page.locator('.message.assistant .markdown strong')).toHaveCount(80);
 });
 
-test('opening live reasoning keeps the reading position until the reader returns to the bottom', async ({
-  page,
-}) => {
+async function startReasoningStream(page: Page, initialStep = 0) {
   await page.goto('/?scenario=reasoning-stream');
-  await page.evaluate(() => localStorage.setItem('straggler-fixture-reasoning-step', '0'));
-  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Think, then answer');
-  await page.getByRole('button', { name: 'Send message' }).click();
-
-  const viewport = page.locator('.messages');
-  const reasoning = page.locator('.message.assistant details.reasoning');
-  const firstParagraph = reasoning.getByText('Example reasoning text.', { exact: true });
-  const scrollTop = () => viewport.evaluate((element) => element.scrollTop);
-  const distanceToBottom = () =>
-    viewport.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
-  const afterPaint = () =>
-    page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-        }),
-    );
   const advanceStream = (step: number) =>
     page.evaluate(
       (next) => localStorage.setItem('straggler-fixture-reasoning-step', String(next)),
       step,
     );
+  await advanceStream(initialStep);
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Think, then answer');
+  await page.getByRole('button', { name: 'Send message' }).click();
 
+  const viewport = page.locator('.messages');
+  return {
+    viewport,
+    answer: viewport.locator('.message.assistant .markdown'),
+    advanceStream,
+    scrollTop: () => viewport.evaluate((element) => element.scrollTop),
+    distanceToBottom: () =>
+      viewport.evaluate(
+        (element) => element.scrollHeight - element.clientHeight - element.scrollTop,
+      ),
+    afterPaint: () =>
+      page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          }),
+      ),
+  };
+}
+
+test('opening live reasoning keeps the reading position until the reader returns to the bottom', async ({
+  page,
+}) => {
+  const { viewport, answer, advanceStream, scrollTop, distanceToBottom, afterPaint } =
+    await startReasoningStream(page);
+  const reasoning = viewport.locator('.message.assistant details.reasoning');
+  const firstParagraph = reasoning.getByText('Example reasoning text.', { exact: true });
   await reasoning.locator('summary').press('Space');
   await expect(firstParagraph).toBeInViewport();
   const openingPosition = await scrollTop();
@@ -143,7 +154,6 @@ test('opening live reasoning keeps the reading position until the reader returns
   await afterPaint();
   const positionNearBottom = await scrollTop();
   await advanceStream(2);
-  const answer = page.locator('.message.assistant .markdown');
   await expect(answer).toContainText('A local answer.');
   await afterPaint();
   expect(await scrollTop()).toBeCloseTo(positionNearBottom);
@@ -153,8 +163,112 @@ test('opening live reasoning keeps the reading position until the reader returns
   });
   await afterPaint();
   await advanceStream(3);
+  await expect(answer).toContainText('The next answer block has arrived.');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await advanceStream(4);
+  await expect(page.locator('.typing-indicator')).toHaveCount(0);
+});
+
+test('closing live reasoning resumes following the answer', async ({ page }) => {
+  const { viewport, answer, advanceStream, distanceToBottom } = await startReasoningStream(page);
+  const reasoning = viewport.locator('.message.assistant details.reasoning');
+  const summary = reasoning.locator('summary');
+  await summary.press('Space');
+  await expect(reasoning).toHaveAttribute('open', '');
+
+  await advanceStream(2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+  await expect.poll(distanceToBottom).toBeGreaterThan(120);
+  await summary.press('Space');
+  await expect(reasoning).not.toHaveAttribute('open', '');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await advanceStream(3);
+  await expect(answer).toContainText('The next answer block has arrived.');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await advanceStream(4);
+  await expect(page.locator('.typing-indicator')).toHaveCount(0);
+});
+
+test('a viewport resize keeps following the answer without user scrolling', async ({ page }) => {
+  const { viewport, answer, advanceStream, distanceToBottom, scrollTop, afterPaint } =
+    await startReasoningStream(page, 2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await expect.poll(scrollTop).toBeGreaterThan(120);
+
+  const resize = await viewport.evaluate((element) => {
+    const height = element.clientHeight;
+    const previousTop = element.scrollTop;
+    // Two layout changes can occur before the browser delivers one scroll event.
+    element.style.minHeight = `${height + 80}px`;
+    const clampedTop = element.scrollTop;
+    element.style.minHeight = `${height + 16}px`;
+    return { previousTop, clampedTop };
+  });
+  expect(resize.clampedTop).toBeLessThan(resize.previousTop);
+  await afterPaint();
+  await advanceStream(3);
+  await expect(answer).toContainText('The next answer block has arrived.');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await advanceStream(4);
+  await expect(page.locator('.typing-indicator')).toHaveCount(0);
+});
+
+test('a small upward scroll pauses following a live answer until returning to the bottom', async ({
+  page,
+}) => {
+  const { viewport, answer, advanceStream, scrollTop, distanceToBottom, afterPaint } =
+    await startReasoningStream(page, 2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await expect.poll(scrollTop).toBeGreaterThan(120);
+
+  await viewport.hover();
+  await page.mouse.wheel(0, -48);
+  await expect.poll(distanceToBottom).toBeGreaterThan(1);
+  await afterPaint();
+  expect(await distanceToBottom()).toBeLessThan(120);
+  const readingPosition = await scrollTop();
+  await advanceStream(3);
+  await expect(answer).toContainText('The next answer block has arrived.');
+  await afterPaint();
+  expect(await scrollTop()).toBeCloseTo(readingPosition);
+
+  await viewport.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await afterPaint();
+  await advanceStream(4);
   await expect(answer).toContainText('This is the last answer paragraph.');
   await expect.poll(distanceToBottom).toBeLessThan(2);
+  await expect(page.locator('.typing-indicator')).toHaveCount(0);
+});
+
+test('an upward wheel gesture pauses following during a layout change', async ({ page }) => {
+  const { viewport, answer, advanceStream, scrollTop, distanceToBottom, afterPaint } =
+    await startReasoningStream(page, 2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await expect.poll(scrollTop).toBeGreaterThan(120);
+  await viewport.evaluate((element) => {
+    const height = element.clientHeight;
+    element.addEventListener(
+      'wheel',
+      () => {
+        element.style.minHeight = `${height + 16}px`;
+      },
+      { once: true, passive: true },
+    );
+  });
+  await viewport.hover();
+  await page.mouse.wheel(0, -48);
+  await expect.poll(distanceToBottom).toBeGreaterThan(1);
+  await afterPaint();
+  const readingPosition = await scrollTop();
+  await advanceStream(3);
+  await expect(answer).toContainText('The next answer block has arrived.');
+  await afterPaint();
+  expect(await scrollTop()).toBeCloseTo(readingPosition);
   await advanceStream(4);
   await expect(page.locator('.typing-indicator')).toHaveCount(0);
 });

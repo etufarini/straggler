@@ -90,6 +90,9 @@ export default function ChatPanel({
     saveEdit,
     regenerate,
     messageScrollMode,
+    handleMessageScroll,
+    handleMessageWheel,
+    toggleLiveReasoning,
     chat,
     setInput,
     composerInput,
@@ -227,18 +230,8 @@ export default function ChatPanel({
       <div
         className="messages"
         ref={messageList}
-        onScroll={(event) => {
-          const viewport = event.currentTarget;
-          const distanceToBottom =
-            viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-          if (messageScrollMode.current === 'reading-reasoning') {
-            // Use the actual bottom to resume, since the text can grow below the reader.
-            if (viewport.scrollTop > 0 && distanceToBottom <= 1)
-              messageScrollMode.current = 'following';
-            return;
-          }
-          messageScrollMode.current = distanceToBottom < 120 ? 'following' : 'paused';
-        }}
+        onScroll={(event) => handleMessageScroll(event.currentTarget)}
+        onWheel={handleMessageWheel}
       >
         {chat.messages.length === 0 ? (
           <div className="welcome">
@@ -361,11 +354,9 @@ export default function ChatPanel({
                     <details className="reasoning">
                       <summary
                         onClick={(event) => {
-                          if (
-                            message.status === 'streaming' &&
-                            event.currentTarget.closest('details')?.open === false
-                          )
-                            messageScrollMode.current = 'reading-reasoning';
+                          const details = event.currentTarget.closest('details');
+                          if (message.status === 'streaming' && details)
+                            toggleLiveReasoning(details);
                         }}
                       >
                         Reasoning

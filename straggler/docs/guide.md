@@ -442,8 +442,10 @@ template without generating a response. Cloud defaults come from catalog
 metadata or the provider's documentation for the selected model.
 
 Expand **Reasoning** above a reply when the backend returns separate reasoning
-text. Opening it during generation pauses automatic scrolling so you can keep
-reading as more text arrives. Scroll to the bottom to follow new text again.
+text. During generation, opening it or scrolling up pauses automatic scrolling
+so you can keep reading as more text arrives. Closing an open reasoning block
+resumes following if opening it caused the pause. Scroll to the bottom to
+resume after scrolling up.
 The reasoning block and the full reply use the same column width and
 align with the message field. Wide code,
 tables and display formulas scroll horizontally within their blocks.

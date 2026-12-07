@@ -1182,13 +1182,20 @@ export function createFixture(scenario: Scenario) {
           delta.reasoning += moreReasoning;
           channel.onmessage({ content: '', reasoning: moreReasoning });
           await waitForStep(2);
+          delta.content += '\n\n' + 'The opening answer fills the viewport.\n\n'.repeat(32);
           channel.onmessage({ ...delta, reasoning: '' });
           await waitForStep(3);
           const moreContent =
-            '\n\n' + 'The answer continues.\n\n'.repeat(12) + 'This is the last answer paragraph.';
+            'The answer continues.\n\n'.repeat(12) + 'The next answer block has arrived.';
           delta.content += moreContent;
           channel.onmessage({ content: moreContent, reasoning: '' });
           await waitForStep(4);
+          const ending =
+            '\n\n' +
+            'The answer is wrapping up.\n\n'.repeat(12) +
+            'This is the last answer paragraph.';
+          delta.content += ending;
+          channel.onmessage({ content: ending, reasoning: '' });
         } else channel.onmessage(delta);
         if (rejection === 'partial-reply' && !summarizing) {
           generatingConversation = null;
