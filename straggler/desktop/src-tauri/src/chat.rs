@@ -357,14 +357,7 @@ impl Runtime {
                         return Err("The selected reasoning effort is not advertised by the loaded chat template. Choose its default or a supported level.".into());
                     }
                 }
-                if reasoning != "auto" || effort != "auto" {
-                    body["chat_template_kwargs"] = json!({"enable_thinking": reasoning != "off"});
-                }
-                if reasoning == "off" {
-                    body["reasoning_effort"] = json!("none");
-                } else if effort != "auto" {
-                    body["reasoning_effort"] = json!(effort);
-                }
+                crate::model::apply_local_reasoning(&mut body, reasoning, effort);
             }
         }
         if shares_file_history {

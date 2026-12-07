@@ -190,7 +190,7 @@ fixture services are excluded from production transport.
 | Generation and recovery | `interrupted`, `cancel`, `oom`, `oom-startup`, `oom-and-save-error`, `compute-error` |
 | Web search | `web-normal`, `web-no-key`, `web-low`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
 | Chat file tools | `file-tools`, `cloud-deepseek-tools` |
-| Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `cloud-always-on`, `context-high`, `context-full`, `reasoning-stream` |
+| Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `cloud-always-on`, `cloud-mistral-off-only`, `context-high`, `context-full`, `reasoning-stream` |
 
 The `reasoning-stream` fixture can be stepped by setting
 `straggler-fixture-reasoning-step` in browser local storage to `0` before sending.

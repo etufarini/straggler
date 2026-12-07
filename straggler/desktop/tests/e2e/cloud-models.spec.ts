@@ -117,6 +117,22 @@ test('mandatory cloud reasoning shows effort choices without an Off switch', asy
   await expect(reasoning).toHaveAccessibleDescription('Always on · Low');
 });
 
+test('Mistral shows saved Off when the catalog offers only that mode', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'straggler-fixture-chat-defaults-cloud-mistral-off-only',
+      JSON.stringify({ chat_reasoning: 'off' }),
+    );
+  });
+  await page.goto('/?scenario=cloud-mistral-off-only');
+  const reasoning = page.getByRole('button', { name: 'Reasoning', exact: true });
+  await expect(reasoning).toHaveAccessibleDescription('Off');
+  await reasoning.click();
+  const menu = page.getByRole('dialog', { name: 'Reasoning', exact: true });
+  await expect(menu.getByText('This model uses minimal reasoning in Off mode.')).toBeVisible();
+  await expect(menu.getByRole('radio')).toHaveCount(0);
+});
+
 test('DeepSeek file tools request linked-file consent and replay assistant reasoning @smoke', async ({
   page,
 }) => {

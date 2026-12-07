@@ -162,7 +162,13 @@ pub fn parse(kind: ProviderKind, body: Value) -> Result<Vec<CloudModel>> {
                     .as_array()
                     .is_some_and(|levels| levels.iter().any(|level| level == "none"))
                 {
-                    details.reasoning_toggle_supported = Some(!details.effort_levels.is_empty());
+                    let can_toggle = !details.effort_levels.is_empty();
+                    details.reasoning_toggle_supported = Some(can_toggle);
+                    if !can_toggle && declared == Some(true) {
+                        // Preserve the advertised Off value for existing chats without
+                        // offering a toggle that has no advertised On mode.
+                        details.effort_levels.push("none".into());
+                    }
                 }
             }
             ProviderKind::DeepSeek => {

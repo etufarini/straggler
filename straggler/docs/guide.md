@@ -438,8 +438,10 @@ Choosing a supported effort turns reasoning on. An explicit **Off** overrides
 a saved effort on models that offer an off mode. Some services use minimal
 reasoning even in their off mode. Use **Default** in the menu to return to the
 backend's settings. The local server's default is checked by rendering the
-template without generating a response. Cloud defaults come from catalog
-metadata or the provider's documentation for the selected model.
+template without generating a response, using the same reasoning fields as a
+chat request. Cloud defaults come from catalog metadata or the provider's
+documentation for the selected model. A Mistral catalog that advertises only
+`none` can honor a saved **Off** choice without offering an **On** control.
 
 Expand **Reasoning** above a reply when the backend returns separate reasoning
 text. During generation, the conversation follows the latest text while you

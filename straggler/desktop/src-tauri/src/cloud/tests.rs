@@ -438,6 +438,31 @@ fn cloud_reasoning_catalog_distinguishes_defaults_mandatory_and_legacy_entries()
 }
 
 #[tokio::test]
+async fn mistral_off_only_catalog_accepts_saved_off_options() {
+    let root = tempfile::tempdir().unwrap();
+    let fixture = HttpFixture::new();
+    let runtime = runtime(root.path(), &fixture);
+    fixture.respond(
+        200,
+        "",
+        r#"{"data":[{"id":"off-only","supported_parameters":["reasoning_effort"],"reasoning_effort_levels":["none"]}]}"#,
+    );
+    let selection = configured_model(&runtime.cloud, "mistral", "off-only").await;
+    runtime.choose_cloud_model(selection.clone()).unwrap();
+    let destination = runtime.cloud.destination(&selection).await.unwrap();
+    assert_eq!(
+        destination.active.model.details.reasoning_toggle_supported,
+        Some(false)
+    );
+
+    for (reasoning, effort) in [("off", "auto"), ("auto", "none")] {
+        let mut body = json!({});
+        requests::reasoning(&mut body, &destination, reasoning, effort).unwrap();
+        assert_eq!(body, json!({"reasoning_effort":"none"}));
+    }
+}
+
+#[tokio::test]
 async fn old_deepseek_catalog_can_be_used_without_refresh_or_rewriting_storage() {
     let root = tempfile::tempdir().unwrap();
     let fixture = HttpFixture::new();

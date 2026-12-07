@@ -112,9 +112,9 @@ impl Runtime {
         // Equal renders cannot distinguish a template that has no thinking mode
         // from one that always reasons. The probe never generates tokens.
         let (default, on, off) = tokio::join!(
-            self.render_reasoning_probe(url, None),
-            self.render_reasoning_probe(url, Some(true)),
-            self.render_reasoning_probe(url, Some(false))
+            self.render_reasoning_probe(url, "auto"),
+            self.render_reasoning_probe(url, "on"),
+            self.render_reasoning_probe(url, "off")
         );
         details.reasoning_toggle_supported = Some(false);
         if let (Some(on), Some(off)) = (on, off) {
@@ -139,16 +139,11 @@ impl Runtime {
         Ok(())
     }
 
-    async fn render_reasoning_probe(&self, url: &str, enabled: Option<bool>) -> Option<String> {
+    async fn render_reasoning_probe(&self, url: &str, reasoning: &str) -> Option<String> {
         let mut body = json!({
             "messages": [{"role": "user", "content": "Capability check."}],
         });
-        if let Some(enabled) = enabled {
-            body["chat_template_kwargs"] = json!({"enable_thinking": enabled});
-            if !enabled {
-                body["reasoning_effort"] = json!("none");
-            }
-        }
+        apply_local_reasoning(&mut body, reasoning, "auto");
         let response: Value = self
             .client
             .post(format!("{url}/apply-template"))
@@ -165,6 +160,19 @@ impl Runtime {
             .as_str()
             .filter(|prompt| !prompt.is_empty())
             .map(str::to_owned)
+    }
+}
+
+pub(crate) fn apply_local_reasoning(body: &mut Value, reasoning: &str, effort: &str) {
+    if reasoning == "auto" && effort == "auto" {
+        return;
+    }
+    let enabled = reasoning != "off";
+    body["chat_template_kwargs"] = json!({"enable_thinking": enabled});
+    if !enabled {
+        body["reasoning_effort"] = json!("none");
+    } else if effort != "auto" {
+        body["reasoning_effort"] = json!(effort);
     }
 }
 

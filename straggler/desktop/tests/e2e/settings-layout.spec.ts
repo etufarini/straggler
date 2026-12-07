@@ -15,11 +15,14 @@ const names = [
 
 test('Overview opens first, summarizes known state without external requests and remembers navigation', async ({
   page,
+  baseURL,
 }) => {
+  const fixtureOrigin = new URL('/', baseURL).origin;
   const external: string[] = [];
   page.on('request', (request) => {
-    if (/^https?:/.test(request.url()) && !request.url().startsWith('http://127.0.0.1:1420'))
-      external.push(request.url());
+    const url = new URL(request.url());
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== fixtureOrigin)
+      external.push(url.href);
   });
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

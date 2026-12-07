@@ -1,19 +1,23 @@
 import { Lightbulb, ChevronDown } from 'lucide-react';
+import { useId } from 'react';
 import Popover from '../../components/Popover';
-import ReasoningControls from '../../components/ReasoningControls';
 import { resolveChatOptions } from '../../domain/chat';
 import type { WorkspaceController } from '../../app/useWorkspace';
 
 export default function ReasoningMenu({ controller }: { controller: WorkspaceController }) {
+  const id = useId();
   const { chat, cloud, config, serverDetails, chatOptionsDisabled, setChatOptions } = controller;
-  const options = resolveChatOptions(chat.options, config?.settings, !!cloud.active);
+  const kind = cloud.active?.kind;
+  const options = resolveChatOptions(chat.options, config?.settings, !!kind);
   const available = serverDetails?.reasoningSupported === true;
   const required = serverDetails?.reasoningRequired === true;
-  const canToggle =
-    !required && (serverDetails?.reasoningToggleSupported ?? cloud.active?.kind === 'openrouter');
-  const levels = (serverDetails?.effortLevels ?? []).filter((level) => level !== 'none');
-  const legacyOff = cloud.active?.kind === 'mistral' && options.effort === 'none';
+  const canToggle = !required && (serverDetails?.reasoningToggleSupported ?? kind === 'openrouter');
+  const advertisedLevels = serverDetails?.effortLevels ?? [];
+  const levels = advertisedLevels.filter((level) => level !== 'none');
+  const isMistral = kind === 'mistral';
+  const legacyOff = isMistral && options.effort === 'none';
   const offOverride = options.reasoning === 'off' || legacyOff;
+  const effortDisabled = canToggle && offOverride;
   const effort = !offOverride && levels.includes(options.effort) ? options.effort : 'auto';
   const effortLabel =
     effort === 'auto' ? '' : ` · ${effort.charAt(0).toUpperCase()}${effort.slice(1)}`;
@@ -21,7 +25,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
 
   let state: 'on' | 'off' | 'auto' = 'auto';
   let label =
-    !cloud.active && serverDetails?.reasoningSupported === false
+    !kind && serverDetails?.reasoningSupported === false
       ? 'Unavailable'
       : 'Default · Status unknown';
   let note = 'The model uses its default. Straggler could not determine whether reasoning is on.';
@@ -31,13 +35,12 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
       label = `Always on${effortLabel}`;
       note = 'This model requires reasoning.';
     } else if (offOverride) {
-      if (canToggle) {
+      if (canToggle || (isMistral && advertisedLevels.includes('none'))) {
         state = 'off';
         label = 'Off';
-        note =
-          cloud.active?.kind === 'mistral'
-            ? 'This model uses minimal reasoning in Off mode.'
-            : 'The reasoning mode is turned off for this chat.';
+        note = isMistral
+          ? 'This model uses minimal reasoning in Off mode.'
+          : 'The reasoning mode is turned off for this chat.';
       } else {
         label = 'Off · Unverified';
         note = 'Straggler could not verify an Off mode for this model.';
@@ -52,13 +55,21 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
       note =
         state === 'on'
           ? 'The model defaults to reasoning on.'
-          : cloud.active?.kind === 'mistral'
+          : isMistral
             ? 'The model defaults to minimal reasoning in Off mode.'
             : 'The model defaults to reasoning off.';
     }
   }
   const compactLabel =
     state === 'on' ? (required ? 'Always on' : 'On') : state === 'off' ? 'Off' : 'Unknown';
+  const effortSource = kind ? 'service' : 'template';
+  const effortNote = effortDisabled
+    ? 'Turn reasoning on to choose an effort.'
+    : levels.length === 0
+      ? `This ${effortSource} does not advertise effort levels.`
+      : effort === 'auto'
+        ? `Using the ${effortSource} default.`
+        : 'Available levels depend on the model. Applies from your next message.';
   return (
     <Popover
       label="Reasoning"
@@ -80,24 +91,48 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
     >
       {() => (
         <>
-          <ReasoningControls
-            disabled={disabled}
-            reasoning={state}
-            note={note}
-            effort={effort}
-            levels={levels}
-            cloud={!!cloud.active}
-            showToggle={canToggle}
-            effortDisabled={canToggle && offOverride}
-            onReasoning={(reasoning) =>
-              setChatOptions({
-                reasoning,
-                ...(legacyOff ? { effort: 'auto' } : {}),
-              })
-            }
-            onEffort={(effort) => setChatOptions({ reasoning: 'on', effort })}
-          />
-          {(cloud.active || options.reasoning !== 'auto' || options.effort !== 'auto') && (
+          {canToggle && (
+            <fieldset className="choice-group" disabled={disabled}>
+              <legend>Reasoning</legend>
+              <div className="segmented">
+                {(['on', 'off'] as const).map((reasoning) => (
+                  <label key={reasoning}>
+                    <input
+                      type="radio"
+                      name={`${id}-reasoning`}
+                      value={reasoning}
+                      checked={state === reasoning}
+                      onChange={() =>
+                        setChatOptions({ reasoning, ...(legacyOff ? { effort: 'auto' } : {}) })
+                      }
+                    />
+                    <span>{reasoning === 'on' ? 'On' : 'Off'}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          <p className="popover-note">{note}</p>
+          {levels.length > 0 && (
+            <fieldset className="choice-group" disabled={disabled || effortDisabled}>
+              <legend>Reasoning effort</legend>
+              <div className="segmented">
+                {levels.map((level) => (
+                  <label key={level}>
+                    <input
+                      type="radio"
+                      name={`${id}-effort`}
+                      checked={effort === level}
+                      onChange={() => setChatOptions({ reasoning: 'on', effort: level })}
+                    />
+                    <span>{level.charAt(0).toUpperCase() + level.slice(1)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          <p className="popover-note">{effortNote}</p>
+          {(kind || options.reasoning !== 'auto' || options.effort !== 'auto') && (
             <button
               className="text-button"
               disabled={disabled}

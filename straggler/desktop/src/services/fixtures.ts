@@ -35,53 +35,13 @@ import type {
   FileUndoChoice,
 } from '../domain/fileTools';
 
-export type Scenario =
-  | 'web-normal'
-  | 'web-low'
-  | 'web-exhausted'
-  | 'web-offline'
-  | 'web-invalid'
-  | 'web-no-tools'
-  | 'web-no-key'
-  | 'file-tools'
-  | 'file-recovery'
-  | 'cloud-ready'
-  | 'cloud-always-on'
-  | 'cloud-unknown'
-  | 'cloud-deepseek-tools'
-  | 'cloud-error'
-  | 'cloud-cancel'
-  | 'normal'
-  | 'empty'
-  | 'cpu'
-  | 'multiple'
-  | 'unknown-memory'
-  | 'occupied'
-  | 'save-error'
-  | 'model-error'
-  | 'cancel'
-  | 'interrupted'
-  | 'oom'
-  | 'oom-startup'
-  | 'oom-and-save-error'
-  | 'backend-error'
-  | 'history-error'
-  | 'compute-error'
-  | 'no-metrics'
-  | 'no-reasoning'
-  | 'effort-levels'
-  | 'context-high'
-  | 'context-full'
-  | 'burst-stream'
-  | 'reasoning-stream';
-
 // Development data deliberately uses generic device names and no personal paths.
 export const defaultSettings = {
   ...nativeDefaults,
   model: '/fixture/models/example.gguf',
 } as Settings;
 
-export const scenarios: Scenario[] = [
+export const scenarios = [
   'web-normal',
   'web-low',
   'web-exhausted',
@@ -93,6 +53,7 @@ export const scenarios: Scenario[] = [
   'file-recovery',
   'cloud-ready',
   'cloud-always-on',
+  'cloud-mistral-off-only',
   'cloud-unknown',
   'cloud-deepseek-tools',
   'cloud-error',
@@ -120,7 +81,8 @@ export const scenarios: Scenario[] = [
   'context-full',
   'burst-stream',
   'reasoning-stream',
-];
+] as const;
+export type Scenario = (typeof scenarios)[number];
 
 export function createFixture(scenario: Scenario) {
   const recoverable = [
