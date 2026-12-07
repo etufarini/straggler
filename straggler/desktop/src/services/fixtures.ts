@@ -19,6 +19,7 @@ import type {
   Attachment,
 } from '../domain/types';
 import { emptyServer, fileName } from '../domain/types';
+import type { FileOperation } from '../domain/fileTools';
 import {
   approximatePromptTokens,
   approximateTokens,
@@ -1018,6 +1019,7 @@ export function createFixture(scenario: Scenario) {
           reasoning: 'Example reasoning text.',
         };
         const channel = args.onDelta as { onmessage: (delta: Delta) => void };
+        const fileOperations: FileOperation[] = [];
         if (request.fileTools && request.conversationId) {
           const grant = fileGrants.get(request.conversationId);
           const current = history.find((value) => value.id === request.conversationId);
@@ -1039,6 +1041,76 @@ export function createFixture(scenario: Scenario) {
               : [];
           current.localFiles = true;
           persistHistory();
+          const sendOperation = (fileOperation: FileOperation) =>
+            channel.onmessage({ content: '', reasoning: '', fileOperation });
+          channel.onmessage({
+            content: '',
+            reasoning: '',
+            fileTools: { reads: [], proposals: [] },
+          });
+          const pauseKey = 'straggler-fixture-file-operation-paused';
+          for (const path of paths) {
+            const read: FileOperation = {
+              id: fileOperations.length,
+              action: 'read',
+              status: 'running',
+              path,
+            };
+            sendOperation(read);
+            if (localStorage.getItem(pauseKey)) {
+              let stopped = false;
+              finish = () => {
+                stopped = true;
+              };
+              while (!stopped && localStorage.getItem(pauseKey))
+                await new Promise((resolve) => setTimeout(resolve, 20));
+              finish = undefined;
+              if (stopped) {
+                grant.proposals = [];
+                generatingConversation = null;
+                return {
+                  status: 'stopped',
+                  error: null,
+                  content: '',
+                  reasoning: '',
+                  fileTools: { reads: [], proposals: [] },
+                  fileOperations: [...fileOperations, read],
+                };
+              }
+            }
+            const partial = !!prompt?.includes('partial file');
+            const completed: FileOperation = {
+              ...read,
+              status: 'completed',
+              lines: [1, partial ? 160 : 1],
+              limited: partial,
+            };
+            fileOperations.push(completed);
+            sendOperation(completed);
+          }
+          for (const proposal of grant.proposals) {
+            const edit: FileOperation = {
+              id: fileOperations.length,
+              action: 'edit',
+              status: 'running',
+              path: proposal.path,
+            };
+            sendOperation(edit);
+            const proposed: FileOperation = { ...edit, status: 'proposed', changeId: proposal.id };
+            fileOperations.push(proposed);
+            sendOperation(proposed);
+          }
+          if (request.fileTools.execute) {
+            const run: FileOperation = {
+              id: fileOperations.length,
+              action: 'execute',
+              status: 'running',
+            };
+            sendOperation(run);
+            const completed: FileOperation = { ...run, status: 'completed' };
+            fileOperations.push(completed);
+            sendOperation(completed);
+          }
           delta.fileTools = {
             reads: paths,
             ...(prompt?.includes('partial file') && {
@@ -1179,6 +1251,7 @@ export function createFixture(scenario: Scenario) {
         generatingConversation = null;
         return {
           ...delta,
+          ...(fileOperations.length > 0 && { fileOperations }),
           status:
             scenario === 'cancel' || scenario === 'cloud-cancel'
               ? 'stopped'

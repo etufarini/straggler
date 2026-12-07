@@ -1,24 +1,29 @@
 import { useRef } from 'react';
 import { visibleFileText } from '../../../domain/fileTools';
 import type { WorkspaceController } from '../../../app/useWorkspace';
+import FileOperationTimeline from './FileOperationTimeline';
 
 export default function FileToolReview({
   controller,
   messageId,
+  streaming,
 }: {
   controller: WorkspaceController;
   messageId: string;
+  streaming: boolean;
 }) {
   const { fileTools } = controller;
   const { folder } = fileTools;
   const heading = useRef<HTMLDivElement>(null);
   const activity = folder?.activity?.messageId === messageId ? folder.activity.value : undefined;
+  const operations = folder?.operations?.messageId === messageId ? folder.operations.entries : [];
   const changes =
     fileTools.changes?.changes.filter((change) => change.messageId === messageId) ?? [];
   const result = fileTools.undoResult?.messageId === messageId ? fileTools.undoResult : undefined;
   const discarded =
     fileTools.changes?.discarded && fileTools.changes.changes[0]?.messageId === messageId;
-  if (!activity && changes.length === 0 && !result && !discarded) return null;
+  if (!activity && operations.length === 0 && changes.length === 0 && !result && !discarded)
+    return null;
   const disabled =
     fileTools.busy || controller.chatOptionsDisabled || !!controller.currentProject?.archived;
   async function review(id: string, apply: boolean) {
@@ -27,6 +32,13 @@ export default function FileToolReview({
   }
   return (
     <div className="file-tool-review">
+      {operations.length > 0 && (
+        <FileOperationTimeline
+          operations={operations}
+          streaming={streaming}
+          proposals={activity?.proposals ?? []}
+        />
+      )}
       {!!activity?.reads.length && (
         <details className="reasoning">
           <summary>{`Read ${activity.reads.length} ${activity.reads.length === 1 ? 'file' : 'files'}`}</summary>
@@ -69,7 +81,12 @@ export default function FileToolReview({
         </button>
       )}
       {activity?.proposals.map((proposal) => (
-        <section key={proposal.id} aria-label={`Proposed change to ${proposal.path}`}>
+        <section
+          key={proposal.id}
+          id={`file-proposal-${proposal.id}`}
+          tabIndex={-1}
+          aria-label={`Proposed change to ${proposal.path}`}
+        >
           <h3>
             {proposal.kind === 'delete'
               ? 'Remove'

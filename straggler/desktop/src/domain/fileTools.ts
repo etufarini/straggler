@@ -87,6 +87,61 @@ export interface FileToolActivity {
   executions?: FileToolExecution[];
 }
 
+export interface FileOperation {
+  id: number;
+  action:
+    | 'list'
+    | 'find'
+    | 'search'
+    | 'read'
+    | 'edit'
+    | 'write'
+    | 'create'
+    | 'move'
+    | 'delete'
+    | 'execute'
+    | 'unavailable';
+  status: 'running' | 'completed' | 'applied' | 'proposed' | 'failed' | 'rejected' | 'discarded';
+  path?: string;
+  destination?: string;
+  changeId?: string;
+  lines?: [number, number];
+  limited?: boolean;
+}
+
+export const fileOperationChangeKind: Partial<Record<FileOperation['action'], FileChangeKind>> = {
+  edit: 'write',
+  write: 'write',
+  create: 'write',
+  move: 'move',
+  delete: 'delete',
+};
+
+export function reconcileFileOperations(
+  operations: FileOperation[],
+  changes: FileChange[],
+  messageId: string,
+): FileOperation[] {
+  const confirmedChanges = changes.filter((change) => change.messageId === messageId);
+  if (!confirmedChanges.length) return operations;
+  return operations.map((operation) => {
+    const { status, changeId, path, destination, action } = operation;
+    const kind = fileOperationChangeKind[action];
+    if (!kind || (status !== 'failed' && status !== 'running')) return operation;
+    // Stop can win the IPC race against a blocking write. The journal confirms
+    // publication by change ID, or by this message's target if no ID arrived.
+    const applied = confirmedChanges.some((change) =>
+      changeId
+        ? change.id === changeId
+        : status === 'running' &&
+          change.kind === kind &&
+          change.path === path &&
+          change.destination === destination,
+    );
+    return applied ? { ...operation, status: 'applied' } : operation;
+  });
+}
+
 export const linkedFilesWithoutSearch =
   'This chat has used linked files. Turn Web search off to continue.';
 

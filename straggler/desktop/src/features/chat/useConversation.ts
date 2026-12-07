@@ -643,6 +643,7 @@ export function useConversation(
         current = { ...current, localFiles: true };
         fileTools.report(assistant.id, delta.fileTools);
       }
+      if (delta.fileOperation) fileTools.reportOperation(assistant.id, delta.fileOperation);
       if (delta.localFileProviders)
         current = { ...current, localFiles: true, localFileProviders: delta.localFileProviders };
       if (delta.metrics)
@@ -700,6 +701,8 @@ export function useConversation(
         current = { ...current, localFiles: true };
         fileTools.report(assistant.id, response.fileTools);
       }
+      if (response.fileOperations)
+        fileTools.reportOperations(assistant.id, response.fileOperations);
       if (response.localFileProviders)
         current = { ...current, localFiles: true, localFileProviders: response.localFileProviders };
       assistant.status = response.status;

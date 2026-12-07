@@ -3,7 +3,7 @@ use crate::{
     file_tools::{
         self,
         profile::{Profile, MAX_EXECUTION_ATTEMPTS, MAX_ROUNDS, MIN_RESULT_BYTES},
-        ActionPolicy,
+        ActionPolicy, OperationActivity,
     },
     model::ServerDetails,
     stream, ChatRequest, Result, Runtime,
@@ -114,6 +114,7 @@ impl Runtime {
         let mut history = ToolHistory::default();
         let mut sample = Sample::default();
         let mut execution_attempts = 0;
+        let mut next_operation = 0;
         let mut reported_executions = 0;
         let mut recorded_delivery = false;
         let mut saw_unstructured_write = false;
@@ -238,10 +239,8 @@ impl Runtime {
                         .into(),
                 );
             }
-            // End the loop if the model keeps asking only for the removed tool.
-            if execution_limit_reached && step.calls.iter().all(|call| call.name == "execute_wat") {
-                return Err(EXECUTION_LIMIT.into());
-            }
+            let only_exhausted_executions =
+                execution_limit_reached && step.calls.iter().all(|call| call.name == "execute_wat");
 
             let arguments = step.validate_calls(&body["tools"], round, |name| {
                 turn.tool_denial(name)
@@ -254,7 +253,7 @@ impl Runtime {
             let first_result = messages.len();
 
             for (mut call, arguments) in step.calls.into_iter().zip(arguments) {
-                let error = arguments.err();
+                let error = arguments.as_ref().err().copied();
                 let error = if access.execute && call.name == "execute_wat" {
                     if execution_attempts == MAX_EXECUTION_ATTEMPTS {
                         Some(EXECUTION_LIMIT)
@@ -266,9 +265,19 @@ impl Runtime {
                 } else {
                     error
                 };
+                let mut operation = OperationActivity::new(
+                    next_operation,
+                    &call.name,
+                    arguments.as_ref().ok().filter(|_| error.is_none()),
+                );
+                next_operation += 1;
                 let value = if let Some(message) = error {
                     json!({"status":"error","message":message})
                 } else {
+                    emit(stream::Delta {
+                        file_operation: Some(operation.clone()),
+                        ..Default::default()
+                    })?;
                     loop {
                         let remaining = history.remaining(&profile);
                         let (next_turn, next_call, output) =
@@ -283,11 +292,16 @@ impl Runtime {
                         // Only reads can request space. Compaction frees everything
                         // it can at this budget before the next dispatch.
                         if !output.page_limited || !history.compact(messages, &profile) {
+                            operation.complete(&output);
                             break output.value;
                         }
                         sample.previous_prompt_and_output = None;
                     }
                 };
+                emit(stream::Delta {
+                    file_operation: Some(operation),
+                    ..Default::default()
+                })?;
                 if value["status"] == "error" {
                     let reason = value["message"]
                         .as_str()
@@ -304,6 +318,10 @@ impl Runtime {
                 let index = messages.len();
                 let content = history.record(index, &call.name, value);
                 messages.push(json!({"role":"tool","tool_call_id":call.id,"content":content}));
+            }
+            // Report the rejected calls before ending a loop stuck on the removed tool.
+            if only_exhausted_executions {
+                return Err(EXECUTION_LIMIT.into());
             }
             for message in &messages[first_result..] {
                 sample

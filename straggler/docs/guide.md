@@ -569,6 +569,14 @@ recovery store on macOS and the system Trash on Linux. The item and its recovery
 location must be on the same filesystem. If an external edit prevents safe recovery during
 **Apply**, Straggler shows the sibling path that retains the displaced version.
 
+**File activity** in the assistant reply shows the current action and its
+relative path when available. Expand it to see the sequence of calls, the
+line ranges returned by reads, and each outcome. A proposed change appears as
+**Awaiting approval** when its preview is ready. Select **Review** to jump to
+that preview. After **Stop**, a write whose result has yet to be verified shows
+**Outcome unconfirmed** until the file change history confirms publication.
+The activity list stays in memory for the chat's most recent reply.
+
 When the root of the linked folder contains an `AGENTS.md`, **Use AGENTS.md**
 lets you review and approve its instructions. Straggler includes up to the
 first 8 KiB and asks for fresh approval if the file changes. These instructions

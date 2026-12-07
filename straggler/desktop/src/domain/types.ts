@@ -1,6 +1,6 @@
 import nativeDefaults from '../../src-tauri/src/configuration/defaults.json';
 import type { WebSource, WebSearchTurn } from './webSearch';
-import type { FileToolActivity } from './fileTools';
+import type { FileOperation, FileToolActivity } from './fileTools';
 export interface Model {
   path: string;
   label: string;
@@ -174,6 +174,7 @@ export interface Conversation {
 export interface Delta {
   replaceContent?: boolean;
   fileTools?: FileToolActivity;
+  fileOperation?: FileOperation;
   localFileProviders?: string[];
   sources?: WebSource[];
   webSearch?: WebSearchTurn;
@@ -182,6 +183,7 @@ export interface Delta {
   reasoning: string;
 }
 export interface Response extends Delta {
+  fileOperations?: FileOperation[];
   status: MessageStatus;
   error: string | null;
 }

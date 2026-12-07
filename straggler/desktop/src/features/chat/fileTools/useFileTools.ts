@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorDetail } from '../../../domain/errors';
+import { reconcileFileOperations } from '../../../domain/fileTools';
 import type {
   AgentsPreview,
   EditPolicy,
   FileChangeLog,
+  FileOperation,
   FileSettings,
   FileToolAccess,
   FileToolActivity,
@@ -18,6 +20,7 @@ interface LinkedFolder extends FileSettings {
   grantId?: string;
   automaticWarning?: boolean;
   activity?: { messageId: string; value: FileToolActivity };
+  operations?: { messageId: string; entries: FileOperation[] };
   notice?: string;
 }
 
@@ -125,6 +128,17 @@ export default function useFileTools(
     try {
       const log = await fileToolService.changes(chatId, grantId);
       setHistory((previous) => ({ ...previous, [chatId]: log }));
+      update((current) => {
+        const { operations } = current;
+        if (!operations) return current;
+        return {
+          ...current,
+          operations: {
+            ...operations,
+            entries: reconcileFileOperations(operations.entries, log.changes, operations.messageId),
+          },
+        };
+      });
     } catch (error) {
       setFeedback({ chatId, text: errorDetail(error).message });
     }
@@ -158,6 +172,38 @@ export default function useFileTools(
       ...saved.settings,
       automaticWarning: value.automaticWarning || saved.showAutomaticWarning,
     }));
+  }
+
+  function finishReview(
+    messageId: string,
+    outcomes: Map<string, FileOperation['status']>,
+    notice?: string,
+  ) {
+    update((current) => {
+      const { activity, operations } = current;
+      if (activity?.messageId !== messageId) return current;
+      return {
+        ...current,
+        activity: {
+          ...activity,
+          value: {
+            ...activity.value,
+            proposals: activity.value.proposals.filter((item) => !outcomes.has(item.id)),
+          },
+        },
+        operations:
+          operations?.messageId === messageId
+            ? {
+                ...operations,
+                entries: operations.entries.map((entry) => {
+                  const status = entry.changeId && outcomes.get(entry.changeId);
+                  return status ? { ...entry, status } : entry;
+                }),
+              }
+            : operations,
+        notice,
+      };
+    });
   }
 
   return {
@@ -227,59 +273,61 @@ export default function useFileTools(
           await refreshAgents(grantId);
         }
       }),
-    beginTurn: () => update((value) => ({ ...value, activity: undefined, notice: undefined })),
+    beginTurn: () =>
+      update((value) => ({
+        ...value,
+        activity: undefined,
+        operations: undefined,
+        notice: undefined,
+      })),
     report: (messageId: string, value: FileToolActivity) =>
       update((current) => ({ ...current, activity: { messageId, value } })),
+    reportOperation: (messageId: string, entry: FileOperation) =>
+      update((current) => {
+        const entries =
+          current.operations?.messageId === messageId ? current.operations.entries : [];
+        return {
+          ...current,
+          operations: {
+            messageId,
+            entries:
+              entries.at(-1)?.id === entry.id
+                ? [...entries.slice(0, -1), entry]
+                : [...entries, entry],
+          },
+        };
+      }),
+    reportOperations: (messageId: string, entries: FileOperation[]) =>
+      update((current) => ({ ...current, operations: { messageId, entries } })),
     review: (id: string, apply: boolean) =>
       perform(async () => {
         const activity = folder?.activity;
         if (!folder?.grantId || !activity) return;
+        const isDelete =
+          activity.value.proposals.find((proposal) => proposal.id === id)?.kind === 'delete';
+        let status: FileOperation['status'] = 'failed';
+        let notice: string | undefined;
         try {
           await fileToolService.review(chatId, folder.grantId, id, apply);
+          status = apply ? 'applied' : 'discarded';
+          notice = apply ? (isDelete ? 'Item removed.' : 'File saved.') : 'File change discarded.';
         } finally {
           // A native review consumes its proposal, including when a conflict is detected.
-          update((current) => ({
-            ...current,
-            activity: {
-              messageId: activity.messageId,
-              value: {
-                ...activity.value,
-                proposals: activity.value.proposals.filter((item) => item.id !== id),
-              },
-            },
-            notice: undefined,
-          }));
+          finishReview(activity.messageId, new Map([[id, status]]), notice);
+          if (apply) await refreshChanges();
         }
-        update((current) => ({
-          ...current,
-          notice:
-            apply &&
-            activity.value.proposals.find((proposal) => proposal.id === id)?.kind === 'delete'
-              ? 'Item removed.'
-              : apply
-                ? 'File saved.'
-                : 'File change discarded.',
-        }));
-        if (apply) await refreshChanges();
       }),
     reviewAll: () =>
       perform(async () => {
         const activity = folder?.activity;
         if (!grantId || !activity) return;
         const result = await fileToolService.reviewAll(chatId, grantId);
-        update((current) => ({
-          ...current,
-          activity: {
-            ...activity,
-            value: {
-              ...activity.value,
-              proposals: activity.value.proposals.filter(
-                (item) => !result.removed.includes(item.id),
-              ),
-            },
-          },
-          notice: result.error ?? 'File changes applied.',
-        }));
+        const outcomes = new Map<string, FileOperation['status']>();
+        for (const id of result.removed) {
+          // A failed batch ends with the consumed proposal that failed.
+          outcomes.set(id, result.error && id === result.removed.at(-1) ? 'failed' : 'applied');
+        }
+        finishReview(activity.messageId, outcomes, result.error ?? 'File changes applied.');
         await refreshChanges();
       }),
     undo: (messageId: string, choice: FileUndoChoice) =>

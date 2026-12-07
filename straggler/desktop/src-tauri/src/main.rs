@@ -25,6 +25,8 @@ struct Response {
     web_search: Option<straggler_desktop::web_search::turn::TurnSummary>,
     #[serde(rename = "fileTools", skip_serializing_if = "Option::is_none")]
     file_tools: Option<straggler_desktop::file_tools::Activity>,
+    #[serde(rename = "fileOperations", skip_serializing_if = "Vec::is_empty")]
+    file_operations: Vec<straggler_desktop::file_tools::OperationActivity>,
     #[serde(rename = "localFileProviders", skip_serializing_if = "Option::is_none")]
     local_file_providers: Option<Vec<String>>,
 }
@@ -752,6 +754,7 @@ async fn generate(
     let mut sources = Vec::new();
     let mut web_search = None;
     let mut file_tools = None;
+    let mut file_operations: Vec<straggler_desktop::file_tools::OperationActivity> = Vec::new();
     let mut local_file_providers = None;
     let result = runtime(&state)?
         .generate(request, |delta| {
@@ -767,6 +770,13 @@ async fn generate(
             }
             if let Some(value) = &delta.file_tools {
                 file_tools = Some(value.clone());
+            }
+            if let Some(value) = &delta.file_operation {
+                // Native tool calls execute in order. Update the last call in place.
+                match file_operations.last_mut() {
+                    Some(last) if last.id == value.id => *last = value.clone(),
+                    _ => file_operations.push(value.clone()),
+                }
             }
             if let Some(value) = &delta.local_file_providers {
                 local_file_providers = Some(value.clone());
@@ -799,6 +809,7 @@ async fn generate(
         sources,
         web_search,
         file_tools,
+        file_operations,
         local_file_providers,
         content,
         reasoning,

@@ -1,5 +1,55 @@
 import { expect, test } from '@playwright/test';
 
+test('file activity is visible before the answer and survives review and Stop', async ({
+  page,
+}) => {
+  const pauseKey = 'straggler-fixture-file-operation-paused';
+  await page.addInitScript((key) => localStorage.setItem(key, '1'), pauseKey);
+  await page.goto('/?scenario=file-tools');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await tools.click();
+  await menu.getByRole('button', { name: 'Link folder…' }).click();
+  await tools.click();
+  await menu.getByRole('switch', { name: 'Edit files', exact: true }).click();
+  await page.keyboard.press('Escape');
+
+  const prompt = page.getByRole('textbox', { name: 'Message', exact: true });
+  const send = page.getByRole('button', { name: 'Send message', exact: true });
+  const activity = page.locator('.file-activity');
+  const summary = activity.locator('summary');
+  const proposal = page.getByRole('region', { name: 'Proposed change to example.txt' });
+  await prompt.fill('Replace pippo with pluto');
+  await send.click();
+  await expect(summary).toContainText('Reading file · example.txt');
+  await expect(page.locator('.message.assistant .markdown')).toBeEmpty();
+  await expect(proposal).toHaveCount(0);
+  await summary.press('Enter');
+  await expect(activity.getByText('In progress', { exact: true })).toBeVisible();
+  await page.evaluate((key) => localStorage.removeItem(key), pauseKey);
+  await expect(summary).toContainText('2 operations · 1 to review');
+  await expect(activity.getByText('Awaiting approval', { exact: true })).toBeVisible();
+  await expect(activity.getByText('Lines 1–1')).toBeVisible();
+  await activity.getByRole('button', { name: 'Review change to example.txt' }).click();
+  await expect(proposal).toBeFocused();
+  await proposal.getByRole('button', { name: 'Apply change to example.txt' }).click();
+  await expect(activity.getByText('Applied', { exact: true })).toBeVisible();
+  await expect(proposal).toHaveCount(0);
+
+  await page.evaluate((key) => localStorage.setItem(key, '1'), pauseKey);
+  await prompt.fill('Read the file again');
+  await send.click();
+  await expect(summary).toContainText('Reading file · example.txt');
+  await page.getByRole('button', { name: 'Stop response', exact: true }).click();
+  await expect(summary).toContainText('1 operation · 1 needs attention');
+  await summary.press('Enter');
+  await expect(activity.getByText('Interrupted', { exact: true })).toBeVisible();
+  await expect(activity.getByText('In progress', { exact: true })).toHaveCount(0);
+  const stored = await page.evaluate(() => localStorage.getItem('straggler-fixture-file-tools')!);
+  expect(stored).not.toContain('fileOperations');
+});
+
 test('a linked chat can read and review a write without persisting the folder grant', async ({
   page,
 }) => {

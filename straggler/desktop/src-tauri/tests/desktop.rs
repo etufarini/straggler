@@ -2540,9 +2540,20 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
         false,
     ));
     let mut activity = None;
+    let mut operations = Vec::new();
     assert_eq!(
         runtime
             .generate(turn, |delta| {
+                if let Some(operation) = delta.file_operation {
+                    let operation = serde_json::to_value(operation).unwrap();
+                    if operation["action"] == "move" {
+                        assert_eq!(
+                            folder.join("source.txt").exists(),
+                            operation["status"] == "running"
+                        );
+                    }
+                    operations.push(operation);
+                }
                 if delta.file_tools.is_some() {
                     activity = delta.file_tools;
                 }
@@ -2564,6 +2575,22 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
         .map(|(_, text)| serde_json::from_str(text).unwrap())
         .collect();
     let statuses: Vec<_> = results.iter().map(|result| &result["status"]).collect();
+    assert_eq!(operations.len(), results.len() * 2);
+    for (id, pair) in operations.chunks_exact(2).enumerate() {
+        assert_eq!(pair[0]["id"], id);
+        assert_eq!(pair[0]["id"], pair[1]["id"]);
+        assert_eq!(pair[0]["status"], "running");
+    }
+    assert_eq!(operations[3]["action"], "read");
+    assert_eq!(operations[3]["lines"], json!([1, 1]));
+    assert_eq!(operations[11]["destination"], "out/archive/destination.txt");
+    assert_eq!(operations[11]["status"], "applied");
+    assert_eq!(operations[15]["action"], "delete");
+    assert_eq!(operations[15]["status"], "proposed");
+    assert_eq!(operations[19]["action"], "create");
+    assert_eq!(operations[19]["status"], "applied");
+    assert!(operations[19]["changeId"].is_string());
+    assert!(!json!(operations).to_string().contains("replacement"));
     assert_eq!(
         statuses,
         [
@@ -3083,9 +3110,13 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
     ));
     let mut runs = Vec::new();
     let mut activity = None;
+    let mut operations = Vec::new();
     assert_eq!(
         runtime
             .generate(turn, |delta| {
+                if let Some(operation) = delta.file_operation {
+                    operations.push(serde_json::to_value(operation).unwrap());
+                }
                 if let Some(value) = delta.file_tools {
                     if delta.content.is_empty() {
                         runs.push(value.executions.len());
@@ -3098,6 +3129,22 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
             .unwrap(),
         "complete"
     );
+    assert_eq!(operations.len(), 7);
+    assert_eq!(operations[0]["path"], "notes.txt");
+    assert_eq!(operations[1]["status"], "completed");
+    assert_eq!(operations[3]["status"], "failed");
+    assert_eq!(operations[6]["status"], "rejected");
+    assert!(operations[6].get("path").is_none());
+    let timeline = serde_json::to_string(&operations).unwrap();
+    for private in [
+        input,
+        "../outside.txt",
+        "outside-secret",
+        "(module",
+        "Never publish",
+    ] {
+        assert!(!timeline.contains(private));
+    }
     assert_eq!(runs, [0, 1, 2, 2]);
     let activity = activity.unwrap();
     assert_eq!(activity.reads, ["notes.txt"]);
@@ -3163,9 +3210,16 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
         Some(straggler_desktop::file_tools::EditPolicy::ASK_EDIT),
         false,
     ));
+    let mut rejections = 0;
     assert_eq!(
         runtime
             .generate(turn, |delta| {
+                if let Some(operation) = delta.file_operation {
+                    let operation = serde_json::to_value(operation).unwrap();
+                    assert_eq!(operation["status"], "rejected");
+                    assert!(operation.get("path").is_none());
+                    rejections += 1;
+                }
                 assert!(delta
                     .file_tools
                     .is_none_or(|value| value.proposals.is_empty()));
@@ -3175,6 +3229,7 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
             .unwrap(),
         "length"
     );
+    assert_eq!(rejections, 1);
     assert!(fs::read_dir(folder).unwrap().next().is_none());
     let body: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
@@ -3183,6 +3238,53 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
     let error: serde_json::Value = serde_json::from_str(&results[0].1).unwrap();
     assert_eq!(error["status"], "error");
     assert!(error["message"].as_str().unwrap().contains("incomplete"));
+}
+
+#[tokio::test]
+async fn stopping_at_file_activity_start_does_not_report_or_publish_an_applied_write() {
+    use serde_json::json;
+    use straggler_desktop::file_tools::{ActionPolicy, EditPolicy};
+
+    let actions =
+        json!([["write_file", {"path":"stopped.txt","text":"Never publish"}, "tool_calls"]]);
+    let (_fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
+    let mut turn = file_tool_request(chat, grant, "Create stopped.txt");
+    turn.file_tools = Some(configure_file_tool_access(
+        &runtime,
+        chat,
+        grant,
+        Some(EditPolicy {
+            edit: ActionPolicy::Automatic,
+            r#move: ActionPolicy::Off,
+            delete: ActionPolicy::Off,
+        }),
+        false,
+    ));
+    let id = turn.request_id;
+    let mut started = false;
+    let status = runtime
+        .generate(turn, |delta| {
+            if let Some(operation) = delta.file_operation {
+                let operation = serde_json::to_value(operation).unwrap();
+                assert_ne!(operation["status"], "applied");
+                if operation["status"] == "running" {
+                    assert_eq!(operation["path"], "stopped.txt");
+                    started = true;
+                    runtime.cancel(id)?;
+                }
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(status, "stopped");
+    assert!(started);
+    assert!(runtime
+        .file_tool_changes(chat, Some(grant))
+        .unwrap()
+        .changes
+        .is_empty());
+    assert!(!folder.join("stopped.txt").exists());
 }
 
 #[tokio::test]

@@ -4029,6 +4029,53 @@ input:focus-visible {
 .file-tool-review code {
   overflow-wrap: anywhere;
 }
+.file-activity summary span {
+  color: var(--ui-text-1);
+}
+.file-activity-spinner {
+  vertical-align: text-bottom;
+  margin-inline-end: 4px;
+  color: var(--ui-accent-text);
+}
+.file-operation-indicator {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.file-activity code,
+.file-operation-indicator code {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.file-activity-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.file-activity-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--ui-section-line);
+  color: var(--ui-text-1);
+}
+.file-activity-list li > svg {
+  align-self: center;
+  color: var(--ui-accent-text);
+}
+.file-activity-list li[data-state='failed'] > svg,
+.file-activity-list li[data-state='rejected'] > svg,
+.file-activity-list li[data-state='unconfirmed'] > svg {
+  color: var(--ui-error);
+}
+.file-activity-result {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-muted);
+}
 .file-tool-review section {
   margin: 10px 0;
   padding: 10px;

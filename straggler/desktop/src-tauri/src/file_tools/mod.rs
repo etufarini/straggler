@@ -1,3 +1,4 @@
+mod activity;
 mod documents;
 mod execute;
 mod folder;
@@ -14,6 +15,8 @@ mod trash;
 mod write_plan;
 
 use crate::{history::Conversation, Result, Runtime};
+pub use activity::OperationActivity;
+use activity::OperationChange;
 use folder::{join_relative, Entry, Folder, Kind, Version, Walk};
 use glob::{Glob, IgnoreRules};
 use journal::Store;
@@ -782,6 +785,7 @@ pub(crate) struct Turn {
 pub(crate) struct Output {
     pub value: Value,
     pub page_limited: bool,
+    change: Option<OperationChange>,
 }
 
 impl Turn {
@@ -819,13 +823,15 @@ impl Turn {
 
     pub fn dispatch(&mut self, name: &str, arguments: &str, budget: usize) -> Output {
         let mut page_limited = false;
-        let value = match self.run(name, arguments, budget, &mut page_limited) {
+        let mut change = None;
+        let value = match self.run(name, arguments, budget, &mut page_limited, &mut change) {
             Ok(value) => value,
             Err(error) => json!({"status":"error","message":error}),
         };
         Output {
             value,
             page_limited,
+            change,
         }
     }
 
@@ -850,6 +856,7 @@ impl Turn {
         arguments: &str,
         budget: usize,
         page_limited: &mut bool,
+        change: &mut Option<OperationChange>,
     ) -> Result<Value> {
         if self.cancel.is_cancelled() {
             return Err("The request was stopped.".into());
@@ -869,7 +876,7 @@ impl Turn {
             "search_files" => self.search(parse(arguments)?, budget),
             "read_file" => self.read(parse(arguments)?, budget, page_limited),
             "edit_file" | "write_file" | "move_file" | "delete_file" => {
-                self.mutate(name, arguments, self.access.policy().for_tool(name))
+                self.mutate(name, arguments, self.access.policy().for_tool(name), change)
             }
             "execute_wat" => self.execute(parse(arguments)?, budget),
             _ => Err(UNAVAILABLE_TOOL.into()),
@@ -1197,7 +1204,13 @@ impl Turn {
         Ok(json!({"status":"ok","matches":hits,"truncated":truncated || walk.truncated}))
     }
 
-    fn mutate(&mut self, name: &str, arguments: &str, policy: ActionPolicy) -> Result<Value> {
+    fn mutate(
+        &mut self,
+        name: &str,
+        arguments: &str,
+        policy: ActionPolicy,
+        change: &mut Option<OperationChange>,
+    ) -> Result<Value> {
         if self.writes >= profile::MAX_WRITE_OPERATIONS {
             return Err("This message has reached the limit of 20 file changes.".into());
         }
@@ -1250,6 +1263,10 @@ impl Turn {
         // An uncertain outcome must never permit a second change to the same path.
         self.touched.extend(paths);
         self.writes += 1;
+        *change = Some(OperationChange {
+            id: pending.preview.id,
+            created,
+        });
         let result = if policy == ActionPolicy::Ask || pending.operation.always_review() {
             if write_plan::is_write(name) {
                 self.record_write_success(path, created);

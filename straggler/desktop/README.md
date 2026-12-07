@@ -307,11 +307,16 @@ and JSON argument object in fragments. The fixture sequence specifies each
 function, arguments and finish reason. Tests use temporary folders for path
 isolation, proposal review, stale originals and interrupted tool calls. The
 Execute tests also cover the Wasmi guest boundary and send a real WAT tool call
-through the local fixture. The browser fixture simulates a picker, review and
-execution activity in memory. A request containing “both files” produces two
-proposals when edit review is enabled. The browser regression checks **Apply all**
-and history order. The runtime regression checks that applying a batch stops on
-the first version conflict. The browser fixture uses no host files.
+through the local fixture. Runtime tests verify activity arrives before publication
+and carries bounded metadata, including for rejected calls. The browser fixture
+simulates a picker, review and execution activity in memory. Set
+`straggler-fixture-file-operation-paused` in browser local storage to pause an
+in-flight read and remove the key to resume. **Stop response** also releases the
+fixture so the interrupted activity can be checked. A request containing “both
+files” produces two proposals when edit review is enabled. The browser regression
+checks **Apply all** and history order. The runtime regression checks that
+applying a batch stops on the first version conflict. The browser fixture uses
+no host files.
 
 Run the deterministic file tool page and context benchmark from the repository root.
 It uses the loopback fixture's `TEST_CONTEXT` setting and temporary synthetic files.
