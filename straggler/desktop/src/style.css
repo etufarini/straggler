@@ -3251,12 +3251,6 @@ input:focus-visible {
 .system-menu.is-project .composer-chip .chip-value {
   color: var(--ui-cyan);
 }
-.project-count {
-  font-variant-numeric: tabular-nums;
-}
-.composer-popover.is-project .primary-button {
-  padding: 8px 14px;
-}
 
 /* Dialogs, side panel and toast */
 .project-dialog {

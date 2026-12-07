@@ -16,7 +16,7 @@ export function ProjectCapacity({
   return (
     <div className="project-capacity">
       <div className="project-capacity-row">
-        <span id="project-capacity-label">Context used by this project</span>
+        <span id="project-capacity-label">Context used by a new chat</span>
         <strong>
           {approximate ? '≈ ' : ''}
           {number(used)}
@@ -57,7 +57,7 @@ export function ProjectCapacity({
             <strong>
               {Math.round((ratio ?? 0) * 100)}% · {state}.
             </strong>{' '}
-            Instructions and included files, including filenames and delimiters.
+            Shared instructions, the default prompt and included files.
           </small>
           <small>
             Window {number(capacity!)} tokens (n_ctx); {number(reserve!)} kept free for the chat and
@@ -98,7 +98,7 @@ export function ProjectLimitFeedback({
         context.search
           ? 'Search mode'
           : chat
-            ? 'Project files exceed the context window'
+            ? 'Prompts and files exceed the context budget'
             : 'This project does not fit in the context window'
       }
       actions={
@@ -126,9 +126,8 @@ export function ProjectLimitFeedback({
         'Too large for one chat, so Straggler searches these files for each message and uses the most relevant passages.'
       ) : (
         <>
-          Its instructions and included files need {number(context.used)} tokens;{' '}
-          {number(context.available!)} are available. The project needs {number(context.shortfall)}{' '}
-          more tokens than are available. Chats in this project cannot send messages until it fits.
+          Prompts and files need {number(context.used)} tokens. Free up {number(context.shortfall)}{' '}
+          tokens to send {chat ? 'a message' : 'the first message'}.
         </>
       )}
     </Feedback>

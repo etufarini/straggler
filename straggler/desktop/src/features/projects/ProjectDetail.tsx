@@ -319,14 +319,10 @@ export default function ProjectDetail({
             <p
               className={`project-instructions-preview${project.instructions.trim() ? '' : ' is-empty'}`}
             >
-              {project.instructions.trim()
-                ? project.instructions
-                : 'No instructions. Chats in this project use the system prompt from Settings.'}
+              {project.instructions.trim() ? project.instructions : 'No shared instructions.'}
             </p>
             <p className="field-help">
-              {project.instructions.trim()
-                ? 'The system prompt for every chat in this project.'
-                : 'Instructions you add become the system prompt for every chat in this project.'}
+              Shared instructions are added before each chat’s system prompt.
             </p>
             {generatingHere && <p className="field-help">Changes apply from the next message.</p>}
           </section>

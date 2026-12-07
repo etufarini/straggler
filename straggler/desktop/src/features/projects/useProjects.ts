@@ -5,10 +5,10 @@ import { errorDetail } from '../../domain/errors';
 import { flushStorage, serializeStorage, trackStorageWork } from '../../domain/storageQueue';
 import type { StorageQueue } from '../../domain/storageQueue';
 import {
+  composeSystemPrompt,
   estimateProjectTokens,
   projectContextState,
   projectSystemPrefix,
-  projectInstructions,
 } from '../../domain/projectContext';
 import {
   chooseAttachmentFiles,
@@ -154,23 +154,27 @@ export function useProjects(
     });
   }
 
-  const prefixes = useMemo(
+  const defaultPrompt = settings?.chat_system_prompt ?? '';
+  const prompts = useMemo(
     () =>
       Object.fromEntries(
-        projects.map((project) => [project.id, projectSystemPrefix(project, settings)]),
+        projects.map((project) => {
+          const instructions = composeSystemPrompt(defaultPrompt, project.instructions);
+          return [project.id, { instructions, prefix: projectSystemPrefix(project, instructions) }];
+        }),
       ),
-    [projects, settings],
+    [projects, defaultPrompt],
   );
   const texts = useMemo(
     () =>
       JSON.stringify(
         projects.flatMap((project) => [
-          prefixes[project.id],
-          projectInstructions(project, settings),
+          prompts[project.id].prefix,
+          prompts[project.id].instructions,
           ...project.files.map((file) => file.text),
         ]),
       ),
-    [projects, prefixes, settings],
+    [projects, prompts],
   );
   const measurementKey = useMemo(
     () => JSON.stringify([texts, server.phase, server.runId]),
@@ -205,18 +209,21 @@ export function useProjects(
         };
   }
   function context(project: Project) {
-    const count = estimate(prefixes[project.id] ?? projectSystemPrefix(project, settings));
+    const instructions =
+      prompts[project.id]?.instructions ?? composeSystemPrompt(defaultPrompt, project.instructions);
+    const count = estimate(
+      prompts[project.id]?.prefix ?? projectSystemPrefix(project, instructions),
+    );
     const capacity = cloud
       ? details?.contextSize
       : server.phase === 'ready' && details?.runId === server.runId
         ? details?.contextSize
         : null;
-    const instructions = estimate(projectInstructions(project, settings));
     return projectContextState(
       count.tokens,
       capacity,
       count.source !== 'server',
-      instructions.tokens,
+      estimate(instructions).tokens,
     );
   }
   return {

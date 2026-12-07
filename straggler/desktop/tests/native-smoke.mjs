@@ -707,7 +707,7 @@ try {
     await clickControl('option-project-native-project');
     assert.match(
       await evaluate('document.querySelector(".confirmation").textContent'),
-      /This chat has its own system prompt/,
+      /alongside\s+this chat’s custom prompt/,
     );
     await clickControl('button-confirm-move');
     const attachmentRecordPath = path.join(history, `${attachmentChatId}.json`);
@@ -715,6 +715,16 @@ try {
       const member = JSON.parse(await readFile(attachmentRecordPath, 'utf8'));
       return member.projectId === projectId && member.ownSystemPrompt === 'Native chat own prompt';
     }, 'native move preserves the own prompt');
+    await until(
+      () => evaluate('!!document.querySelector(\'[data-control-id="button-crumb-project"]\')'),
+      'project chat opened after move',
+    );
+    await clickControl('button-system-prompt');
+    assert.equal(
+      await evaluate('document.querySelector(\'[aria-label="Effective system prompt"]\').value'),
+      projectInstructions + '\n\nNative chat own prompt',
+    );
+    await evaluate('document.querySelector(\'[aria-label="Close system prompt"]\').click()');
     await clickControl('button-all-projects');
     await clickControl('button-open-project-native-project');
     await until(

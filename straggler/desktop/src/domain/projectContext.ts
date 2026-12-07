@@ -70,27 +70,26 @@ export function projectContextState(
   };
 }
 
+export function composeSystemPrompt(chatPrompt: string, projectInstructions = ''): string {
+  if (!projectInstructions.trim()) return chatPrompt;
+  return chatPrompt ? `${projectInstructions}\n\n${chatPrompt}` : projectInstructions;
+}
+
 export function resolveProjectSystemPrompt(
   conversation: Conversation,
   settings?: PromptSettings,
   project?: Project,
 ): string {
-  if (conversation.projectId) {
-    if (project?.id !== conversation.projectId)
-      throw new Error('This chat’s project is unavailable. Reload projects to continue.');
-    return projectInstructions(project, settings);
-  }
-  return ownSystemPrompt(conversation) ?? settings?.chat_system_prompt ?? '';
+  const chatPrompt = ownSystemPrompt(conversation) ?? settings?.chat_system_prompt ?? '';
+  if (!conversation.projectId) return chatPrompt;
+  if (project?.id !== conversation.projectId)
+    throw new Error('This chat’s project is unavailable. Reload projects to continue.');
+  return composeSystemPrompt(chatPrompt, project.instructions);
 }
 
-export function projectSystemPrefix(project: Project, settings?: PromptSettings): string {
-  const instructions = projectInstructions(project, settings);
+export function projectSystemPrefix(project: Project, systemPrompt: string): string {
   const files = attachmentBlocks(project.files.filter((file) => file.included));
-  return [instructions, files].filter((part) => part.length > 0).join('\n\n');
-}
-
-export function projectInstructions(project: Project, settings?: PromptSettings): string {
-  return project.instructions.trim() ? project.instructions : (settings?.chat_system_prompt ?? '');
+  return [systemPrompt, files].filter((part) => part.length > 0).join('\n\n');
 }
 
 export function passageContext(
@@ -169,7 +168,7 @@ export function assembleProjectRequest(
   const systemPrompt = resolveProjectSystemPrompt(conversation, settings, project);
   const prefix =
     conversation.projectId && project && passages === undefined
-      ? projectSystemPrefix(project, settings)
+      ? projectSystemPrefix(project, systemPrompt)
       : systemPrompt;
   const retained = summarizedMessages(conversation, messages);
   const turns = composeRequest(
