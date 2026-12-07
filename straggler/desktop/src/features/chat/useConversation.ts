@@ -256,7 +256,7 @@ export function useConversation(
   const rejectedDraft = useRef<{ chatId: string; userId: string } | null>(null);
   const mounted = useRef(true);
   const messageList = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
+  const messageScrollMode = useRef<'following' | 'paused' | 'reading-reasoning'>('following');
   const composerInput = useRef<{ focus: () => void }>(null);
   const manualSummaryPlan = useMemo(
     () => (chat.summary && !generating ? compactionPlan(chat, contextSize, 'manual') : undefined),
@@ -318,7 +318,7 @@ export function useConversation(
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const list = messageList.current;
-      if (!follow.current || !list) return;
+      if (messageScrollMode.current !== 'following' || !list) return;
       list.scrollTo({
         top: list.scrollHeight,
         behavior:
@@ -396,7 +396,7 @@ export function useConversation(
     requestRef.current = requestId;
     setGenerating(true);
     setGenerationPhase('waiting');
-    follow.current = true;
+    messageScrollMode.current = 'following';
     if (!replacement && !compacted) setInput('');
     let submittedInputRevision = inputRevision.current;
     function restoreSubmittedInput() {
@@ -1164,7 +1164,7 @@ export function useConversation(
       await runConversationMutation(async () => {
         try {
           const branch = await invoke<Conversation>('history_branch', { id, messageId });
-          follow.current = false;
+          messageScrollMode.current = 'paused';
           updateConversations(branch);
           updateChat(branch);
           setEditor(null);
@@ -1199,7 +1199,7 @@ export function useConversation(
       setEditor(null);
       updateChat(value);
       setInput('');
-      follow.current = true;
+      messageScrollMode.current = 'following';
       return value;
     } catch (error) {
       setImportError({
@@ -1300,7 +1300,7 @@ export function useConversation(
     setEditor(null);
     updateChat(structuredClone(value));
     setInput('');
-    follow.current = true;
+    messageScrollMode.current = 'following';
   }
 
   function enterTemporary(value: Conversation) {
@@ -1403,7 +1403,7 @@ export function useConversation(
     chatRef,
     sendPromise,
     messageList,
-    follow,
+    messageScrollMode,
     composerInput,
     updateChat,
     loadHistory,

@@ -192,6 +192,12 @@ fixture services are excluded from production transport.
 | Chat file tools | `file-tools`, `cloud-deepseek-tools` |
 | Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `cloud-always-on`, `context-high`, `context-full`, `reasoning-stream` |
 
+The `reasoning-stream` fixture can be stepped by setting
+`straggler-fixture-reasoning-step` in browser local storage to `0` before sending.
+Advance it from `1` through `4` to append reasoning, start the answer, append
+answer text, and finish the response. With the key absent, the fixture advances
+on its own.
+
 ## Upstream fixture contracts
 
 The backend pin is `packaging/llama-runtime.json`. Review these contracts when

@@ -60,7 +60,7 @@ export default function ChatPanel({
     requestAnimationFrame(() => {
       const details = summaryDetails.current;
       if (!details) return;
-      controller.follow.current = false;
+      controller.messageScrollMode.current = 'paused';
       details.open = true;
       const heading = details.querySelector('summary');
       heading?.focus({ preventScroll: true });
@@ -89,7 +89,7 @@ export default function ChatPanel({
     beginEdit,
     saveEdit,
     regenerate,
-    follow,
+    messageScrollMode,
     chat,
     setInput,
     composerInput,
@@ -145,7 +145,7 @@ export default function ChatPanel({
           disabled={generating || editingBusy || controller.importBusy}
           onClick={() => {
             controller.openChat(original, true);
-            follow.current = false;
+            messageScrollMode.current = 'paused';
             requestAnimationFrame(() => {
               document.getElementById(`edit-${branchOrigin.messageId}`)?.focus();
             });
@@ -228,8 +228,16 @@ export default function ChatPanel({
         className="messages"
         ref={messageList}
         onScroll={(event) => {
-          const el = event.currentTarget;
-          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+          const viewport = event.currentTarget;
+          const distanceToBottom =
+            viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+          if (messageScrollMode.current === 'reading-reasoning') {
+            // Use the actual bottom to resume, since the text can grow below the reader.
+            if (viewport.scrollTop > 0 && distanceToBottom <= 1)
+              messageScrollMode.current = 'following';
+            return;
+          }
+          messageScrollMode.current = distanceToBottom < 120 ? 'following' : 'paused';
         }}
       >
         {chat.messages.length === 0 ? (
@@ -351,7 +359,17 @@ export default function ChatPanel({
                   )}
                   {message.reasoning && (
                     <details className="reasoning">
-                      <summary>Reasoning</summary>
+                      <summary
+                        onClick={(event) => {
+                          if (
+                            message.status === 'streaming' &&
+                            event.currentTarget.closest('details')?.open === false
+                          )
+                            messageScrollMode.current = 'reading-reasoning';
+                        }}
+                      >
+                        Reasoning
+                      </summary>
                       <Markdown>{message.reasoning}</Markdown>
                     </details>
                   )}

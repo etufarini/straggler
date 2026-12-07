@@ -1164,10 +1164,31 @@ export function createFixture(scenario: Scenario) {
           delta.content = '**File changes incomplete.**\n\n- `missing.txt` · Write not completed';
           channel.onmessage({ ...delta, replaceContent: true });
         } else if (scenario === 'reasoning-stream') {
+          const stepKey = 'straggler-fixture-reasoning-step';
+          async function waitForStep(step: number) {
+            if (localStorage.getItem(stepKey) === null) {
+              await new Promise((resolve) => setTimeout(resolve, 600));
+              return;
+            }
+            while (Number(localStorage.getItem(stepKey)) < step)
+              await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+
+          delta.reasoning += '\n\n' + 'The opening reasoning fills the viewport.\n\n'.repeat(32);
           channel.onmessage({ content: '', reasoning: delta.reasoning });
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await waitForStep(1);
+          const moreReasoning =
+            'The reasoning continues.\n\n'.repeat(12) + 'This is the last reasoning paragraph.';
+          delta.reasoning += moreReasoning;
+          channel.onmessage({ content: '', reasoning: moreReasoning });
+          await waitForStep(2);
           channel.onmessage({ ...delta, reasoning: '' });
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await waitForStep(3);
+          const moreContent =
+            '\n\n' + 'The answer continues.\n\n'.repeat(12) + 'This is the last answer paragraph.';
+          delta.content += moreContent;
+          channel.onmessage({ content: moreContent, reasoning: '' });
+          await waitForStep(4);
         } else channel.onmessage(delta);
         if (rejection === 'partial-reply' && !summarizing) {
           generatingConversation = null;
