@@ -1,4 +1,4 @@
-use super::{append_message_text, append_system_text, Destination, Step};
+use super::{append_message_text, append_system_text, Destination};
 use crate::{
     file_tools::{
         self,
@@ -10,7 +10,7 @@ use crate::{
 };
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, HashSet, VecDeque},
+    collections::{BTreeMap, VecDeque},
     time::Duration,
 };
 use tokio_util::sync::CancellationToken;
@@ -243,14 +243,18 @@ impl Runtime {
                 return Err(EXECUTION_LIMIT.into());
             }
 
+            let arguments = step.validate_calls(&body["tools"], round, |name| {
+                turn.tool_denial(name)
+                    .unwrap_or(file_tools::UNAVAILABLE_TOOL)
+            });
             let messages = body["messages"].as_array_mut().unwrap();
-            let errors = normalize_calls(&mut step, round);
-            let ids = step.append_calls(messages, round);
+            step.append_calls(messages);
             let call_size = messages.last().unwrap().to_string().len();
             history.used = history.used.saturating_add(call_size + MESSAGE_OVERHEAD);
             let first_result = messages.len();
 
-            for ((mut call, id), error) in step.calls.into_iter().zip(ids).zip(errors) {
+            for (mut call, arguments) in step.calls.into_iter().zip(arguments) {
+                let error = arguments.err();
                 let error = if access.execute && call.name == "execute_wat" {
                     if execution_attempts == MAX_EXECUTION_ATTEMPTS {
                         Some(EXECUTION_LIMIT)
@@ -299,7 +303,7 @@ impl Runtime {
                 }
                 let index = messages.len();
                 let content = history.record(index, &call.name, value);
-                messages.push(json!({"role":"tool","tool_call_id":id,"content":content}));
+                messages.push(json!({"role":"tool","tool_call_id":call.id,"content":content}));
             }
             for message in &messages[first_result..] {
                 sample
@@ -308,9 +312,9 @@ impl Runtime {
                 sample.text.push('\n');
             }
             if !execution_limit_reached && execution_attempts == MAX_EXECUTION_ATTEMPTS {
-                let mut available = access;
-                available.execute = false;
-                body["tools"] = file_tools::schemas(available);
+                if let Some(tools) = body["tools"].as_array_mut() {
+                    tools.retain(|tool| tool["function"]["name"] != "execute_wat");
+                }
             }
         }
         // A recovery stream can end before a final answer. Preserve confirmed
@@ -369,7 +373,7 @@ impl Runtime {
         .await
         .ok()?
         .ok()?;
-        if step.finish.as_deref() != Some("tool_calls") {
+        if !step.finished_with_tool_calls() {
             return None;
         }
         turn.set_write_plan(&step.calls, authored)
@@ -391,48 +395,6 @@ fn standalone_write_markup(text: &str) -> bool {
                         matches!(name, "write_file" | "edit_file" | "create_file")
                     })
         })
-}
-
-fn normalize_calls(step: &mut Step, round: usize) -> Vec<Option<&'static str>> {
-    let truncated = step.finish.as_deref() != Some("tool_calls");
-    let mut ids = HashSet::new();
-    step.calls
-        .iter_mut()
-        .enumerate()
-        .map(|(index, call)| {
-            if call.id.is_empty() || !ids.insert(call.id.clone()) {
-                let mut id = format!("straggler_{round}_{index}");
-                while !ids.insert(id.clone()) {
-                    id.push('_');
-                }
-                call.id = id;
-            }
-            let invalid_name = call.name.is_empty()
-                || !call
-                    .name
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
-            if invalid_name {
-                call.name = "unavailable_file_tool".into();
-            }
-            let invalid_arguments = !serde_json::from_str::<Value>(&call.arguments)
-                .is_ok_and(|value| value.is_object());
-            if invalid_arguments {
-                // Some templates parse the assistant's arguments when replaying
-                // the call. Keep its ID and return the error as the tool result.
-                call.arguments = "{}".into();
-            }
-            if call.invalid {
-                Some("The tool call exceeds the supported argument size.")
-            } else if truncated {
-                Some("The tool call was incomplete. Send the complete call again if needed.")
-            } else if invalid_name || invalid_arguments {
-                Some("Use the tool’s declared name and a valid JSON argument object.")
-            } else {
-                None
-            }
-        })
-        .collect()
 }
 
 #[derive(Default)]

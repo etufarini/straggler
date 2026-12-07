@@ -268,7 +268,10 @@ permissions and dispatches operations. `folder.rs` owns paths and file identity,
 converters for document and legacy text reads. `execute.rs` runs WAT with Wasmi.
 
 Web search uses the same chat stream with its own schemas, result budget and
-citation state. Its fetch and provider code live in `src-tauri/src/web_search/`.
+citation state. `chat.rs` checks the stream’s finish reason, validates calls against
+the tools offered in that request and correlates results by call ID for both flows.
+Web tool calls from an interrupted step cannot reach the search provider. Its fetch
+and provider code live in `src-tauri/src/web_search/`.
 The native chat request enforces the linked-file restrictions and records
 approved API recipients. See the [linked folder guide](../docs/guide.md#read-edit-and-run-code-in-a-linked-folder)
 for the rules users see.
@@ -291,7 +294,8 @@ counted providers, and debug `native-tests` builds always use a memory search ke
 store and the mock provider. They never access a real search key or remote service.
 `TEST_WEB_FINAL_ROUND` makes the loopback backend request a search after the tool
 schemas are removed. The runtime regression checks that this extra call cannot
-reach the provider.
+reach the provider. `TEST_TOOL_ACTIONS` scripts web calls to cover incomplete
+steps, malformed arguments and duplicate call IDs with the same provider mock.
 Browser web scenarios identify their service as **Mock search** and emit development
 events for assertions, without network calls. The new end-to-end checks run as part
 of the existing WebKit suite; Chromium can also be used for supplemental local

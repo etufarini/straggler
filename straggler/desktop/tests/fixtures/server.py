@@ -166,17 +166,17 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         try:
             tool_count = sum(message['role'] == 'tool' for message in request['messages'])
-            file_tools = json.loads(os.environ.get('TEST_FILE_TOOLS', 'null'))
+            tool_actions = json.loads(os.environ.get('TEST_TOOL_ACTIONS', os.environ.get('TEST_FILE_TOOLS', 'null')))
             web_final_round = os.environ.get('TEST_WEB_FINAL_ROUND')
             if planning:
-                writes = file_tools.get('plan', []) if isinstance(file_tools, dict) else []
+                writes = tool_actions.get('plan', []) if isinstance(tool_actions, dict) else []
                 fragments = [{'index': 0, 'id': 'fixture_plan', 'type': 'function',
                               'function': {'name': 'plan_file_writes',
                                            'arguments': json.dumps({'writes': writes})}}]
                 self.send_tool_fragments(fragments, 'tool_calls')
                 return
-            if request.get('tools') and file_tools:
-                actions = file_tools['actions'] if isinstance(file_tools, dict) else file_tools
+            if request.get('tools') and tool_actions:
+                actions = tool_actions['actions'] if isinstance(tool_actions, dict) else tool_actions
                 round_index = sum(bool(message.get('tool_calls')) for message in request['messages'])
                 round_index += any(
                     message.get('role') == 'user'
@@ -192,16 +192,16 @@ class Handler(BaseHTTPRequestHandler):
                     if 'content' in action:
                         event = {'choices': [{'delta': {'content': action['content']}}]}
                         self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
-                    for index, (name, arguments) in enumerate(action.get('calls', [])):
+                    for index, (name, arguments, *ids) in enumerate(action.get('calls', [])):
                         if not isinstance(arguments, str):
                             arguments = json.dumps(arguments)
                         middle = len(arguments) // 2
                         fragments.extend([
-                            {'index': index, 'id': f'file_call_{round_index}_{index}', 'type': 'function',
+                            {'index': index, 'id': ids[0] if ids else f'file_call_{round_index}_{index}', 'type': 'function',
                              'function': {'name': name[:4], 'arguments': arguments[:middle]}},
                             {'index': index, 'function': {'name': name[4:], 'arguments': arguments[middle:]}},
                         ])
-                    self.send_tool_fragments(fragments, action['finish'], action.get('reasoning'))
+                    self.send_tool_fragments(fragments, action['finish'], action.get('reasoning'), action.get('done', True))
                     return
             elif web_final_round or (
                 request.get('tools') and tool_count < int(os.environ.get('TEST_TOOL_ROUNDS', '1'))
@@ -257,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def send_tool_fragments(self, fragments, finish, reasoning=None):
+    def send_tool_fragments(self, fragments, finish, reasoning=None, done=True):
         if reasoning:
             event = {'choices': [{'delta': {'reasoning_content': reasoning}}]}
             self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
@@ -268,7 +268,8 @@ class Handler(BaseHTTPRequestHandler):
         if finish:
             event = {'choices': [{'delta': {}, 'finish_reason': finish}]}
             self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
-        self.wfile.write(b'data: [DONE]\n\n')
+        if done:
+            self.wfile.write(b'data: [DONE]\n\n')
         self.wfile.flush()
 
 

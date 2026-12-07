@@ -1114,6 +1114,10 @@ to the current request. Template compatibility cannot guarantee that a model wil
 choose or use tools correctly. Search failures show a notice and the local answer
 continues without web search.
 
+Straggler waits for the model to finish generating a tool call before sending a
+search query or opening a page. An interrupted tool call keeps the partial answer
+and reports the interruption.
+
 Search activity, numbered citations and **Sources** appear in the response. Sources
 for the latest response also appear in the right panel. Links open in the default
 browser. Only numbers associated with an existing source become citation links.
