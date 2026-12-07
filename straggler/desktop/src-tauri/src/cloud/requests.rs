@@ -81,22 +81,27 @@ pub(crate) fn reasoning(
     if details.reasoning_supported != Some(true) {
         return Ok(());
     }
-    if effort != "auto" && on != "off" && !details.effort_levels.iter().any(|value| value == effort)
-    {
+    // Older Mistral chats could store `none` as an effort. Keep it equivalent
+    // to Off, including when a chat is opened on a model with mandatory thinking.
+    let mistral_none = destination.active.kind == ProviderKind::Mistral && effort == "none";
+    let off = on == "off" || mistral_none;
+    if off && details.reasoning_required == Some(true) {
+        return Ok(());
+    }
+    if effort != "auto" && !off && !details.effort_levels.iter().any(|value| value == effort) {
         return Err("The cloud model does not advertise this reasoning effort. Choose Default or an available level.".into());
     }
     match destination.active.kind {
         ProviderKind::DeepSeek => {
-            if on != "auto" {
-                body["thinking"] =
-                    json!({ "type": if on == "on" { "enabled" } else { "disabled" } });
+            if on != "auto" || effort != "auto" {
+                body["thinking"] = json!({ "type": if off { "disabled" } else { "enabled" } });
             }
-            if on != "off" && effort != "auto" {
+            if !off && effort != "auto" {
                 body["reasoning_effort"] = json!(effort);
             }
         }
         ProviderKind::OpenRouter => {
-            if on == "off" {
+            if off {
                 body["reasoning"] = json!({"enabled": false});
             } else if on != "auto" || effort != "auto" {
                 body["reasoning"] = json!({"enabled": true});
@@ -106,12 +111,20 @@ pub(crate) fn reasoning(
             }
         }
         ProviderKind::Mistral => {
-            if on == "off" && details.effort_levels.iter().any(|value| value == "none") {
-                body["reasoning_effort"] = json!("none");
-            } else if on == "off" {
-                return Err("This cloud model does not advertise a way to turn reasoning off. Choose Default or an advertised effort.".into());
-            } else if on != "off" && effort != "auto" {
+            if off {
+                if details.reasoning_toggle_supported == Some(true)
+                    || details.effort_levels.iter().any(|level| level == "none")
+                {
+                    body["reasoning_effort"] = json!("none");
+                } else {
+                    return Err("This cloud model does not advertise a way to turn reasoning off. Choose Default or an advertised effort.".into());
+                }
+            } else if effort != "auto" {
                 body["reasoning_effort"] = json!(effort);
+            } else if on == "on" && details.reasoning_toggle_supported == Some(true) {
+                if let Some(level) = details.effort_levels.iter().find(|level| *level != "none") {
+                    body["reasoning_effort"] = json!(level);
+                }
             }
         }
         ProviderKind::Custom => {}

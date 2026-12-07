@@ -35,52 +35,13 @@ import type {
   FileUndoChoice,
 } from '../domain/fileTools';
 
-export type Scenario =
-  | 'web-normal'
-  | 'web-low'
-  | 'web-exhausted'
-  | 'web-offline'
-  | 'web-invalid'
-  | 'web-no-tools'
-  | 'web-no-key'
-  | 'file-tools'
-  | 'file-recovery'
-  | 'cloud-ready'
-  | 'cloud-unknown'
-  | 'cloud-deepseek-tools'
-  | 'cloud-error'
-  | 'cloud-cancel'
-  | 'normal'
-  | 'empty'
-  | 'cpu'
-  | 'multiple'
-  | 'unknown-memory'
-  | 'occupied'
-  | 'save-error'
-  | 'model-error'
-  | 'cancel'
-  | 'interrupted'
-  | 'oom'
-  | 'oom-startup'
-  | 'oom-and-save-error'
-  | 'backend-error'
-  | 'history-error'
-  | 'compute-error'
-  | 'no-metrics'
-  | 'no-reasoning'
-  | 'effort-levels'
-  | 'context-high'
-  | 'context-full'
-  | 'burst-stream'
-  | 'reasoning-stream';
-
 // Development data deliberately uses generic device names and no personal paths.
 export const defaultSettings = {
   ...nativeDefaults,
   model: '/fixture/models/example.gguf',
 } as Settings;
 
-export const scenarios: Scenario[] = [
+export const scenarios = [
   'web-normal',
   'web-low',
   'web-exhausted',
@@ -91,6 +52,8 @@ export const scenarios: Scenario[] = [
   'file-tools',
   'file-recovery',
   'cloud-ready',
+  'cloud-always-on',
+  'cloud-mistral-off-only',
   'cloud-unknown',
   'cloud-deepseek-tools',
   'cloud-error',
@@ -118,7 +81,8 @@ export const scenarios: Scenario[] = [
   'context-full',
   'burst-stream',
   'reasoning-stream',
-];
+] as const;
+export type Scenario = (typeof scenarios)[number];
 
 export function createFixture(scenario: Scenario) {
   const recoverable = [
@@ -653,6 +617,10 @@ export function createFixture(scenario: Scenario) {
             : Number(localStorage.getItem('straggler-fixture-context-size')) ||
               (scenario === 'file-tools' ? 65536 : 4096),
           reasoningSupported: scenario !== 'no-reasoning',
+          reasoningToggleSupported: scenario !== 'no-reasoning',
+          ...(scenario === 'normal' || scenario === 'effort-levels'
+            ? { reasoningDefault: scenario === 'normal' }
+            : {}),
           ...(scenario === 'file-tools' ? { toolsSupported: true } : {}),
           effortLevels:
             scenario === 'no-reasoning'
@@ -1158,10 +1126,38 @@ export function createFixture(scenario: Scenario) {
           delta.content = '**File changes incomplete.**\n\n- `missing.txt` · Write not completed';
           channel.onmessage({ ...delta, replaceContent: true });
         } else if (scenario === 'reasoning-stream') {
+          const stepKey = 'straggler-fixture-reasoning-step';
+          async function waitForStep(step: number) {
+            if (localStorage.getItem(stepKey) === null) {
+              await new Promise((resolve) => setTimeout(resolve, 600));
+              return;
+            }
+            while (Number(localStorage.getItem(stepKey)) < step)
+              await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+
+          delta.reasoning += '\n\n' + 'The opening reasoning fills the viewport.\n\n'.repeat(32);
           channel.onmessage({ content: '', reasoning: delta.reasoning });
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await waitForStep(1);
+          const moreReasoning =
+            'The reasoning continues.\n\n'.repeat(12) + 'This is the last reasoning paragraph.';
+          delta.reasoning += moreReasoning;
+          channel.onmessage({ content: '', reasoning: moreReasoning });
+          await waitForStep(2);
+          delta.content += '\n\n' + 'The opening answer fills the viewport.\n\n'.repeat(32);
           channel.onmessage({ ...delta, reasoning: '' });
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await waitForStep(3);
+          const moreContent =
+            'The answer continues.\n\n'.repeat(12) + 'The next answer block has arrived.';
+          delta.content += moreContent;
+          channel.onmessage({ content: moreContent, reasoning: '' });
+          await waitForStep(4);
+          const ending =
+            '\n\n' +
+            'The answer is wrapping up.\n\n'.repeat(12) +
+            'This is the last answer paragraph.';
+          delta.content += ending;
+          channel.onmessage({ content: ending, reasoning: '' });
         } else channel.onmessage(delta);
         if (rejection === 'partial-reply' && !summarizing) {
           generatingConversation = null;

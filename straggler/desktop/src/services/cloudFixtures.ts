@@ -28,7 +28,9 @@ export function createCloudFixture(scenario: string, stopLocal: () => void) {
     }));
   let active: ActiveCloud | null = null;
   const deepseekTools = scenario === 'cloud-deepseek-tools';
+  const mistralOffOnly = scenario === 'cloud-mistral-off-only';
   function listed(provider: CloudProvider) {
+    const offOnly = provider.kind === 'mistral' && mistralOffOnly;
     return [
       {
         id: `${provider.id}/example`,
@@ -41,9 +43,18 @@ export function createCloudFixture(scenario: string, stopLocal: () => void) {
             provider.kind === 'openrouter' || (provider.kind === 'deepseek' && deepseekTools)
               ? true
               : null,
-          reasoningSupported: provider.kind === 'openrouter' ? true : null,
+          reasoningSupported: provider.kind === 'openrouter' || offOnly ? true : null,
+          ...(provider.kind === 'openrouter' && scenario === 'cloud-always-on'
+            ? {
+                reasoningDefault: true,
+                reasoningToggleSupported: false,
+                reasoningRequired: true,
+              }
+            : {}),
+          ...(offOnly ? { reasoningToggleSupported: false } : {}),
           systemRoleSupported: null,
-          effortLevels: provider.kind === 'openrouter' ? ['low', 'medium', 'high'] : [],
+          effortLevels:
+            provider.kind === 'openrouter' ? ['low', 'medium', 'high'] : offOnly ? ['none'] : [],
           error: null,
         },
       },
@@ -67,7 +78,12 @@ export function createCloudFixture(scenario: string, stopLocal: () => void) {
     };
   }
   if (scenario.startsWith('cloud-')) {
-    const provider = providers[scenario === 'cloud-unknown' || deepseekTools ? 0 : 1];
+    const providerId = mistralOffOnly
+      ? 'mistral'
+      : scenario === 'cloud-unknown' || deepseekTools
+        ? 'deepseek'
+        : 'openrouter';
+    const provider = providers.find(({ id }) => id === providerId)!;
     provider.saved = true;
     provider.models = listed(provider);
     provider.shown = provider.models.map((model) => model.id);

@@ -46,6 +46,8 @@ const MAX_AGENTS_BYTES: usize = 8 * 1024;
 const AGENTS_PATH: &str = "AGENTS.md";
 
 pub const PRIVATE_CHAT: &str = "This chat has used linked files. Turn Web search off to continue.";
+pub(crate) const UNAVAILABLE_TOOL: &str =
+    "This tool is unavailable. Use one of the supplied file tools.";
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -827,6 +829,21 @@ impl Turn {
         }
     }
 
+    pub(crate) fn tool_denial(&self, name: &str) -> Option<&'static str> {
+        match name {
+            "edit_file" | "write_file" | "move_file" | "delete_file"
+                if self.access.policy().for_tool(name) == ActionPolicy::Off =>
+            {
+                Some("This file action is off for this message.")
+            }
+            "execute_wat" if !self.access.execute => Some("Execute is off for this message."),
+            "execute_wat" if self.repairing_writes() => {
+                Some("Run code is unavailable during file write recovery.")
+            }
+            _ => None,
+        }
+    }
+
     fn run(
         &mut self,
         name: &str,
@@ -843,24 +860,19 @@ impl Turn {
                     .into(),
             );
         }
+        if let Some(message) = self.tool_denial(name) {
+            return Err(message.into());
+        }
         match name {
             "list_files" => self.list(parse(arguments)?, budget),
             "find_files" => self.find(parse(arguments)?, budget),
             "search_files" => self.search(parse(arguments)?, budget),
             "read_file" => self.read(parse(arguments)?, budget, page_limited),
             "edit_file" | "write_file" | "move_file" | "delete_file" => {
-                let policy = self.access.policy().for_tool(name);
-                if policy == ActionPolicy::Off {
-                    return Err("This file action is off for this message.".into());
-                }
-                self.mutate(name, arguments, policy)
-            }
-            "execute_wat" if !self.access.execute => Err("Execute is off for this message.".into()),
-            "execute_wat" if self.repairing_writes() => {
-                Err("Run code is unavailable during file write recovery.".into())
+                self.mutate(name, arguments, self.access.policy().for_tool(name))
             }
             "execute_wat" => self.execute(parse(arguments)?, budget),
-            _ => Err("This tool is unavailable. Use one of the supplied file tools.".into()),
+            _ => Err(UNAVAILABLE_TOOL.into()),
         }
     }
 

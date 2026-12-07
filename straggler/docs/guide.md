@@ -425,16 +425,37 @@ compaction does not silently discard them.
 
 ### Use reasoning controls
 
-The reasoning and effort controls beside the message box depend on what the
-running model's chat template advertises. Unsupported requests are reported
-explicitly. Separate reasoning appears only when the server returns it; it may
-not be available for every model or backend. Changes apply to the next message.
+The **Reasoning** control beside the message box shows the state for the next
+message. **On · Default** and **Off · Default** follow the reported model or
+server default. **Default · Status unknown** means the backend's default still
+applies and Straggler could not determine its state. **Always on** means the
+model requires reasoning. Its supported effort levels remain available.
+**Off · Unverified** appears when a saved **Off** choice meets a model whose
+off mode Straggler could not verify. Compact layouts show a shorter state
+beside the reasoning icon.
+
+Choosing a supported effort turns reasoning on. An explicit **Off** overrides
+a saved effort on models that offer an off mode. Some services use minimal
+reasoning even in their off mode. Use **Default** in the menu to return to the
+backend's settings. The local server's default is checked by rendering the
+template without generating a response, using the same reasoning fields as a
+chat request. Cloud defaults come from catalog metadata or the provider's
+documentation for the selected model. A Mistral catalog that advertises only
+`none` can honor a saved **Off** choice without offering an **On** control.
 
 Expand **Reasoning** above the reply to read it. The reasoning block and the full
 reply use the same column width and align with the message field. Wide code,
 tables and display formulas scroll horizontally within their blocks.
 The frosted conversation surface softens the stars behind the text. It uses a
 solid fill when reduced transparency is requested or backdrop blur is unavailable.
+
+During generation, the conversation follows the latest text while you stay at
+the bottom, even if you resize the window. Opening live reasoning or scrolling
+up pauses automatic scrolling so you can keep reading as more text arrives.
+With focus on the conversation messages, press **Home** to go to the start.
+Closing the reasoning block resumes following if opening it was the only reason
+for the pause. Scroll to the bottom or select **Jump to latest** to resume after
+scrolling up.
 
 Dragging files into the window highlights the composer with **Drop to attach**, as
 well as the existing right-panel dropzone. The composer remains visible when that
@@ -1093,6 +1114,10 @@ unknown or absent, it runs one search with your submitted text and adds the resu
 to the current request. Template compatibility cannot guarantee that a model will
 choose or use tools correctly. Search failures show a notice and the local answer
 continues without web search.
+
+Straggler waits for the model to finish generating a tool call before sending a
+search query or opening a page. An interrupted tool call keeps the partial answer
+and reports the interruption.
 
 Search activity, numbered citations and **Sources** appear in the response. Sources
 for the latest response also appear in the right panel. Links open in the default

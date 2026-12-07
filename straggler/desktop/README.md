@@ -190,7 +190,13 @@ fixture services are excluded from production transport.
 | Generation and recovery | `interrupted`, `cancel`, `oom`, `oom-startup`, `oom-and-save-error`, `compute-error` |
 | Web search | `web-normal`, `web-no-key`, `web-low`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
 | Chat file tools | `file-tools`, `cloud-deepseek-tools` |
-| Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `context-high`, `context-full`, `reasoning-stream` |
+| Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `cloud-always-on`, `cloud-mistral-off-only`, `context-high`, `context-full`, `reasoning-stream` |
+
+The `reasoning-stream` fixture can be stepped by setting
+`straggler-fixture-reasoning-step` in browser local storage to `0` before sending.
+Advance it from `1` through `4` to append reasoning, start the answer, append
+answer text, and stream the final block before finishing. With the key absent,
+the fixture advances on its own.
 
 ## Upstream fixture contracts
 
@@ -232,6 +238,9 @@ return the same nullable path as the native picker: cancel changes no settings.
 Native window checks exercise applied options against local files and the fake
 server. The fake server repeats a reasoning effort after another level to verify
 that native discovery returns each advertised level once, in first-seen order.
+It also renders distinct on, off and default prompts without inference. The
+runtime tests cover a default that matches either explicit mode, an unmatched
+render, a malformed response and a template where both switches render alike.
 llama.cpp remains responsible for rendering Jinja and determining model
 compatibility. The fixture runs without weights, a GPU or an inference service.
 
@@ -259,7 +268,10 @@ permissions and dispatches operations. `folder.rs` owns paths and file identity,
 converters for document and legacy text reads. `execute.rs` runs WAT with Wasmi.
 
 Web search uses the same chat stream with its own schemas, result budget and
-citation state. Its fetch and provider code live in `src-tauri/src/web_search/`.
+citation state. `chat.rs` checks the stream’s finish reason, validates calls against
+the tools offered in that request and correlates results by call ID for both flows.
+Web tool calls from an interrupted step cannot reach the search provider. Its fetch
+and provider code live in `src-tauri/src/web_search/`.
 The native chat request enforces the linked-file restrictions and records
 approved API recipients. See the [linked folder guide](../docs/guide.md#read-edit-and-run-code-in-a-linked-folder)
 for the rules users see.
@@ -282,7 +294,8 @@ counted providers, and debug `native-tests` builds always use a memory search ke
 store and the mock provider. They never access a real search key or remote service.
 `TEST_WEB_FINAL_ROUND` makes the loopback backend request a search after the tool
 schemas are removed. The runtime regression checks that this extra call cannot
-reach the provider.
+reach the provider. `TEST_TOOL_ACTIONS` scripts web calls to cover incomplete
+steps, malformed arguments and duplicate call IDs with the same provider mock.
 Browser web scenarios identify their service as **Mock search** and emit development
 events for assertions, without network calls. The new end-to-end checks run as part
 of the existing WebKit suite; Chromium can also be used for supplemental local
