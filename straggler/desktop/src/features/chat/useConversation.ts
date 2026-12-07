@@ -47,6 +47,7 @@ import {
   resolveProjectSystemPrompt,
   shrinkPassages,
 } from '../../domain/projectContext';
+import type { ProjectContextState } from '../../domain/projectContext';
 import { flushStorage, serializeStorage } from '../../domain/storageQueue';
 import type { StorageQueue } from '../../domain/storageQueue';
 import type { ProjectsController } from '../projects/useProjects';
@@ -104,10 +105,11 @@ export function useConversation(
   const resourceInstructions = resourcesAvailable
     ? resolveProjectSystemPrompt(chat, settings, resourceProject)
     : '';
-  const inferredSearch = useMemo(
+  const inferredResourceContext = useMemo(
     () =>
-      resourcesAvailable &&
-      resourceContextState(chat, settings, resourceProject, contextSize).search,
+      resourcesAvailable
+        ? resourceContextState(chat, settings, resourceProject, contextSize)
+        : null,
     [
       chat.attachments,
       chat.projectId,
@@ -123,7 +125,8 @@ export function useConversation(
     project?: Project;
     instructions: string;
     capacity: number | null | undefined;
-    search: boolean;
+    runId: string | undefined;
+    context: ProjectContextState;
   } | null>(null);
   useEffect(() => {
     if (
@@ -145,7 +148,8 @@ export function useConversation(
           project: resourceProject,
           instructions: resourceInstructions,
           capacity: contextSize,
-          search: context.search,
+          runId: server.runId,
+          context,
         });
     });
     return () => {
@@ -161,14 +165,16 @@ export function useConversation(
     server.runId,
     server.phase,
   ]);
-  const resourceSearch =
+  const resourceContext =
     fileDecision?.id === chat.id &&
     fileDecision.attachments === chat.attachments &&
     fileDecision.project === resourceProject &&
     fileDecision.instructions === resourceInstructions &&
-    fileDecision.capacity === contextSize
-      ? fileDecision.search
-      : inferredSearch;
+    fileDecision.capacity === contextSize &&
+    fileDecision.runId === server.runId
+      ? fileDecision.context
+      : inferredResourceContext;
+  const resourceSearch = resourceContext?.search ?? false;
   const attachmentSearch = resourceSearch && (chat.attachments ?? []).some((file) => !file.image);
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<{ message: string; details?: string } | null>(
@@ -488,12 +494,13 @@ export function useConversation(
         project,
         instructions,
         capacity: contextSize,
-        search: capacity.search,
+        runId: server.runId,
+        context: capacity,
       });
       if (project && capacity.level === 'over' && !capacity.search) {
         restoreSubmittedInput();
         setContextError({
-          message: `This project does not fit in the context window. It needs ${capacity.shortfall.toLocaleString('en-US')} more tokens than are available.`,
+          message: `The prompts and files for this chat need ${capacity.shortfall.toLocaleString('en-US')} more tokens than are available.`,
           kind: 'space',
         });
         requestRef.current = null;
@@ -1352,6 +1359,7 @@ export function useConversation(
       // Native message identifiers are UUIDs, so this editor key cannot collide.
       setEditor({ messageId: 'summary', text: chatRef.current.summary.text });
     },
+    resourceContext,
     resourceSearch,
     attachmentSearch,
     reasoningProviderId,

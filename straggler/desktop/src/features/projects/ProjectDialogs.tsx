@@ -173,12 +173,6 @@ function ProjectDialogContent({
             </small>
           </label>
           {create && <p className="field-help">You can add instructions and files later.</p>}
-          {chat && ownSystemPrompt(chat) !== null && (
-            <Feedback severity="warning" title="This chat has its own system prompt">
-              In {name || 'this project'} it uses the project instructions instead. Your prompt is
-              kept with the chat and returns if you remove it from the project.
-            </Feedback>
-          )}
           {feedback}
           <div className="panel-actions">
             {cancel}
@@ -287,18 +281,16 @@ function ProjectDialogContent({
                 </li>
               ))}
             </ul>
-            {destination &&
-              (ownSystemPrompt(chat) !== null ? (
-                <Feedback severity="warning" title="This chat has its own system prompt">
-                  In {destination.name} it uses the project instructions instead. Your prompt is
-                  kept with the chat and returns if you remove it from the project.
-                </Feedback>
-              ) : (
-                <p className="field-help">
-                  The chat will use the instructions and included files of {destination.name} from
-                  its next message.
-                </p>
-              ))}
+            {destination && (
+              <p className="field-help">
+                From the next message, {destination.name}’s instructions and included files will be
+                used alongside{' '}
+                {ownSystemPrompt(chat) === null
+                  ? 'the prompt from Settings'
+                  : 'this chat’s custom prompt'}
+                .
+              </p>
+            )}
             {feedback}
             <div className="panel-actions">
               {cancel}
@@ -363,7 +355,7 @@ function ProjectDialogContent({
             </button>
           </div>
           <p className="panel-intro">
-            Replaces the default system prompt for every chat in this project.
+            These instructions are added before each chat’s system prompt.
           </p>
           <InsertPreset disabled={project.archived || busy} onInsert={setInstructions} />
           <label className="setting-field">
@@ -382,7 +374,11 @@ function ProjectDialogContent({
               ≈ {estimateProjectTokens(instructions).toLocaleString('en-US')} tokens (estimate)
             </small>
           </label>
-          <p className="field-help">Leave empty to use the default system prompt.</p>
+          <p className="field-help">
+            {project.archived
+              ? 'Restore the project to edit its instructions.'
+              : 'Leave empty to use each chat’s own prompt or its default from Settings.'}
+          </p>
           {controller.generating && controller.chat.projectId === project.id && (
             <p className="field-help">Changes apply from the next message.</p>
           )}
@@ -461,7 +457,7 @@ function ProjectDialogContent({
           />
           <span>
             Also delete its {countLabel(members.length, 'chat')}
-            <small>Otherwise they move to Chats and use their own system prompt again.</small>
+            <small>Otherwise they move to Chats and keep their prompt settings.</small>
           </span>
         </label>
       )}

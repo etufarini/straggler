@@ -174,7 +174,8 @@ export async function prepareR001Screen(page, screen, baseUrl = 'http://127.0.0.
   }
   if (screen === 'CHAT-21') {
     await control('button-system-prompt').click();
-    await expect(control('textarea-project-instructions')).toBeVisible();
+    await control('button-project-instructions-from-prompt').click();
+    await expect(control('textarea-edit-project-instructions')).toBeVisible();
   }
   if (screen === 'DIALOG-07') {
     await control('button-options-for-current-project').click();

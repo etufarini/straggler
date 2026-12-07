@@ -8,6 +8,7 @@ import {
   projectConversationReserve,
   projectSystemPrefix,
   resolveProjectSystemPrompt,
+  resourceContextState,
 } from '../src/domain/projectContext';
 import type { Project } from '../src/domain/projects';
 import { newConversation } from '../src/domain/types';
@@ -74,18 +75,14 @@ function projectConversation(): Conversation {
 describe('project request assembly', () => {
   it('falls back for whitespace-only instructions and preserves nonempty instruction text', () => {
     const empty = { ...project, instructions: ' \n\t' };
-    expect(resolveProjectSystemPrompt(projectConversation(), settings, empty)).toBe(
-      settings.chat_system_prompt,
-    );
-    expect(projectSystemPrefix(empty, settings)).toBe(
-      projectSystemPrefix({ ...project, instructions: '' }, settings),
-    );
+    const chat = { ...projectConversation(), ownSystemPrompt: null };
+    expect(resolveProjectSystemPrompt(chat, settings, empty)).toBe(settings.chat_system_prompt);
     expect(
       resolveProjectSystemPrompt(projectConversation(), settings, {
         ...project,
         instructions: '  Keep my spacing.\n',
       }),
-    ).toBe('  Keep my spacing.\n');
+    ).toBe('  Keep my spacing.\n\n\nStored own prompt');
   });
   it('places included files in one stable system prefix, preserving persisted order and names', () => {
     const chat = projectConversation();
@@ -94,7 +91,7 @@ describe('project request assembly', () => {
       {
         role: 'system',
         content:
-          'Project instructions\n\n' +
+          'Project instructions\n\nStored own prompt\n\n' +
           '--- BEGIN ATTACHMENT "z \\"quoted\\".md" ---\nFirst included file\n--- END ATTACHMENT "z \\"quoted\\".md" ---\n\n' +
           '--- BEGIN ATTACHMENT "a.txt" ---\nSecond included file\n--- END ATTACHMENT "a.txt" ---',
       },
@@ -116,17 +113,48 @@ describe('project request assembly', () => {
     expect(chat.ownSystemPrompt).toBe('Stored own prompt');
   });
 
-  it('uses applied Settings when project instructions are empty, never the own prompt', () => {
+  it('combines project instructions with Settings, a custom prompt or an explicit empty prompt', () => {
     const emptyInstructions = { ...project, instructions: '' };
     const chat = projectConversation();
-    expect(resolveProjectSystemPrompt(chat, settings, emptyInstructions)).toBe(
-      settings.chat_system_prompt,
+    expect(resolveProjectSystemPrompt({ ...chat, ownSystemPrompt: null }, settings, project)).toBe(
+      'Project instructions\n\nApplied Settings instructions',
     );
-    expect(projectSystemPrefix(emptyInstructions, settings)).toMatch(
-      /^Applied Settings instructions/,
+    expect(resolveProjectSystemPrompt({ ...chat, ownSystemPrompt: '' }, settings, project)).toBe(
+      'Project instructions',
     );
-    expect(resolveProjectSystemPrompt(chat, undefined, emptyInstructions)).toBe('');
-    expect(projectSystemPrefix({ ...emptyInstructions, files: [] })).toBe('');
+    expect(resolveProjectSystemPrompt(chat, settings, emptyInstructions)).toBe('Stored own prompt');
+    expect(
+      resolveProjectSystemPrompt({ ...chat, ownSystemPrompt: '' }, settings, emptyInstructions),
+    ).toBe('');
+    expect(
+      resolveProjectSystemPrompt(
+        {
+          ...chat,
+          ownSystemPrompt: undefined,
+          options: { systemPrompt: 'Legacy own prompt', reasoning: null, effort: null },
+        },
+        settings,
+        project,
+      ),
+    ).toBe('Project instructions\n\nLegacy own prompt');
+  });
+
+  it('keeps the combined prompt during file search and counts both parts in the resource budget', () => {
+    const chat = projectConversation();
+    const instructions = 'Project instructions\n\nStored own prompt';
+    const request = assembleProjectRequest(chat, messages, settings, project, []);
+    expect(request[0]).toEqual({ role: 'system', content: instructions });
+    const capacity = 40;
+    expect(resourceContextState(chat, settings, project, capacity).search).toBe(true);
+    const longPrompt = { ...chat, ownSystemPrompt: 'x'.repeat(120) };
+    expect(resourceContextState(longPrompt, settings, project, capacity)).toMatchObject({
+      level: 'over',
+      search: false,
+    });
+    const fullPrefix = assembleProjectRequest(chat, messages, settings, project)[0].content;
+    expect(resourceContextState(chat, settings, project, capacity).used).toBe(
+      estimateProjectTokens(fullPrefix),
+    );
   });
 
   it('preserves chat attachment placement independently from project files', () => {
@@ -237,11 +265,11 @@ describe('project capacity policy', () => {
     expect(projectContextState(0, 1, false).level).toBe('ok');
   });
 
-  it('estimates four Unicode characters per token including delimiters and Settings fallback', () => {
+  it('estimates four Unicode characters per token including the system prompt and file delimiters', () => {
     expect(estimateProjectTokens('')).toBe(0);
     expect(estimateProjectTokens('😀☕éa')).toBe(1);
     expect(estimateProjectTokens('😀☕éab')).toBe(2);
-    const prefix = projectSystemPrefix({ ...project, instructions: '' }, settings);
+    const prefix = projectSystemPrefix(project, settings.chat_system_prompt);
     expect(estimateProjectTokens(prefix)).toBe(Math.ceil(Array.from(prefix).length / 4));
     expect(estimateProjectTokens(prefix)).toBeGreaterThan(
       estimateProjectTokens(

@@ -200,7 +200,7 @@ describe('project conversation exports', () => {
   };
 
   it.each([false, true])(
-    'keeps the version 1 format and restores the own prompt after removal (reasoning %s)',
+    'keeps the version 1 format and follows project moves and removal (reasoning %s)',
     (includesReasoning) => {
       const original = {
         ...conversation(),
@@ -220,7 +220,7 @@ describe('project conversation exports', () => {
       expect(parsed.includesReasoning).toBe(includesReasoning);
       expect(parsed.conversation.messages[0]).toEqual({
         role: 'system',
-        content: project.instructions,
+        content: `${project.instructions}\n\n${original.options.systemPrompt}`,
       });
       expect(Object.keys(parsed.conversation).sort()).toEqual([
         'createdAt',
@@ -236,13 +236,24 @@ describe('project conversation exports', () => {
         project.description,
         project.files[0].name,
         project.files[0].text,
-        original.options.systemPrompt,
         'projectId',
         'ownSystemPrompt',
       ])
         expect(output).not.toContain(excluded);
 
-      const removed = removeConversationFromProject(member, 4);
+      const destination = {
+        ...project,
+        id: 'destination',
+        instructions: 'Destination instructions',
+      };
+      const moved = moveConversationToProject(member, destination, 4);
+      expect(
+        JSON.parse(
+          serializeConversation(moved, includesReasoning, 'now', defaultSettings, destination),
+        ).conversation.messages[0],
+      ).toEqual({ role: 'system', content: 'Destination instructions\n\nStored own instructions' });
+
+      const removed = removeConversationFromProject(moved, 5);
       expect(
         JSON.parse(serializeConversation(removed, includesReasoning, 'now', defaultSettings))
           .conversation.messages[0],
@@ -252,18 +263,21 @@ describe('project conversation exports', () => {
   );
 
   it.each([false, true])(
-    'exports current instructions after edits and applied Settings fallback (reasoning %s)',
+    'exports current project instructions with the applied Settings prompt (reasoning %s)',
     (includesReasoning) => {
       const chat = moveConversationToProject(conversation(), project, 3);
       const changed = {
         ...project,
         instructions: 'Instructions edited after the earlier response',
       };
-      expect(
-        JSON.parse(serializeConversation(chat, includesReasoning, 'now', defaultSettings, changed))
-          .conversation.messages[0],
-      ).toEqual({ role: 'system', content: changed.instructions });
       const settings = { ...defaultSettings, chat_system_prompt: 'Applied Settings prompt' };
+      expect(
+        JSON.parse(serializeConversation(chat, includesReasoning, 'now', settings, changed))
+          .conversation.messages[0],
+      ).toEqual({
+        role: 'system',
+        content: 'Instructions edited after the earlier response\n\nApplied Settings prompt',
+      });
       expect(
         JSON.parse(
           serializeConversation(chat, includesReasoning, 'now', settings, {
@@ -274,6 +288,21 @@ describe('project conversation exports', () => {
       ).toEqual({ role: 'system', content: settings.chat_system_prompt });
     },
   );
+
+  it('exports a combined prompt at the import byte limit and reports larger prompts', () => {
+    const chat = moveConversationToProject(conversation(), project, 3);
+    const settings = { ...defaultSettings, chat_system_prompt: 'é'.repeat(16383) };
+    const atLimit = { ...project, instructions: 'é'.repeat(16384) };
+    const exported = JSON.parse(serializeConversation(chat, false, 'now', settings, atLimit));
+    const prompt = exported.conversation.messages[0].content;
+    expect(new TextEncoder().encode(prompt).length).toBe(65536);
+    expect(() =>
+      serializeConversation(chat, false, 'now', settings, {
+        ...atLimit,
+        instructions: atLimit.instructions + 'x',
+      }),
+    ).toThrow('exceeds the JSON import limit');
+  });
 });
 
 it('exports image names as explicit text placeholders without changing the v1 schema', () => {
