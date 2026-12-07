@@ -15,6 +15,7 @@ import ContextCounter, { compactionResultLabel } from './ContextCounter';
 import useComposerDensity from './useComposerDensity';
 import Markdown from './Markdown';
 import {
+  ArrowDown,
   ArrowUp,
   HardDrive,
   Check,
@@ -33,7 +34,7 @@ import { messageStatusLabel } from '../../components/statusLabels';
 import Feedback from '../../components/Feedback';
 import StorageFeedback from './StorageFeedback';
 import type { WorkspaceController } from '../../app/useWorkspace';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { errorDetail } from '../../domain/errors';
 import { isContextRejection } from '../../domain/errors';
 import { ProjectLimitFeedback } from '../projects/ProjectCapacity';
@@ -48,6 +49,23 @@ export default function ChatPanel({
   const [copied, setCopied] = useState('');
   const [composerMode, setComposerMode] = useState<ComposerContext>('text');
   const summaryDetails = useRef<HTMLDetailsElement>(null);
+  const {
+    listRef,
+    columnRef,
+    observeLayout,
+    pause,
+    followLatest,
+    canJump,
+    handleScroll,
+    handleWheel,
+    handleKeyDown,
+    handlePointerDown,
+    toggleLiveReasoning,
+  } = controller.messageScroll;
+  const hasMessages = controller.chat.messages.length > 0;
+  useLayoutEffect(() => {
+    if (hasMessages) return observeLayout();
+  }, [hasMessages, observeLayout]);
   const compaction = controller.contextEstimate.compaction;
   const [previousCompaction, setPreviousCompaction] = useState<typeof compaction>(null);
   useEffect(() => {
@@ -60,7 +78,7 @@ export default function ChatPanel({
     requestAnimationFrame(() => {
       const details = summaryDetails.current;
       if (!details) return;
-      controller.messageScrollMode.current = 'paused';
+      pause();
       details.open = true;
       const heading = details.querySelector('summary');
       heading?.focus({ preventScroll: true });
@@ -75,11 +93,12 @@ export default function ChatPanel({
     const previous = lastEditor.current;
     lastEditor.current = controller.editor?.messageId ?? null;
     if (controller.editor && !controller.generating) {
+      pause();
       const field = document.getElementById(`edit-${controller.editor.messageId}`);
       field?.focus();
       field?.closest('.message-editor')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     } else if (previous && !controller.editor) document.getElementById(`edit-${previous}`)?.focus();
-  }, [controller.editor?.messageId, controller.generating]);
+  }, [controller.editor?.messageId, controller.generating, pause]);
   const composerRef = useComposerDensity();
   const [copyError, setCopyError] = useState<{ messageId: string; detail: string } | null>(null);
   const {
@@ -89,17 +108,12 @@ export default function ChatPanel({
     beginEdit,
     saveEdit,
     regenerate,
-    messageScrollMode,
-    handleMessageScroll,
-    handleMessageWheel,
-    toggleLiveReasoning,
     chat,
     setInput,
     composerInput,
     active,
     setPanel,
     setError,
-    messageList,
     canSend,
     send,
     sendPromise,
@@ -148,7 +162,7 @@ export default function ChatPanel({
           disabled={generating || editingBusy || controller.importBusy}
           onClick={() => {
             controller.openChat(original, true);
-            messageScrollMode.current = 'paused';
+            pause();
             requestAnimationFrame(() => {
               document.getElementById(`edit-${branchOrigin.messageId}`)?.focus();
             });
@@ -229,11 +243,16 @@ export default function ChatPanel({
       )}
       <div
         className="messages"
-        ref={messageList}
-        onScroll={(event) => handleMessageScroll(event.currentTarget)}
-        onWheel={handleMessageWheel}
+        ref={listRef}
+        role={hasMessages ? 'region' : undefined}
+        aria-label={hasMessages ? 'Conversation messages' : undefined}
+        tabIndex={hasMessages ? 0 : undefined}
+        onScroll={(event) => handleScroll(event.currentTarget)}
+        onWheel={handleWheel}
+        onKeyDown={handleKeyDown}
+        onPointerDown={handlePointerDown}
       >
-        {chat.messages.length === 0 ? (
+        {!hasMessages ? (
           <div className="welcome">
             <h1>{controller.temporary ? 'Temporary chat' : 'What’s on your mind?'}</h1>
             {controller.temporary ? (
@@ -290,7 +309,7 @@ export default function ChatPanel({
             )}
           </div>
         ) : (
-          <div className="message-column">
+          <div className="message-column" ref={columnRef}>
             {!hasBranchPoint && divider}
             {chat.messages.map((message) => (
               <article className={`message ${message.role}`} key={message.id}>
@@ -621,6 +640,19 @@ export default function ChatPanel({
       </div>
 
       <div className="composer-wrap">
+        {hasMessages && canJump && (
+          <button
+            type="button"
+            className="secondary-button jump-to-latest"
+            onClick={() => {
+              listRef.current?.focus({ preventScroll: true });
+              followLatest();
+            }}
+          >
+            <ArrowDown size={16} aria-hidden="true" />
+            Jump to latest
+          </button>
+        )}
         <StorageFeedback controller={controller} />
         {chat.projectId && !project && (
           <Feedback

@@ -863,6 +863,19 @@ code {
   min-height: 0;
   padding: 0 var(--ui-gutter);
 }
+.messages:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+.secondary-button.jump-to-latest {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + var(--ui-space-2));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-pill);
+}
 .welcome {
   width: min(610px, calc(100% - 64px));
   margin: clamp(40px, 10vh, 125px) auto 40px;

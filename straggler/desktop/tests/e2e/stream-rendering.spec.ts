@@ -69,8 +69,7 @@ test('a burst of deltas paints together and the final snapshot cancels queued pa
   await expect(page.locator('.message.assistant .markdown p').last()).toHaveText(
     'A local answer with caffè ☕.',
   );
-  // React can commit the text before its passive scroll effect is scheduled.
-  // Keep advancing the held clock while waiting, as a visible WebView would.
+  // Keep advancing the held clock while the message layout catches up.
   await expect
     .poll(async () => {
       await page.evaluate(() => window.streamFrameGate.step());
@@ -189,6 +188,46 @@ test('closing live reasoning resumes following the answer', async ({ page }) => 
   await expect(page.locator('.typing-indicator')).toHaveCount(0);
 });
 
+test('closing reasoning after scrolling up preserves manual reading', async ({ page }) => {
+  const { viewport, answer, advanceStream, scrollTop, distanceToBottom, afterPaint } =
+    await startReasoningStream(page);
+  const reasoning = viewport.locator('details.reasoning');
+  await reasoning.locator('summary').press('Space');
+  await expect(reasoning).toHaveAttribute('open', '');
+  await advanceStream(2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+
+  await viewport.hover();
+  await page.mouse.wheel(0, 100);
+  await expect.poll(scrollTop).toBeGreaterThan(70);
+  const lowerPosition = await scrollTop();
+  await page.mouse.wheel(0, -48);
+  await expect.poll(scrollTop).toBeLessThan(lowerPosition - 20);
+  // The wheel leaves keyboard focus on the summary. Close without moving to it.
+  await page.keyboard.press('Space');
+  await expect(reasoning).not.toHaveAttribute('open', '');
+  await afterPaint();
+  expect(await distanceToBottom()).toBeGreaterThan(120);
+  const readingPosition = await scrollTop();
+
+  await advanceStream(3);
+  await expect(answer).toContainText('The next answer block has arrived.');
+  await afterPaint();
+  expect(await scrollTop()).toBeCloseTo(readingPosition);
+});
+
+test('shrinking the viewport follows the answer before the next block arrives', async ({
+  page,
+}) => {
+  const { answer, distanceToBottom } = await startReasoningStream(page, 2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+
+  await page.setViewportSize({ width: 1200, height: 680 });
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await expect(answer).not.toContainText('The next answer block has arrived.');
+});
+
 test('a viewport resize keeps following the answer without user scrolling', async ({ page }) => {
   const { viewport, answer, advanceStream, distanceToBottom, scrollTop, afterPaint } =
     await startReasoningStream(page, 2);
@@ -271,6 +310,71 @@ test('an upward wheel gesture pauses following during a layout change', async ({
   expect(await scrollTop()).toBeCloseTo(readingPosition);
   await advanceStream(4);
   await expect(page.locator('.typing-indicator')).toHaveCount(0);
+});
+
+test('scrollbar navigation pauses following during a layout change', async ({ page }) => {
+  const { viewport, answer, advanceStream, scrollTop, distanceToBottom, afterPaint } =
+    await startReasoningStream(page, 2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+  await page.addStyleTag({ content: '.messages::-webkit-scrollbar { width: 14px; }' });
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await viewport.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const clientEdge = bounds.left + element.clientLeft + element.clientWidth;
+    if (bounds.right <= clientEdge) throw new Error('Expected space for the vertical scrollbar.');
+    element.addEventListener(
+      'pointerdown',
+      () => {
+        // Model the thumb movement and a resize arriving before the same scroll event.
+        element.style.minHeight = `${element.clientHeight + 16}px`;
+        element.scrollTop -= 48;
+      },
+      { once: true },
+    );
+    element.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: (clientEdge + bounds.right) / 2,
+      }),
+    );
+  });
+  await afterPaint();
+  await expect.poll(distanceToBottom).toBeGreaterThan(1);
+  const readingPosition = await scrollTop();
+  await advanceStream(3);
+  await expect(answer).toContainText('The next answer block has arrived.');
+  await afterPaint();
+  expect(await scrollTop()).toBeCloseTo(readingPosition);
+});
+
+test('Jump to latest restores following from the keyboard @platform', async ({ page }) => {
+  const { viewport, answer, advanceStream, distanceToBottom, scrollTop, afterPaint } =
+    await startReasoningStream(page, 2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  const jump = page.getByRole('button', { name: 'Jump to latest' });
+  await expect(jump).toBeHidden();
+
+  await viewport.press('Home');
+  await expect.poll(scrollTop).toBeLessThan(1);
+  await expect(jump).toBeVisible();
+  const readingPosition = await scrollTop();
+  await advanceStream(3);
+  await expect(answer).toContainText('The next answer block has arrived.');
+  await afterPaint();
+  expect(await scrollTop()).toBeCloseTo(readingPosition);
+
+  await jump.press('Enter');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await expect(jump).toBeHidden();
+  await expect(viewport).toBeFocused();
+
+  await advanceStream(4);
+  await expect(answer).toContainText('This is the last answer paragraph.');
+  await expect(page.locator('.typing-indicator')).toHaveCount(0);
+  await expect.poll(distanceToBottom).toBeLessThan(2);
 });
 
 test('stopping before the next paint preserves and saves partial text', async ({ page }) => {

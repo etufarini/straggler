@@ -17,7 +17,7 @@ import { linkedFilesWithoutSearch } from '../../domain/fileTools';
 import useFileTools from './fileTools/useFileTools';
 import type { Project } from '../../domain/projects';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { WheelEvent } from 'react';
+import useMessageScroll from './useMessageScroll';
 import {
   Channel,
   invoke,
@@ -84,11 +84,6 @@ type CompactedDraft = {
   recordCompaction: CompactionContext['recordCompaction'];
   report: CompactionReport;
 };
-
-function measureMessageScroll(list: HTMLDivElement) {
-  const { scrollTop, scrollHeight, clientHeight, clientWidth } = list;
-  return { scrollTop, scrollHeight, clientHeight, clientWidth };
-}
 
 export function useConversation(
   server: ServerStatus,
@@ -261,11 +256,7 @@ export function useConversation(
   const streamFrame = useRef<number | null>(null);
   const rejectedDraft = useRef<{ chatId: string; userId: string } | null>(null);
   const mounted = useRef(true);
-  const messageList = useRef<HTMLDivElement>(null);
-  const messageScrollMode = useRef<'following' | 'paused' | 'reading' | 'reading-reasoning'>(
-    'following',
-  );
-  const lastMessageScroll = useRef<ReturnType<typeof measureMessageScroll> | null>(null);
+  const messageScroll = useMessageScroll();
   const composerInput = useRef<{ focus: () => void }>(null);
   const manualSummaryPlan = useMemo(
     () => (chat.summary && !generating ? compactionPlan(chat, contextSize, 'manual') : undefined),
@@ -324,104 +315,6 @@ export function useConversation(
       streamFrame.current = null;
     };
   }, [loadHistory]);
-  const scrollFollowingMessages = useCallback((behavior: ScrollBehavior) => {
-    const list = messageList.current;
-    if (messageScrollMode.current !== 'following' || !list) return;
-    list.scrollTo({ top: list.scrollHeight, behavior });
-    // Remember the automatic scroll even if user input arrives before its scroll event.
-    lastMessageScroll.current = measureMessageScroll(list);
-  }, []);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() =>
-      scrollFollowingMessages(
-        generating || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      ),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [chat, generating, scrollFollowingMessages]);
-
-  function handleMessageScroll(list: HTMLDivElement) {
-    const previous = lastMessageScroll.current;
-    const current = measureMessageScroll(list);
-    const { scrollTop, scrollHeight, clientHeight, clientWidth } = current;
-    lastMessageScroll.current = current;
-    const distanceToBottom = scrollHeight - clientHeight - scrollTop;
-    const atBottom = distanceToBottom <= 1;
-    if (
-      messageScrollMode.current === 'reading' ||
-      messageScrollMode.current === 'reading-reasoning'
-    ) {
-      if (atBottom && scrollTop > 0 && previous && scrollTop > previous.scrollTop)
-        messageScrollMode.current = 'following';
-      return;
-    }
-
-    // Layout changes can move the viewport up without a user scroll.
-    if (
-      generating &&
-      previous &&
-      scrollTop < previous.scrollTop &&
-      scrollHeight === previous.scrollHeight &&
-      clientHeight === previous.clientHeight &&
-      clientWidth === previous.clientWidth &&
-      !atBottom
-    ) {
-      messageScrollMode.current = 'reading';
-      return;
-    }
-
-    // A chunk can grow the list before an automatic scroll event is delivered.
-    if (!generating || messageScrollMode.current === 'paused')
-      messageScrollMode.current = distanceToBottom < 120 ? 'following' : 'paused';
-  }
-
-  function handleMessageWheel(event: WheelEvent<HTMLDivElement>) {
-    const list = event.currentTarget;
-    if (
-      !generating ||
-      messageScrollMode.current !== 'following' ||
-      event.defaultPrevented ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.deltaY >= 0 ||
-      Math.abs(event.deltaY) < Math.abs(event.deltaX) ||
-      list.scrollTop <= 0 ||
-      !(event.target instanceof Element) ||
-      !list.contains(event.target)
-    )
-      return;
-
-    for (
-      let element: Element | null = event.target;
-      element && element !== list;
-      element = element.parentElement
-    ) {
-      if (element.scrollHeight <= element.clientHeight) continue;
-      const { overflowY, overscrollBehaviorY } = getComputedStyle(element);
-      if (
-        ['auto', 'scroll', 'overlay'].includes(overflowY) &&
-        (element.scrollTop > 0 ||
-          overscrollBehaviorY === 'contain' ||
-          overscrollBehaviorY === 'none')
-      )
-        return;
-    }
-
-    // Let the wheel gesture take effect before the next streamed block moves the list.
-    messageScrollMode.current = 'reading';
-  }
-
-  function toggleLiveReasoning(details: HTMLDetailsElement) {
-    const mode = messageScrollMode.current;
-    if (!details.open) {
-      messageScrollMode.current = mode === 'following' ? 'reading-reasoning' : 'reading';
-    } else if (mode === 'reading-reasoning') {
-      messageScrollMode.current = 'following';
-      requestAnimationFrame(() => {
-        if (details.isConnected && !details.open) scrollFollowingMessages('instant');
-      });
-    }
-  }
 
   function save(value: Conversation, create = false): Promise<void> {
     if (value.id === temporaryRef.current) return Promise.resolve();
@@ -490,10 +383,7 @@ export function useConversation(
     requestRef.current = requestId;
     setGenerating(true);
     setGenerationPhase('waiting');
-    messageScrollMode.current = 'following';
-    lastMessageScroll.current = messageList.current
-      ? measureMessageScroll(messageList.current)
-      : null;
+    messageScroll.followLatest();
     if (!replacement && !compacted) setInput('');
     let submittedInputRevision = inputRevision.current;
     function restoreSubmittedInput() {
@@ -1261,7 +1151,7 @@ export function useConversation(
       await runConversationMutation(async () => {
         try {
           const branch = await invoke<Conversation>('history_branch', { id, messageId });
-          messageScrollMode.current = 'paused';
+          messageScroll.pause();
           updateConversations(branch);
           updateChat(branch);
           setEditor(null);
@@ -1296,7 +1186,7 @@ export function useConversation(
       setEditor(null);
       updateChat(value);
       setInput('');
-      messageScrollMode.current = 'following';
+      messageScroll.followLatest();
       return value;
     } catch (error) {
       setImportError({
@@ -1397,7 +1287,7 @@ export function useConversation(
     setEditor(null);
     updateChat(structuredClone(value));
     setInput('');
-    messageScrollMode.current = 'following';
+    messageScroll.followLatest();
   }
 
   function enterTemporary(value: Conversation) {
@@ -1499,11 +1389,7 @@ export function useConversation(
     generating,
     chatRef,
     sendPromise,
-    messageList,
-    messageScrollMode,
-    handleMessageScroll,
-    handleMessageWheel,
-    toggleLiveReasoning,
+    messageScroll,
     composerInput,
     updateChat,
     loadHistory,
