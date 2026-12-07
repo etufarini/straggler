@@ -49,10 +49,9 @@ export default function ChatPanel({
 }) {
   const [copied, setCopied] = useState('');
   const [composerMode, setComposerMode] = useState<ComposerContext>('text');
-  const fileOperations = controller.fileTools.folder?.operations;
-  const lastFileOperation = fileOperations?.entries.at(-1);
-  const busyFileMessage =
-    lastFileOperation?.status === 'running' ? fileOperations?.messageId : undefined;
+  const fileTurn = controller.fileTools.folder?.turn;
+  const lastFileOperation = fileTurn?.operations.at(-1);
+  const busyFileMessage = lastFileOperation?.status === 'running' ? fileTurn?.messageId : undefined;
   const summaryDetails = useRef<HTMLDetailsElement>(null);
   const {
     listRef,

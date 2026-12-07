@@ -12,16 +12,19 @@ import type {
   FileUndoChoice,
   FileUndoError,
 } from '../../../domain/fileTools';
-import type { Conversation } from '../../../domain/types';
+import type { Conversation, Response } from '../../../domain/types';
 import { fileToolService } from '../../../services/desktop';
 
 interface LinkedFolder extends FileSettings {
   name: string;
   grantId?: string;
   automaticWarning?: boolean;
-  activity?: { messageId: string; value: FileToolActivity };
-  operations?: { messageId: string; entries: FileOperation[] };
-  notice?: string;
+  turn?: {
+    messageId: string;
+    activity?: FileToolActivity;
+    operations: FileOperation[];
+    notice?: string;
+  };
 }
 
 export default function useFileTools(
@@ -129,13 +132,13 @@ export default function useFileTools(
       const log = await fileToolService.changes(chatId, grantId);
       setHistory((previous) => ({ ...previous, [chatId]: log }));
       update((current) => {
-        const { operations } = current;
-        if (!operations) return current;
+        const { turn } = current;
+        if (!turn?.operations.length) return current;
         return {
           ...current,
-          operations: {
-            ...operations,
-            entries: reconcileFileOperations(operations.entries, log.changes, operations.messageId),
+          turn: {
+            ...turn,
+            operations: reconcileFileOperations(turn.operations, log.changes, turn.messageId),
           },
         };
       });
@@ -180,28 +183,22 @@ export default function useFileTools(
     notice?: string,
   ) {
     update((current) => {
-      const { activity, operations } = current;
-      if (activity?.messageId !== messageId) return current;
+      const { turn } = current;
+      if (turn?.messageId !== messageId || !turn.activity) return current;
       return {
         ...current,
-        activity: {
-          ...activity,
-          value: {
-            ...activity.value,
-            proposals: activity.value.proposals.filter((item) => !outcomes.has(item.id)),
+        turn: {
+          ...turn,
+          activity: {
+            ...turn.activity,
+            proposals: turn.activity.proposals.filter((item) => !outcomes.has(item.id)),
           },
+          operations: turn.operations.map((entry) => {
+            const status = entry.changeId && outcomes.get(entry.changeId);
+            return status ? { ...entry, status } : entry;
+          }),
+          notice,
         },
-        operations:
-          operations?.messageId === messageId
-            ? {
-                ...operations,
-                entries: operations.entries.map((entry) => {
-                  const status = entry.changeId && outcomes.get(entry.changeId);
-                  return status ? { ...entry, status } : entry;
-                }),
-              }
-            : operations,
-        notice,
       };
     });
   }
@@ -273,61 +270,65 @@ export default function useFileTools(
           await refreshAgents(grantId);
         }
       }),
-    beginTurn: () =>
-      update((value) => ({
-        ...value,
-        activity: undefined,
-        operations: undefined,
-        notice: undefined,
-      })),
-    report: (messageId: string, value: FileToolActivity) =>
-      update((current) => ({ ...current, activity: { messageId, value } })),
-    reportOperation: (messageId: string, entry: FileOperation) =>
+    beginTurn: () => update((current) => ({ ...current, turn: undefined })),
+    reportTurn(
+      messageId: string,
+      {
+        fileTools,
+        fileOperation,
+        fileOperations,
+      }: Pick<Response, 'fileTools' | 'fileOperation' | 'fileOperations'>,
+    ) {
+      if (!fileTools && !fileOperation && !fileOperations) return;
       update((current) => {
-        const entries =
-          current.operations?.messageId === messageId ? current.operations.entries : [];
+        const turn = current.turn?.messageId === messageId ? current.turn : undefined;
+        let operations = fileOperations ?? turn?.operations ?? [];
+        if (!fileOperations && fileOperation) {
+          // Native tool calls arrive in order, with up to two events per call.
+          const previous =
+            operations.at(-1)?.id === fileOperation.id ? operations.slice(0, -1) : operations;
+          operations = [...previous, fileOperation];
+        }
         return {
           ...current,
-          operations: {
+          turn: {
+            ...turn,
             messageId,
-            entries:
-              entries.at(-1)?.id === entry.id
-                ? [...entries.slice(0, -1), entry]
-                : [...entries, entry],
+            activity: fileTools ?? turn?.activity,
+            operations,
           },
         };
-      }),
-    reportOperations: (messageId: string, entries: FileOperation[]) =>
-      update((current) => ({ ...current, operations: { messageId, entries } })),
+      });
+    },
     review: (id: string, apply: boolean) =>
       perform(async () => {
-        const activity = folder?.activity;
-        if (!folder?.grantId || !activity) return;
+        const turn = folder?.turn;
+        if (!grantId || !turn?.activity) return;
         const isDelete =
-          activity.value.proposals.find((proposal) => proposal.id === id)?.kind === 'delete';
+          turn.activity.proposals.find((proposal) => proposal.id === id)?.kind === 'delete';
         let status: FileOperation['status'] = 'failed';
         let notice: string | undefined;
         try {
-          await fileToolService.review(chatId, folder.grantId, id, apply);
+          await fileToolService.review(chatId, grantId, id, apply);
           status = apply ? 'applied' : 'discarded';
           notice = apply ? (isDelete ? 'Item removed.' : 'File saved.') : 'File change discarded.';
         } finally {
           // A native review consumes its proposal, including when a conflict is detected.
-          finishReview(activity.messageId, new Map([[id, status]]), notice);
+          finishReview(turn.messageId, new Map([[id, status]]), notice);
           if (apply) await refreshChanges();
         }
       }),
     reviewAll: () =>
       perform(async () => {
-        const activity = folder?.activity;
-        if (!grantId || !activity) return;
+        const turn = folder?.turn;
+        if (!grantId || !turn?.activity) return;
         const result = await fileToolService.reviewAll(chatId, grantId);
         const outcomes = new Map<string, FileOperation['status']>();
         for (const id of result.removed) {
           // A failed batch ends with the consumed proposal that failed.
           outcomes.set(id, result.error && id === result.removed.at(-1) ? 'failed' : 'applied');
         }
-        finishReview(activity.messageId, outcomes, result.error ?? 'File changes applied.');
+        finishReview(turn.messageId, outcomes, result.error ?? 'File changes applied.');
         await refreshChanges();
       }),
     undo: (messageId: string, choice: FileUndoChoice) =>

@@ -1518,6 +1518,7 @@ cleanup.
 | Native interface | `src/services/desktop.ts` owns IPC commands, channels, dialogs and development fixture dispatch; `src-tauri/src/main.rs` registers commands and delegates to the runtime. Fixture modules are excluded from production transport. |
 | Configuration and server | Rust `configuration/` validates and serializes profiles, environment controls and backend capabilities; `workspace.rs` coordinates settings; `server.rs` supervises loopback processes through `platform/`. |
 | Requests and persistence | `chat.rs`, `stream.rs` and `tokens.rs` handle requests, cancellation and SSE. `history.rs`, `projects.rs`, `temporary.rs` and frontend storage queues preserve save ordering, recovery and partial responses. |
+| Linked folder activity | `chat/file_tools.rs` emits operation updates through the chat channel. `file_tools/activity.rs` limits them to display metadata. `useFileTools.ts` keeps the preview and timeline for the latest reply together, then checks the native file change journal for uncertain writes. |
 | Optional remote services | Rust `cloud/`, `web_search/` and `huggingface/` own provider requests. `credentials.rs` owns native keychain access and shared password operations; each service retains its account names, validation and error messages. |
 | Development and distribution | `straggler/tests/run.sh` selects checks; `tests/` and `src-tauri/tests/` supply isolated fixtures. `packaging/` prepares the pinned backend and native packages; these utilities are not application runtime dependencies. |
 

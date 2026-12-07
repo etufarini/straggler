@@ -3021,10 +3021,19 @@ async fn run_code_limits_attempts_including_invalid_calls() {
         &runtime, chat, grant, None, true,
     ));
     let mut executions = 0;
+    let mut rejected = Vec::new();
     let error = runtime
         .generate(turn, |delta| {
             if let Some(activity) = delta.file_tools {
                 executions = executions.max(activity.executions.len());
+            }
+            if let Some(operation) = delta.file_operation {
+                let operation = serde_json::to_value(operation).unwrap();
+                if operation["status"] == "rejected" {
+                    assert_eq!(operation["action"], "execute");
+                    assert!(operation.get("path").is_none());
+                    rejected.push(operation["id"].as_u64().unwrap());
+                }
             }
             Ok(())
         })
@@ -3032,6 +3041,7 @@ async fn run_code_limits_attempts_including_invalid_calls() {
         .unwrap_err();
     assert_eq!(error, "Run code is limited to three attempts per reply.");
     assert_eq!(executions, 1);
+    assert_eq!(rejected, [0, 3, 5]);
 
     let turns = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
     let first_request: Value = serde_json::from_str(turns.lines().next().unwrap()).unwrap();

@@ -1267,26 +1267,25 @@ impl Turn {
             id: pending.preview.id,
             created,
         });
-        let result = if policy == ActionPolicy::Ask || pending.operation.always_review() {
-            if write_plan::is_write(name) {
-                self.record_write_success(path, created);
-            }
-            let path = pending.preview.path.clone();
-            self.activity.proposals.push(pending.preview.clone());
-            self.proposals.push(pending);
-            json!({"status":"pending_review","path":path,"message":"This change awaits the user's approval."})
-        } else {
+        let review = policy == ActionPolicy::Ask || pending.operation.always_review();
+        if !review {
             let store = self
                 .store
                 .as_ref()
                 .ok_or("File change history is unavailable.")?;
             store.apply(&self.folder, &pending, self.message, Some(&self.cancel))?;
-            if write_plan::is_write(name) {
-                self.record_write_success(path, created);
-            }
+        }
+        if write_plan::is_write(name) {
+            self.record_write_success(path, created);
+        }
+        Ok(if review {
+            let path = pending.preview.path.clone();
+            self.activity.proposals.push(pending.preview.clone());
+            self.proposals.push(pending);
+            json!({"status":"pending_review","path":path,"message":"This change awaits the user's approval."})
+        } else {
             json!({"status":"applied","path":pending.preview.path,"destination":pending.preview.destination})
-        };
-        Ok(result)
+        })
     }
 
     fn edit(&mut self, args: Edit, policy: ActionPolicy) -> Result<Pending> {

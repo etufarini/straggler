@@ -1041,8 +1041,20 @@ export function createFixture(scenario: Scenario) {
               : [];
           current.localFiles = true;
           persistHistory();
-          const sendOperation = (fileOperation: FileOperation) =>
+          const sendOperation = (fileOperation: FileOperation) => {
+            fileOperations[fileOperation.id] = fileOperation;
             channel.onmessage({ content: '', reasoning: '', fileOperation });
+          };
+          const startOperation = (action: FileOperation['action'], path?: string) => {
+            const operation: FileOperation = {
+              id: fileOperations.length,
+              action,
+              status: 'running',
+              ...(path && { path }),
+            };
+            sendOperation(operation);
+            return operation;
+          };
           channel.onmessage({
             content: '',
             reasoning: '',
@@ -1050,13 +1062,7 @@ export function createFixture(scenario: Scenario) {
           });
           const pauseKey = 'straggler-fixture-file-operation-paused';
           for (const path of paths) {
-            const read: FileOperation = {
-              id: fileOperations.length,
-              action: 'read',
-              status: 'running',
-              path,
-            };
-            sendOperation(read);
+            const read = startOperation('read', path);
             if (localStorage.getItem(pauseKey)) {
               let stopped = false;
               finish = () => {
@@ -1074,42 +1080,25 @@ export function createFixture(scenario: Scenario) {
                   content: '',
                   reasoning: '',
                   fileTools: { reads: [], proposals: [] },
-                  fileOperations: [...fileOperations, read],
+                  fileOperations,
                 };
               }
             }
             const partial = !!prompt?.includes('partial file');
-            const completed: FileOperation = {
+            sendOperation({
               ...read,
               status: 'completed',
               lines: [1, partial ? 160 : 1],
               limited: partial,
-            };
-            fileOperations.push(completed);
-            sendOperation(completed);
+            });
           }
           for (const proposal of grant.proposals) {
-            const edit: FileOperation = {
-              id: fileOperations.length,
-              action: 'edit',
-              status: 'running',
-              path: proposal.path,
-            };
-            sendOperation(edit);
-            const proposed: FileOperation = { ...edit, status: 'proposed', changeId: proposal.id };
-            fileOperations.push(proposed);
-            sendOperation(proposed);
+            const edit = startOperation('edit', proposal.path);
+            sendOperation({ ...edit, status: 'proposed', changeId: proposal.id });
           }
           if (request.fileTools.execute) {
-            const run: FileOperation = {
-              id: fileOperations.length,
-              action: 'execute',
-              status: 'running',
-            };
-            sendOperation(run);
-            const completed: FileOperation = { ...run, status: 'completed' };
-            fileOperations.push(completed);
-            sendOperation(completed);
+            const run = startOperation('execute');
+            sendOperation({ ...run, status: 'completed' });
           }
           delta.fileTools = {
             reads: paths,

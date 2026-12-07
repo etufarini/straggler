@@ -308,8 +308,9 @@ function, arguments and finish reason. Tests use temporary folders for path
 isolation, proposal review, stale originals and interrupted tool calls. The
 Execute tests also cover the Wasmi guest boundary and send a real WAT tool call
 through the local fixture. Runtime tests verify activity arrives before publication
-and carries bounded metadata, including for rejected calls. The browser fixture
-simulates a picker, review and execution activity in memory. Set
+and carries bounded metadata, including for rejected calls. They check that calls
+rejected after the execution limit still appear in the activity stream. The browser
+fixture simulates a picker, review and execution activity in memory. Set
 `straggler-fixture-file-operation-paused` in browser local storage to pause an
 in-flight read and remove the key to resume. **Stop response** also releases the
 fixture so the interrupted activity can be checked. A request containing “both

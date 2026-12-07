@@ -15,8 +15,8 @@ export default function FileToolReview({
   const { fileTools } = controller;
   const { folder } = fileTools;
   const heading = useRef<HTMLDivElement>(null);
-  const activity = folder?.activity?.messageId === messageId ? folder.activity.value : undefined;
-  const operations = folder?.operations?.messageId === messageId ? folder.operations.entries : [];
+  const turn = folder?.turn?.messageId === messageId ? folder.turn : undefined;
+  const { activity, operations = [], notice } = turn ?? {};
   const changes =
     fileTools.changes?.changes.filter((change) => change.messageId === messageId) ?? [];
   const result = fileTools.undoResult?.messageId === messageId ? fileTools.undoResult : undefined;
@@ -73,7 +73,7 @@ export default function FileToolReview({
         </details>
       ))}
       <div ref={heading} tabIndex={-1}>
-        {activity && folder?.notice && <p role="status">{folder.notice}</p>}
+        {notice && <p role="status">{notice}</p>}
       </div>
       {!!activity && activity.proposals.length > 1 && (
         <button type="button" disabled={disabled} onClick={() => void fileTools.reviewAll()}>

@@ -253,25 +253,21 @@ impl Runtime {
             let first_result = messages.len();
 
             for (mut call, arguments) in step.calls.into_iter().zip(arguments) {
-                let error = arguments.as_ref().err().copied();
-                let error = if access.execute && call.name == "execute_wat" {
+                let arguments = if access.execute && call.name == "execute_wat" {
                     if execution_attempts == MAX_EXECUTION_ATTEMPTS {
-                        Some(EXECUTION_LIMIT)
+                        Err(EXECUTION_LIMIT)
                     } else {
                         // Invalid arguments and rejected programs still cost a model round.
                         execution_attempts += 1;
-                        error
+                        arguments
                     }
                 } else {
-                    error
+                    arguments
                 };
-                let mut operation = OperationActivity::new(
-                    next_operation,
-                    &call.name,
-                    arguments.as_ref().ok().filter(|_| error.is_none()),
-                );
+                let mut operation =
+                    OperationActivity::new(next_operation, &call.name, arguments.as_ref().ok());
                 next_operation += 1;
-                let value = if let Some(message) = error {
+                let value = if let Err(message) = arguments {
                     json!({"status":"error","message":message})
                 } else {
                     emit(stream::Delta {
