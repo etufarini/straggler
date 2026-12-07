@@ -386,16 +386,18 @@ repository root on Linux or macOS, run the optional animation measurement with:
 STRAGGLER_MEASURE_ORB=1 bash straggler/tests/run.sh native
 ```
 
-It records draw callback intervals through loading, reasoning and a longer
-Markdown response, then samples visible and hidden animation. Linux also measures
-CPU usage for the owned GUI process tree; macOS reports that CPU check as skipped.
-The hidden sample must render zero frames. These are callback measurements, not
-proof that each frame reached the display, and include GUI and fixture overhead
-rather than inference performance. Results are in `test-results/native-orb-cpu.json`.
+It records WebView refresh callback intervals through loading, reasoning and a
+longer Markdown response, then checks that the CSS animation clock advances while
+visible and stays paused while hidden. Linux also measures CPU usage for the
+owned GUI process tree. macOS skips that CPU measurement. Refresh callbacks
+measure main-thread responsiveness and cannot establish how many frames reached
+the display. CPU samples include GUI and fixture overhead. Results are in
+`test-results/native-orb-cpu.json`.
+
 For a controlled desktop benchmark, set `STRAGGLER_ORB_MAX_FRAME_P95_MS` to a
-positive interval limit in milliseconds. This optional limit is not a hardware
-requirement for the standard suite. Standard browser tests check streaming
-correctness; timing measurements belong to this explicit diagnostic.
+positive refresh callback interval limit in milliseconds. Standard browser tests
+check orb lifecycle and streaming correctness. Timing measurements belong to
+this optional diagnostic.
 
 ## Dependency maintenance
 

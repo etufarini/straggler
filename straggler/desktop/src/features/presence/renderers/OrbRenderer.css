@@ -1,0 +1,626 @@
+.flat-orb {
+  --size: 100%;
+  --h: 222;
+  --s: 95%;
+  --fo-color: hsl(var(--h) var(--s) 68%);
+  --fo-highlight: color-mix(in srgb, var(--fo-color) 45%, white);
+  --spin: 48s;
+  --core-beat: 3.4s;
+  --energy: 1;
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  contain: strict;
+}
+.flat-orb > *,
+.fo-layer > *,
+.fo-ball > *,
+.fo-ring,
+.fo-panel,
+.fo-dots {
+  position: absolute;
+}
+
+/* Three depths: rings behind, sphere, rings in front. */
+.fo-layer {
+  inset: 0;
+}
+.fo-far {
+  z-index: 0;
+}
+.fo-mid {
+  z-index: 2;
+}
+.fo-near {
+  z-index: 4;
+}
+
+.fo-halo {
+  inset: 0;
+  opacity: var(--energy);
+  background: radial-gradient(
+    circle at 50% 44%,
+    color-mix(in srgb, var(--fo-color) 12%, transparent) 0 13%,
+    transparent 43%
+  );
+}
+.fo-beam {
+  opacity: var(--energy);
+  left: 50%;
+  top: 44%;
+  width: calc(var(--size) * 0.41);
+  height: calc(var(--size) * 0.44);
+  translate: -50% 0;
+  clip-path: polygon(27% 0, 73% 0, 100% 100%, 0 100%);
+  background: linear-gradient(transparent, color-mix(in srgb, var(--fo-color) 9%, transparent));
+}
+.fo-base {
+  left: 50%;
+  top: 88%;
+  width: calc(var(--size) * 0.6);
+  height: calc(var(--size) * 0.1);
+  translate: -50% -50%;
+  overflow: visible;
+  opacity: calc(0.6 * var(--energy));
+}
+.fo-base-ring {
+  fill: none;
+  stroke: var(--fo-color);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  opacity: calc(1 - var(--i) * 0.115);
+}
+
+/* Sphere: two pre-drawn hemispheres turning in opposite directions read as volume. */
+.fo-ball {
+  left: 50%;
+  top: 44%;
+  width: calc(var(--size) * 0.495);
+  height: calc(var(--size) * 0.495);
+  translate: -50% -50%;
+}
+.fo-spin {
+  inset: 0;
+  animation: fo-turn var(--spin) linear infinite;
+}
+.fo-spin-back {
+  animation-direction: reverse;
+  opacity: 0.7;
+}
+.fo-dots {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fo-tint0 {
+  fill: color-mix(in srgb, var(--fo-color) 80%, #b4eaff);
+}
+.fo-tint1 {
+  fill: color-mix(in srgb, var(--fo-color) 75%, white);
+}
+.fo-tint2 {
+  fill: color-mix(in srgb, var(--fo-color) 80%, #d2b7ff);
+}
+
+.fo-core {
+  left: 50%;
+  top: 50%;
+  width: 54%;
+  height: 54%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--fo-highlight) 90%, transparent),
+    color-mix(in srgb, var(--fo-color) 42%, transparent) 35%,
+    transparent 70%
+  );
+  animation: fo-beat var(--core-beat) ease-in-out infinite;
+}
+.fo-scan,
+.fo-waves,
+.fo-dust {
+  display: none;
+}
+.fo-scan {
+  left: 8%;
+  right: 8%;
+  top: 50%;
+  height: 7%;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--fo-highlight) 85%, transparent),
+    transparent
+  );
+  animation: fo-scan 5.7s ease-in-out infinite;
+}
+.fo-waves {
+  inset: 6%;
+}
+.fo-waves b {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--fo-highlight) 75%, transparent);
+  animation: fo-wave 1.25s linear infinite;
+}
+.fo-waves b:nth-child(2) {
+  animation-delay: -0.42s;
+}
+.fo-waves b:nth-child(3) {
+  animation-delay: -0.84s;
+}
+
+/* Loose particles: offline dust, loading swarm. */
+.fo-dust {
+  left: 50%;
+  top: 44%;
+  width: calc(var(--size) * 0.86);
+  height: calc(var(--size) * 0.86);
+  margin: calc(var(--size) * -0.43) 0 0 calc(var(--size) * -0.43);
+}
+.fo-dust-dots {
+  fill: var(--fo-color);
+}
+
+/* Rings: a back half behind the sphere and a front half over it. */
+.fo-rings {
+  inset: 0;
+}
+.fo-rings-back {
+  clip-path: inset(0 0 56% 0);
+  opacity: 0.5;
+}
+.fo-rings-front {
+  clip-path: inset(44% 0 0 0);
+}
+.fo-ring {
+  left: 50%;
+  top: 44%;
+  width: calc(var(--size) * 0.43 * var(--r));
+  height: calc(var(--size) * 0.43 * var(--r));
+  translate: -50% -50%;
+  transform: rotate(var(--tilt)) scaleY(0.3);
+}
+.fo-track,
+.fo-arc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.fo-track {
+  background: repeating-conic-gradient(
+    color-mix(in srgb, var(--fo-color) 80%, transparent) 0 0.7deg,
+    transparent 0.7deg 2.2deg
+  );
+  -webkit-mask-image: radial-gradient(
+    closest-side,
+    transparent calc(100% - 1.6px),
+    #000 calc(100% - 1.2px),
+    #000 100%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    closest-side,
+    transparent calc(100% - 1.6px),
+    #000 calc(100% - 1.2px),
+    #000 100%,
+    transparent 100%
+  );
+  opacity: calc(0.55 * var(--energy));
+}
+.fo-arc {
+  background: conic-gradient(
+    transparent 0 58%,
+    color-mix(in srgb, var(--fo-color) 25%, transparent) 70%,
+    color-mix(in srgb, var(--fo-color) 80%, transparent) 88%,
+    color-mix(in srgb, var(--fo-color) 15%, white) 97%,
+    transparent 98%
+  );
+  -webkit-mask-image: radial-gradient(
+    closest-side,
+    transparent calc(100% - 9px),
+    rgb(0 0 0 / 0.5) calc(100% - 6px),
+    #000 calc(100% - 3px),
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    closest-side,
+    transparent calc(100% - 9px),
+    rgb(0 0 0 / 0.5) calc(100% - 6px),
+    #000 calc(100% - 3px),
+    transparent 100%
+  );
+  animation: fo-turn 7.8s linear infinite;
+  opacity: var(--energy);
+}
+.fo-ring-b .fo-arc {
+  animation-duration: 10.4s;
+  animation-direction: reverse;
+}
+
+/* Code panels on a cylinder, turning toward the viewer as they pass. */
+.fo-panels {
+  --fo-front: 0;
+  --fo-back: 1;
+  inset: 0;
+  z-index: 1;
+}
+.fo-panels-front {
+  --fo-front: 1;
+  --fo-back: 0;
+  z-index: 3;
+}
+.fo-panel {
+  left: 50%;
+  top: calc(44% + var(--y) * var(--size) * 0.018);
+  width: calc(var(--size) * 0.12);
+  height: calc(var(--size) * 0.075);
+  margin: calc(var(--size) * -0.0375) 0 0 calc(var(--size) * -0.06);
+  border: 1px solid color-mix(in srgb, var(--fo-color) 90%, transparent);
+  background: color-mix(in srgb, var(--fo-color) 14%, transparent);
+  padding: calc(var(--size) * 0.008) calc(var(--size) * 0.009);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  animation: fo-orbit 36s linear infinite;
+  animation-delay: var(--delay);
+}
+.fo-panel i {
+  display: block;
+  flex: none;
+  height: 1px;
+  width: 55%;
+  background: var(--fo-highlight);
+}
+.fo-panel i:nth-child(2) {
+  width: 70%;
+  margin-left: 12%;
+}
+.fo-panel i:last-child {
+  width: 35%;
+  background: color-mix(in srgb, var(--fo-highlight) 60%, #d2b7ff);
+}
+.fo-strip {
+  height: calc(var(--size) * 0.012);
+  border: 0;
+  padding: 0;
+  margin-top: calc(var(--size) * -0.006);
+  background: repeating-linear-gradient(90deg, var(--fo-color) 0 18%, transparent 18% 26%);
+}
+
+@keyframes fo-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes fo-beat {
+  0%,
+  100% {
+    scale: 0.74;
+    opacity: 0.75;
+  }
+  50% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@keyframes fo-scan {
+  0%,
+  100% {
+    transform: translateY(-560%);
+  }
+  50% {
+    transform: translateY(560%);
+  }
+}
+@keyframes fo-wave {
+  from {
+    scale: 0.15;
+    opacity: 0.9;
+  }
+  to {
+    scale: 1;
+    opacity: 0;
+  }
+}
+@keyframes fo-breathe {
+  0%,
+  100% {
+    scale: 0.86;
+    opacity: 0.75;
+  }
+  50% {
+    scale: 1.05;
+    opacity: 1;
+  }
+}
+@keyframes fo-gather {
+  0% {
+    scale: 1.3;
+    rotate: -50deg;
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.95;
+  }
+  100% {
+    scale: 0.5;
+    rotate: 40deg;
+    opacity: 0;
+  }
+}
+@keyframes fo-enter-split-front {
+  to {
+    translate: -5% -3%;
+  }
+}
+@keyframes fo-enter-split-back {
+  to {
+    translate: 6% 3%;
+  }
+}
+
+/* State cues share the same layers and geometry. */
+.flat-orb[data-state='offline'] {
+  --energy: 0.42;
+  --s: 18%;
+}
+.flat-orb[data-state='offline'] .fo-dust {
+  display: block;
+  opacity: 0.65;
+}
+.flat-orb[data-state='offline'] .fo-ball {
+  opacity: 0.18;
+}
+.flat-orb[data-state='offline'] :is(.fo-core, .fo-panels) {
+  display: none;
+}
+
+.flat-orb[data-state='loading'] {
+  --h: 168;
+  --s: 85%;
+  --spin: 18s;
+  --core-beat: 1.4s;
+  --energy: 0.9;
+}
+.flat-orb[data-state='loading'] .fo-ball {
+  animation: fo-breathe 2.6s ease-in-out infinite;
+}
+.flat-orb[data-state='loading'] .fo-dust {
+  display: block;
+  animation: fo-gather 2.6s cubic-bezier(0.5, 0, 0.6, 1) infinite;
+}
+
+/* The hemisphere rotations ease out and their end event settles the other layers. */
+.flat-orb[data-state='ready'] {
+  --core-beat: 5.7s;
+}
+.flat-orb[data-state='ready'] .fo-spin {
+  animation: fo-ready-turn 14s ease-out both;
+}
+.flat-orb[data-state='ready'] .fo-spin-back {
+  --ready-angle: -112deg;
+}
+
+@keyframes fo-ready-turn {
+  to {
+    rotate: var(--ready-angle, 112deg);
+  }
+}
+.flat-orb[data-state='reasoning'] {
+  --h: 268;
+  --s: 90%;
+  --spin: 16s;
+  --core-beat: 2.2s;
+  --energy: 1.1;
+}
+.flat-orb[data-state='reasoning'] .fo-scan {
+  display: block;
+}
+
+.flat-orb[data-state='generating'] {
+  --h: 192;
+  --s: 100%;
+  --spin: 28s;
+  --core-beat: 0.77s;
+  --energy: 1.12;
+}
+.flat-orb[data-state='generating'] .fo-waves {
+  display: block;
+}
+
+.flat-orb[data-state='stopped'] {
+  --h: 220;
+  --s: 45%;
+  --energy: 0.72;
+}
+.flat-orb[data-state='stopped'] .fo-core {
+  animation: none;
+  opacity: 0.35;
+}
+
+.flat-orb[data-state='error'] {
+  --h: 34;
+  --s: 100%;
+  --energy: 0.85;
+}
+.flat-orb[data-state='error'] .fo-spin-front {
+  clip-path: polygon(0 0, 60% 0, 42% 55%, 50% 100%, 0 100%);
+  animation: fo-enter-split-front 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.flat-orb[data-state='error'] .fo-spin-back {
+  clip-path: polygon(60% 0, 100% 0, 100% 100%, 50% 100%, 42% 55%);
+  opacity: 1;
+  animation: fo-enter-split-back 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.flat-orb[data-state='error'] .fo-core {
+  animation: none;
+  opacity: 0.45;
+}
+.flat-orb[data-state='error'] :is(.fo-arc, .fo-panel) {
+  animation-play-state: paused;
+}
+
+.presence-stage[data-cloud='true']
+  .flat-orb:is([data-state='ready'], [data-state='generating'], [data-state='stopped']) {
+  --fo-color: var(--ui-orb-primary, hsl(var(--h) var(--s) 68%));
+}
+.presence-stage[data-cloud='true'] .flat-orb:is([data-state='loading'], [data-state='reasoning']) {
+  --fo-color: var(--ui-orb-secondary, hsl(var(--h) var(--s) 68%));
+}
+
+.flat-orb:is(.is-paused, .is-resting, [data-state='offline'], [data-state='stopped']) * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The app disables animations globally. Place the panels at their starting
+     positions so the still frame keeps both depths. */
+  .fo-panel {
+    transform: translate(calc(var(--still-x) * var(--size)), calc(var(--still-y) * var(--size)))
+      scaleX(var(--still-width));
+    opacity: var(--still-back);
+  }
+  .fo-panels-front .fo-panel {
+    opacity: var(--still-front);
+  }
+  .flat-orb[data-state='error'] .fo-spin-front {
+    translate: -5% -3%;
+  }
+  .flat-orb[data-state='error'] .fo-spin-back {
+    translate: 6% 3%;
+  }
+}
+
+@keyframes fo-orbit {
+  0.000% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0), calc(var(--size) * 0.12)) rotateY(0deg);
+    opacity: calc(var(--fo-front) * 1);
+  }
+  4.167% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.1035), calc(var(--size) * 0.1159)) rotateY(15deg);
+    opacity: calc(var(--fo-front) * 0.989);
+  }
+  8.333% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.2), calc(var(--size) * 0.1039)) rotateY(30deg);
+    opacity: calc(var(--fo-front) * 0.956);
+  }
+  12.500% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.2828), calc(var(--size) * 0.0849)) rotateY(45deg);
+    opacity: calc(var(--fo-front) * 0.905);
+  }
+  16.667% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.3464), calc(var(--size) * 0.06)) rotateY(60deg);
+    opacity: calc(var(--fo-front) * 0.838);
+  }
+  20.833% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.3864), calc(var(--size) * 0.0311)) rotateY(75deg);
+    opacity: calc(var(--fo-front) * 0.759);
+  }
+  25.000% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.4), calc(var(--size) * 0)) rotateY(90deg);
+    opacity: calc(var(--fo-front) * 0.338 + var(--fo-back) * 0.337);
+  }
+  29.167% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.3864), calc(var(--size) * -0.0311)) rotateY(105deg);
+    opacity: calc(var(--fo-back) * 0.591);
+  }
+  33.333% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.3464), calc(var(--size) * -0.06)) rotateY(120deg);
+    opacity: calc(var(--fo-back) * 0.513);
+  }
+  37.500% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.2828), calc(var(--size) * -0.0849)) rotateY(135deg);
+    opacity: calc(var(--fo-back) * 0.445);
+  }
+  41.667% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.2), calc(var(--size) * -0.1039)) rotateY(150deg);
+    opacity: calc(var(--fo-back) * 0.394);
+  }
+  45.833% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0.1035), calc(var(--size) * -0.1159)) rotateY(165deg);
+    opacity: calc(var(--fo-back) * 0.361);
+  }
+  50.000% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * 0), calc(var(--size) * -0.12)) rotateY(180deg);
+    opacity: calc(var(--fo-back) * 0.35);
+  }
+  54.167% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.1035), calc(var(--size) * -0.1159)) rotateY(195deg);
+    opacity: calc(var(--fo-back) * 0.361);
+  }
+  58.333% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.2), calc(var(--size) * -0.1039)) rotateY(210deg);
+    opacity: calc(var(--fo-back) * 0.394);
+  }
+  62.500% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.2828), calc(var(--size) * -0.0849)) rotateY(225deg);
+    opacity: calc(var(--fo-back) * 0.445);
+  }
+  66.667% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.3464), calc(var(--size) * -0.06)) rotateY(240deg);
+    opacity: calc(var(--fo-back) * 0.512);
+  }
+  70.833% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.3864), calc(var(--size) * -0.0311)) rotateY(255deg);
+    opacity: calc(var(--fo-back) * 0.591);
+  }
+  75.000% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.4), calc(var(--size) * -0)) rotateY(270deg);
+    opacity: calc(var(--fo-front) * 0.337 + var(--fo-back) * 0.338);
+  }
+  79.167% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.3864), calc(var(--size) * 0.0311)) rotateY(285deg);
+    opacity: calc(var(--fo-front) * 0.759);
+  }
+  83.333% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.3464), calc(var(--size) * 0.06)) rotateY(300deg);
+    opacity: calc(var(--fo-front) * 0.838);
+  }
+  87.500% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.2828), calc(var(--size) * 0.0849)) rotateY(315deg);
+    opacity: calc(var(--fo-front) * 0.905);
+  }
+  91.667% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.2), calc(var(--size) * 0.1039)) rotateY(330deg);
+    opacity: calc(var(--fo-front) * 0.956);
+  }
+  95.833% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0.1035), calc(var(--size) * 0.1159)) rotateY(345deg);
+    opacity: calc(var(--fo-front) * 0.989);
+  }
+  100.000% {
+    transform: perspective(calc(var(--size) * 3))
+      translate(calc(var(--size) * -0), calc(var(--size) * 0.12)) rotateY(360deg);
+    opacity: calc(var(--fo-front) * 1);
+  }
+}

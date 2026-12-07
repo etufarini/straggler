@@ -67,17 +67,6 @@ export default function AssistantPresence({
   useEffect(() => {
     renderer.current?.setState(state);
   }, [state]);
-  useEffect(() => {
-    const style = getComputedStyle(document.body);
-    renderer.current?.setPalette(
-      cloud
-        ? {
-            primary: style.getPropertyValue('--ui-orb-primary').trim(),
-            secondary: style.getPropertyValue('--ui-orb-secondary').trim(),
-          }
-        : null,
-    );
-  }, [cloud]);
   const value = (number: number | undefined, unit: string, scale = 1) =>
     number === undefined
       ? '—'
@@ -87,6 +76,7 @@ export default function AssistantPresence({
       <div
         className="presence-stage"
         ref={stage}
+        data-cloud={cloud || undefined}
         aria-hidden="true"
         style={{ width: size, height: size }}
       />

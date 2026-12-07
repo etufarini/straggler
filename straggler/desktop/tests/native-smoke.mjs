@@ -931,6 +931,7 @@ try {
       await measureNativeOrb({
         pid: app.pid,
         evaluate,
+        until,
         hide: () =>
           evaluate('window.__TAURI_INTERNALS__.invoke("test_window_visibility",{visible:false})'),
         output: path.join(desktop, 'test-results/native-orb-cpu.json'),
