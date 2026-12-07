@@ -240,9 +240,8 @@ To set instructions for this chat:
 3. Select **Apply to this chat**. The change applies from the next message,
    without restarting the server.
 
-An explicitly empty custom prompt sends no system message. Project chats use
-their project's instructions, as described under
-[Shared instructions](#shared-instructions).
+An explicitly empty custom prompt leaves out the chat's own instructions. In a
+project chat, [shared instructions](#shared-instructions) still apply.
 
 ### Format a message
 
@@ -443,9 +442,11 @@ chat request. Cloud defaults come from catalog metadata or the provider's
 documentation for the selected model. A Mistral catalog that advertises only
 `none` can honor a saved **Off** choice without offering an **On** control.
 
-Expand **Reasoning** above the reply to read it. The reasoning block and the full
-reply use the same column width and align with the message field. Wide code,
-tables and display formulas scroll horizontally within their blocks.
+Expand **Reasoning** above the reply to read it.
+
+Sent messages, replies, reasoning blocks and text in the message field use
+the full width of the same column. Wide code, tables and display formulas
+scroll horizontally within their blocks.
 The frosted conversation surface softens the stars behind the text. It uses a
 solid fill when reduced transparency is requested or backdrop blur is unavailable.
 
@@ -493,9 +494,12 @@ select a format. The native Save panel suggests a filename based on the chat tit
 Save temporary chats before exporting them.
 
 - **JSON…** and **JSON with reasoning…** save reimportable `.json` files with
-  the effective system prompt at export time. The second option also includes
-  reasoning and is available when the chat contains reasoning. JSON omits
-  attachment data, project files and metadata, statistics, and other request options.
+  the effective system prompt at export time, including shared project
+  instructions. JSON import accepts up to 65,536 UTF-8 bytes of instructions.
+  If the combined prompt is larger, shorten it or use Markdown for a transcript.
+  The second JSON option also includes reasoning and is available when the chat
+  contains reasoning. JSON omits attachment data, project files and metadata,
+  statistics, and other request options.
 - **Markdown transcript…** saves a UTF-8 `.md` file for reading or sharing.
   It contains the chat title and the original Markdown of each message in order,
   under **User** and **Assistant** headings. An unfinished code block is closed
@@ -506,8 +510,10 @@ Use a [full data backup](#back-up-your-data) to preserve stored files and record
 
 To import a chat, select **Import JSON** beside the sidebar's conversation list
 and choose the exported `.json` file. Each import creates a new conversation
-outside projects and preserves existing history. See
-[Conversation export format](#conversation-export-format) for accepted JSON
+outside projects and preserves existing history. The effective prompt from the
+export becomes the imported chat's custom prompt. If you move it back into the
+same project, review the custom prompt for any shared instructions already in it.
+See [Conversation export format](#conversation-export-format) for accepted JSON
 formats.
 
 ## Working with files and projects
@@ -687,19 +693,21 @@ and **Active**/**Archived** tabs. Sidebar **New chat** always starts outside pro
 
 ### Shared instructions
 
-Project instructions replace the system prompt of every member chat. Empty project
-instructions fall back to the applied Settings default. The prompt chip in a
-project chat edits those shared instructions.
+Straggler sends the project's instructions first, followed by either the applied
+Settings prompt (**Default**) or the chat's custom prompt (**This chat**). An
+empty custom prompt leaves only the shared instructions. With empty project
+instructions, the chat uses its own prompt or the Settings default.
 
-A chat's own prompt is preserved while it belongs to a project and restored when
-it leaves. Moving a chat explains any prompt change before confirmation. For
-example, a chat with its own prompt uses the project's instructions after moving
-in, then recovers its own prompt after moving out.
+Open **System prompt** in a project chat to edit the chat's prompt, preview the
+**Effective system prompt**, or open **Project instructions** to edit the shared
+text. Moving a chat between projects switches the shared instructions and
+included files. Removing a chat from a project leaves it with its own prompt
+or the Settings default.
 
 ### Shared files and context limits
 
-Add files from the project view. Included files are sent in full after the project
-instructions, in stable order. Turn off a file's **Include** switch to leave it
+Add files from the project view. Included files are sent in full after the combined
+system prompt, in stable order. Turn off a file's **Include** switch to leave it
 stored without sending it. Straggler has no retrieval index and does not
 select excerpts automatically.
 
@@ -710,7 +718,7 @@ uses part of this budget before the model can answer.
 | Indicator | What it measures and what happens at the limit |
 | --- | --- |
 | Chat context counter | Estimates the next prompt and shows room for a reply as soon as the model is ready, including before the first send. The assembled request is checked again before sending. |
-| Project meter | Reserves 25% of the running context for conversation and replies. It warns at 75% of the remaining project budget and blocks new chats and sending above 100% of that budget. |
+| Project meter | Shows the cost of the shared instructions, Settings prompt and included files for a new chat. It reserves 25% of the context for conversation and replies and warns at 75% of the remaining budget. Above 100%, Straggler searches files if the prompts fit, or blocks sending if they exceed the available space. Existing chats are checked with their own effective prompt. |
 
 The chat counter uses the running server's `n_ctx` or the capacity advertised by
 the selected cloud model. It counts the instructions, retained chat history and

@@ -128,7 +128,7 @@ export default function ChatPanel({
   }, [generating, composerInput]);
   const project = controller.currentProject;
   const archived = !!project?.archived;
-  const projectContext = project && controller.projects.context(project);
+  const { projectContext } = controller;
   const branchDisabledReason = controller.temporary
     ? 'Branching is unavailable in temporary chats.'
     : archived
@@ -694,16 +694,18 @@ export default function ChatPanel({
               You can read this chat. Restore the project to continue it.
             </Feedback>
           ) : projectContext?.search ? (
-            <p className="project-search-status" role="status">
-              Search mode · Project files
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => controller.openProject(project.id, true)}
-              >
-                Review files
-              </button>
-            </p>
+            project.files.some((file) => file.included) && (
+              <p className="project-search-status" role="status">
+                Search mode · Project files
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => controller.openProject(project.id, true)}
+                >
+                  Review files
+                </button>
+              </p>
+            )
           ) : (
             projectContext && (
               <ProjectLimitFeedback

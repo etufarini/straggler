@@ -3279,12 +3279,6 @@ input:focus-visible {
 .system-menu.is-project .composer-chip .chip-value {
   color: var(--ui-cyan);
 }
-.project-count {
-  font-variant-numeric: tabular-nums;
-}
-.composer-popover.is-project .primary-button {
-  padding: 8px 14px;
-}
 
 /* Dialogs, side panel and toast */
 .project-dialog {
@@ -4975,12 +4969,14 @@ body {
   border-color: var(--ui-control-hover);
 }
 
-/* Assistant replies use the entire message column. */
-.markdown:where(:not(.assistant *)) > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, dl) {
+/* Chat messages and the chat composer use the entire text column. */
+.markdown:where(
+    :not(.assistant *, .user .message-body > .markdown, .composer-wrap .rich-composer-field)
+  )
+  > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, dl) {
   max-inline-size: var(--ui-measure);
 }
-.markdown > p:has(img),
-.user .markdown > p:has(.katex-display) {
+.markdown > p:has(img) {
   max-inline-size: none;
 }
 .confirmation p,

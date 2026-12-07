@@ -2,6 +2,7 @@ import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { resolveProjectSystemPrompt } from './projectContext';
 import type { Project } from './projects';
+import { systemPromptError } from './systemPrompts';
 import type { Conversation, Settings } from './types';
 
 export type ConversationExportKind = 'json' | 'json-with-reasoning' | 'markdown';
@@ -69,6 +70,10 @@ export function serializeConversation(
   project?: Project,
 ): string {
   const systemPrompt = resolveProjectSystemPrompt(conversation, settings, project);
+  if (conversation.projectId && systemPromptError(systemPrompt))
+    throw new Error(
+      'The combined system prompt exceeds the JSON import limit of 65536 UTF-8 bytes. Shorten it or export a Markdown transcript.',
+    );
   const messages: { role: string; content: string; model?: string; reasoning_content?: string }[] =
     [];
   if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });

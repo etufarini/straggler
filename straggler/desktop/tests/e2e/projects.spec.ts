@@ -454,7 +454,14 @@ test('D011 sends only selected passages, preserves drafts on search failure and 
 test('PROJ-03 starts a member chat with stable project prefix and sidebar New chat stays outside', async ({
   page,
 }) => {
-  await seed(page);
+  const defaultPrompt = 'Applied default.';
+  await seed(page, {
+    flags: {
+      'straggler-fixture-chat-defaults-normal': JSON.stringify({
+        chat_system_prompt: defaultPrompt,
+      }),
+    },
+  });
   await loadModel(page);
   await openResearch(page);
   await control(page, 'textarea-start-chat').fill('First project question');
@@ -464,8 +471,7 @@ test('PROJ-03 starts a member chat with stable project prefix and sidebar New ch
   const first = await lastRequest(page);
   expect(first.messages[0]).toEqual({
     role: 'system',
-    content:
-      'Use the research project instructions.\n\n--- BEGIN ATTACHMENT "notes.md" ---\nIncluded research notes.\n--- END ATTACHMENT "notes.md" ---',
+    content: `Use the research project instructions.\n\n${defaultPrompt}\n\n--- BEGIN ATTACHMENT "notes.md" ---\nIncluded research notes.\n--- END ATTACHMENT "notes.md" ---`,
   });
   expect(first.messages[1]).toEqual({ role: 'user', content: 'First project question' });
   expect(JSON.stringify(first)).not.toContain('Excluded project text');
@@ -487,12 +493,16 @@ test('PROJ-03 starts a member chat with stable project prefix and sidebar New ch
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible();
   expect((await lastRequest(page)).messages[0]).toEqual({
+    role: 'system',
+    content: defaultPrompt,
+  });
+  expect((await lastRequest(page)).messages[1]).toEqual({
     role: 'user',
     content: 'Outside project question',
   });
 });
 
-test('CHAT-20 moves with the own-prompt warning, preserves exports and supports remove and Undo', async ({
+test('CHAT-20 combines prompts on move, preserves exports and supports remove and Undo', async ({
   page,
 }) => {
   await seed(page);
@@ -510,8 +520,7 @@ test('CHAT-20 moves with the own-prompt warning, preserves exports and supports 
     'aria-selected',
     'true',
   );
-  await expect(dialog).toContainText('This chat has its own system prompt');
-  await expect(dialog).toContainText('Your prompt is kept with the chat and returns');
+  await expect(dialog).toContainText('alongside this chat’s custom prompt');
   await expect(control(page, 'button-confirm-move')).toHaveText('Move to Thesis research');
   await control(page, 'button-confirm-move').click();
   await expect(control(page, 'button-crumb-project')).toBeVisible();
@@ -525,9 +534,8 @@ test('CHAT-20 moves with the own-prompt warning, preserves exports and supports 
     expect(exported.version).toBe(1);
     expect(exported.conversation.messages[0]).toEqual({
       role: 'system',
-      content: 'Use the research project instructions.',
+      content: 'Use the research project instructions.\n\nStored own instructions.',
     });
-    expect(JSON.stringify(exported)).not.toContain('Stored own instructions.');
     expect(JSON.stringify(exported)).not.toContain('Included research notes.');
   }
   await trigger.click();
@@ -562,26 +570,51 @@ test('CHAT-20 moves with the own-prompt warning, preserves exports and supports 
   await expect(control(page, 'button-crumb-project')).toBeVisible();
 });
 
-test('CHAT-21 edits shared instructions from the chip and exports the current prompt', async ({
+test('CHAT-21 edits both prompts from a project chat and previews, sends and exports the combined text', async ({
   page,
   browserName,
 }) => {
   await seed(page);
+  await loadModel(page);
   await control(page, 'button-chat-existing-research-chat').click();
   const chip = control(page, 'button-system-prompt');
-  await expect(chip).toContainText('Project instructions');
+  await expect(chip).toContainText('Default');
   await chip.click();
-  const editor = page.getByRole('dialog', { name: 'System prompt: Project instructions' });
-  await expect(editor).toContainText('Changes apply to all 2 chats');
-  const instructions = control(page, 'textarea-project-instructions');
+  await control(page, 'button-project-instructions-from-prompt').click();
+  const editor = page.getByRole('dialog', { name: 'Project instructions', exact: true });
+  await expect(editor).toContainText('added before each chat’s system prompt');
+  const instructions = control(page, 'textarea-edit-project-instructions');
+  await expect(instructions).toBeFocused();
   await instructions.fill('Updated shared instructions.');
   await expect(editor).toContainText('≈');
-  await control(page, 'button-save-instructions-for-chats').focus();
+  await control(page, 'button-save-instructions').focus();
   await tabToNextControl(page, browserName);
-  await expect(control(page, 'button-close-project-instructions')).toBeFocused();
-  await control(page, 'button-save-instructions-for-chats').click();
+  await expect(editor.getByRole('button', { name: 'Close project instructions' })).toBeFocused();
+  await control(page, 'button-save-instructions').click();
   await expect(editor).toHaveCount(0);
   await expect(chip).toBeFocused();
+  await chip.click();
+  const prompt = page.getByRole('dialog', { name: 'System prompt', exact: true });
+  await prompt.getByRole('radio', { name: /This chat/ }).check();
+  await prompt
+    .getByRole('textbox', { name: 'System prompt instructions' })
+    .fill('Chat instructions.');
+  await prompt.getByText('Effective system prompt', { exact: true }).click();
+  const combined = 'Updated shared instructions.\n\nChat instructions.';
+  await expect(prompt.getByRole('textbox', { name: 'Effective system prompt' })).toHaveValue(
+    combined,
+  );
+  await prompt.getByRole('button', { name: 'Apply to this chat' }).click();
+  await expect(chip).toContainText('This chat');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Use both prompts');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
+  expect((await lastRequest(page)).messages[0]).toEqual({
+    role: 'system',
+    content:
+      combined +
+      '\n\n--- BEGIN ATTACHMENT "notes.md" ---\nIncluded research notes.\n--- END ATTACHMENT "notes.md" ---',
+  });
   await control(page, 'button-options-for-existing-research-chat').click();
   await control(page, 'menu-export-chat').click();
   await control(page, 'button-export-chat').click();
@@ -589,14 +622,53 @@ test('CHAT-21 edits shared instructions from the chip and exports the current pr
     await page.evaluate(
       () => JSON.parse(localStorage.getItem('straggler-fixture-export')!).conversation.messages[0],
     ),
-  ).toEqual({ role: 'system', content: 'Updated shared instructions.' });
+  ).toEqual({ role: 'system', content: combined });
+  await page.reload();
+  await control(page, 'button-chat-existing-research-chat').click();
   await chip.click();
-  await control(page, 'button-open-project-from-prompt').click();
+  await expect(prompt.getByRole('textbox', { name: 'System prompt instructions' })).toHaveValue(
+    'Chat instructions.',
+  );
+  await page.keyboard.press('Escape');
+  await control(page, 'button-crumb-project').click();
   await expect(page.getByRole('heading', { name: 'Thesis research', exact: true })).toBeVisible();
   await expect(page.getByText('Updated shared instructions.', { exact: true })).toBeVisible();
 });
 
-test('CHAT-20 creates a destination when no projects exist and warns about an explicitly empty own prompt', async ({
+test('a project chat can clear an oversized inherited prompt and send with the shared instructions', async ({
+  page,
+}) => {
+  await seed(page, {
+    flags: {
+      'straggler-fixture-chat-defaults-normal': JSON.stringify({
+        chat_system_prompt: 'x'.repeat(5000),
+      }),
+      'straggler-fixture-context-size': '1024',
+    },
+  });
+  await loadModel(page);
+  await control(page, 'button-chat-existing-research-chat').click();
+  const send = page.getByRole('button', { name: 'Send message', exact: true });
+  await page
+    .getByRole('textbox', { name: 'Message', exact: true })
+    .fill('Use just the shared prompt');
+  await expect(
+    page.getByText('Prompts and files exceed the context budget', { exact: true }),
+  ).toBeVisible();
+  await expect(send).toBeDisabled();
+  await control(page, 'button-system-prompt').click();
+  const prompt = page.getByRole('dialog', { name: 'System prompt', exact: true });
+  await prompt.getByRole('radio', { name: /This chat/ }).check();
+  await prompt.getByRole('textbox', { name: 'System prompt instructions' }).fill('');
+  await prompt.getByRole('button', { name: 'Apply to this chat' }).click();
+  await send.click();
+  await expect(send).toBeVisible();
+  expect((await lastRequest(page)).messages[0].content).toContain(
+    'Use the research project instructions.\n\n--- BEGIN ATTACHMENT',
+  );
+});
+
+test('CHAT-20 creates a destination when no projects exist and preserves an explicitly empty own prompt', async ({
   page,
 }) => {
   const own = history()[0];
@@ -610,9 +682,6 @@ test('CHAT-20 creates a destination when no projects exist and warns about an ex
   );
   await control(page, 'button-new-project-for-chat').click();
   await control(page, 'input-project-name').fill('A new destination');
-  await expect(page.getByRole('dialog', { name: 'New project', exact: true })).toContainText(
-    'This chat has its own system prompt',
-  );
   await control(page, 'button-create-project').click();
   await expect(page.getByRole('heading', { name: 'A new destination', exact: true })).toBeVisible();
   const storedProjects = await readProjects(page);
@@ -648,8 +717,10 @@ test('DIALOG-08 archives read-only projects, restores them and offers Undo', asy
   await control(page, 'button-open-existing-research-chat').click();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeDisabled();
   await control(page, 'button-system-prompt').click();
-  await expect(control(page, 'textarea-project-instructions')).toHaveAttribute('readonly', '');
-  await expect(control(page, 'button-save-instructions-for-chats')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Apply to this chat' })).toBeDisabled();
+  await control(page, 'button-project-instructions-from-prompt').click();
+  await expect(control(page, 'textarea-edit-project-instructions')).toHaveAttribute('readonly', '');
+  await expect(control(page, 'button-save-instructions')).toBeDisabled();
   await page.keyboard.press('Escape');
   await control(page, 'button-restore-from-chat').click();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
@@ -899,13 +970,14 @@ test('Q2 preserves the sent prefix while shared edits apply next turn and only l
     )
     .toBe(ids.server);
   await control(page, 'button-system-prompt').click();
+  await control(page, 'button-project-instructions-from-prompt').click();
   await expect(
-    page.getByRole('dialog', { name: 'System prompt: Project instructions' }),
+    page.getByRole('dialog', { name: 'Project instructions', exact: true }),
   ).toContainText('Changes apply from the next message.');
-  await control(page, 'textarea-project-instructions').fill(
+  await control(page, 'textarea-edit-project-instructions').fill(
     'New shared instructions for the next request.',
   );
-  await control(page, 'button-save-instructions-for-chats').click();
+  await control(page, 'button-save-instructions').click();
   expect((await lastRequest(page)).messages).toEqual(first.messages);
   await control(page, 'button-crumb-project').click();
   await control(page, 'button-options-for-current-project').click();

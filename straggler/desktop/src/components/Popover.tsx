@@ -11,7 +11,6 @@ export default function Popover({
   className = '',
   disabled = false,
   controlId,
-  closeControlId,
   containFocus = false,
   popoverClassName = '',
   heading,
@@ -28,7 +27,6 @@ export default function Popover({
   className?: string;
   disabled?: boolean;
   controlId?: string;
-  closeControlId?: string;
   containFocus?: boolean | 'all';
   popoverClassName?: string;
   heading?: string;
@@ -146,16 +144,7 @@ export default function Popover({
         >
           <div className="popover-header">
             <strong>{heading ?? label}</strong>
-            <button
-              type="button"
-              data-control-id={closeControlId}
-              aria-label={
-                closeControlId === 'button-close-project-instructions'
-                  ? 'Close project instructions'
-                  : `Close ${label.toLowerCase()}`
-              }
-              onClick={close}
-            >
+            <button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={close}>
               <X size={16} />
             </button>
           </div>

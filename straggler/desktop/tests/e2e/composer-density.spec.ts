@@ -132,7 +132,7 @@ for (const { width, height, web, reasoning } of [
       await page.getByRole('button', { name: 'Send message', exact: true }).click({ trial: true });
     }
     for (const label of [
-      'System prompt: Project instructions',
+      'System prompt',
       'Reasoning',
       'Context',
       'Tools',

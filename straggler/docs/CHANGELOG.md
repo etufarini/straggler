@@ -4,6 +4,10 @@
 
 - Updated the bundled llama.cpp build to `b12977` (upstream v1.1.1), which adds
   support for Qwen4-35B-A3B.
+- Project chats now combine shared instructions with the chat's custom prompt
+  or the applied Settings prompt. Existing saved custom prompts take effect
+  inside projects from the next message. The System prompt menu shows a preview
+  of the combined instructions.
 
 ## 1.1.0
 

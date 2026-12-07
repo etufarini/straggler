@@ -12,7 +12,6 @@ import { useHuggingFace } from '../features/huggingface/useHuggingFace';
 import { containTabFocus } from '../components/focus';
 import type { Conversation } from '../domain/types';
 import { newConversation } from '../domain/types';
-import { ownSystemPrompt } from '../domain/projects';
 import { serializeStorage } from '../domain/storageQueue';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applySettings, invoke, isTauri, getCurrentWindow, listen } from '../services/desktop';
@@ -344,8 +343,8 @@ export function useWorkspace() {
     const destination = projects.current.current.find((project) => project.id === target);
     projects.setNotice({
       message: destination
-        ? `Moved “${value.title}” to ${destination.name}.${ownSystemPrompt(value) !== null ? ' Its own system prompt is kept for later.' : ''}`
-        : `Removed from ${previous?.name ?? 'project'}. ${ownSystemPrompt(value) !== null ? 'Its own system prompt is active again.' : 'It uses the system prompt from Settings.'}`,
+        ? `Moved “${value.title}” to ${destination.name}.`
+        : `Removed from ${previous?.name ?? 'project'}.`,
       undoToken: result.undoToken,
     });
   }
@@ -638,6 +637,7 @@ export function useWorkspace() {
     !!contextEstimate.capacity &&
     Number(draft.context) > contextEstimate.capacity &&
     draft.context !== server.runningSettings?.context;
+  const projectContext = currentProject && conversation.resourceContext;
   const canSubmitDraft =
     native &&
     modelReady &&
@@ -654,8 +654,7 @@ export function useWorkspace() {
       (projects.ready &&
         !projects.error &&
         !!currentProject &&
-        (projects.context(currentProject).level !== 'over' ||
-          projects.context(currentProject).search)));
+        (projectContext?.level !== 'over' || projectContext.search)));
   const compactionAllowed =
     canSubmitDraft &&
     contextError?.kind !== 'space-after-compaction' &&
@@ -701,6 +700,7 @@ export function useWorkspace() {
     projectDrafts,
     setProjectDrafts,
     currentProject,
+    projectContext,
     view,
     projectId,
     projectDialog,
