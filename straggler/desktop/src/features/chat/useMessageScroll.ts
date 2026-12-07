@@ -118,13 +118,17 @@ export default function useMessageScroll() {
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (
-      event.target === event.currentTarget &&
-      !event.defaultPrevented &&
-      event.currentTarget.scrollTop > 0 &&
-      (['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.shiftKey && event.key === ' '))
-    )
-      pause();
+    const list = event.currentTarget;
+    if (event.target !== list || event.defaultPrevented || list.scrollTop <= 0) return;
+    const { key, altKey, ctrlKey, metaKey, shiftKey } = event;
+    if (!['ArrowUp', 'PageUp', 'Home'].includes(key) && !(shiftKey && key === ' ')) return;
+
+    pause();
+    if (key === 'Home' && !altKey && !ctrlKey && !metaKey && !shiftKey) {
+      // Some WebKit ports leave a focused overflow container in place on Home.
+      event.preventDefault();
+      list.scrollTo({ top: 0, behavior: 'instant' });
+    }
   }
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {

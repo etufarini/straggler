@@ -443,18 +443,19 @@ chat request. Cloud defaults come from catalog metadata or the provider's
 documentation for the selected model. A Mistral catalog that advertises only
 `none` can honor a saved **Off** choice without offering an **On** control.
 
-Expand **Reasoning** above a reply when the backend returns separate reasoning
-text. During generation, the conversation follows the latest text while you
-stay at the bottom, even if you resize the window. Opening live reasoning or
-scrolling up pauses automatic scrolling so you can keep reading as more text
-arrives. Closing the block resumes following if opening it was the only reason
-for the pause. Scroll to the bottom or select **Jump to latest** to resume after
-scrolling up.
-The reasoning block and the full reply use the same column width and
-align with the message field. Wide code,
+Expand **Reasoning** above the reply to read it. The reasoning block and the full
+reply use the same column width and align with the message field. Wide code,
 tables and display formulas scroll horizontally within their blocks.
 The frosted conversation surface softens the stars behind the text. It uses a
 solid fill when reduced transparency is requested or backdrop blur is unavailable.
+
+During generation, the conversation follows the latest text while you stay at
+the bottom, even if you resize the window. Opening live reasoning or scrolling
+up pauses automatic scrolling so you can keep reading as more text arrives.
+With focus on the conversation messages, press **Home** to go to the start.
+Closing the reasoning block resumes following if opening it was the only reason
+for the pause. Scroll to the bottom or select **Jump to latest** to resume after
+scrolling up.
 
 Dragging files into the window highlights the composer with **Drop to attach**, as
 well as the existing right-panel dropzone. The composer remains visible when that
