@@ -17,6 +17,7 @@ import { linkedFilesWithoutSearch } from '../../domain/fileTools';
 import useFileTools from './fileTools/useFileTools';
 import type { Project } from '../../domain/projects';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useMessageScroll from './useMessageScroll';
 import {
   Channel,
   invoke,
@@ -261,8 +262,7 @@ export function useConversation(
   const streamFrame = useRef<number | null>(null);
   const rejectedDraft = useRef<{ chatId: string; userId: string } | null>(null);
   const mounted = useRef(true);
-  const messageList = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
+  const messageScroll = useMessageScroll();
   const composerInput = useRef<{ focus: () => void }>(null);
   const manualSummaryPlan = useMemo(
     () => (chat.summary && !generating ? compactionPlan(chat, contextSize, 'manual') : undefined),
@@ -321,20 +321,7 @@ export function useConversation(
       streamFrame.current = null;
     };
   }, [loadHistory]);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const list = messageList.current;
-      if (!follow.current || !list) return;
-      list.scrollTo({
-        top: list.scrollHeight,
-        behavior:
-          generating || matchMedia('(prefers-reduced-motion: reduce)').matches
-            ? 'instant'
-            : 'smooth',
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [chat, generating]);
+
   function save(value: Conversation, create = false): Promise<void> {
     if (value.id === temporaryRef.current) return Promise.resolve();
     const snapshot = structuredClone(value);
@@ -402,7 +389,7 @@ export function useConversation(
     requestRef.current = requestId;
     setGenerating(true);
     setGenerationPhase('waiting');
-    follow.current = true;
+    messageScroll.followLatest();
     if (!replacement && !compacted) setInput('');
     let submittedInputRevision = inputRevision.current;
     function restoreSubmittedInput() {
@@ -869,7 +856,8 @@ export function useConversation(
           temporaryId: temporaryRef.current ?? undefined,
           webSearch: false,
           imageIds: [],
-          options: !cloud && serverDetails?.reasoningSupported === true ? { reasoning: 'off' } : {},
+          options:
+            !cloud && serverDetails?.reasoningToggleSupported === true ? { reasoning: 'off' } : {},
         },
         onDelta: new Channel<Delta>(),
       });
@@ -1170,7 +1158,7 @@ export function useConversation(
       await runConversationMutation(async () => {
         try {
           const branch = await invoke<Conversation>('history_branch', { id, messageId });
-          follow.current = false;
+          messageScroll.pause();
           updateConversations(branch);
           updateChat(branch);
           setEditor(null);
@@ -1205,7 +1193,7 @@ export function useConversation(
       setEditor(null);
       updateChat(value);
       setInput('');
-      follow.current = true;
+      messageScroll.followLatest();
       return value;
     } catch (error) {
       setImportError({
@@ -1306,7 +1294,7 @@ export function useConversation(
     setEditor(null);
     updateChat(structuredClone(value));
     setInput('');
-    follow.current = true;
+    messageScroll.followLatest();
   }
 
   function enterTemporary(value: Conversation) {
@@ -1409,8 +1397,7 @@ export function useConversation(
     generating,
     chatRef,
     sendPromise,
-    messageList,
-    follow,
+    messageScroll,
     composerInput,
     updateChat,
     loadHistory,

@@ -297,6 +297,9 @@ export interface ServerDetails {
   parallelToolsSupported?: boolean;
   visionSupported?: boolean | null;
   reasoningSupported: boolean | null;
+  reasoningDefault?: boolean;
+  reasoningToggleSupported?: boolean;
+  reasoningRequired?: boolean;
   effortLevels: string[];
   systemRoleSupported: boolean | null;
   error: string | null;

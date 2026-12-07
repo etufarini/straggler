@@ -863,6 +863,20 @@ code {
   min-height: 0;
   padding: 0 var(--ui-gutter);
 }
+.messages:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+.secondary-button.jump-to-latest {
+  --ui-action-secondary-hover: var(--ui-action-surface);
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + var(--ui-space-2));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-pill);
+}
 .welcome {
   width: min(610px, calc(100% - 64px));
   margin: clamp(40px, 10vh, 125px) auto 40px;
@@ -1729,6 +1743,7 @@ input[type='checkbox'] {
   background: var(--ui-raised-2);
 }
 .web-search-menu.is-on .composer-chip,
+.reasoning-menu .composer-chip[aria-pressed='true']:not(:disabled),
 .file-tool-menu:not(.is-unavailable) .composer-chip[aria-pressed='true'] {
   border-color: transparent;
   background:
@@ -2197,6 +2212,19 @@ input[type='checkbox'] {
   .composer-chip
   > svg:not(:first-child) {
   display: none;
+}
+.reasoning-compact-state {
+  display: none;
+}
+.composer:not([data-density='full']) .composer-tools .reasoning-menu .reasoning-label {
+  display: none;
+}
+.composer:not([data-density='full']) .composer-tools .reasoning-menu .reasoning-compact-state {
+  display: inline;
+}
+.composer:is([data-density='icon'], [data-density='wrap']) .reasoning-menu .composer-chip {
+  width: auto;
+  padding-inline: 8px;
 }
 .composer:is([data-density='icon'], [data-density='wrap'])
   .composer-tools

@@ -232,10 +232,8 @@ impl CloudService {
         // Resolve older cached catalogs on read so users can keep their key
         // and model selection without refreshing the service first.
         for provider in &mut stored.providers {
-            if provider.kind == ProviderKind::DeepSeek {
-                for model in &mut provider.models {
-                    models::fill_documented_deepseek_details(&model.id, &mut model.details);
-                }
+            for model in &mut provider.models {
+                models::fill_documented_details(provider.kind, &model.id, &mut model.details);
             }
         }
         Ok(stored.providers)

@@ -175,8 +175,7 @@ export function useWorkspace() {
     generating,
     chatRef,
     sendPromise,
-    messageList,
-    follow,
+    messageScroll,
     composerInput,
     updateChat,
     loadHistory,
@@ -778,9 +777,8 @@ export function useWorkspace() {
     acceptConfiguration,
     acceptChatDefaults,
     confirm,
-    follow,
+    messageScroll,
     composerInput,
-    messageList,
     canSend,
     send: () =>
       automaticCompaction && contextEstimate.shouldMeasureAutoCompaction
