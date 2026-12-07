@@ -357,8 +357,8 @@ impl Runtime {
                         return Err("The selected reasoning effort is not advertised by the loaded chat template. Choose its default or a supported level.".into());
                     }
                 }
-                if reasoning != "auto" {
-                    body["chat_template_kwargs"] = json!({"enable_thinking": reasoning == "on"});
+                if reasoning != "auto" || effort != "auto" {
+                    body["chat_template_kwargs"] = json!({"enable_thinking": reasoning != "off"});
                 }
                 if reasoning == "off" {
                     body["reasoning_effort"] = json!("none");

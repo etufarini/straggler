@@ -843,6 +843,8 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
     assert_eq!(details.context_size, Some(4096));
     assert_eq!(details.effort_levels, ["low", "high"]);
     assert_eq!(details.reasoning_supported, Some(true));
+    assert_eq!(details.reasoning_default, Some(true));
+    assert_eq!(details.reasoning_toggle_supported, Some(true));
     let mut query = request(Uuid::new_v4(), "hello");
     query.options.reasoning = Some("on".into());
     query.options.effort = Some("high".into());
@@ -873,6 +875,13 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
     assert_eq!(recorded["reasoning_effort"], "none");
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], false);
     let mut query = request(Uuid::new_v4(), "hello");
+    query.options.effort = Some("low".into());
+    runtime.generate(query, |_| Ok(())).await.unwrap();
+    let recorded: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert_eq!(recorded["reasoning_effort"], "low");
+    assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], true);
+    let mut query = request(Uuid::new_v4(), "hello");
     query.options.effort = Some("medium".into());
     assert!(runtime
         .generate(query, |_| Ok(()))
@@ -885,6 +894,34 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
         runtime.server_details().await.unwrap().run_id,
         details.run_id
     );
+}
+
+#[tokio::test]
+async fn reasoning_default_requires_a_distinct_matching_template_render() {
+    for (mode, default, can_toggle) in [
+        ("off", Some(false), true),
+        ("distinct", None, true),
+        ("malformed", None, true),
+        ("unchanged", None, false),
+    ] {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.record.with_extension("json.reasoning-default"),
+            mode,
+        )
+        .unwrap();
+        let runtime = fixture.runtime();
+        fixture.ready(&runtime).await;
+        let details = runtime.server_details().await.unwrap();
+        assert_eq!(details.reasoning_default, default, "{mode}");
+        assert_eq!(
+            details.reasoning_toggle_supported,
+            Some(can_toggle),
+            "{mode}"
+        );
+        assert_eq!(details.effort_levels, ["low", "high"]);
+        runtime.stop().unwrap();
+    }
 }
 
 #[tokio::test]

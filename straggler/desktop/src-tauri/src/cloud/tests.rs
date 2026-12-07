@@ -376,7 +376,7 @@ fn deepseek_catalog_prefers_advertised_context_and_limits_fallback_to_documented
     let models = models::parse(
         ProviderKind::DeepSeek,
         json!({"data":[
-            {"id":"deepseek-flash","context_window":32768},
+            {"id":"deepseek-flash","context_window":32768,"effort":{"supported_levels":["high","max","high",false]}},
             {"id":"deepseek-v4-pro","context_window":0},
             {"id":"deepseek-v4-flash-vision-exp","context_window":"invalid"},
             {"id":"deepseek-flash-preview",
@@ -385,11 +385,56 @@ fn deepseek_catalog_prefers_advertised_context_and_limits_fallback_to_documented
     )
     .unwrap();
     assert_eq!(models[0].details.context_size, Some(32_768));
+    assert_eq!(models[0].details.reasoning_default, Some(true));
+    assert_eq!(models[0].details.reasoning_toggle_supported, Some(true));
+    assert_eq!(models[0].details.effort_levels, ["high", "max"]);
     assert_eq!(models[1].details.context_size, Some(1_048_576));
     assert_eq!(models[2].details.context_size, Some(1_048_576));
     assert_eq!(models[2].details.tools_supported, Some(true));
     assert_eq!(models[3].details.context_size, None);
     assert_eq!(models[3].details.tools_supported, None);
+    assert_eq!(models[3].details.reasoning_default, None);
+}
+
+#[test]
+fn cloud_reasoning_catalog_distinguishes_defaults_mandatory_and_legacy_entries() {
+    let models = models::parse(
+        ProviderKind::OpenRouter,
+        json!({"data":[
+            {"id":"required","reasoning":{"mandatory":true,"default_enabled":false,"supported_efforts":["xhigh","none","xhigh",{}]}},
+            {"id":"optional","reasoning":{"mandatory":false,"default_effort":"none","supported_efforts":null}},
+            {"id":"toggle-only","reasoning":{"default_enabled":true}},
+            {"id":"legacy","supported_parameters":["reasoning"]}
+        ]}),
+    ).unwrap();
+    assert_eq!(models[0].details.reasoning_required, Some(true));
+    assert_eq!(models[0].details.reasoning_default, Some(true));
+    assert_eq!(models[0].details.reasoning_toggle_supported, Some(false));
+    assert_eq!(models[0].details.effort_levels, ["xhigh"]);
+    assert_eq!(models[1].details.reasoning_default, Some(false));
+    assert_eq!(models[1].details.reasoning_toggle_supported, Some(true));
+    assert!(models[1]
+        .details
+        .effort_levels
+        .iter()
+        .any(|effort| effort == "minimal"));
+    assert_eq!(models[2].details.reasoning_default, Some(true));
+    assert!(models[2].details.effort_levels.is_empty());
+    assert_eq!(models[3].details.reasoning_default, None);
+    assert_eq!(models[3].details.effort_levels, ["low", "medium", "high"]);
+
+    let models = models::parse(
+        ProviderKind::Mistral,
+        json!({"data":[
+            {"id":"mistral-large-4-0"}, {"id":"mistral-medium-3-5"},
+            {"id":"other","reasoning_effort_levels":["low","high"]}
+        ]}),
+    )
+    .unwrap();
+    assert_eq!(models[0].details.reasoning_required, Some(true));
+    assert_eq!(models[1].details.reasoning_default, Some(false));
+    assert_eq!(models[2].details.reasoning_required, None);
+    assert_eq!(models[2].details.reasoning_default, None);
 }
 
 #[tokio::test]
@@ -419,6 +464,7 @@ async fn old_deepseek_catalog_can_be_used_without_refresh_or_rewriting_storage()
     let chosen = service.choose(&selection).unwrap().model.details;
     assert_eq!(chosen.context_size, Some(1_048_576));
     assert_eq!(chosen.tools_supported, Some(true));
+    assert_eq!(chosen.reasoning_default, Some(true));
     assert_eq!(fixture.count(), before);
     assert_eq!(fs::read(&service.path).unwrap(), old_cache);
 }
@@ -1074,7 +1120,7 @@ fn provider_reasoning_adapters_strip_local_fields_and_keep_deepseek_tool_history
         let mut details = models::unknown_details();
         details.reasoning_supported = Some(true);
         details.effort_levels = vec!["high".into()];
-        let destination = CloudDestination {
+        let mut destination = CloudDestination {
             key: Uuid::new_v4().to_string(),
             active: ActiveCloud {
                 selection: Selection {
@@ -1117,6 +1163,31 @@ fn provider_reasoning_adapters_strip_local_fields_and_keep_deepseek_tool_history
         assert!(requests::wire_body(&body, &destination)["messages"][1]
             .get("reasoning_content")
             .is_none());
+
+        let mut effort_only = json!({});
+        requests::reasoning(&mut effort_only, &destination, "auto", "high").unwrap();
+        match kind {
+            ProviderKind::DeepSeek => assert_eq!(effort_only["thinking"]["type"], "enabled"),
+            ProviderKind::OpenRouter => assert_eq!(effort_only["reasoning"]["enabled"], true),
+            ProviderKind::Mistral => {
+                assert_eq!(effort_only["reasoning_effort"], "high");
+                let details = &mut destination.active.model.details;
+                details.effort_levels.push("none".into());
+                models::fill_documented_details(kind, "example", details);
+                assert_eq!(details.reasoning_toggle_supported, Some(true));
+                let mut legacy_off = json!({});
+                requests::reasoning(&mut legacy_off, &destination, "on", "none").unwrap();
+                assert_eq!(legacy_off["reasoning_effort"], "none");
+                let mut on = json!({});
+                requests::reasoning(&mut on, &destination, "on", "auto").unwrap();
+                assert_eq!(on["reasoning_effort"], "high");
+            }
+            ProviderKind::Custom => unreachable!(),
+        }
+        destination.active.model.details.reasoning_required = Some(true);
+        let mut mandatory = json!({});
+        requests::reasoning(&mut mandatory, &destination, "off", "high").unwrap();
+        assert_eq!(mandatory, json!({}));
     }
 }
 

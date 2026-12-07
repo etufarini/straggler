@@ -46,6 +46,7 @@ export type Scenario =
   | 'file-tools'
   | 'file-recovery'
   | 'cloud-ready'
+  | 'cloud-always-on'
   | 'cloud-unknown'
   | 'cloud-deepseek-tools'
   | 'cloud-error'
@@ -91,6 +92,7 @@ export const scenarios: Scenario[] = [
   'file-tools',
   'file-recovery',
   'cloud-ready',
+  'cloud-always-on',
   'cloud-unknown',
   'cloud-deepseek-tools',
   'cloud-error',
@@ -653,6 +655,10 @@ export function createFixture(scenario: Scenario) {
             : Number(localStorage.getItem('straggler-fixture-context-size')) ||
               (scenario === 'file-tools' ? 65536 : 4096),
           reasoningSupported: scenario !== 'no-reasoning',
+          reasoningToggleSupported: scenario !== 'no-reasoning',
+          ...(scenario === 'normal' || scenario === 'effort-levels'
+            ? { reasoningDefault: scenario === 'normal' }
+            : {}),
           ...(scenario === 'file-tools' ? { toolsSupported: true } : {}),
           effortLevels:
             scenario === 'no-reasoning'

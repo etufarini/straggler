@@ -218,6 +218,11 @@ test('all four densities follow measured space with hysteresis and accessible ac
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
     await expect(chip).toHaveAttribute('title', /\S/);
   }
+  const compactReasoning = page
+    .getByRole('button', { name: 'Reasoning', exact: true })
+    .locator('.reasoning-compact-state');
+  await expect(compactReasoning).toBeVisible();
+  await expect(compactReasoning).toHaveText('On');
   await composer.evaluate((form, width) => {
     form.style.width = `${width}px`;
   }, transitionWidth);

@@ -190,7 +190,7 @@ fixture services are excluded from production transport.
 | Generation and recovery | `interrupted`, `cancel`, `oom`, `oom-startup`, `oom-and-save-error`, `compute-error` |
 | Web search | `web-normal`, `web-no-key`, `web-low`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
 | Chat file tools | `file-tools`, `cloud-deepseek-tools` |
-| Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `context-high`, `context-full`, `reasoning-stream` |
+| Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `cloud-always-on`, `context-high`, `context-full`, `reasoning-stream` |
 
 ## Upstream fixture contracts
 
@@ -232,6 +232,9 @@ return the same nullable path as the native picker: cancel changes no settings.
 Native window checks exercise applied options against local files and the fake
 server. The fake server repeats a reasoning effort after another level to verify
 that native discovery returns each advertised level once, in first-seen order.
+It also renders distinct on, off and default prompts without inference. The
+runtime tests cover a default that matches either explicit mode, an unmatched
+render, a malformed response and a template where both switches render alike.
 llama.cpp remains responsible for rendering Jinja and determining model
 compatibility. The fixture runs without weights, a GPU or an inference service.
 

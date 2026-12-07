@@ -90,9 +90,19 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path == '/apply-template':
-            thinking = request.get('chat_template_kwargs', {}).get('enable_thinking', True)
-            prompt = '\n\n'.join(message['content'] for message in request['messages']) + ('<think>' if thinking else '</think>')
-            body = json.dumps({'prompt': prompt}).encode()
+            default_mode = os.environ['TEST_REQUEST'] + '.reasoning-default'
+            default = 'on'
+            if os.path.exists(default_mode):
+                with open(default_mode) as mode:
+                    default = mode.read().strip()
+            thinking = request.get('chat_template_kwargs', {}).get('enable_thinking')
+            if thinking is None or default == 'unchanged':
+                suffix = {'on': '<think>', 'off': '</think>', 'distinct': '<adaptive>',
+                          'unchanged': '<think>'}.get(default)
+            else:
+                suffix = '<think>' if thinking else '</think>'
+            prompt = '\n\n'.join(message['content'] for message in request['messages'])
+            body = json.dumps({'prompt': prompt + suffix if suffix is not None else False}).encode()
             self.send_response(200)
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()

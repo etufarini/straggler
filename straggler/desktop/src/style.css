@@ -1729,6 +1729,7 @@ input[type='checkbox'] {
   background: var(--ui-raised-2);
 }
 .web-search-menu.is-on .composer-chip,
+.reasoning-menu .composer-chip[aria-pressed='true']:not(:disabled),
 .file-tool-menu:not(.is-unavailable) .composer-chip[aria-pressed='true'] {
   border-color: transparent;
   background:
@@ -2197,6 +2198,19 @@ input[type='checkbox'] {
   .composer-chip
   > svg:not(:first-child) {
   display: none;
+}
+.reasoning-compact-state {
+  display: none;
+}
+.composer:not([data-density='full']) .composer-tools .reasoning-menu .reasoning-label {
+  display: none;
+}
+.composer:not([data-density='full']) .composer-tools .reasoning-menu .reasoning-compact-state {
+  display: inline;
+}
+.composer:is([data-density='icon'], [data-density='wrap']) .reasoning-menu .composer-chip {
+  width: auto;
+  padding-inline: 8px;
 }
 .composer:is([data-density='icon'], [data-density='wrap'])
   .composer-tools

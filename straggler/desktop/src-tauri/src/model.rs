@@ -14,6 +14,12 @@ pub struct ServerDetails {
     pub parallel_tools_supported: Option<bool>,
     pub vision_supported: Option<bool>,
     pub reasoning_supported: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_default: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_toggle_supported: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_required: Option<bool>,
     pub effort_levels: Vec<String>,
     pub system_role_supported: Option<bool>,
     pub error: Option<String>,
@@ -28,6 +34,9 @@ impl ServerDetails {
             parallel_tools_supported: None,
             vision_supported: None,
             reasoning_supported: None,
+            reasoning_default: None,
+            reasoning_toggle_supported: None,
+            reasoning_required: None,
             effort_levels: Vec::new(),
             system_role_supported: None,
             error: None,
@@ -98,33 +107,30 @@ impl Runtime {
             });
         details.system_role_supported = capabilities["supports_system_role"].as_bool();
         details.parallel_tools_supported = capabilities["supports_parallel_tool_calls"].as_bool();
-        details.effort_levels = capabilities["reasoning_effort_levels"]
-            .as_array()
-            .map(|levels| {
-                let mut seen = HashSet::new();
-                levels
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .filter(|value| {
-                        valid_effort(value) && !matches!(*value, "none" | "auto" | "default")
-                    })
-                    .filter(|&value| seen.insert(value))
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default();
-        // Ask the server to render its actual template, without inference. Different
-        // prompts establish that this template honors the request-time switch.
-        // Missing/failed probes remain unknown; no model-name heuristics are used.
-        let (on, off) = tokio::join!(
-            self.render_reasoning_probe(url, true),
-            self.render_reasoning_probe(url, false)
+        details.effort_levels = advertised_efforts(&capabilities["reasoning_effort_levels"]);
+        // Compare the effective launch default to the two explicit request modes.
+        // Equal renders cannot distinguish a template that has no thinking mode
+        // from one that always reasons. The probe never generates tokens.
+        let (default, on, off) = tokio::join!(
+            self.render_reasoning_probe(url, None),
+            self.render_reasoning_probe(url, Some(true)),
+            self.render_reasoning_probe(url, Some(false))
         );
-        if let (Ok(on), Ok(off)) = (on, off) {
+        details.reasoning_toggle_supported = Some(false);
+        if let (Some(on), Some(off)) = (on, off) {
             if on != off {
                 details.reasoning_supported = Some(true);
-            } else if details.effort_levels.is_empty() {
-                details.reasoning_supported = Some(false);
+                details.reasoning_toggle_supported = Some(true);
+                if let Some(default) = default {
+                    // A distinct default may encode a different effort or mode.
+                    details.reasoning_default = if default == on {
+                        Some(true)
+                    } else if default == off {
+                        Some(false)
+                    } else {
+                        None
+                    };
+                }
             }
         }
         if !details.effort_levels.is_empty() {
@@ -133,13 +139,15 @@ impl Runtime {
         Ok(())
     }
 
-    async fn render_reasoning_probe(&self, url: &str, enabled: bool) -> Result<String> {
+    async fn render_reasoning_probe(&self, url: &str, enabled: Option<bool>) -> Option<String> {
         let mut body = json!({
             "messages": [{"role": "user", "content": "Capability check."}],
-            "chat_template_kwargs": {"enable_thinking": enabled},
         });
-        if !enabled {
-            body["reasoning_effort"] = json!("none");
+        if let Some(enabled) = enabled {
+            body["chat_template_kwargs"] = json!({"enable_thinking": enabled});
+            if !enabled {
+                body["reasoning_effort"] = json!("none");
+            }
         }
         let response: Value = self
             .client
@@ -149,15 +157,30 @@ impl Runtime {
             .send()
             .await
             .and_then(|response| response.error_for_status())
-            .map_err(|e| e.to_string())?
+            .ok()?
             .json()
             .await
-            .map_err(|e| e.to_string())?;
+            .ok()?;
         response["prompt"]
             .as_str()
+            .filter(|prompt| !prompt.is_empty())
             .map(str::to_owned)
-            .ok_or("Template rendering is unavailable.".into())
     }
+}
+
+pub(crate) fn advertised_efforts(levels: &Value) -> Vec<String> {
+    let mut seen = HashSet::new();
+    levels
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|value| {
+            valid_effort(value) && !matches!(*value, "none" | "off" | "auto" | "default")
+        })
+        .filter(|&value| seen.insert(value))
+        .map(str::to_owned)
+        .collect()
 }
 
 pub fn valid_effort(value: &str) -> bool {

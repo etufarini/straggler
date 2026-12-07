@@ -356,6 +356,13 @@ try {
       () => evaluate('document.querySelector(".local-badge")?.textContent === "Ready"'),
       'server readiness',
     );
+    await until(
+      () =>
+        evaluate(
+          'document.querySelector(".reasoning-menu .composer-chip")?.title === "Reasoning: On · Default"',
+        ),
+      'reasoning state from the active native server',
+    );
     // Production WebView fonts and CSP cannot be established by browser preview alone.
     // Reuse the first fixture response rather than add another native inference turn.
     await evaluate(`(() => {

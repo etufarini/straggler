@@ -76,7 +76,9 @@ test('unknown capabilities show Default and cancellation preserves cloud partial
   page,
 }) => {
   await page.goto('/?scenario=cloud-unknown');
-  await expect(page.getByRole('button', { name: /Reasoning/ })).toContainText('Default');
+  await expect(page.getByRole('button', { name: /Reasoning/ })).toHaveAccessibleDescription(
+    'Default · Status unknown',
+  );
   await expect(page.getByRole('button', { name: /Reasoning/ })).toBeDisabled();
   const toolButton = page.getByRole('button', { name: 'Tools', exact: true });
   await expect(toolButton).toContainText('Needs 64K');
@@ -97,6 +99,22 @@ test('unknown capabilities show Default and cancellation preserves cloud partial
   );
   expect(saved.messages[1].status).toBe('stopped');
   expect(saved.messages[1].content).toContain('cloud fixture');
+});
+
+test('mandatory cloud reasoning shows effort choices without an Off switch', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'straggler-fixture-chat-defaults-cloud-always-on',
+      JSON.stringify({ chat_reasoning: 'off' }),
+    );
+  });
+  await page.goto('/?scenario=cloud-always-on');
+  const reasoning = page.getByRole('button', { name: 'Reasoning', exact: true });
+  await expect(reasoning).toHaveAccessibleDescription('Always on');
+  await reasoning.click();
+  await expect(page.getByRole('radio', { name: 'Off', exact: true })).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Low', exact: true }).check();
+  await expect(reasoning).toHaveAccessibleDescription('Always on · Low');
 });
 
 test('DeepSeek file tools request linked-file consent and replay assistant reasoning @smoke', async ({

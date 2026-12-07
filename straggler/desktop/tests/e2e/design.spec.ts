@@ -265,13 +265,16 @@ test('reasoning uses advertised efforts and request-time overrides without a res
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   const reasoning = page.getByRole('button', { name: 'Reasoning', exact: true });
   await expect(reasoning).toBeEnabled();
+  await expect(reasoning).toHaveAccessibleDescription('Off · Default');
   await reasoning.click();
-  await page.getByRole('radio', { name: 'On', exact: true }).check();
+  await expect(page.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
   const effort = page.getByRole('group', { name: 'Reasoning effort' });
   await expect(effort.getByRole('radio')).toHaveCount(2);
   await expect(effort.getByRole('radio', { name: 'Minimal', exact: true })).toBeVisible();
   await expect(effort.getByRole('radio', { name: 'Xhigh', exact: true })).toBeVisible();
   await effort.getByRole('radio', { name: 'Xhigh', exact: true }).check();
+  await expect(page.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
+  await expect(reasoning).toHaveAccessibleDescription('On · Xhigh');
   await page.keyboard.press('Escape');
   await expect(reasoning).toBeFocused();
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Use reasoning');
@@ -285,6 +288,7 @@ test('reasoning uses advertised efforts and request-time overrides without a res
   await expect(page.locator('.local-badge')).not.toContainText('Restart required');
   await reasoning.click();
   await page.getByRole('radio', { name: 'Off', exact: true }).check();
+  await expect(reasoning).toHaveAccessibleDescription('Off');
   await expect(effort.getByRole('radio').first()).toBeDisabled();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -301,6 +305,42 @@ test('reasoning uses advertised efforts and request-time overrides without a res
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await expect(reasoning).toBeDisabled();
   await expect(reasoning).toContainText('Unavailable');
+});
+
+test('reasoning shows the detected On default immediately and inherits it on send', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=normal');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const reasoning = page.getByRole('button', { name: 'Reasoning', exact: true });
+  await expect(reasoning).toHaveAccessibleDescription('On · Default');
+  await expect(reasoning).toHaveAttribute('aria-pressed', 'true');
+  await reasoning.click();
+  await expect(page.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Use the model default');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByRole('button', { name: 'Copy response' })).toBeVisible();
+  const options = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('straggler-fixture-request')!).options,
+  );
+  expect(options).toEqual({ reasoning: 'auto', effort: 'auto' });
+});
+
+test('a saved effort shows On even when the server defaults to Off', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'straggler-fixture-chat-defaults-effort-levels',
+      JSON.stringify({ chat_reasoning_effort: 'minimal' }),
+    );
+  });
+  await page.goto('/?scenario=effort-levels');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const reasoning = page.getByRole('button', { name: 'Reasoning', exact: true });
+  await expect(reasoning).toHaveAccessibleDescription('On · Minimal');
+  await reasoning.click();
+  await expect(page.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Minimal', exact: true })).toBeChecked();
 });
 
 test('presence rail overlays narrow chat, remembers preference and keeps status text', async ({

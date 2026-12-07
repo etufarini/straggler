@@ -862,7 +862,8 @@ export function useConversation(
           temporaryId: temporaryRef.current ?? undefined,
           webSearch: false,
           imageIds: [],
-          options: !cloud && serverDetails?.reasoningSupported === true ? { reasoning: 'off' } : {},
+          options:
+            !cloud && serverDetails?.reasoningToggleSupported === true ? { reasoning: 'off' } : {},
         },
         onDelta: new Channel<Delta>(),
       });

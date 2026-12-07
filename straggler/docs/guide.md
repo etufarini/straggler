@@ -425,13 +425,25 @@ compaction does not silently discard them.
 
 ### Use reasoning controls
 
-The reasoning and effort controls beside the message box depend on what the
-running model's chat template advertises. Unsupported requests are reported
-explicitly. Separate reasoning appears only when the server returns it; it may
-not be available for every model or backend. Changes apply to the next message.
+The **Reasoning** control beside the message box shows the state for the next
+message. **On · Default** and **Off · Default** follow the reported model or
+server default. **Default · Status unknown** means the backend's default still
+applies and Straggler could not determine its state. **Always on** means the
+model requires reasoning. Its supported effort levels remain available.
+**Off · Unverified** appears when a saved **Off** choice meets a model whose
+off mode Straggler could not verify. Compact layouts show a shorter state
+beside the reasoning icon.
 
-Expand **Reasoning** above the reply to read it. The reasoning block and the full
-reply use the same column width and align with the message field. Wide code,
+Choosing a supported effort turns reasoning on. An explicit **Off** overrides
+a saved effort on models that offer an off mode. Some services use minimal
+reasoning even in their off mode. Use **Default** in the menu to return to the
+backend's settings. The local server's default is checked by rendering the
+template without generating a response. Cloud defaults come from catalog
+metadata or the provider's documentation for the selected model.
+
+Expand **Reasoning** above a reply when the backend returns separate reasoning
+text. The reasoning block and the full reply use the same column width and
+align with the message field. Wide code,
 tables and display formulas scroll horizontally within their blocks.
 The frosted conversation surface softens the stars behind the text. It uses a
 solid fill when reduced transparency is requested or backdrop blur is unavailable.

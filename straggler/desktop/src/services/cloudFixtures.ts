@@ -42,6 +42,13 @@ export function createCloudFixture(scenario: string, stopLocal: () => void) {
               ? true
               : null,
           reasoningSupported: provider.kind === 'openrouter' ? true : null,
+          ...(provider.kind === 'openrouter' && scenario === 'cloud-always-on'
+            ? {
+                reasoningDefault: true,
+                reasoningToggleSupported: false,
+                reasoningRequired: true,
+              }
+            : {}),
           systemRoleSupported: null,
           effortLevels: provider.kind === 'openrouter' ? ['low', 'medium', 'high'] : [],
           error: null,
