@@ -349,6 +349,30 @@ test('scrollbar navigation pauses following during a layout change', async ({ pa
   expect(await scrollTop()).toBeCloseTo(readingPosition);
 });
 
+test('Jump to latest keeps its background opaque on hover', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { viewport, answer, distanceToBottom, scrollTop } = await startReasoningStream(page, 2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await viewport.press('Home');
+  await expect.poll(scrollTop).toBeLessThan(1);
+
+  const jump = page.getByRole('button', { name: 'Jump to latest' });
+  const backgroundAlpha = () =>
+    jump.evaluate((button) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = getComputedStyle(button).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    });
+
+  expect(await backgroundAlpha()).toBe(255);
+  await jump.hover();
+  await expect.poll(backgroundAlpha).toBe(255);
+});
+
 test('Jump to latest restores following from the keyboard @platform', async ({ page }) => {
   const { viewport, answer, advanceStream, distanceToBottom, scrollTop, afterPaint } =
     await startReasoningStream(page, 2);

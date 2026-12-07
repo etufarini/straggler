@@ -868,6 +868,7 @@ code {
   outline-offset: -2px;
 }
 .secondary-button.jump-to-latest {
+  --ui-action-secondary-hover: var(--ui-action-surface);
   position: absolute;
   z-index: 1;
   bottom: calc(100% + var(--ui-space-2));
