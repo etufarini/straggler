@@ -19,6 +19,9 @@ export default function CloudModels({
 }) {
   const cloud = controller.cloud;
   const configured = cloud.status.providers.some((provider) => provider.saved);
+  const providersToSetUp = cloud.status.providers.filter(
+    (provider) => !provider.saved && (!query || provider.name.toLocaleLowerCase().includes(query)),
+  );
   const unavailable = controller.generating || controller.busy || cloud.busy || !!cloud.notice;
   return (
     <>
@@ -78,17 +81,14 @@ export default function CloudModels({
           {!models.length && <p className="field-help">Choose models to show in Settings.</p>}
         </section>
       ))}
-      {!configured ? (
+      {!configured && (
         <button className="text-button" onClick={() => controller.reviewSettings('cloud')}>
           Set up cloud models
         </button>
-      ) : (
-        cloud.status.providers
-          .filter(
-            (provider) =>
-              !provider.saved && (!query || provider.name.toLocaleLowerCase().includes(query)),
-          )
-          .map((provider) => (
+      )}
+      {configured && providersToSetUp.length > 0 && (
+        <div className="model-group-actions">
+          {providersToSetUp.map((provider) => (
             <button
               key={provider.id}
               className="text-button"
@@ -96,7 +96,8 @@ export default function CloudModels({
             >
               Set up {provider.name} in Settings
             </button>
-          ))
+          ))}
+        </div>
       )}
     </>
   );
