@@ -430,9 +430,11 @@ running model's chat template advertises. Unsupported requests are reported
 explicitly. Separate reasoning appears only when the server returns it; it may
 not be available for every model or backend. Changes apply to the next message.
 
-Expand **Reasoning** above the reply to read it. The reasoning block and the full
-reply use the same column width and align with the message field. Wide code,
-tables and display formulas scroll horizontally within their blocks.
+Expand **Reasoning** above the reply to read it.
+
+Sent messages, replies, reasoning blocks and text in the message field use
+the full width of the same column. Wide code, tables and display formulas
+scroll horizontally within their blocks.
 The frosted conversation surface softens the stars behind the text. It uses a
 solid fill when reduced transparency is requested or backdrop blur is unavailable.
 

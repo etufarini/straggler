@@ -95,7 +95,7 @@ for (const viewport of [
   { width: 1200, height: 820 },
   { width: 1440, height: 900 },
 ]) {
-  test(`reasoning and responses fill the composer text width at ${viewport.width}px`, async ({
+  test(`messages and reasoning align with the composer text at ${viewport.width}px`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -127,6 +127,12 @@ for (const viewport of [
             updatedAt: 1,
             messages: [
               {
+                id: '20000000-0000-4000-8000-000000000003',
+                role: 'user',
+                content: paragraph,
+                status: 'complete',
+              },
+              {
                 id: '20000000-0000-4000-8000-000000000002',
                 role: 'assistant',
                 content,
@@ -139,7 +145,13 @@ for (const viewport of [
       );
     });
     await page.goto('/?scenario=normal');
+    await page.getByRole('button', { name: /^Choose model · / }).click();
+    await page.getByRole('button', { name: 'Use model', exact: true }).click();
     await page.getByRole('button', { name: 'Response layout', exact: true }).click();
+    const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+    const draft = 'Explain how subtracting the same number from both sides changes the equation.';
+    await composer.fill(draft);
+    await expect(composer.locator('p')).toHaveText(draft);
     const reasoning = page.locator('details.reasoning');
 
     async function checkLayout() {
@@ -163,6 +175,8 @@ for (const viewport of [
           return Math.abs(box.left - start) < 1 && Math.abs(box.right - end) < 1;
         };
         return {
+          draftFillsColumn: fillsColumn(editor.querySelector('p')!),
+          userMessageFillsColumn: fillsColumn(chat.querySelector('.user .markdown > p')!),
           reasoningFillsColumn: fillsColumn(details),
           fullWidthParagraphs: paragraphs.filter(fillsColumn).length,
           fullWidthBlocks: blocks.filter(fillsColumn).length,
@@ -175,6 +189,8 @@ for (const viewport of [
         };
       });
       expect(layout).toMatchObject({
+        draftFillsColumn: true,
+        userMessageFillsColumn: true,
         reasoningFillsColumn: true,
         fullWidthParagraphs: 2,
         fullWidthBlocks: 4,
