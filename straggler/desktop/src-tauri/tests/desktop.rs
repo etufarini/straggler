@@ -1517,6 +1517,114 @@ async fn web_tools_stream_fragments_cache_and_limit_searches_without_affecting_n
 }
 
 #[tokio::test]
+async fn unfinished_web_tool_steps_preserve_text_and_never_reach_the_provider() {
+    use serde_json::json;
+
+    for (finish, done) in [
+        (Some("length"), true),
+        (Some("content_filter"), true),
+        (Some("stop"), true),
+        (None, true),
+        (None, false),
+    ] {
+        let mut fixture = Fixture::new();
+        fixture.environment.variables.extend([
+            ("TEST_TOOLS".into(), "1".into()),
+            (
+                "TEST_TOOL_ACTIONS".into(),
+                json!([{
+                    "content":"Partial answer",
+                    "calls":[["web_search", {"query":"fixture query"}]],
+                    "finish":finish,
+                    "done":done
+                }])
+                .to_string()
+                .into(),
+            ),
+        ]);
+        let mut runtime = Runtime::new(fixture.environment.clone(), fixture.data.clone()).unwrap();
+        let provider = Arc::new(CountingSearch::default());
+        runtime.web_search =
+            straggler_desktop::web_search::WebSearchService::with_provider(provider.clone());
+        fixture.ready(&runtime).await;
+        let mut request = request(Uuid::new_v4(), "Question for the web tool fixture");
+        request.web_search = true;
+        let mut content = String::new();
+        let result = runtime
+            .generate(request, |delta| {
+                content.push_str(&delta.content);
+                Ok(())
+            })
+            .await;
+        assert_eq!(provider.calls.load(Ordering::SeqCst), 0, "{finish:?}");
+        assert!(result.unwrap_err().contains("Partial text was kept"));
+        assert_eq!(content, "Partial answer");
+    }
+}
+
+#[tokio::test]
+async fn web_tool_batches_replay_matching_results_and_run_only_valid_calls() {
+    use serde_json::{json, Value};
+
+    let mut fixture = Fixture::new();
+    fixture.environment.variables.extend([
+        ("TEST_TOOLS".into(), "1".into()),
+        (
+            "TEST_TOOL_ACTIONS".into(),
+            json!([{
+                "calls":[
+                    ["unknown_search", {"query":"unavailable query"}, "duplicate"],
+                    ["web_search", "{\"query\":", "duplicate"],
+                    ["web_search", {"query":"a".repeat(17 * 1024)}, "oversized"],
+                    ["web_search", {"query":"fixture query"}, "straggler_0_1"]
+                ],
+                "finish":"tool_calls"
+            }])
+            .to_string()
+            .into(),
+        ),
+    ]);
+    let mut runtime = Runtime::new(fixture.environment.clone(), fixture.data.clone()).unwrap();
+    let provider = Arc::new(CountingSearch::default());
+    runtime.web_search =
+        straggler_desktop::web_search::WebSearchService::with_provider(provider.clone());
+    fixture.ready(&runtime).await;
+    let mut request = request(Uuid::new_v4(), "Question for the web tool fixture");
+    request.web_search = true;
+    assert_eq!(
+        runtime.generate(request, |_| Ok(())).await.unwrap(),
+        "complete"
+    );
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
+
+    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let calls = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|message| message["tool_calls"].as_array())
+        .unwrap();
+    let results = tool_results(&body);
+    let ids: Vec<_> = calls
+        .iter()
+        .map(|call| call["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 4);
+    assert_eq!(ids[0], "duplicate");
+    assert_eq!(ids[3], "straggler_0_1");
+    assert_eq!(
+        ids.iter().collect::<std::collections::HashSet<_>>().len(),
+        ids.len()
+    );
+    assert_eq!(ids, results.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+    assert_eq!(calls[1]["function"]["arguments"], "{}");
+    assert!(results[0].1.contains("tool is unavailable"));
+    assert!(results[1].1.contains("valid JSON argument object"));
+    assert!(results[2].1.contains("supported argument size"));
+    assert!(results[3].1.contains("Recorded source"));
+}
+
+#[tokio::test]
 async fn web_tools_never_call_the_provider_after_the_last_tool_round() {
     let mut fixture = Fixture::new();
     fixture.environment.variables.extend([

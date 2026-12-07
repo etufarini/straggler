@@ -1,7 +1,7 @@
 use crate::{stream, ChatRequest, Result, Runtime};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -560,12 +560,7 @@ impl Runtime {
                 let event: Value = serde_json::from_str(&data).map_err(|_| {
                     "The model returned an invalid response stream. Partial text was kept."
                 })?;
-                calls.push(
-                    &event,
-                    argument_limit,
-                    request.file_tools.is_some(),
-                    mistral,
-                )?;
+                calls.push(&event, argument_limit, body.get("tools").is_some(), mistral)?;
                 if keep_openrouter_reasoning {
                     openrouter_reasoning.push(&event, data.len())?;
                 }
@@ -706,9 +701,15 @@ impl Runtime {
             if round == MAX_WEB_TOOL_ROUNDS {
                 body.as_object_mut().unwrap().remove("tools");
             }
-            let step = self.receive_step(destination, request, &body, emit).await?;
+            let mut step = self.receive_step(destination, request, &body, emit).await?;
             final_status = step.status();
             if step.calls.is_empty() {
+                if step.finished_with_tool_calls() {
+                    return Err(
+                        "The model ended the web tool step without a call. Partial text was kept."
+                            .into(),
+                    );
+                }
                 break;
             }
             if round == MAX_WEB_TOOL_ROUNDS {
@@ -722,22 +723,28 @@ impl Runtime {
                     "The model requested tools that are unavailable for this message.".into(),
                 );
             };
+            if !step.finished_with_tool_calls() {
+                return Err("The model’s web tool call was incomplete. Partial text was kept and web tool execution was skipped.".into());
+            }
+            let arguments = step.validate_calls(&body["tools"], round, |_| {
+                "This web tool is unavailable. Use one of the supplied web tools."
+            });
             let messages = body["messages"].as_array_mut().unwrap();
-            let ids = step.append_calls(messages, round);
-            for (call, id) in step.calls.iter().zip(ids) {
-                let arguments = serde_json::from_str::<Value>(&call.arguments).ok();
-                let result = match (call.name.as_str(), arguments.as_ref()) {
-                    ("web_search", Some(args)) => match args["query"].as_str() {
+            step.append_calls(messages);
+            for (call, arguments) in step.calls.iter().zip(arguments) {
+                let result = match (call.name.as_str(), arguments) {
+                    (_, Err(message)) => message.into(),
+                    ("web_search", Ok(args)) => match args["query"].as_str() {
                         Some(query) => turn.search(&self.web_search, provider, query, emit).await?,
                         None => "The search tool needs a query string.".into(),
                     },
-                    ("web_fetch", Some(args)) => match args["url"].as_str() {
+                    ("web_fetch", Ok(args)) => match args["url"].as_str() {
                         Some(url) => turn.fetch(&self.web_search, provider, url, emit).await?,
                         None => "The page tool needs a URL string.".into(),
                     },
-                    _ => "Unknown tool or invalid JSON arguments. Answer using the available context.".into(),
+                    _ => "This web tool is unavailable.".into(),
                 };
-                messages.push(json!({"role":"tool","tool_call_id":id,"content":result}));
+                messages.push(json!({"role":"tool","tool_call_id":call.id,"content":result}));
             }
         }
         if let Some(provider) = provider.filter(|_| !turn.summary.queries.is_empty()) {
@@ -783,28 +790,77 @@ impl Step {
         }
     }
 
-    fn append_calls(&self, messages: &mut Vec<Value>, round: usize) -> Vec<String> {
-        let ids: Vec<_> = self
-            .calls
-            .iter()
+    fn finished_with_tool_calls(&self) -> bool {
+        self.finish.as_deref() == Some("tool_calls")
+    }
+
+    fn validate_calls(
+        &mut self,
+        tools: &Value,
+        round: usize,
+        unavailable: impl Fn(&str) -> &'static str,
+    ) -> Vec<std::result::Result<Value, &'static str>> {
+        let finished = self.finished_with_tool_calls();
+        let mut reserved: HashSet<_> = self.calls.iter().map(|call| call.id.clone()).collect();
+        let mut seen = HashSet::new();
+        let offered = tools.as_array().map(Vec::as_slice).unwrap_or_default();
+        self.calls
+            .iter_mut()
             .enumerate()
             .map(|(index, call)| {
-                if call.id.is_empty() {
-                    format!("call_{round}_{index}")
-                } else {
-                    call.id.clone()
+                if call.id.is_empty() || !seen.insert(call.id.clone()) {
+                    let mut id = format!("straggler_{round}_{index}");
+                    while !reserved.insert(id.clone()) {
+                        id.push('_');
+                    }
+                    call.id = id;
                 }
+                let valid_name = !call.name.is_empty()
+                    && call
+                        .name
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+                if !valid_name {
+                    call.name = "unavailable_tool".into();
+                }
+                let arguments = serde_json::from_str::<Value>(&call.arguments)
+                    .ok()
+                    .filter(Value::is_object);
+                if arguments.is_none() {
+                    // Some templates parse arguments while rendering the replay.
+                    call.arguments = "{}".into();
+                }
+                if call.invalid {
+                    return Err("The tool call exceeds the supported argument size.");
+                }
+                if !finished {
+                    return Err(
+                        "The tool call was incomplete. Send the complete call again if needed.",
+                    );
+                }
+                let arguments = arguments
+                    .filter(|_| valid_name)
+                    .ok_or("Use the tool’s declared name and a valid JSON argument object.")?;
+                if !offered
+                    .iter()
+                    .any(|tool| tool["function"]["name"] == call.name)
+                {
+                    return Err(unavailable(&call.name));
+                }
+                Ok(arguments)
             })
-            .collect();
-        let calls: Vec<_> = self.calls.iter().zip(&ids).map(|(call, id)| json!({
-            "id":id, "type":"function", "function":{"name":call.name,"arguments":call.arguments}
+            .collect()
+    }
+
+    fn append_calls(&self, messages: &mut Vec<Value>) {
+        let calls: Vec<_> = self.calls.iter().map(|call| json!({
+            "id":call.id, "type":"function", "function":{"name":call.name,"arguments":call.arguments}
         })).collect();
         let mut message = json!({
             "role":"assistant", "content":self.content, "reasoning_content":self.reasoning, "tool_calls":calls
         });
         self.openrouter_reasoning.append_to(&mut message);
         messages.push(message);
-        ids
     }
 }
 
