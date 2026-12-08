@@ -50,6 +50,7 @@ export default function WebSearchSettings({
   const percentage = quota?.limit ? (quota.used / quota.limit) * 100 : 0;
   const error = controller.error || status?.error || status?.errorKind || linkError;
   const catalog = status?.directEngines ?? [];
+  const canChooseService = !!status && status.providers.length > 1;
   const engines = enabledDirectEngines(controller.preferences);
   const [firstEngine, ...fallbacks] = engines;
   const names = (id: string) => searchEngineName(id, catalog);
@@ -59,59 +60,67 @@ export default function WebSearchSettings({
         Turn on Web search for a message to let the model look things up. Search queries can include
         details from the conversation.
       </p>
-      <h3>Service</h3>
-      {status && status.providers.length > 1 && (
-        <Select
-          aria-label="Search service"
-          value={status.selected}
-          options={status.providers.map((provider) => ({
-            value: provider.id,
-            label: provider.name,
-            description: provider.signupUrl
-              ? status.saved
-                ? 'Key saved'
-                : 'Add a key below'
-              : 'No API key required',
-            disabled: !!provider.signupUrl && !status.saved,
-          }))}
-          disabled={busy || refreshingUsage}
-          onChange={(value) => void controller.selectProvider(value)}
-        />
-      )}
-      <p>
-        {provider?.name ?? 'Loading service…'} <small>{provider?.planDescription}</small>
-      </p>
+      <section className="web-search-settings-group" aria-labelledby="web-search-service">
+        <h3 id="web-search-service">Service</h3>
+        <div className="setting-field">
+          {canChooseService ? (
+            <Select
+              aria-label="Search service"
+              value={status.selected}
+              options={status.providers.map((provider) => ({
+                value: provider.id,
+                label: provider.name,
+                description: provider.signupUrl
+                  ? status.saved
+                    ? 'Key saved'
+                    : 'Add a key below'
+                  : 'No API key required',
+                disabled: !!provider.signupUrl && !status.saved,
+              }))}
+              disabled={busy || refreshingUsage}
+              onChange={(value) => void controller.selectProvider(value)}
+            />
+          ) : (
+            <span>{provider?.name ?? 'Loading service…'}</span>
+          )}
+          {provider?.planDescription && <small>{provider.planDescription}</small>}
+        </div>
+      </section>
       {catalog.some(({ configurable }) => configurable) && (
-        <section className="settings-note-group" aria-labelledby="direct-search-engines">
-          <h3 id="direct-search-engines" tabIndex={-1}>
-            Direct search engines
-          </h3>
-          <p className="field-help">
-            Enable the engines that can receive your search queries. No account or API key is
-            required. Anonymous searches can be rate limited.
-          </p>
-          {catalog
-            .filter(({ configurable }) => configurable)
-            .map(({ id, name }) => (
-              <div className="setting-switch" key={id}>
-                <label htmlFor={`web-search-engine-${id}`}>Use {name}</label>
-                <button
-                  type="button"
-                  className="toggle-switch"
-                  id={`web-search-engine-${id}`}
-                  role="switch"
-                  aria-checked={engines.includes(id)}
-                  disabled={busy}
-                  onClick={() =>
-                    void controller.saveDirectEngines(
-                      engines.includes(id)
-                        ? engines.filter((engine) => engine !== id)
-                        : [...engines, id],
-                    )
-                  }
-                />
-              </div>
-            ))}
+        <section className="web-search-settings-group" aria-labelledby="direct-search-engines">
+          <div className="settings-note-group">
+            <h3 id="direct-search-engines" tabIndex={-1}>
+              Direct search engines
+            </h3>
+            <p className="field-help">
+              Enable the engines that can receive your search queries. No account or API key is
+              required. Anonymous searches can be rate limited.
+            </p>
+          </div>
+          <div className="web-search-engine-list">
+            {catalog
+              .filter(({ configurable }) => configurable)
+              .map(({ id, name }) => (
+                <div className="setting-switch" key={id}>
+                  <label htmlFor={`web-search-engine-${id}`}>Use {name}</label>
+                  <button
+                    type="button"
+                    className="toggle-switch"
+                    id={`web-search-engine-${id}`}
+                    role="switch"
+                    aria-checked={engines.includes(id)}
+                    disabled={busy}
+                    onClick={() =>
+                      void controller.saveDirectEngines(
+                        engines.includes(id)
+                          ? engines.filter((engine) => engine !== id)
+                          : [...engines, id],
+                      )
+                    }
+                  />
+                </div>
+              ))}
+          </div>
           {firstEngine ? (
             <label className="setting-field">
               <span>Search first with</span>
@@ -145,14 +154,16 @@ export default function WebSearchSettings({
         </section>
       )}
       {keyService && (
-        <section aria-label={`${keyService.name} connection`}>
-          <h3>{keyService.name} API key</h3>
-          <StatusChip
-            live
-            tone={status?.error ? 'attention' : status?.saved ? 'positive' : 'neutral'}
-          >
-            {status?.saved ? 'Key saved' : status?.error ? 'Couldn’t check key' : 'No key saved.'}
-          </StatusChip>
+        <section className="web-search-settings-group" aria-labelledby="web-search-connection">
+          <div className="web-search-settings-heading">
+            <h3 id="web-search-connection">{keyService.name} connection</h3>
+            <StatusChip
+              live
+              tone={status?.error ? 'attention' : status?.saved ? 'positive' : 'neutral'}
+            >
+              {status?.saved ? 'Key saved' : status?.error ? 'Couldn’t check key' : 'No key saved.'}
+            </StatusChip>
+          </div>
           <label className="setting-field">
             <span>{keyService.name} API key</span>
             <input
@@ -209,14 +220,16 @@ export default function WebSearchSettings({
           )}
           {(status?.saved || status?.error) && (
             <>
-              <h3>Usage this month</h3>
-              <button
-                type="button"
-                disabled={busy || refreshingUsage}
-                onClick={() => void refreshUsage()}
-              >
-                {refreshingUsage ? 'Refreshing usage…' : 'Refresh usage'}
-              </button>
+              <div className="web-search-settings-heading">
+                <h3>Usage this month</h3>
+                <button
+                  type="button"
+                  disabled={busy || refreshingUsage}
+                  onClick={() => void refreshUsage()}
+                >
+                  {refreshingUsage ? 'Refreshing usage…' : 'Refresh usage'}
+                </button>
+              </div>
               {quota ? (
                 <>
                   {quota.limit !== null && (

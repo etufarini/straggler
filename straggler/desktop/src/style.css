@@ -5355,6 +5355,34 @@ body {
 .settings-note-group > * {
   margin-block: 0;
 }
+.web-search-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  border-block-start: 1px solid var(--ui-section-line);
+  padding-block-start: var(--ui-space-4);
+}
+.web-search-settings-group > * {
+  margin-block: 0;
+}
+.web-search-settings-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2) var(--ui-space-3);
+}
+.web-search-settings-heading .status-chip {
+  align-self: center;
+}
+.web-search-settings-group .setting-switch {
+  min-block-size: 40px;
+}
+.web-search-engine-list {
+  border-block: 1px solid var(--ui-section-line);
+}
+.web-search-engine-list .setting-switch + .setting-switch {
+  border-block-start: 1px solid var(--ui-section-line);
+}
 .setting-switch {
   display: grid;
   grid-template-columns: 1fr auto;
