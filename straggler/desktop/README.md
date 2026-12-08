@@ -276,6 +276,13 @@ The native chat request enforces the linked-file restrictions and records
 approved API recipients. See the [linked folder guide](../docs/guide.md#read-edit-and-run-code-in-a-linked-folder)
 for the rules users see.
 
+Successful writes can include `write_progress` in their tool results. It lists
+confirmed outcomes by path and remaining paths from the validated write plan.
+The runtime compacts older read and search results when it needs space for the
+next call. Recovery uses the turn's original permissions and verifies each
+target against the remaining plan. A reply truncated by its token limit keeps
+proposals staged by completed calls.
+
 Web search fixtures follow the provider-neutral types in `src-tauri/src/web_search/`.
 Only `providers/tavily.rs` owns the remote API, billing details and country mapping:
 [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search),
@@ -309,8 +316,12 @@ isolation, proposal review, stale originals and interrupted tool calls. The
 Execute tests also cover the Wasmi guest boundary and send a real WAT tool call
 through the local fixture. Runtime tests verify activity arrives before publication
 and carries bounded metadata, including for rejected calls. They check that calls
-rejected after the execution limit still appear in the activity stream. The browser
-fixture simulates a picker, review and execution activity in memory. Set
+rejected after the execution limit still appear in the activity stream. File tool
+regressions check multi-file recovery, compaction before a write, and review of
+mixed proposals after a truncated final answer. The activity stream includes
+reasons for rejected calls and known safe native errors.
+
+The browser fixture simulates a picker, review and execution activity in memory. Set
 `straggler-fixture-file-operation-paused` in browser local storage to pause an
 in-flight read and remove the key to resume. **Stop response** also releases the
 fixture so the interrupted activity can be checked. A request containing “both

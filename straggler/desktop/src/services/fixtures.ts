@@ -1020,6 +1020,10 @@ export function createFixture(scenario: Scenario) {
         };
         const channel = args.onDelta as { onmessage: (delta: Delta) => void };
         const fileOperations: FileOperation[] = [];
+        const truncatedFileWrite =
+          scenario === 'file-tools' &&
+          !!request.fileTools &&
+          request.messages.at(-1)?.content === 'Update example.txt and create missing.txt';
         if (request.fileTools && request.conversationId) {
           const grant = fileGrants.get(request.conversationId);
           const current = history.find((value) => value.id === request.conversationId);
@@ -1096,6 +1100,14 @@ export function createFixture(scenario: Scenario) {
             const edit = startOperation('edit', proposal.path);
             sendOperation({ ...edit, status: 'proposed', changeId: proposal.id });
           }
+          if (truncatedFileWrite) {
+            sendOperation({
+              id: fileOperations.length,
+              action: 'write',
+              status: 'rejected',
+              detail: 'The tool call was incomplete. Send the complete call again if needed.',
+            });
+          }
           if (request.fileTools.execute) {
             const run = startOperation('execute');
             sendOperation({ ...run, status: 'completed' });
@@ -1108,6 +1120,7 @@ export function createFixture(scenario: Scenario) {
               ],
             }),
             proposals: grant.proposals,
+            ...(truncatedFileWrite && { limit: 'The model reached its response token limit.' }),
             ...(request.fileTools.execute && {
               executions: [
                 {
@@ -1178,11 +1191,7 @@ export function createFixture(scenario: Scenario) {
               reasoning: offset === 0 ? delta.reasoning : '',
             });
           localStorage.setItem('straggler-fixture-burst-emitted', '1');
-        } else if (
-          scenario === 'file-tools' &&
-          request.fileTools &&
-          request.messages.at(-1)?.content === 'Update example.txt and create missing.txt'
-        ) {
+        } else if (truncatedFileWrite) {
           channel.onmessage({ content: 'Both files were saved.', reasoning: '' });
           delta.content = '**File changes incomplete.**\n\n- `missing.txt` · Write not completed';
           channel.onmessage({ ...delta, replaceContent: true });
@@ -1248,7 +1257,7 @@ export function createFixture(scenario: Scenario) {
                 ? 'error'
                 : scenario === 'interrupted'
                   ? 'interrupted'
-                  : summaryTruncated
+                  : summaryTruncated || truncatedFileWrite
                     ? 'length'
                     : 'complete',
           error:

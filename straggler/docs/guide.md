@@ -546,12 +546,17 @@ from the model. Changes to ordinary hidden files and directories always
 require approval. Save settings using the controls in **Tools**.
 
 When editing is enabled, Straggler asks the active model to identify the file
-writes explicitly requested in your latest message. Straggler checks the plan
-against the tool results and makes one recovery attempt for pending targets that
-can be safely retried. Applied changes and proposals awaiting approval stay in
-the same reply. If writes are still incomplete, Straggler lists the outstanding
-paths and available errors in the chat. The selected edit permissions still govern
-each tool call. Planning uses an additional request to the active model.
+writes explicitly requested in your latest message. Planning uses an additional
+request to the active model. After each confirmed write, Straggler sends an update
+when context allows. The update reports applied changes, proposals awaiting review
+and outstanding paths from the plan. If the answer ends early or reaches its token
+limit, Straggler can make one recovery attempt for remaining targets when there is
+room in context. Each tool call uses the selected edit permissions.
+
+If the model reaches its response token limit, you can still review proposals it
+already completed. Straggler lists outstanding paths and available errors in the
+chat. Expand **File activity** for available rejection and conflict details and
+to see which limit ended the tool work.
 
 To edit, send a request such as “Find `pippo` in `notes.txt` and replace it with
 `pluto`.” Say “every occurrence” for repeated text, or provide surrounding text

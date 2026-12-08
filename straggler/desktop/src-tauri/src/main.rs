@@ -797,7 +797,7 @@ async fn generate(
         Ok(status) => (status, None),
         Err(error) => ("error".into(), Some(error)),
     };
-    if status != "complete" {
+    if !matches!(status.as_str(), "complete" | "length") {
         if let Some(activity) = &mut file_tools {
             activity.proposals.clear();
         }
