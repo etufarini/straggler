@@ -23,10 +23,10 @@ import StatusChip from '../../components/StatusChip';
 import Select from '../../components/Select';
 import SettingsHeader from './SettingsHeader';
 import SettingsOverview from './SettingsOverview';
-import UnifiedModelSettings, { focusSettingsTarget } from './UnifiedModelSettings';
+import UnifiedModelSettings from './UnifiedModelSettings';
 import { ChangedSettingsContext } from './ChangedSetting';
 import { loadConfiguration } from './configurations';
-import { availableSectionGroups, overviewEntry } from './settingsNavigation';
+import { availableSectionGroups, focusSettingsTarget, overviewEntry } from './settingsNavigation';
 import FileRecoverySettings from './FileRecoverySettings';
 
 const scopes: Partial<Record<Section, string>> = {

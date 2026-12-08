@@ -238,8 +238,8 @@ including wrapped lists and methods that follow `--spec-type=` directly.
 Tests verify explicit template selection, sidecar suggestions without automatic
 loading, native override precedence (including empty values), MTP and DSpark modes, file
 errors, profile compatibility and supervised-child arguments. The Engram test
-uses GGUF headers to exercise selection, missing-shard discovery and CSV path
-encoding with the `--ple` alias. Browser fixtures
+uses GGUF headers to exercise selection, missing-shard discovery with a large
+tokenizer array and CSV path encoding with the `--ple` alias. Browser fixtures
 return the same nullable path as the native picker: cancel changes no settings.
 Native window checks exercise applied options against local files and the fake
 server. The fake server repeats a reasoning effort after another level to verify

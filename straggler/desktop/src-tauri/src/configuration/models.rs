@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const MAX_METADATA_READS: usize = 500_000;
+
 struct Metadata {
     file: File,
     limit: u64,
@@ -17,7 +19,7 @@ struct Metadata {
 impl Metadata {
     fn read(&mut self, length: usize) -> Option<Vec<u8>> {
         self.operations += 1;
-        if self.operations > 500_000
+        if self.operations > MAX_METADATA_READS
             || self
                 .file
                 .stream_position()
@@ -98,7 +100,12 @@ impl Metadata {
         let count = self.number(8)?;
         if let Some(size) = Self::scalar_size(subtype) {
             self.skip((size as u64).checked_mul(count)?)?;
-        } else if subtype == 8 && count <= 100_000 {
+        } else if subtype == 8 {
+            // Each string uses at least one read for its length. Large tokenizers
+            // can use the remaining header budget across multiple arrays.
+            if count > (MAX_METADATA_READS - self.operations) as u64 {
+                return None;
+            }
             for _ in 0..count {
                 self.string(false)?;
             }

@@ -107,13 +107,23 @@ for (const { mode, kind, label } of [
   });
 }
 
-test('Engram picker preserves the draft on cancel and errors, and profiles restore the choice', async ({
+test('Engram recovery opens Speed and profiles restore Engram and MTP together', async ({
   page,
 }) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-missing-shard', 'true'));
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
-  const engram = page.getByRole('combobox', { name: 'Engram table', exact: true });
+  const model = page.getByRole('region', { name: 'Model', exact: true });
+  const speed = page.getByRole('region', { name: 'Speed', exact: true });
+  const engram = speed.getByRole('combobox', { name: 'Engram table', exact: true });
+  const speculation = speed.getByRole('combobox', { name: 'Speculative decoding', exact: true });
+  await expect(model.getByRole('combobox', { name: 'Model', exact: true })).toContainText(
+    'missing GGUF part',
+  );
+  await expect(model.getByRole('combobox', { name: 'Engram table', exact: true })).toHaveCount(0);
+  await model.getByRole('button', { name: 'Review Engram table', exact: true }).press('Enter');
+  await expect(engram).toBeFocused();
   await expect(engram).toHaveText('Use model’s table');
   await page.evaluate(() =>
     localStorage.setItem('straggler-fixture-engram-choice', '/fixture/engram/alternate.gguf_file'),
@@ -132,11 +142,16 @@ test('Engram picker preserves the draft on cancel and errors, and profiles resto
   await page.getByRole('button', { name: 'Change Engram file…', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Cannot read the selected model file.');
   await expect(file).toBeVisible();
+  await selectValue(speculation, 'model');
+  await expect(speculation).toHaveText("Use model's MTP");
+  await expect(file).toBeVisible();
   await manageConfigurations(page);
   await page.getByRole('textbox', { name: 'New configuration name', exact: true }).fill('Engram');
   await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
   await settingsSection(page, 'Model settings');
+  await selectValue(speculation, 'off');
+  await expect(file).toBeVisible();
   await selectValue(engram, 'default');
   await expect(file).toHaveCount(0);
   await manageConfigurations(page);
@@ -147,6 +162,7 @@ test('Engram picker preserves the draft on cancel and errors, and profiles resto
     .click();
   await expect(engram).toHaveText('Use alternative file…');
   await expect(file).toBeVisible();
+  await expect(speculation).toHaveText("Use model's MTP");
 });
 
 test('changing the model clears its sidecar files and speculative decoding choices', async ({

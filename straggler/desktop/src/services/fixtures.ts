@@ -211,6 +211,7 @@ export function createFixture(scenario: Scenario) {
                 path: initialModel,
                 label: fileName(initialModel),
                 template: localStorage.getItem('straggler-fixture-template-candidate'),
+                missingShard: !!localStorage.getItem('straggler-fixture-missing-shard'),
               },
             ]
           : []),

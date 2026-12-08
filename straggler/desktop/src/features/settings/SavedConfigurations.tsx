@@ -1,5 +1,5 @@
 import Feedback from '../../components/Feedback';
-import { focusSettingsTarget } from './UnifiedModelSettings';
+import { focusSettingsTarget } from './settingsNavigation';
 import { createPortal } from 'react-dom';
 import { ConfirmationFrame } from '../../app/ConfirmationDialog';
 import { PresetDialogFocus } from '../prompts/PromptPresets';

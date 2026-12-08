@@ -869,20 +869,6 @@ environment through unchanged.
 | Keys format / Values format | K/V cache formats default to `q4_0`. Choices come from the selected server's help. Quantized V may require Flash Attention; llama.cpp reports model/backend restrictions. |
 | Default effort for this model | Levels come from the loaded model’s chat template. The default is **Template default**. Apply changes saves this local default without requiring restart; a chat can override it from the message box. Cloud effort is chosen per chat. |
 
-#### Alternative Engram table
-
-For a model with a per-layer embedding table, such as Qwen4-35B-A3B, open
-**Model settings → Model → Engram table** and choose **Use alternative file…**.
-Select a compatible `.gguf` or `.gguf_file` that contains only the Engram table.
-Choose **Use model’s table** to return to the table distributed with the model.
-Canceling the picker keeps the current choice.
-
-The selector uses the backend’s advertised `--shard` or `--ple` option. An
-existing `LLAMA_ARG_SHARD` value takes precedence. If the original numbered
-GGUF part contained only the Engram table, it can be omitted when you choose a
-compatible replacement. llama.cpp checks that the remaining parts and the table
-match the model. The same configuration can enable speculative decoding.
-
 ### Chat defaults
 
 This is the first section in **All models**. Automatic compaction, system prompt,
@@ -997,6 +983,22 @@ Memory measurements are optional and approximate. **Unavailable** means a readin
 is missing, not that capacity is zero. Missing measurements never block server
 controls. Device support depends on the backend and drivers; a backend label does
 not establish hardware identity or guarantee a model will fit.
+
+#### Alternative Engram table
+
+For a model with a per-layer embedding table, such as Qwen4-35B-A3B, open
+**Model settings → Speed → Engram table** and choose **Use alternative file…**.
+Select a compatible `.gguf` or `.gguf_file` that contains only the Engram table.
+Choose **Use model’s table** to return to the table distributed with the model.
+Canceling the picker keeps the current choice. The Engram table and speculative
+decoding can be set independently in the same configuration.
+
+The selector uses the backend’s advertised `--shard` or `--ple` option. An
+existing `LLAMA_ARG_SHARD` value takes precedence. If the selected model is
+missing a GGUF part and the backend supports selecting a replacement in Settings,
+**Review Engram table** next to the model opens the selector. A compatible Engram
+table can replace the missing part if it held only that table. llama.cpp checks
+that the remaining parts and the table match the model.
 
 #### Speculative decoding
 

@@ -286,12 +286,17 @@ fn malformed_and_bounded_gguf_metadata_remains_selectable_without_reading_tensor
     let root = work.path();
     let mut oversized = header(3, 1);
     oversized.extend(u64::MAX.to_le_bytes());
-    let mut strings = header(3, 1);
+    let mut strings = header(3, 2);
+    let string_count = 500_001u64;
     string(&mut strings, "tokenizer.ggml.tokens");
     strings.extend(9_u32.to_le_bytes());
     strings.extend(8_u32.to_le_bytes());
-    strings.extend(100_001_u64.to_le_bytes());
-    strings.resize(strings.len() + 100_001 * 8, 0);
+    strings.extend(string_count.to_le_bytes());
+    strings.resize(strings.len() + string_count as usize * 8, 0);
+    // The adapter would be excluded if discovery accepted this oversized array.
+    string(&mut strings, "general.type");
+    strings.extend(8_u32.to_le_bytes());
+    string(&mut strings, "adapter");
     let mut unknown_type = header(3, 1);
     string(&mut unknown_type, "future");
     unknown_type.extend(99_u32.to_le_bytes());

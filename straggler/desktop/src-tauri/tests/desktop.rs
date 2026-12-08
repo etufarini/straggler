@@ -299,7 +299,15 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
     let mut header = b"GGUF".to_vec();
     header.extend(3u32.to_le_bytes());
     header.extend(0u64.to_le_bytes());
-    header.extend(1u64.to_le_bytes());
+    header.extend(2u64.to_le_bytes());
+    let tokenizer_key = b"tokenizer.ggml.tokens";
+    let token_count = 100_001u64;
+    header.extend((tokenizer_key.len() as u64).to_le_bytes());
+    header.extend(tokenizer_key);
+    header.extend(9u32.to_le_bytes()); // GGUF array
+    header.extend(8u32.to_le_bytes()); // GGUF string
+    header.extend(token_count.to_le_bytes());
+    header.resize(header.len() + token_count as usize * 8, 0); // Empty token strings
     header.extend((metadata_key.len() as u64).to_le_bytes());
     header.extend(metadata_key);
     let mut invalid_header = header.clone();
@@ -351,7 +359,9 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
     runtime
         .workspace_action("save-profile", vec!["Qwen".into(), "new".into()], vec![])
         .unwrap();
-    assert_eq!(runtime.preview_profile("Qwen").unwrap().engram_file, chosen);
+    let saved = runtime.preview_profile("Qwen").unwrap();
+    assert_eq!(saved.engram_file, chosen);
+    assert_eq!(saved.mtp, "model");
     fixture.ready(&runtime).await;
     let launch: serde_json::Value =
         serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())

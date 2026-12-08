@@ -1,4 +1,5 @@
 import ChangedSetting from './ChangedSetting';
+import EngramSettings from './EngramSettings';
 import SpeculativeDecodingSettings from './SpeculativeDecodingSettings';
 import type { SettingsController } from './useSettings';
 import NumberField from '../../components/NumberField';
@@ -66,6 +67,7 @@ export default function PerformanceSettings({ controller }: { controller: Settin
         <ChangedSetting field="prompt_processing" />
         <FieldError id="prompt-processing-error" message={fieldError('prompt_processing')} />
       </label>
+      <EngramSettings controller={controller} />
       <SpeculativeDecodingSettings controller={controller} />
       {(config.capabilities.multipleDevices ||
         fieldError('tensor_split') ||

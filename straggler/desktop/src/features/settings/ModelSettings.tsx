@@ -1,7 +1,7 @@
 import ChangedSetting from './ChangedSetting';
 import SettingsField from '../../components/SettingsField';
 import TemplateSettings from './TemplateSettings';
-import EngramSettings from './EngramSettings';
+import { focusSettingsTarget } from './settingsNavigation';
 import type { SettingsController } from './useSettings';
 import FieldError from '../../components/FieldError';
 import Select from '../../components/Select';
@@ -9,6 +9,8 @@ import { Folder } from 'lucide-react';
 import { fileName } from '../../domain/types';
 export default function ModelSettings({ controller }: { controller: SettingsController }) {
   const { config, draft, setSection, change, fieldError } = controller;
+  const model = config.models.find((model) => model.path === draft.model);
+  const { engramFile, engramOverride } = config.capabilities;
   const efforts =
     controller.server.model === draft.model ? (controller.serverDetails?.effortLevels ?? []) : [];
   const effortOptions = [
@@ -26,9 +28,10 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
   ];
   return (
     <>
-      <label id="setting-model" className="setting-field">
-        <span>Model</span>
+      <div id="setting-model" className="setting-field">
+        <label htmlFor="model-file">Model</label>
         <Select
+          id="model-file"
           aria-label="Model"
           aria-invalid={fieldError('model') ? true : undefined}
           aria-describedby={fieldError('model') ? 'model-error' : undefined}
@@ -36,7 +39,7 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           onChange={(value) => change('model', value)}
           options={[
             { value: '', label: 'Choose a model' },
-            ...(draft.model && !config.models.some((model) => model.path === draft.model)
+            ...(draft.model && !model
               ? [{ value: draft.model, label: fileName(draft.model) }]
               : []),
             ...config.models.map((model) => ({
@@ -47,7 +50,15 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
         />
         <ChangedSetting field="model" />
         <FieldError id="model-error" message={fieldError('model')} />
-      </label>
+        {model?.missingShard && engramFile && !engramOverride && (
+          <button
+            className="text-button"
+            onClick={() => focusSettingsTarget('setting-engram_file')}
+          >
+            Review Engram table
+          </button>
+        )}
+      </div>
       {!config.models.length && (
         <div className="setup-callout">
           <Folder size={18} />
@@ -58,7 +69,6 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           </div>
         </div>
       )}
-      <EngramSettings controller={controller} />
       <TemplateSettings controller={controller} />
       <SettingsField
         field="chat_reasoning_effort"
