@@ -26,6 +26,7 @@ type SearchOutcome =
         | 'rateLimited'
         | 'offline'
         | 'timeout'
+        | 'budgetExpired'
         | 'unavailable';
     };
 
@@ -40,6 +41,7 @@ export function searchOutcomeLabel(outcome: SearchOutcome): string {
     rateLimited: 'Rate limited',
     offline: 'Could not connect',
     timeout: 'Timed out',
+    budgetExpired: 'Search time limit reached',
     unavailable: 'Unavailable',
   }[outcome.status];
 }
@@ -60,6 +62,11 @@ export interface WebSearchTurn {
   unreadSources?: number[];
   activeQuery?: string;
   activeUrl?: string;
+}
+export interface WebSearchRetry {
+  id: string;
+  name: string;
+  parallelOnce?: boolean;
 }
 export interface WebQuota {
   used: number;

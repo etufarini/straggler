@@ -1,6 +1,7 @@
 import { LoaderCircle } from 'lucide-react';
 import Feedback from '../../components/Feedback';
 import { searchEngineNames, searchOutcomeLabel, webSearchError } from '../../domain/webSearch';
+import type { WebSearchRetry } from '../../domain/webSearch';
 import type { Message } from '../../domain/types';
 import type { WebSearchController } from './useWebSearch';
 
@@ -13,7 +14,7 @@ export default function WebSearchActivity({
   message: Message;
   search: WebSearchController;
   onSettings: (field: string) => void;
-  onRetry?: (provider: { id: string; name: string }) => void;
+  onRetry?: (provider: WebSearchRetry) => void;
 }) {
   const turn = message.webSearch;
   if (!turn) return null;
@@ -24,8 +25,15 @@ export default function WebSearchActivity({
   const active = busy && (turn.activeQuery || turn.activeUrl);
   const interrupted = !busy && (turn.activeQuery || turn.activeUrl);
   const lookups = turn.lookups ?? [];
-  const directWithoutSources =
-    !sourceCount && !active && !interrupted && !busy && lookups.length > 0;
+  const readCount = turn.readSources?.length ?? 0;
+  const directNeedsRecovery =
+    !busy &&
+    !interrupted &&
+    lookups.length > 0 &&
+    (!sourceCount || wikipediaOnly || (!readCount && !!turn.unreadSources?.length));
+  const triedParallel = lookups.some(({ attempts }) =>
+    attempts.some(({ engine }) => engine === 'parallel'),
+  );
   let activity = wikipediaOnly ? 'Wikipedia background only' : 'Searched the web';
   if (active) {
     activity = turn.activeQuery ? 'Searching the web' : 'Reading a source';
@@ -64,6 +72,7 @@ export default function WebSearchActivity({
             {provider && ` with ${provider.name}`} · {turn.queries.length}{' '}
             {turn.queries.length === 1 ? 'search' : 'searches'} · {sourceCount}{' '}
             {sourceCount === 1 ? 'source' : 'sources'}
+            {sourceCount > 0 && !active && ` · ${readCount} read`}
             {usesCredits && ` · ${turn.credits} ${turn.credits === 1 ? 'credit' : 'credits'}`}
           </summary>
           <ul>
@@ -130,11 +139,14 @@ export default function WebSearchActivity({
           ) : null}
         </details>
       )}
-      {directWithoutSources && onRetry && (
+      {directNeedsRecovery && onRetry && (
         <div className="row-actions">
-          {!search.preferences.directSearchParallel && (
-            <button type="button" onClick={() => onSettings('web-search-parallel')}>
-              Set up Parallel fallback
+          {!triedParallel && !search.preferences.directSearchParallel && (
+            <button
+              type="button"
+              onClick={() => onRetry({ id: 'direct', name: 'Parallel', parallelOnce: true })}
+            >
+              Try with Parallel
             </button>
           )}
           {alternate && (

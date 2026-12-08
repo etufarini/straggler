@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::time::Instant;
 use url::Url;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -29,6 +30,10 @@ pub struct SearchRequest {
     pub exclude_domains: Vec<String>,
     pub allow_extended_fallbacks: bool,
     pub allow_parallel: bool,
+    #[serde(skip)]
+    pub(crate) direct_route: DirectRoute,
+    #[serde(skip)]
+    pub(crate) deadline: Option<Instant>,
 }
 impl Default for SearchRequest {
     fn default() -> Self {
@@ -41,6 +46,8 @@ impl Default for SearchRequest {
             exclude_domains: vec![],
             allow_extended_fallbacks: false,
             allow_parallel: false,
+            direct_route: DirectRoute::Standard,
+            deadline: None,
         }
     }
 }
@@ -56,6 +63,14 @@ impl SearchRequest {
         }
         Ok(())
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum DirectRoute {
+    #[default]
+    Standard,
+    ParallelFirst,
+    ParallelOnly,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -99,6 +114,7 @@ pub enum SearchOutcome {
     RateLimited,
     Offline,
     Timeout,
+    BudgetExpired,
     Unavailable,
 }
 

@@ -81,6 +81,7 @@ export function createWebSearchFixture(scenario: string) {
       webSearch?: boolean;
       webSearchQuery?: string;
       webSearchProvider?: string;
+      webSearchParallelOnce?: boolean;
     },
     channel: { onmessage: (delta: Delta) => void },
   ): Promise<Partial<Delta>> {
@@ -110,8 +111,9 @@ export function createWebSearchFixture(scenario: string) {
     const parallel =
       provider === 'direct' &&
       scenario === 'web-direct-blocked' &&
-      JSON.parse(localStorage.getItem('straggler-fixture-ui-preferences') || '{}')
-        .directSearchParallel === true;
+      (request.webSearchParallelOnce ||
+        JSON.parse(localStorage.getItem('straggler-fixture-ui-preferences') || '{}')
+          .directSearchParallel === true);
     const emptyDirect = provider === 'direct' && scenario === 'web-direct-blocked' && !parallel;
     const error =
       provider === 'direct'
@@ -161,7 +163,9 @@ export function createWebSearchFixture(scenario: string) {
               queryIndex: 0,
               cached: false,
               attempts: [
-                { engine: 'duck_duck_go', outcome: { status: 'blocked' } },
+                ...(request.webSearchParallelOnce
+                  ? []
+                  : [{ engine: 'duck_duck_go', outcome: { status: 'blocked' } } as const]),
                 { engine: 'parallel', outcome: { status: 'results', count: 2 } },
               ],
             },

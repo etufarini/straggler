@@ -373,10 +373,12 @@ export default function ChatPanel({
                           ? (provider) =>
                               controller.setConfirmation({
                                 title: `Retry with ${provider.name}?`,
-                                text: `${webSearchDisclosure(provider, controller.webSearch.preferences.directSearchParallel)} This replaces the last response.`,
+                                text: provider.parallelOnce
+                                  ? 'Search queries go to Parallel for this retry. This replaces the last response.'
+                                  : `${webSearchDisclosure(provider, controller.webSearch.preferences.directSearchParallel)} This replaces the last response.`,
                                 actionLabel: `Retry with ${provider.name}`,
                                 action: async () => {
-                                  if (provider.id === 'direct') {
+                                  if (provider.id === 'direct' && !provider.parallelOnce) {
                                     await controller.webSearch.onPreferences({
                                       directSearchNoticeVersion: DIRECT_SEARCH_NOTICE_VERSION,
                                     });
@@ -385,6 +387,7 @@ export default function ChatPanel({
                                     chat.messages[index - 1].id,
                                     undefined,
                                     provider.id,
+                                    provider.parallelOnce,
                                   );
                                 },
                               })

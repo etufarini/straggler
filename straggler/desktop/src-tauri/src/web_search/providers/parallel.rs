@@ -172,7 +172,23 @@ fn results(mut result: Value, limit: usize) -> Result<Vec<SearchHit>, SearchErro
             .flat_map(|excerpt| excerpt.chars().chain(std::iter::once(' ')))
             .take(600)
             .collect();
+        let index = hits.len();
         add_hit(&mut hits, &mut seen, Some(url.clone()), title, &snippet);
+        if let Some(hit) = hits.get_mut(index) {
+            hit.published_at = item["publish_date"]
+                .as_str()
+                .filter(|date| {
+                    date.len() == 10
+                        && date.bytes().enumerate().all(|(index, byte)| {
+                            if matches!(index, 4 | 7) {
+                                byte == b'-'
+                            } else {
+                                byte.is_ascii_digit()
+                            }
+                        })
+                })
+                .map(str::to_owned);
+        }
         if hits.len() == limit {
             break;
         }
@@ -197,7 +213,7 @@ mod tests {
             let result = json!({"results": [
                 {"url": "http://127.0.0.1/private", "title": "Private"},
                 {"url": "https://user:pass@example.com/", "title": "Credentials"},
-                {"url": "https://example.org/article#section", "title": "Public article", "excerpts": ["First.", "Second."]},
+                {"url": "https://example.org/article#section", "title": "Public article", "excerpts": ["First.", "Second."], "publish_date": "2026-03-05"},
                 {"url": "https://example.org/article", "title": "Duplicate"},
                 {"url": "/relative", "title": "Relative"}
             ]});
@@ -284,6 +300,7 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].url.as_str(), "https://example.org/article");
         assert_eq!(hits[0].snippet, "First. Second.");
+        assert_eq!(hits[0].published_at.as_deref(), Some("2026-03-05"));
     }
 
     #[test]

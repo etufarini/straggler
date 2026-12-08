@@ -211,7 +211,12 @@ impl WebSearchService {
         request: &SearchRequest,
     ) -> std::result::Result<(SearchResponse, bool), SearchError> {
         request.validate()?;
-        let _operation = self.operation.lock().await;
+        let _operation = match request.deadline {
+            Some(deadline) => tokio::time::timeout_at(deadline.into(), self.operation.lock())
+                .await
+                .map_err(|_| SearchError::Timeout)?,
+            None => self.operation.lock().await,
+        };
         let mut request = request.clone();
         let id = provider.id();
         let caps = provider.capabilities();

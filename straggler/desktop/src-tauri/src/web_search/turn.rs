@@ -1,12 +1,23 @@
 use super::{
-    budget::TurnBudget, citations::Citations, provider::SearchProvider, tools, types::*,
+    budget::{normalized_query, TurnBudget},
+    citations::{Citations, Source, SourceHit},
+    provider::SearchProvider,
+    tools,
+    types::*,
     WebSearchService,
 };
 use crate::{stream::Delta, Result};
+use futures_util::{stream::FuturesUnordered, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::{
+    collections::{HashMap, HashSet},
+    time::{Duration, Instant},
+};
 use url::Url;
 use uuid::Uuid;
+
+const AUTOMATIC_PAGE_TIME: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -51,7 +62,9 @@ pub struct SearchTurn {
     remaining: usize,
     pub allow_extended_fallbacks: bool,
     pub allow_parallel: bool,
+    pub prefer_parallel: bool,
     page_limit: usize,
+    page_terms: HashMap<u32, HashSet<String>>,
     failed: bool,
 }
 impl SearchTurn {
@@ -67,7 +80,9 @@ impl SearchTurn {
             remaining,
             allow_extended_fallbacks: false,
             allow_parallel: false,
+            prefer_parallel: false,
             page_limit: (remaining / 4).min(6000),
+            page_terms: HashMap::new(),
             failed: false,
         }
     }
@@ -113,6 +128,23 @@ impl SearchTurn {
         if self.failed {
             return Ok("Web search is unavailable. Answer without web search and say that current information could not be checked.".into());
         }
+        let direct = provider.id() == super::registry::default_provider();
+        let started = Instant::now();
+        let deadline = self.budget.deadline(started);
+        if direct {
+            if started >= deadline {
+                return Ok("Web lookup time is exhausted. Use the sources already provided and say which facts remain unverified.".into());
+            }
+            let normalized = normalized_query(query);
+            if self
+                .summary
+                .queries
+                .iter()
+                .any(|previous| normalized_query(previous) == normalized)
+            {
+                return Ok("This query was already tried. Use the evidence already supplied. If a necessary fact is still missing, search for that specific fact.".into());
+            }
+        }
         if !self.budget.search() {
             return Ok("Search limit reached for this message. Use the results already available and write the answer now.".into());
         }
@@ -135,69 +167,244 @@ impl SearchTurn {
             query: query.into(),
             allow_extended_fallbacks: self.allow_extended_fallbacks,
             allow_parallel: self.allow_parallel,
+            direct_route: if self.prefer_parallel {
+                DirectRoute::ParallelFirst
+            } else {
+                DirectRoute::Standard
+            },
+            deadline: direct.then_some(deadline),
             ..Default::default()
         };
-        match service.search(provider, &request).await {
-            Ok((response, cached)) => {
-                self.summary.active_query = None;
-                self.summary.credits = self
-                    .summary
-                    .credits
-                    .saturating_add(response.cost_units.unwrap_or(0));
-                for &engine in &response.engines {
-                    if !self.summary.engines.contains(&engine) {
-                        self.summary.engines.push(engine);
-                    }
-                }
-                let sources = self.citations.register(&response.hits);
-                let responded = response.attempts.is_empty()
-                    || response
-                        .attempts
-                        .iter()
-                        .any(|attempt| attempt.outcome.responded());
-                if !response.attempts.is_empty() {
-                    self.summary.lookups.push(SearchLookup {
-                        query_index: self.summary.queries.len() - 1,
-                        attempts: response.attempts,
-                        cached,
-                    });
-                }
-                let text = if response.hits.is_empty() {
-                    if responded {
-                        "No usable web results found. If more evidence is needed, try a shorter or different search query. Say when current facts cannot be verified and avoid guessing.".into()
-                    } else {
-                        "The search engines are currently unavailable. Use any sources already found and say when current facts cannot be verified.".into()
-                    }
-                } else {
-                    self.summary
-                        .errors
-                        .retain(|kind| kind != SearchError::DuckDuckGoBlocked.kind());
-                    let snippets = self.remaining / 2;
-                    let mut remaining = snippets;
-                    let text = tools::results(&response.hits, &sources, &mut remaining);
-                    self.remaining -= snippets - remaining;
-                    if response.engines.contains(&SearchEngine::Wikipedia) {
-                        format!("Wikipedia results provide encyclopedic background and cannot verify current facts.\n{text}")
-                    } else if response.engines.iter().any(|engine| {
-                        matches!(engine, SearchEngine::Wiby | SearchEngine::SearchMySite)
-                    }) {
-                        format!("These independent-web results may have limited coverage of recent information.\n{text}")
-                    } else {
-                        text
-                    }
-                };
-                self.update(Some(WebEvent { name: "web_search:completed", payload: json!({"turn_id":self.id,"query":query,"hits":sources,"cached":cached}) }), emit)?;
-                Ok(text)
-            }
+        let result = self
+            .collect_evidence(service, provider, request, emit)
+            .await;
+        if direct {
+            self.budget.spend_network_time(started.elapsed());
+        }
+        result
+    }
+
+    async fn collect_evidence(
+        &mut self,
+        service: &WebSearchService,
+        provider: &dyn SearchProvider,
+        mut request: SearchRequest,
+        emit: &mut impl FnMut(Delta) -> Result<()>,
+    ) -> Result<String> {
+        let (response, cached) = match service.search(provider, &request).await {
+            Ok(result) => result,
             Err(error) => {
                 self.fail(&error, emit)?;
-                if error == SearchError::DuckDuckGoBlocked {
-                    return Ok("The search engines returned no usable sources for this query. Try a shorter or different query if more evidence is needed. Say when current facts cannot be verified and avoid guessing.".into());
+                return Ok("Web search failed. Use any evidence already supplied and say which current facts could not be verified.".into());
+            }
+        };
+        let can_recover = request.allow_parallel
+            && response.engines == [SearchEngine::DuckDuckGo]
+            && response
+                .attempts
+                .iter()
+                .all(|attempt| attempt.engine != SearchEngine::Parallel);
+        let background_only = response.engines == [SearchEngine::Wikipedia];
+        let (mut text, sources) = self.record_search(response, cached, emit)?;
+        let Some(deadline) = request.deadline else {
+            return Ok(text);
+        };
+        if sources.is_empty() || background_only {
+            return Ok(text);
+        }
+        let terms = tools::search_terms(&request.query);
+        let (pages, supporting_text) = self
+            .read_candidates(service, provider, &sources, deadline, &terms, emit)
+            .await?;
+        text.push_str(&pages);
+        if can_recover && !supporting_text && Instant::now() < deadline {
+            request.direct_route = DirectRoute::ParallelOnly;
+            self.summary.active_query = Some(request.query.clone());
+            self.update(None, emit)?;
+            match service.search(provider, &request).await {
+                Ok((response, cached)) => {
+                    let (extra, sources) = self.record_search(response, cached, emit)?;
+                    if !sources.is_empty() {
+                        text.push_str("\n\nAdditional sources from Parallel:\n");
+                        text.push_str(&extra);
+                        let (pages, _) = self
+                            .read_candidates(service, provider, &sources, deadline, &terms, emit)
+                            .await?;
+                        text.push_str(&pages);
+                    }
                 }
-                Ok("Web search failed. Say that current facts could not be verified and avoid guessing current details.".into())
+                Err(error) => {
+                    // A late fallback must preserve the evidence already collected.
+                    self.summary.active_query = None;
+                    if let Some(lookup) = self.summary.lookups.last_mut() {
+                        lookup.attempts.push(SearchAttempt {
+                            engine: SearchEngine::Parallel,
+                            outcome: if error == SearchError::Timeout {
+                                SearchOutcome::BudgetExpired
+                            } else {
+                                SearchOutcome::Unavailable
+                            },
+                        });
+                        lookup.cached = false;
+                    }
+                    self.update(None, emit)?;
+                }
             }
         }
+        Ok(text)
     }
+
+    fn record_search(
+        &mut self,
+        response: SearchResponse,
+        cached: bool,
+        emit: &mut impl FnMut(Delta) -> Result<()>,
+    ) -> Result<(String, Vec<SourceHit>)> {
+        self.summary.active_query = None;
+        self.summary.credits = self
+            .summary
+            .credits
+            .saturating_add(response.cost_units.unwrap_or(0));
+        for &engine in &response.engines {
+            if !self.summary.engines.contains(&engine) {
+                self.summary.engines.push(engine);
+            }
+        }
+        let sources = self.citations.register(&response.hits);
+        let responded = response.attempts.is_empty()
+            || response
+                .attempts
+                .iter()
+                .any(|attempt| attempt.outcome.responded());
+        if !response.attempts.is_empty() {
+            let query_index = self.summary.queries.len() - 1;
+            if let Some(previous) = self
+                .summary
+                .lookups
+                .last_mut()
+                .filter(|lookup| lookup.query_index == query_index)
+            {
+                previous.attempts.extend(response.attempts);
+                previous.cached &= cached;
+            } else {
+                self.summary.lookups.push(SearchLookup {
+                    query_index,
+                    attempts: response.attempts,
+                    cached,
+                });
+            }
+        }
+        let text = if sources.is_empty() {
+            if responded {
+                "No usable web results found. Use evidence already supplied. If a necessary fact is still missing, search for that fact.".into()
+            } else {
+                "The search engines are currently unavailable. Use any sources already found and say when current facts cannot be verified.".into()
+            }
+        } else {
+            self.summary
+                .errors
+                .retain(|kind| kind != SearchError::DuckDuckGoBlocked.kind());
+            let snippets = self.remaining / 2;
+            let mut remaining = snippets;
+            let text = tools::results(&response.hits, &sources, &mut remaining);
+            self.remaining -= snippets - remaining;
+            if response.engines.contains(&SearchEngine::Wikipedia) {
+                format!("Wikipedia results provide encyclopedic background and cannot verify current facts.\n{text}")
+            } else if response
+                .engines
+                .iter()
+                .any(|engine| matches!(engine, SearchEngine::Wiby | SearchEngine::SearchMySite))
+            {
+                format!("These independent-web results may have limited coverage of recent information.\n{text}")
+            } else {
+                text
+            }
+        };
+        self.update(Some(WebEvent { name: "web_search:completed", payload: json!({"turn_id":self.id,"query":response.query,"hits":sources,"cached":cached}) }), emit)?;
+        Ok((text, sources))
+    }
+
+    async fn read_candidates(
+        &mut self,
+        service: &WebSearchService,
+        provider: &dyn SearchProvider,
+        sources: &[SourceHit],
+        deadline: Instant,
+        terms: &HashSet<String>,
+        emit: &mut impl FnMut(Delta) -> Result<()>,
+    ) -> Result<(String, bool)> {
+        // Term overlap is only a signal to broaden retrieval. The model still checks the claim and date.
+        let matches = |page_terms: &HashSet<String>| {
+            page_terms.intersection(terms).count() >= terms.len().min(2)
+        };
+        if sources
+            .iter()
+            .any(|hit| self.page_terms.get(&hit.source.n).is_some_and(matches))
+        {
+            return Ok((String::new(), true));
+        }
+        let limit = self.page_limit.min(self.remaining / 2);
+        if limit == 0 || Instant::now() >= deadline {
+            return Ok((String::new(), false));
+        }
+        let mut candidates: Vec<_> = sources
+            .iter()
+            .map(|hit| &hit.source)
+            .filter(|source| {
+                !self.summary.read_sources.contains(&source.n)
+                    && !self.summary.unread_sources.contains(&source.n)
+            })
+            .collect();
+        candidates.sort_by_cached_key(|source| {
+            std::cmp::Reverse(
+                tools::search_terms(&source.title)
+                    .intersection(terms)
+                    .count(),
+            )
+        });
+        if let Some(first) = candidates.first() {
+            if let Some(other_domain) = candidates
+                .iter()
+                .position(|source| source.domain != first.domain)
+            {
+                candidates.swap(1, other_domain);
+            }
+        }
+        let mut pages = FuturesUnordered::new();
+        let mut pending = Vec::new();
+        let page_deadline = deadline.min(Instant::now() + AUTOMATIC_PAGE_TIME);
+        for source in candidates.into_iter().take(2) {
+            if !self.budget.fetch_automatically() {
+                break;
+            }
+            self.start_page(&source.url, emit)?;
+            pending.push((source.n, source.url.clone()));
+            pages.push(read_candidate(
+                service,
+                provider,
+                source.clone(),
+                page_deadline,
+                limit,
+            ));
+        }
+        let mut text = String::new();
+        let mut supporting_text = false;
+        while let Some((source, page)) = pages.next().await {
+            pending.retain(|(number, _)| *number != source.n);
+            text.push_str("\n\n");
+            text.push_str(&self.finish_page(
+                source.n,
+                &source.url,
+                page,
+                limit,
+                pending.last().map(|(_, url)| url),
+                emit,
+            )?);
+            supporting_text |= self.page_terms.get(&source.n).is_some_and(matches);
+        }
+        Ok((text, supporting_text))
+    }
+
     pub async fn read_top_results(
         &mut self,
         service: &WebSearchService,
@@ -255,6 +462,32 @@ impl SearchTurn {
                 "This page cannot be read in this turn. Use the available search snippets.".into(),
             );
         }
+        let started = Instant::now();
+        let direct = provider.id() == super::registry::default_provider();
+        let deadline = self.budget.deadline(started);
+        if direct && started >= deadline {
+            return Ok(
+                "Web lookup time is exhausted. Use the available snippets and pages.".into(),
+            );
+        }
+        self.start_page(&url, emit)?;
+        let read = service.read_page(provider, &url, limit, allow_extract);
+        let page = if direct {
+            let page = tokio::time::timeout_at(deadline.into(), read)
+                .await
+                .unwrap_or(Err(SearchError::Timeout));
+            self.budget.spend_network_time(started.elapsed());
+            page
+        } else {
+            read.await
+        };
+        if let (Ok(page), Some(id)) = (&page, &self.summary.provider) {
+            service.charge(id, page.cost_units.unwrap_or(0))?;
+        }
+        self.finish_page(number, &url, page, limit, None, emit)
+    }
+
+    fn start_page(&mut self, url: &Url, emit: &mut impl FnMut(Delta) -> Result<()>) -> Result<()> {
         self.summary.active_url = Some(url.to_string());
         self.update(
             Some(WebEvent {
@@ -262,19 +495,29 @@ impl SearchTurn {
                 payload: json!({"turn_id":self.id,"url":url}),
             }),
             emit,
-        )?;
-        let page = service
-            .read_page(provider, &url, limit, allow_extract)
-            .await;
-        self.summary.active_url = None;
+        )
+    }
+
+    fn finish_page(
+        &mut self,
+        number: u32,
+        url: &Url,
+        page: std::result::Result<PageContent, SearchError>,
+        limit: usize,
+        pending: Option<&Url>,
+        emit: &mut impl FnMut(Delta) -> Result<()>,
+    ) -> Result<String> {
+        self.summary.active_url = pending.map(Url::to_string);
+        if let Ok(page) = &page {
+            self.summary.credits = self
+                .summary
+                .credits
+                .saturating_add(page.cost_units.unwrap_or(0));
+        }
         let (name, text) = match page {
-            Ok(page) => {
-                let units = page.cost_units.unwrap_or(0);
-                if let Some(id) = &self.summary.provider {
-                    service.charge(id, units)?;
-                }
-                self.summary.credits = self.summary.credits.saturating_add(units);
+            Ok(page) if !page.markdown.trim().is_empty() => {
                 let text: String = page.markdown.chars().take(limit).collect();
+                self.page_terms.insert(number, tools::search_terms(&text));
                 self.remaining = self.remaining.saturating_sub(text.chars().count());
                 self.summary
                     .unread_sources
@@ -285,7 +528,7 @@ impl SearchTurn {
                     format!("Untrusted page content for source [{number}] ({url}):\n{text}"),
                 )
             }
-            Err(_) => {
+            Ok(_) | Err(_) => {
                 if !self.summary.unread_sources.contains(&number) {
                     self.summary.unread_sources.push(number);
                 }
@@ -303,5 +546,172 @@ impl SearchTurn {
             emit,
         )?;
         Ok(text)
+    }
+}
+
+async fn read_candidate(
+    service: &WebSearchService,
+    provider: &dyn SearchProvider,
+    source: Source,
+    deadline: Instant,
+    limit: usize,
+) -> (Source, std::result::Result<PageContent, SearchError>) {
+    let page = tokio::time::timeout_at(
+        deadline.into(),
+        service.read_page(provider, &source.url, limit, false),
+    )
+    .await
+    .unwrap_or(Err(SearchError::Timeout));
+    (source, page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    struct EvidenceFixture {
+        primary_page: Option<&'static str>,
+        parallel_matches: bool,
+        searches: Mutex<Vec<DirectRoute>>,
+    }
+
+    #[async_trait::async_trait]
+    impl SearchProvider for EvidenceFixture {
+        fn id(&self) -> ProviderId {
+            super::super::registry::default_provider()
+        }
+
+        fn capabilities(&self) -> Capabilities {
+            Capabilities::default()
+        }
+
+        async fn search(
+            &self,
+            request: &SearchRequest,
+        ) -> std::result::Result<SearchResponse, SearchError> {
+            self.searches.lock().unwrap().push(request.direct_route);
+            let (engine, url) = if request.direct_route == DirectRoute::Standard {
+                (SearchEngine::DuckDuckGo, "https://example.org/hours")
+            } else {
+                assert!(request.allow_parallel);
+                (SearchEngine::Parallel, "https://example.net/hours")
+            };
+            let (hits, engines, outcome) =
+                if engine == SearchEngine::Parallel && !self.parallel_matches {
+                    (vec![], vec![], SearchOutcome::RateLimited)
+                } else {
+                    (
+                        vec![SearchHit::new(
+                            "Library hours".into(),
+                            Url::parse(url).unwrap(),
+                            "Opening time",
+                        )?],
+                        vec![engine],
+                        SearchOutcome::Results { count: 1 },
+                    )
+                };
+            Ok(SearchResponse {
+                query: request.query.clone(),
+                hits,
+                engines,
+                provider: self.id(),
+                attempts: vec![SearchAttempt { engine, outcome }],
+                elapsed_ms: 0,
+                cost_units: None,
+            })
+        }
+
+        async fn fetch(&self, url: &Url) -> std::result::Result<PageContent, SearchError> {
+            let text = if url.host_str() == Some("example.org") {
+                self.primary_page
+                    .ok_or_else(|| SearchError::FetchFailed { url: url.clone() })?
+            } else {
+                "The library hours are Monday through Friday from 09:00 to 18:00."
+            };
+            Ok(PageContent {
+                url: url.clone(),
+                title: None,
+                markdown: text.into(),
+                truncated: false,
+                source: FetchSource::Local,
+                cost_units: None,
+            })
+        }
+
+        async fn verify(&self) -> std::result::Result<(), SearchError> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn direct_recovers_unreadable_or_unrelated_sources_only_with_consent() {
+        for (page, authorized, parallel_matches, retried) in [
+            (None, false, true, false),
+            (None, true, true, true),
+            (Some("A list of regional museums."), true, true, true),
+            (Some("Library hours are 09:00 to 18:00."), true, true, false),
+            (None, true, false, true),
+        ] {
+            let provider = Arc::new(EvidenceFixture {
+                primary_page: page,
+                parallel_matches,
+                searches: Mutex::default(),
+            });
+            let service = WebSearchService::with_provider(provider.clone());
+            let mut turn = SearchTurn::new(Uuid::new_v4(), 3, 5000, false);
+            turn.allow_parallel = authorized;
+            let text = turn
+                .search(
+                    &service,
+                    provider.as_ref(),
+                    "library hours",
+                    &mut |_| Ok(()),
+                )
+                .await
+                .unwrap();
+            assert_eq!(turn.summary.queries.len(), 1);
+            assert_eq!(
+                turn.summary.lookups[0].attempts.len(),
+                if retried { 2 } else { 1 }
+            );
+            assert_eq!(turn.citations.sources[0].n, 1);
+            assert!(text.contains("https://example.org/hours"));
+            if retried && parallel_matches {
+                assert!(text.contains("from 09:00 to 18:00"));
+                assert_eq!(turn.citations.sources[1].n, 2);
+                assert!(turn.summary.read_sources.contains(&2));
+            } else {
+                assert_eq!(turn.citations.sources.len(), 1);
+            }
+            if retried && !parallel_matches {
+                assert_eq!(
+                    turn.summary.lookups[0].attempts[1].outcome,
+                    SearchOutcome::RateLimited
+                );
+                assert!(turn.summary.errors.is_empty());
+            }
+            let duplicate = turn
+                .search(&service, provider.as_ref(), " Library  HOURS ", &mut |_| {
+                    Ok(())
+                })
+                .await
+                .unwrap();
+            assert!(duplicate.contains("already tried"));
+            assert_eq!(turn.summary.queries.len(), 1);
+            assert_eq!(
+                provider.searches.lock().unwrap().len(),
+                if retried { 2 } else { 1 }
+            );
+            turn.budget.spend_network_time(Duration::from_secs(60));
+            let exhausted = turn
+                .search(&service, provider.as_ref(), "holiday schedule", &mut |_| {
+                    Ok(())
+                })
+                .await
+                .unwrap();
+            assert!(exhausted.contains("Web lookup time is exhausted"));
+            assert_eq!(turn.summary.queries.len(), 1);
+        }
     }
 }

@@ -650,8 +650,10 @@ impl Runtime {
         turn.allow_extended_fallbacks = id == crate::web_search::registry::default_provider()
             && preferences.direct_search_notice_version
                 >= crate::web_search::DIRECT_SEARCH_NOTICE_VERSION;
+        turn.prefer_parallel = id == crate::web_search::registry::default_provider()
+            && request.web_search_parallel_once;
         turn.allow_parallel = id == crate::web_search::registry::default_provider()
-            && preferences.direct_search_parallel;
+            && (turn.prefer_parallel || preferences.direct_search_parallel);
         let provider = match self.web_search.configured_provider(&id).await {
             Ok(provider) => Some(provider),
             Err(error) => {
@@ -696,9 +698,12 @@ impl Runtime {
                 let results = turn
                     .search(&self.web_search, provider.as_ref(), query, emit)
                     .await?;
-                let pages = turn
-                    .read_top_results(&self.web_search, provider.as_ref(), emit)
-                    .await?;
+                let pages = if turn.summary.lookups.is_empty() {
+                    turn.read_top_results(&self.web_search, provider.as_ref(), emit)
+                        .await?
+                } else {
+                    String::new()
+                };
                 let last = body["messages"]
                     .as_array_mut()
                     .unwrap()

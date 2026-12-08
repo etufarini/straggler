@@ -137,6 +137,7 @@ fn request(id: Uuid, content: &str) -> ChatRequest {
         image_ids: Vec::new(),
         web_search_query: None,
         web_search_provider: None,
+        web_search_parallel_once: false,
         file_tools: None,
         temporary_id: None,
         conversation_id: None,

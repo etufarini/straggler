@@ -294,10 +294,10 @@ test('Direct search reports each engine and recovers after explicit Parallel opt
   await expect(activity.getByText('No results', { exact: true })).toHaveCount(2);
   await expect(activity.getByText('No usable results', { exact: true })).toBeVisible();
   await expect(activity.getByText('Parallel', { exact: true })).toHaveCount(0);
-  await response.getByRole('button', { name: 'Set up Parallel fallback' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Web search');
   const parallel = page.getByRole('switch', { name: 'Use Parallel as a Direct search fallback' });
   await expect(parallel).toHaveAttribute('aria-checked', 'false');
-  await expect(parallel).toBeFocused();
   await parallel.click();
   await expect(parallel).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: 'Back to chat' }).click();
@@ -310,6 +310,31 @@ test('Direct search reports each engine and recovers after explicit Parallel opt
   const result = activity.locator('.web-search-engines li').filter({ hasText: 'Parallel' });
   await expect(result).toContainText('2 results');
   await expect(response.getByRole('region', { name: 'Sources', exact: true })).toBeVisible();
+});
+
+test('Parallel retry requires consent and only applies to the retried message', async ({
+  page,
+}) => {
+  await ready(page, 'web-direct-blocked');
+  await enable(page);
+  await send(page, 'Biblioteca consorziale Viterbo orari');
+  const activity = page.locator('.message.assistant').last().locator('.web-search-activity');
+  await expect(activity.locator('summary')).toContainText('No usable web sources');
+  const retry = page.getByRole('button', { name: 'Try with Parallel', exact: true });
+  const confirmation = page.getByRole('alertdialog', { name: 'Retry with Parallel?' });
+  await retry.click();
+  await expect(confirmation).toContainText('Search queries go to Parallel for this retry');
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await expect(activity.locator('summary')).toContainText('No usable web sources');
+  await retry.click();
+  await confirmation.getByRole('button', { name: 'Retry with Parallel', exact: true }).click();
+  await expect(activity.locator('summary')).toContainText('2 sources · 1 read');
+  await activity.locator('summary').click();
+  await expect(activity.getByText('Parallel', { exact: true })).toBeVisible();
+  await expect(activity.getByText('DuckDuckGo', { exact: true })).toHaveCount(0);
+  await enable(page);
+  await send(page, 'Biblioteca Viterbo ingresso');
+  await expect(activity.locator('summary')).toContainText('No usable web sources');
 });
 
 test('new Direct search destinations require acknowledgement and appear in the response', async ({

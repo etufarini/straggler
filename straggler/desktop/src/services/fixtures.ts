@@ -967,6 +967,7 @@ export function createFixture(scenario: Scenario) {
           webSearch?: boolean;
           webSearchQuery?: string;
           webSearchProvider?: string;
+          webSearchParallelOnce?: boolean;
           fileTools?: FileToolAccess;
           conversationId?: string;
           temporaryId?: string;

@@ -295,6 +295,15 @@ Direct search and Tavily share the native public-page reader and turn-level
 citation budget. The native search turn adds the local calendar date to the
 model request.
 
+The Direct turn budgets search and page-reading time together. It reads a
+bounded set of public pages concurrently and can query Parallel for the same
+search if the first DuckDuckGo pages fail or have weak term overlap. The
+overlap check triggers retrieval and leaves the assessment of individual
+claims and dates to the model. Tests simulate blocked engines, unreadable
+and unrelated pages, cooldown, an exhausted deadline and a rate-limited
+fallback. The browser fixture checks that a confirmed one-time Parallel
+retry does not change the default provider or persist consent.
+
 `providers/tavily.rs` owns the Tavily API, billing details and country mapping:
 [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search),
 [Extract](https://docs.tavily.com/documentation/api-reference/endpoint/extract),

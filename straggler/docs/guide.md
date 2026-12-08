@@ -1125,7 +1125,10 @@ Choose a service in **Settings → Web search**:
   independent websites and can have limited coverage of recent information.
   If they also have no usable results, Straggler tries Wikipedia's public
   search endpoint for encyclopedic background and labels it accordingly.
-  Straggler reads public pages directly.
+  Straggler tries to read up to two promising public pages from the first
+  general search. When DuckDuckGo's pages are inaccessible or the available
+  text has weak relevance to the query, enabled Parallel search can add
+  sources in the same turn. Sources already found stay available for citations.
 - **Tavily** uses your API key. Choose **Save and verify** before selecting it.
   The key stays in the system keychain. Failed verification keeps the previous
   key, and removing the key preserves the sources in saved chats. Existing
@@ -1137,10 +1140,16 @@ by the model can include details from the conversation. Web search is unavailabl
 in chats with linked files. If a service fails and the other is available,
 the latest response offers a retry. Confirming it replaces that response and
 uses the other service for the retry only.
+When Direct search finds no usable sources and Parallel is disabled,
+**Try with Parallel** asks permission to use Parallel for that retry.
+It leaves the saved fallback setting unchanged.
 
 The default limit is three searches per message, adjustable from one to five.
 Identical searches can be cached in memory for 15 minutes. Direct searches
 with no sources can be retried immediately, subject to engine cooldowns.
+Direct search can spend up to 20 seconds on network work per message,
+including page reads. It counts a query and its provider fallbacks as one
+search and skips duplicate queries within a message.
 The native page reader
 only opens public HTTP(S) pages from search results and applies time and size
 limits. With Tavily, a model-requested page read can send the URL to Tavily
@@ -1150,14 +1159,14 @@ Supported backends start with `--jinja` when advertised. Straggler uses the
 active template's advertised tool capabilities. When Web search is on, the
 model receives the desktop's local date to resolve terms such as “tomorrow.”
 Models with tool support can
-search again and open relevant sources. With unknown or absent support,
-Straggler searches once with the submitted text and tries to read up to two
-results directly, then passes the available excerpts and page text to the
-model. A failed search displays a notice and the response can continue.
+search again for a missing fact and open relevant sources. With unknown or
+absent support, Straggler searches with the submitted text and supplies the
+available excerpts and page text to the model. A failed search displays a
+notice and the response can continue.
 
 Straggler executes a model-requested web tool only after it finishes generating
 the call. An interrupted tool call keeps the partial answer. The chat
-summarizes search activity and the number of sources. Expand it to see each
+summarizes search activity, sources found, and pages read. Expand it to see each
 query, the outcome of each Direct search engine, and which pages were read.
 A blocked engine remains visible in the details when a fallback succeeds.
 Numbered citations resolve to sources in the message. The latest

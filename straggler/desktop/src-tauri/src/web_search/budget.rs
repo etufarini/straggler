@@ -5,6 +5,15 @@ use std::{
 };
 
 const CACHE_TTL: Duration = Duration::from_secs(15 * 60);
+const DIRECT_NETWORK_TIME: Duration = Duration::from_secs(20);
+
+pub(super) fn normalized_query(query: &str) -> String {
+    query
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
 #[derive(Default)]
 pub struct Budget {
     cache: HashMap<(ProviderId, SearchRequest), (Instant, SearchResponse)>,
@@ -15,12 +24,8 @@ pub struct Budget {
 impl Budget {
     fn key(provider: &ProviderId, request: &SearchRequest) -> (ProviderId, SearchRequest) {
         let mut request = request.clone();
-        request.query = request
-            .query
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase();
+        request.query = normalized_query(&request.query);
+        request.deadline = None;
         request.include_domains.sort();
         request.include_domains.dedup();
         request.exclude_domains.sort();
@@ -105,6 +110,7 @@ pub struct TurnBudget {
     searches: u8,
     limit: u8,
     fetches: u8,
+    network_remaining: Duration,
 }
 impl TurnBudget {
     pub fn new(limit: u8) -> Self {
@@ -112,6 +118,7 @@ impl TurnBudget {
             searches: 0,
             limit: limit.clamp(1, 5),
             fetches: 0,
+            network_remaining: DIRECT_NETWORK_TIME,
         }
     }
     pub fn search(&mut self) -> bool {
@@ -127,6 +134,19 @@ impl TurnBudget {
         }
         self.fetches += 1;
         true
+    }
+
+    pub fn fetch_automatically(&mut self) -> bool {
+        // Keep one of the five page reads available for a specific model-requested source.
+        self.fetches < 4 && self.fetch()
+    }
+
+    pub fn deadline(&self, started: Instant) -> Instant {
+        started + self.network_remaining
+    }
+
+    pub fn spend_network_time(&mut self, elapsed: Duration) {
+        self.network_remaining = self.network_remaining.saturating_sub(elapsed);
     }
 }
 #[cfg(test)]

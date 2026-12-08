@@ -357,10 +357,12 @@ export function useConversation(
       compacted,
       triedCompacting,
       retrySearchProvider,
+      parallelOnce,
     }: {
       compacted?: CompactedDraft;
       triedCompacting?: boolean;
       retrySearchProvider?: string;
+      parallelOnce?: boolean;
     } = {},
   ) {
     const text = (submittedText ?? input).trim();
@@ -703,6 +705,7 @@ export function useConversation(
                 webSearchProvider: useWebSearch
                   ? (retrySearchProvider ?? searchProvider)
                   : undefined,
+                webSearchParallelOnce: useWebSearch && parallelOnce ? true : undefined,
                 fileTools: fileToolAccess,
                 conversationId: temporaryRef.current ? undefined : current.id,
                 temporaryId: temporaryRef.current ?? undefined,
@@ -1251,11 +1254,19 @@ export function useConversation(
     setEditor({ messageId: message.id, text: message.content });
   }
 
-  async function regenerate(messageId: string, text?: string, retrySearchProvider?: string) {
+  async function regenerate(
+    messageId: string,
+    text?: string,
+    retrySearchProvider?: string,
+    parallelOnce?: boolean,
+  ) {
     const original = chatRef.current;
     const value =
       text === undefined ? original : replaceMessage(original, messageId, text, Date.now());
-    const pending = send(regenerationHistory(value, messageId), undefined, { retrySearchProvider });
+    const pending = send(regenerationHistory(value, messageId), undefined, {
+      retrySearchProvider,
+      parallelOnce,
+    });
     sendPromise.current = pending;
     await pending;
   }

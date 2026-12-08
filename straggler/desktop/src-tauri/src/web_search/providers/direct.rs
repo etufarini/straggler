@@ -1,5 +1,5 @@
 use crate::{
-    web_search::{fetch_local, provider::SearchProvider, types::*},
+    web_search::{fetch_local, provider::SearchProvider, tools::search_terms, types::*},
     Result as AppResult,
 };
 use async_trait::async_trait;
@@ -80,19 +80,26 @@ impl Direct {
             Err(_) => return Err(SearchOutcome::Unavailable),
             Ok(false) => {}
         }
-        let response = if engine == SearchEngine::Parallel {
-            // The handshake and search share one deadline, regardless of the number of HTTP requests.
-            tokio::time::timeout(
-                PARALLEL_TIMEOUT,
-                super::parallel::search(&self.client, request),
-            )
-            .await
-            .unwrap_or(Err(SearchError::Timeout))
+        let engine_timeout = if engine == SearchEngine::Parallel {
+            PARALLEL_TIMEOUT
         } else {
-            tokio::time::timeout(TIMEOUT, self.lookup(engine, request))
-                .await
-                .unwrap_or(Err(SearchError::Timeout))
+            TIMEOUT
         };
+        let timeout = request.deadline.map_or(engine_timeout, |deadline| {
+            engine_timeout.min(deadline.saturating_duration_since(Instant::now()))
+        });
+        if timeout.is_zero() {
+            return Err(SearchOutcome::BudgetExpired);
+        }
+        let response = tokio::time::timeout(timeout, async {
+            if engine == SearchEngine::Parallel {
+                super::parallel::search(&self.client, request).await
+            } else {
+                self.lookup(engine, request).await
+            }
+        })
+        .await
+        .unwrap_or(Err(SearchError::Timeout));
         let outcome = match response {
             Ok(hits) => return Ok(hits),
             Err(SearchError::DuckDuckGoBlocked) => {
@@ -275,8 +282,19 @@ where
     use SearchEngine::{DuckDuckGo, Parallel, SearchMySite, Wiby, Wikipedia};
     let limit = request.max_results as usize;
     let mut route = SearchRoute::default();
+    if request.direct_route != DirectRoute::Standard {
+        if request.allow_parallel {
+            route.record(Parallel, lookup(Parallel).await, limit, None);
+        }
+        if request.direct_route == DirectRoute::ParallelOnly || !route.hits.is_empty() {
+            return route;
+        }
+    }
     route.record(DuckDuckGo, lookup(DuckDuckGo).await, limit, None);
-    if route.hits.is_empty() && request.allow_parallel {
+    if route.hits.is_empty()
+        && request.allow_parallel
+        && request.direct_route == DirectRoute::Standard
+    {
         route.record(Parallel, lookup(Parallel).await, limit, None);
     }
     if !route.hits.is_empty() {
@@ -403,13 +421,6 @@ impl SearchEngine {
             Err(SearchError::ProviderUnavailable)
         }
     }
-}
-
-fn search_terms(text: &str) -> HashSet<String> {
-    text.split(|character: char| !character.is_alphanumeric())
-        .filter(|word| word.chars().count() >= 4)
-        .map(str::to_lowercase)
-        .collect()
 }
 
 fn relevant_fallback(engine: SearchEngine, terms: &HashSet<String>, hit: &SearchHit) -> bool {
@@ -574,6 +585,48 @@ mod tests {
                 .unwrap_err(),
             SearchOutcome::CoolingDown
         );
+    }
+
+    #[tokio::test]
+    async fn an_expired_deadline_does_not_contact_an_engine() {
+        let provider = Direct::new().unwrap();
+        let request = SearchRequest {
+            deadline: Some(Instant::now()),
+            ..Default::default()
+        };
+        assert_eq!(
+            provider
+                .attempt(SearchEngine::DuckDuckGo, &request)
+                .await
+                .unwrap_err(),
+            SearchOutcome::BudgetExpired
+        );
+    }
+
+    #[tokio::test]
+    async fn a_one_time_parallel_retry_starts_with_parallel_and_requires_consent() {
+        use std::future::ready;
+        let mut request = SearchRequest {
+            allow_parallel: true,
+            direct_route: DirectRoute::ParallelFirst,
+            ..Default::default()
+        };
+        let route = search_engines(&request, |engine| {
+            assert_eq!(engine, SearchEngine::Parallel);
+            ready(Ok(vec![test_hit("https://example.org/")]))
+        })
+        .await;
+        assert_eq!(route.engines, vec![SearchEngine::Parallel]);
+        request.allow_parallel = false;
+        request.direct_route = DirectRoute::ParallelOnly;
+        let route = search_engines(
+            &request,
+            |_| -> std::future::Ready<Result<Vec<SearchHit>, SearchOutcome>> {
+                panic!("The one-time route must still require consent");
+            },
+        )
+        .await;
+        assert!(route.attempts.is_empty());
     }
 
     fn test_hit(url: &str) -> SearchHit {
