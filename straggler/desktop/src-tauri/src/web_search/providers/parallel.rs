@@ -1,5 +1,5 @@
 use super::{
-    engine_http::{add_hit, public_result_url},
+    engine_http::{add_hit, join_excerpts, public_result_url},
     mcp_http,
 };
 use crate::web_search::types::*;
@@ -71,14 +71,7 @@ fn results(mut result: Value, limit: usize) -> Result<Vec<SearchHit>, SearchErro
             .as_str()
             .filter(|title| !title.trim().is_empty())
             .unwrap_or_else(|| url.host_str().unwrap_or_default());
-        let snippet: String = item["excerpts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .flat_map(|excerpt| excerpt.chars().chain(std::iter::once(' ')))
-            .take(600)
-            .collect();
+        let snippet = join_excerpts(&item["excerpts"]);
         let index = hits.len();
         add_hit(&mut hits, &mut seen, Some(url.clone()), title, &snippet);
         if let Some(hit) = hits.get_mut(index) {
@@ -105,12 +98,9 @@ fn results(mut result: Value, limit: usize) -> Result<Vec<SearchHit>, SearchErro
 
 #[cfg(test)]
 mod tests {
+    use super::super::engine_http::read_fixture_request;
     use super::*;
-    use std::{
-        io::{BufRead, BufReader, Read, Write},
-        net::TcpListener,
-        time::Duration,
-    };
+    use std::{io::Write, net::TcpListener, time::Duration};
 
     #[tokio::test]
     async fn anonymous_search_sends_only_the_query_and_handles_sse() {
@@ -146,35 +136,13 @@ mod tests {
                 ),
             ] {
                 let (mut socket, _) = listener.accept().unwrap();
-                socket
-                    .set_read_timeout(Some(Duration::from_secs(3)))
-                    .unwrap();
-                let mut reader = BufReader::new(&mut socket);
-                let mut headers_in = String::new();
-                loop {
-                    let mut line = String::new();
-                    assert!(reader.read_line(&mut line).unwrap() > 0);
-                    if line == "\r\n" {
-                        break;
-                    }
-                    headers_in.push_str(&line.to_ascii_lowercase());
-                }
+                let (headers_in, value) = read_fixture_request(&mut socket);
                 assert!(headers_in.starts_with("post /mcp http/1.1"));
                 assert!(!headers_in.contains("authorization:"));
                 if method != "initialize" {
                     assert!(headers_in.contains("mcp-session-id: fixture-session"));
                     assert!(headers_in.contains("mcp-protocol-version: 2025-06-18"));
                 }
-                let content_length = headers_in
-                    .lines()
-                    .find_map(|line| {
-                        line.strip_prefix("content-length: ")
-                            .and_then(|length| length.parse().ok())
-                    })
-                    .unwrap();
-                let mut payload = vec![0; content_length];
-                reader.read_exact(&mut payload).unwrap();
-                let value: Value = serde_json::from_slice(&payload).unwrap();
                 assert_eq!(value["method"], method);
                 if method == "tools/call" {
                     assert_eq!(

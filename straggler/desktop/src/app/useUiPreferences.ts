@@ -11,7 +11,7 @@ export function useUiPreferences() {
   });
   const [preferenceError, setPreferenceError] = useState('');
   const [preferencesReady, setPreferencesReady] = useState(!isTauri());
-  const current = useRef(preferences);
+  const saved = useRef(preferences);
   const queue = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     let disposed = false;
@@ -19,7 +19,7 @@ export function useUiPreferences() {
       void invoke<UiPreferences>('preferences_read')
         .then((value) => {
           if (!disposed) {
-            current.current = value;
+            saved.current = value;
             setPreferences(value);
           }
         })
@@ -35,19 +35,36 @@ export function useUiPreferences() {
     };
   }, []);
 
-  const changePreferences = useCallback((patch: Partial<UiPreferences>) => {
-    const next = { ...current.current, ...patch };
-    current.current = next;
-    setPreferences(next);
-    if (!isTauri()) return;
-    const pending = queue.current
-      .catch(() => {})
-      .then(() => invoke('preferences_save', { preferences: next }));
-    queue.current = pending;
-    void pending
-      .then(() => setPreferenceError(''))
-      .catch((error) => setPreferenceError(errorDetail(error).message));
-  }, []);
+  const changePreferences = useCallback(
+    (patch: Partial<UiPreferences>, display: 'optimistic' | 'after-save' = 'optimistic') => {
+      const desktop = isTauri();
+      if (!desktop || display === 'optimistic') {
+        setPreferences((visible) => ({ ...visible, ...patch }));
+      }
+      if (!desktop) return Promise.resolve();
+
+      const pending = queue.current
+        .catch(() => {})
+        .then(async () => {
+          // A later save must not silently carry forward a rejected preference.
+          const next = { ...saved.current, ...patch };
+          try {
+            await invoke('preferences_save', { preferences: next });
+            saved.current = next;
+            setPreferenceError('');
+          } catch (error) {
+            setPreferenceError(errorDetail(error).message);
+            throw error;
+          } finally {
+            if (queue.current === pending) setPreferences(saved.current);
+          }
+        });
+      queue.current = pending;
+      void pending.catch(() => {});
+      return pending;
+    },
+    [],
+  );
   return {
     preferences,
     preferencesReady,

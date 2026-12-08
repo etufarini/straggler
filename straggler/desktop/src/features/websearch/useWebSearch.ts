@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke, isTauri, listen } from '../../services/desktop';
 import { errorDetail } from '../../domain/errors';
 import type { UiPreferences } from '../../domain/types';
+import { DIRECT_SEARCH_NOTICE_VERSION } from '../../domain/webSearch';
 import type { WebQuota, WebSearchStatus } from '../../domain/webSearch';
 
 export function useWebSearch(
   preferences: UiPreferences,
-  onPreferences: (patch: Partial<UiPreferences>) => void | Promise<void>,
+  onPreferences: (patch: Partial<UiPreferences>) => Promise<void>,
   onKeyChanged: () => void,
 ) {
   const [status, setStatus] = useState<WebSearchStatus | null>(null);
@@ -22,6 +23,22 @@ export function useWebSearch(
       setError(errorDetail(failure).message);
     }
   }, []);
+  async function acknowledge(provider: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await onPreferences(
+        provider === 'direct'
+          ? { directSearchNoticeVersion: DIRECT_SEARCH_NOTICE_VERSION }
+          : { webSearchNoticeSeen: true },
+      );
+    } catch (failure) {
+      setError(errorDetail(failure).message);
+      throw failure;
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -92,6 +109,7 @@ export function useWebSearch(
     error,
     engineError,
     busy,
+    acknowledge,
     refresh,
     saveKey,
     saveDirectEngines,

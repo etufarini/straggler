@@ -83,10 +83,7 @@ export function useWorkspace() {
   const closeAction = useRef<() => void>(() => {});
   const native = isTauri();
   const ui = useUiPreferences();
-  const cloud = useCloudModels(ui.preferences, (patch) => {
-    ui.changePreferences(patch);
-    return ui.preferenceSaveQueue.current;
-  });
+  const cloud = useCloudModels(ui.preferences, ui.changePreferences);
   const localServerDetails = useServerDetails(server);
   const serverDetails = cloud.active?.model.details ?? localServerDetails;
   const contextSize =
@@ -115,11 +112,8 @@ export function useWorkspace() {
   );
   const webSearch = useWebSearch(
     ui.preferences,
-    (patch) => {
-      ui.changePreferences(patch);
-      return ui.preferenceSaveQueue.current;
-    },
-    () => conversation.setWebSearchOn(false),
+    (patch) => ui.changePreferences(patch, 'after-save'),
+    conversation.disableWebSearch,
   );
   const currentProject = projects.projects.find(
     (project) => project.id === conversation.chat.projectId,
@@ -688,7 +682,7 @@ export function useWorkspace() {
     webSearch,
     webSearchOn: conversation.webSearchOn,
     enableWebSearch: conversation.enableWebSearch,
-    setWebSearchOn: conversation.setWebSearchOn,
+    disableWebSearch: conversation.disableWebSearch,
     fileTools: conversation.fileTools,
     fileToolUnavailable: conversation.fileToolUnavailable,
     fileToolContextWarning: conversation.fileToolContextWarning,

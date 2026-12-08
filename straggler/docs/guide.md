@@ -1136,8 +1136,9 @@ Choose a service in **Settings → Web search**:
   key, and removing the key preserves the sources in saved chats. Existing
   Tavily users with saved keys keep their service selection on upgrade.
 
-The first-use notice identifies where Straggler sends queries. Optional search
-engines are enabled individually in Settings. A query generated
+The first-use notice identifies where Straggler sends queries. If saving the
+acknowledgement fails, web search stays off and the notice offers another try.
+Optional search engines are enabled individually in Settings. A query generated
 by the model can include details from the conversation. Web search is unavailable
 in chats with linked files. If a service fails and the other is available,
 the latest response offers a retry. Confirming it replaces that response and

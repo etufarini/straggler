@@ -4,7 +4,7 @@ import Popover from '../../components/Popover';
 import type { WorkspaceController } from '../../app/useWorkspace';
 
 export default function WebSearchMenu({ controller }: { controller: WorkspaceController }) {
-  const { webSearch: search, webSearchOn: on, setWebSearchOn: setOn } = controller;
+  const { webSearch: search, webSearchOn: on, disableWebSearch } = controller;
   const { status, provider, preferences, maxSearches } = search;
   const available = !!status?.available;
   const direct = provider?.id === 'direct';
@@ -41,7 +41,7 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
       onTrigger={() => {
         if (!available) return true;
         if (on) {
-          setOn(false);
+          disableWebSearch();
           return false;
         }
         if (!noticeSeen) return true;
@@ -76,19 +76,22 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
               Queries can include details from the conversation. Up to {maxSearches} searches,{' '}
               {provider?.searchCostDescription}. Turns off after you send.
             </p>
+            {search.error && <p role="status">{search.error}</p>}
             <div className="row-actions">
               <button type="button" onClick={close}>
                 Not now
               </button>
               <button
                 type="button"
+                disabled={search.busy || !provider}
                 onClick={async () => {
-                  await search.onPreferences(
-                    direct
-                      ? { directSearchNoticeVersion: DIRECT_SEARCH_NOTICE_VERSION }
-                      : { webSearchNoticeSeen: true },
-                  );
-                  if (provider) controller.enableWebSearch(provider.id);
+                  if (!provider) return;
+                  try {
+                    await search.acknowledge(provider.id);
+                  } catch {
+                    return;
+                  }
+                  controller.enableWebSearch(provider.id);
                   close();
                 }}
               >

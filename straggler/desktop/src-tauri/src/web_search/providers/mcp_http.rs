@@ -1,4 +1,4 @@
-use super::engine_http::{check_status, network_error, MAX_RESPONSE_BYTES};
+use super::engine_http::{check_status, media_type, network_error, read_body, MAX_RESPONSE_BYTES};
 use crate::{stream::Decoder, web_search::types::SearchError};
 use futures_util::StreamExt;
 use reqwest::{header, Client, Response};
@@ -64,17 +64,12 @@ pub(super) async fn call(
 
 async fn rpc_result(response: Response, id: u64) -> Result<Value, SearchError> {
     check_status(&response)?;
-    let kind = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(';').next());
-    if !matches!(kind, Some("application/json" | "text/event-stream")) {
-        return Err(SearchError::InvalidResponse);
+    if media_type(&response) != Some("text/event-stream") {
+        let body = read_body(response, "application/json").await?;
+        let message = serde_json::from_slice(&body).map_err(|_| SearchError::InvalidResponse)?;
+        return matching_result(message, id).ok_or(SearchError::InvalidResponse)?;
     }
-    let event_stream = kind == Some("text/event-stream");
     let mut decoder = Decoder::default();
-    let mut body = Vec::new();
     let mut total = 0;
     let mut stream = response.bytes_stream();
     while let Some(bytes) = stream.next().await {
@@ -83,23 +78,17 @@ async fn rpc_result(response: Response, id: u64) -> Result<Value, SearchError> {
         if total > MAX_RESPONSE_BYTES {
             return Err(SearchError::InvalidResponse);
         }
-        if event_stream {
-            let events = decoder
-                .push(&bytes)
-                .map_err(|_| SearchError::InvalidResponse)?;
-            for event in events {
-                let message =
-                    serde_json::from_str(&event).map_err(|_| SearchError::InvalidResponse)?;
-                if let Some(result) = matching_result(message, id) {
-                    return result;
-                }
+        for event in decoder
+            .push(&bytes)
+            .map_err(|_| SearchError::InvalidResponse)?
+        {
+            let message = serde_json::from_str(&event).map_err(|_| SearchError::InvalidResponse)?;
+            if let Some(result) = matching_result(message, id) {
+                return result;
             }
-        } else {
-            body.extend_from_slice(&bytes);
         }
     }
-    let message = serde_json::from_slice(&body).map_err(|_| SearchError::InvalidResponse)?;
-    matching_result(message, id).ok_or(SearchError::InvalidResponse)?
+    Err(SearchError::InvalidResponse)
 }
 
 pub(super) fn matching_result(mut message: Value, id: u64) -> Option<Result<Value, SearchError>> {
@@ -112,4 +101,45 @@ pub(super) fn matching_result(mut message: Value, id: u64) -> Option<Result<Valu
     } else {
         Ok(result)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::engine_http::read_fixture_request;
+    use super::*;
+    use std::{io::Write, net::TcpListener, time::Duration};
+
+    #[tokio::test]
+    async fn rejects_wrong_media_type_and_oversized_json() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}/mcp", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            read_fixture_request(&mut socket);
+            let body = r#"{"jsonrpc":"2.0","id":1,"result":{}}"#;
+            write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            drop(socket);
+            let (mut socket, _) = listener.accept().unwrap();
+            read_fixture_request(&mut socket);
+            write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", MAX_RESPONSE_BYTES + 1).unwrap();
+        });
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(3))
+            .build()
+            .unwrap();
+        for _ in 0..2 {
+            let response = client
+                .post(&endpoint)
+                .json(&json!({}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(
+                rpc_result(response, 1).await,
+                Err(SearchError::InvalidResponse)
+            );
+        }
+        server.join().unwrap();
+    }
 }

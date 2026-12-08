@@ -411,3 +411,45 @@ test('Wikipedia-only results are identified as background', async ({ page }) => 
   await activity.locator('summary').click();
   await expect(activity).toContainText('Current information could not be verified.');
 });
+
+test('a failed consent save keeps search off and requires another acknowledgement', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    let rejectConsent = true;
+    Storage.prototype.setItem = function (key, value) {
+      if (
+        rejectConsent &&
+        key === 'straggler-fixture-ui-preferences' &&
+        JSON.parse(value).directSearchNoticeVersion
+      ) {
+        rejectConsent = false;
+        throw new Error('Could not save search consent.');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await ready(page, 'web-direct-expanded');
+  await chip(page).click();
+  const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
+  await notice.getByRole('button', { name: 'Got it' }).click();
+  await expect(notice.getByRole('status')).toHaveText('Could not save search consent.');
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await notice.getByRole('button', { name: 'Not now' }).click();
+
+  await page.getByRole('button', { name: 'Collapse assistant panel' }).click();
+  const savedPreferences = () =>
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem('straggler-fixture-ui-preferences') || '{}'),
+    );
+  await expect.poll(savedPreferences).toMatchObject({ presenceExpanded: false });
+  expect(await savedPreferences()).not.toHaveProperty('directSearchNoticeVersion');
+
+  await chip(page).click();
+  await expect(notice).toBeVisible();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await notice.getByRole('button', { name: 'Got it' }).click();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(await savedPreferences()).toHaveProperty('directSearchNoticeVersion', 2);
+});

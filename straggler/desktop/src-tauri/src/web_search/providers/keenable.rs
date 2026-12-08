@@ -71,12 +71,9 @@ fn results(data: &Value, limit: usize) -> Result<Vec<SearchHit>, SearchError> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::engine_http::read_fixture_request;
     use super::*;
-    use std::{
-        io::{BufRead, BufReader, Read, Write},
-        net::TcpListener,
-        time::Duration,
-    };
+    use std::{io::Write, net::TcpListener, time::Duration};
 
     #[tokio::test]
     async fn anonymous_search_sends_only_query_and_limit_and_reports_retry_after() {
@@ -84,33 +81,13 @@ mod tests {
         let endpoint = format!("http://{}/v1/search/public", listener.local_addr().unwrap());
         let server = std::thread::spawn(move || {
             let (mut socket, _) = listener.accept().unwrap();
-            socket
-                .set_read_timeout(Some(Duration::from_secs(3)))
-                .unwrap();
-            let mut reader = BufReader::new(&mut socket);
-            let mut headers = String::new();
-            loop {
-                let mut line = String::new();
-                assert!(reader.read_line(&mut line).unwrap() > 0);
-                if line == "\r\n" {
-                    break;
-                }
-                headers.push_str(&line.to_ascii_lowercase());
-            }
+            let (headers, payload) = read_fixture_request(&mut socket);
             assert!(headers.starts_with("post /v1/search/public http/1.1"));
             assert!(headers.contains("x-keenable-title: straggler"));
             assert!(!headers.contains("x-api-key:"));
             assert!(!headers.contains("authorization:"));
-            let length = headers
-                .lines()
-                .find_map(|line| line.strip_prefix("content-length: "))
-                .unwrap()
-                .parse()
-                .unwrap();
-            let mut payload = vec![0; length];
-            reader.read_exact(&mut payload).unwrap();
             assert_eq!(
-                serde_json::from_slice::<Value>(&payload).unwrap(),
+                payload,
                 json!({
                     "query": "public example",
                     "max_results": 3,

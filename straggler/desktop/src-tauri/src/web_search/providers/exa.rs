@@ -1,5 +1,5 @@
 use super::{
-    engine_http::{add_hit, public_result_url},
+    engine_http::{add_hit, join_excerpts, public_result_url},
     mcp_http,
 };
 use crate::web_search::types::*;
@@ -41,14 +41,7 @@ fn results(result: &Value, limit: usize) -> Result<Vec<SearchHit>, SearchError> 
     let mut seen = HashSet::new();
     if let Some(items) = result["structuredContent"]["results"].as_array() {
         for item in items {
-            let snippet: String = item["highlights"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .flat_map(|text| text.chars().chain(std::iter::once(' ')))
-                .take(600)
-                .collect();
+            let snippet = join_excerpts(&item["highlights"]);
             add_result(
                 &mut hits,
                 &mut seen,

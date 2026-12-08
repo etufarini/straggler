@@ -1,21 +1,27 @@
 use crate::web_search::{fetch_local, types::*};
 use futures_util::StreamExt;
 use reqwest::{header, Response, StatusCode};
+use serde_json::Value;
 use std::{collections::HashSet, time::SystemTime};
 use url::Url;
 
 pub(super) const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
+pub(super) fn media_type(response: &Response) -> Option<&str> {
+    response
+        .headers()
+        .get(header::CONTENT_TYPE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .next()
+}
+
 pub(super) async fn read_body(
     response: Response,
     content_type: &str,
 ) -> Result<Vec<u8>, SearchError> {
-    let matches_type = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.split(';').next() == Some(content_type));
-    if !matches_type
+    if media_type(&response) != Some(content_type)
         || response
             .content_length()
             .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
@@ -32,6 +38,17 @@ pub(super) async fn read_body(
         bytes.extend_from_slice(&chunk);
     }
     Ok(bytes)
+}
+
+pub(super) fn join_excerpts(excerpts: &Value) -> String {
+    excerpts
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .flat_map(|text| text.chars().chain(std::iter::once(' ')))
+        .take(600)
+        .collect()
 }
 
 pub(super) fn public_result_url(mut url: Url) -> Option<Url> {
@@ -101,4 +118,35 @@ pub(super) fn check_status(response: &reqwest::Response) -> Result<(), SearchErr
             })
         });
     Err(SearchError::RateLimited { retry_after_s })
+}
+
+#[cfg(test)]
+pub(super) fn read_fixture_request(socket: &mut std::net::TcpStream) -> (String, Value) {
+    use std::{
+        io::{BufRead, BufReader, Read},
+        time::Duration,
+    };
+
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut reader = BufReader::new(socket);
+    let mut headers = String::new();
+    loop {
+        let mut line = String::new();
+        assert!(reader.read_line(&mut line).unwrap() > 0);
+        if line == "\r\n" {
+            break;
+        }
+        headers.push_str(&line.to_ascii_lowercase());
+    }
+    let length = headers
+        .lines()
+        .find_map(|line| line.strip_prefix("content-length: "))
+        .expect("fixture expects a JSON request with a content length")
+        .parse()
+        .unwrap();
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).unwrap();
+    (headers, serde_json::from_slice(&body).unwrap())
 }

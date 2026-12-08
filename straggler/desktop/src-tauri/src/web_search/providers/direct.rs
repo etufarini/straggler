@@ -407,9 +407,18 @@ impl SearchEngine {
         let mut hits = Vec::new();
         let mut seen = HashSet::new();
         match self {
-            Self::DuckDuckGo => {
-                for result in doc.select(".result:not(.result--ad)").iter() {
-                    let link = result.select_single("a.result__a");
+            Self::DuckDuckGo | Self::SearchMySite => {
+                let (results, link_selector, snippet_selector) = if self == Self::DuckDuckGo {
+                    (
+                        ".result:not(.result--ad)",
+                        "a.result__a",
+                        ".result__snippet",
+                    )
+                } else {
+                    (".search-result", "a.result-title", "#result-hightlight")
+                };
+                for result in doc.select(results).iter() {
+                    let link = result.select_single(link_selector);
                     let Some(href) = link.attr("href") else {
                         continue;
                     };
@@ -418,25 +427,7 @@ impl SearchEngine {
                         &mut seen,
                         result_url(self, endpoint, &href),
                         &link.text(),
-                        &result.select_single(".result__snippet").text(),
-                    );
-                    if hits.len() == limit {
-                        break;
-                    }
-                }
-            }
-            Self::SearchMySite => {
-                for result in doc.select(".search-result").iter() {
-                    let link = result.select_single("a.result-title");
-                    let Some(href) = link.attr("href") else {
-                        continue;
-                    };
-                    add_hit(
-                        &mut hits,
-                        &mut seen,
-                        result_url(self, endpoint, &href),
-                        &link.text(),
-                        &result.select_single("#result-hightlight").text(),
+                        &result.select_single(snippet_selector).text(),
                     );
                     if hits.len() == limit {
                         break;

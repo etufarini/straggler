@@ -1,4 +1,4 @@
-import { DIRECT_SEARCH_NOTICE_VERSION, webSearchDisclosure } from '../../domain/webSearch';
+import { webSearchDisclosure } from '../../domain/webSearch';
 import ChatSummary from './ChatSummary';
 import CloudNotice from '../cloud/CloudNotice';
 import { Paperclip } from 'lucide-react';
@@ -381,15 +381,12 @@ export default function ChatPanel({
                                 actionLabel: `Retry with ${provider.name}`,
                                 action: async () => {
                                   if (provider.id === 'direct' && !provider.parallelOnce) {
-                                    await controller.webSearch.onPreferences({
-                                      directSearchNoticeVersion: DIRECT_SEARCH_NOTICE_VERSION,
-                                    });
+                                    await controller.webSearch.acknowledge(provider.id);
                                   }
                                   await regenerate(
                                     chat.messages[index - 1].id,
                                     undefined,
-                                    provider.id,
-                                    provider.parallelOnce,
+                                    provider,
                                   );
                                 },
                               })
