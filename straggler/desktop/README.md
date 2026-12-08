@@ -225,7 +225,7 @@ and clears the slot and RAM caches by stopping its temporary chat server.
 `cache_prompt: false` alone does not disable the global RAM cache. Tests need no
 model or real inference.
 
-Model-option fixtures advertise `--jinja`, `--chat-template-file`,
+Model-option fixtures advertise `--jinja`, `--chat-template-file`, `--shard`,
 `--spec-type none,draft-mtp,draft-dspark` and `--spec-draft-model FNAME`. The contracts are
 pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/arg.cpp)
 and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/docs/speculative.md).
@@ -233,7 +233,9 @@ Discovery reads methods within the advertised `--spec-type` help block,
 including wrapped lists and methods that follow `--spec-type=` directly.
 Tests verify explicit template selection, sidecar suggestions without automatic
 loading, native override precedence (including empty values), MTP and DSpark modes, file
-errors, profile compatibility and supervised-child arguments. Browser fixtures
+errors, profile compatibility and supervised-child arguments. The Engram test
+uses GGUF headers to exercise selection, missing-shard discovery and CSV path
+encoding with the `--ple` alias. Browser fixtures
 return the same nullable path as the native picker: cancel changes no settings.
 Native window checks exercise applied options against local files and the fake
 server. The fake server repeats a reasoning effort after another level to verify

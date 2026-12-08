@@ -68,19 +68,17 @@ export function useSettings({
   const change = (key: keyof Values, value: string) => {
     setDraft(key === 'model' ? settingsForModel(draft, value) : { ...draft, [key]: value });
     if (key === 'model' && draft.model !== value) {
-      setMessage('Chat template and speculative decoding reset for the selected model.');
+      setMessage('Model-specific files and speculative decoding reset for the selected model.');
     }
   };
 
-  async function chooseModelFile(kind: 'template' | 'mtp' | 'dspark') {
+  async function chooseModelFile(kind: 'engram' | 'template' | 'mtp' | 'dspark') {
     await run(async () => {
       const path = await invoke<string | null>('choose_model_file', { kind });
       if (path === null) return;
-      setDraft(
-        kind === 'template'
-          ? { ...draft, chat_template_file: path }
-          : { ...draft, mtp: kind === 'dspark' ? 'dspark' : 'file', mtp_file: path },
-      );
+      if (kind === 'engram') change('engram_file', path);
+      else if (kind === 'template') change('chat_template_file', path);
+      else setDraft({ ...draft, mtp: kind === 'dspark' ? 'dspark' : 'file', mtp_file: path });
     });
   }
   const fieldError = (key: keyof Values) =>

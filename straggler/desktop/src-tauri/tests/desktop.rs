@@ -268,6 +268,121 @@ async fn supervised_launch_uses_saved_template_and_speculative_choices() {
         .contains("chat_template.jinja"));
 }
 
+fn engram_gguf(tensor_name: &str) -> Vec<u8> {
+    let mut gguf = b"GGUF".to_vec();
+    gguf.extend(3u32.to_le_bytes());
+    gguf.extend(1u64.to_le_bytes()); // One tensor
+    gguf.extend(0u64.to_le_bytes()); // No metadata entries
+    gguf.extend((tensor_name.len() as u64).to_le_bytes());
+    gguf.extend(tensor_name.as_bytes());
+    gguf.extend(2u32.to_le_bytes()); // Dimensions
+    gguf.extend(1u64.to_le_bytes());
+    gguf.extend(1u64.to_le_bytes());
+    gguf.extend(0u32.to_le_bytes()); // F32
+    gguf.extend(0u64.to_le_bytes()); // Offset
+    gguf
+}
+
+#[tokio::test]
+async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
+    use straggler_desktop::configuration::model_files::ModelFileKind;
+
+    let mut fixture = Fixture::new();
+    // Exercise the alternate spelling when the backend advertises only --ple.
+    fixture
+        .environment
+        .variables
+        .insert("TEST_SHARD_FLAG".into(), "--ple".into());
+    let runtime = fixture.runtime();
+    let split = PathBuf::from(&fixture.model).with_file_name("split-00001-of-00002.gguf");
+    let metadata_key = b"qwen4exp.embedding_length_per_layer_input";
+    let mut header = b"GGUF".to_vec();
+    header.extend(3u32.to_le_bytes());
+    header.extend(0u64.to_le_bytes());
+    header.extend(1u64.to_le_bytes());
+    header.extend((metadata_key.len() as u64).to_le_bytes());
+    header.extend(metadata_key);
+    header.extend(4u32.to_le_bytes()); // GGUF uint32
+    header.extend(128u32.to_le_bytes());
+    fs::write(&split, header).unwrap();
+
+    let engram = fixture._directory.path().join("Engram, \"Q4\".gguf_file");
+    let standalone = split.with_file_name("standalone.gguf");
+    let table = engram_gguf("per_layer_token_embd.weight");
+    fs::write(&standalone, &table).unwrap();
+    let config = runtime.inspect().unwrap();
+    assert_eq!(config.capabilities["engramFile"], true);
+    assert_eq!(config.settings.model, fixture.model);
+    assert_eq!(config.models.len(), 2);
+    assert!(config
+        .models
+        .iter()
+        .any(|model| model.path == split.to_str().unwrap() && model.missing_shard));
+
+    fixture.model = split.to_str().unwrap().into();
+    let error = runtime.start(fixture.model.clone()).unwrap_err();
+    assert!(error.contains("One GGUF part is missing"));
+    assert!(!fixture._directory.path().join("launch.json").exists());
+
+    for rejected in [b"GGUF".to_vec(), engram_gguf("token_embd.weight")] {
+        fs::write(&engram, rejected).unwrap();
+        assert!(runtime
+            .select_model_file(ModelFileKind::Engram, &engram)
+            .unwrap_err()
+            .contains("only the Engram"));
+    }
+    fs::write(&engram, table).unwrap();
+    let chosen = runtime
+        .select_model_file(ModelFileKind::Engram, &engram)
+        .unwrap();
+    let mut settings = config.settings;
+    settings.select_model(fixture.model.clone());
+    settings.engram_file = chosen.clone();
+    settings.mtp = "model".into();
+    runtime.configure(settings.clone()).unwrap();
+    runtime
+        .workspace_action("save-profile", vec!["Qwen".into(), "new".into()], vec![])
+        .unwrap();
+    assert_eq!(runtime.preview_profile("Qwen").unwrap().engram_file, chosen);
+    fixture.ready(&runtime).await;
+    let launch: serde_json::Value =
+        serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
+            .unwrap();
+    assert_eq!(launch["shard"], serde_json::json!([chosen]));
+    assert_eq!(launch["spec_type"], "draft-mtp");
+
+    let mut changed = settings.clone();
+    changed.engram_file.clear();
+    assert!(runtime.configure(changed).unwrap().restart_required);
+    runtime.stop().unwrap();
+    runtime.configure(settings).unwrap();
+    fs::remove_file(engram).unwrap();
+    let error = runtime.start(fixture.model.clone()).unwrap_err();
+    assert!(error.contains("Cannot resolve the Engram file"));
+}
+
+#[test]
+fn backend_without_a_shard_option_rejects_a_configured_engram_file() {
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("TEST_SHARD_FLAG".into(), "".into());
+    let runtime = fixture.runtime();
+    let configuration = runtime.inspect().unwrap();
+    assert_eq!(configuration.capabilities["engramFile"], false);
+    let mut settings = configuration.settings;
+    let engram = fixture._directory.path().join("engram.gguf");
+    fs::write(&engram, engram_gguf("per_layer_token_embd.weight")).unwrap();
+    settings.engram_file = engram.to_str().unwrap().into();
+    runtime.configure(settings).unwrap();
+    assert!(runtime
+        .start(fixture.model.clone())
+        .unwrap_err()
+        .contains("does not advertise an Engram file option"));
+    assert!(!fixture._directory.path().join("launch.json").exists());
+}
+
 fn stored_files(root: &std::path::Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     let mut files = std::collections::BTreeMap::new();
     let mut pending = vec![root.to_owned()];

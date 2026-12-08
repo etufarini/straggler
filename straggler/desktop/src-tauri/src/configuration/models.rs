@@ -11,6 +11,7 @@ struct Metadata {
     operations: usize,
     big_endian: bool,
     projector: bool,
+    has_ple: bool,
 }
 
 impl Metadata {
@@ -78,9 +79,9 @@ impl Metadata {
             let value = self.number(size)?;
             let signed_positive =
                 !matches!(kind, 1 | 3 | 5 | 11) || value & (1 << (size * 8 - 1)) == 0;
-            return Some(
-                key == "split.no" && !matches!(kind, 6 | 12) && value > 0 && signed_positive,
-            );
+            let positive_integer = !matches!(kind, 6 | 12) && value > 0 && signed_positive;
+            self.has_ple |= positive_integer && key.ends_with(".embedding_length_per_layer_input");
+            return Some(key == "split.no" && positive_integer);
         }
         if kind == 8 {
             let value = self.string(key == "general.type")?;
@@ -105,10 +106,35 @@ impl Metadata {
         }
         Some(false)
     }
+
+    fn ple_tensor(&mut self) -> Option<()> {
+        if self.string(true)? != "per_layer_token_embd.weight" {
+            return None;
+        }
+        let dimensions = self.number(4)?;
+        if !(1..=4).contains(&dimensions) {
+            return None;
+        }
+        for _ in 0..dimensions {
+            if self.number(8)? == 0 {
+                return None;
+            }
+        }
+        self.number(4)?; // Tensor type
+        self.number(8)?; // Tensor offset
+        Some(())
+    }
 }
 
-fn component(path: &Path) -> Option<(bool, bool)> {
-    let file = File::open(path).ok()?;
+#[derive(Default)]
+struct Gguf {
+    excluded: bool,
+    projector: bool,
+    has_ple: bool,
+    ple_only: bool,
+}
+
+fn inspect_gguf(file: File) -> Option<Gguf> {
     let limit = file.metadata().ok()?.len().min(32 * 1024 * 1024);
     let mut metadata = Metadata {
         file,
@@ -116,6 +142,7 @@ fn component(path: &Path) -> Option<(bool, bool)> {
         operations: 0,
         big_endian: false,
         projector: false,
+        has_ple: false,
     };
     if metadata.read(4)? != b"GGUF" {
         return None;
@@ -132,7 +159,7 @@ fn component(path: &Path) -> Option<(bool, bool)> {
     if !matches!(version, 2 | 3) {
         return None;
     }
-    metadata.number(8)?;
+    let tensors = metadata.number(8)?;
     let count = metadata.number(8)?;
     if count > 100_000 {
         return None;
@@ -143,7 +170,17 @@ fn component(path: &Path) -> Option<(bool, bool)> {
         let kind = metadata.number(4)?;
         excluded |= metadata.value(kind, &key)?;
     }
-    Some((excluded, metadata.projector))
+    let ple_only = tensors == 1 && metadata.ple_tensor().is_some();
+    Some(Gguf {
+        excluded: excluded || ple_only,
+        projector: metadata.projector,
+        has_ple: metadata.has_ple,
+        ple_only,
+    })
+}
+
+pub(super) fn is_engram(file: File) -> bool {
+    inspect_gguf(file).is_some_and(|metadata| metadata.ple_only)
 }
 
 pub fn discover(root: &Path) -> Result<Vec<Model>> {
@@ -156,7 +193,7 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
         let entries = fs::read_dir(&directory).map_err(|error| {
             format!("Cannot read models folder {}: {error}", directory.display())
         })?;
-        for entry in entries {
+        'entries: for entry in entries {
             let entry = entry.map_err(|error| error.to_string())?;
             let kind = entry.file_type().map_err(|error| error.to_string())?;
             if kind.is_dir() {
@@ -175,42 +212,43 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
             {
                 continue;
             }
-            if let Some((prefix, part, total)) = split_file_name(&name) {
-                if part != 1
-                    || !(1..=total).all(|part| {
-                        directory
-                            .join(format!("{prefix}-{part:05}-of-{total:05}.gguf"))
-                            .is_file()
-                    })
-                {
-                    continue;
-                }
+            let split = split_file_name(&name);
+            if split.is_some_and(|(_, part, _)| part != 1) {
+                continue;
             }
-            // Inspection failures retain a possibly supported model; tensors are never read.
-            if component(&path).is_some_and(|(excluded, _)| excluded) {
+            // Inspection failures retain a possibly supported model. Tensor data is never read.
+            let metadata = File::open(&path)
+                .ok()
+                .and_then(inspect_gguf)
+                .unwrap_or_default();
+            if metadata.excluded {
                 continue;
             }
             let Some(value) = path.to_str() else {
                 continue;
             };
-            let size_bytes = if let Some((prefix, _, total)) = split_file_name(&name) {
-                (1..=total).try_fold(0u64, |sum, part| {
-                    sum.checked_add(
-                        fs::metadata(
-                            directory.join(format!("{prefix}-{part:05}-of-{total:05}.gguf")),
-                        )
-                        .ok()?
-                        .len(),
-                    )
-                })
-            } else {
-                fs::metadata(&path).ok().map(|metadata| metadata.len())
-            };
+            let mut size_bytes = fs::metadata(&path).ok().map(|file| file.len());
+            let mut missing_shard = false;
+            if let Some((prefix, _, total)) = split {
+                for part in 2..=total {
+                    let shard = directory.join(format!("{prefix}-{part:05}-of-{total:05}.gguf"));
+                    if let Some(file) = fs::metadata(shard).ok().filter(|file| file.is_file()) {
+                        size_bytes = size_bytes.and_then(|size| size.checked_add(file.len()));
+                    } else if metadata.has_ple && !missing_shard {
+                        // llama.cpp can replace one missing shard if it held only the PLE table.
+                        missing_shard = true;
+                        size_bytes = None;
+                    } else {
+                        continue 'entries;
+                    }
+                }
+            }
             models.push(Model {
                 size_bytes,
                 path: value.into(),
                 template: super::templates::candidate(&path),
                 projector: projector_candidate(&path),
+                missing_shard,
                 label: path
                     .strip_prefix(root)
                     .unwrap_or(&path)
@@ -245,7 +283,10 @@ pub fn projector_candidate(model: &Path) -> Option<String> {
             && path
                 .extension()
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("gguf"))
-            && component(&path).is_some_and(|(_, projector)| projector)
+            && File::open(&path)
+                .ok()
+                .and_then(inspect_gguf)
+                .is_some_and(|metadata| metadata.projector)
         {
             candidates.push(path);
         }

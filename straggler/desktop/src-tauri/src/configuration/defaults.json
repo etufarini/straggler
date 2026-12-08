@@ -4,6 +4,7 @@
   "chat_reasoning_effort": "auto",
   "chat_auto_compact": "off",
   "model": "",
+  "engram_file": "",
   "chat_template_file": "",
   "mtp": "off",
   "mtp_file": "",

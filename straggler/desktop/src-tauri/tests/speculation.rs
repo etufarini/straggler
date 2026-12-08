@@ -152,6 +152,7 @@ fn speculative_modes_are_detected_in_the_spec_type_option() {
 fn profiles_preserve_options_and_model_changes_reset_only_model_specific_fields() {
     let settings = Settings {
         model: "/main.gguf".into(),
+        engram_file: "/engram.gguf_file".into(),
         chat_template_file: "/custom.jinja".into(),
         mtp: "file".into(),
         mtp_file: "/draft.gguf".into(),
@@ -169,8 +170,19 @@ fn profiles_preserve_options_and_model_changes_reset_only_model_specific_fields(
         ..Settings::default()
     };
     assert_eq!(loaded, expected);
+    assert!(Settings::from_profile("model=/main.gguf")
+        .unwrap()
+        .engram_file
+        .is_empty());
+    let mut legacy_json = serde_json::to_value(&settings).unwrap();
+    legacy_json.as_object_mut().unwrap().remove("engram_file");
+    assert!(serde_json::from_value::<Settings>(legacy_json)
+        .unwrap()
+        .engram_file
+        .is_empty());
     for data in [
         "model=/main.gguf\nmtp=unknown",
+        "model=/main.gguf\nengram_file=relative.gguf",
         "model=/main.gguf\nchat_template_file=relative.jinja",
         "model=/main.gguf\nmtp_file=relative.gguf",
     ] {

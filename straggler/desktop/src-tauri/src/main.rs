@@ -179,7 +179,7 @@ async fn choose_model_file(
         app.dialog()
             .file()
             .set_title(kind.title())
-            .add_filter("Model file", &[kind.extension()])
+            .add_filter("Model file", kind.extensions())
             .add_filter("All files", &["*"])
             .blocking_pick_file()
             .map(|selected| {

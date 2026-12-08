@@ -5,6 +5,7 @@ use std::{fs::File, io::Read, path::Path};
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ModelFileKind {
+    Engram,
     Template,
     Mtp,
     Dspark,
@@ -13,21 +14,30 @@ pub enum ModelFileKind {
 impl ModelFileKind {
     pub fn title(self) -> &'static str {
         match self {
+            Self::Engram => "Choose Engram file",
             Self::Template => "Choose chat template",
             Self::Mtp => "Choose MTP file",
             Self::Dspark => "Choose DSpark draft file",
         }
     }
 
-    pub fn extension(self) -> &'static str {
+    pub fn extensions(self) -> &'static [&'static str] {
         match self {
-            Self::Template => "jinja",
-            Self::Mtp | Self::Dspark => "gguf",
+            Self::Engram => &["gguf", "gguf_file"],
+            Self::Template => &["jinja"],
+            Self::Mtp | Self::Dspark => &["gguf"],
         }
     }
 
     pub fn validate(self, path: &Path) -> Result<()> {
         match self {
+            Self::Engram => {
+                let file = readable(path, "Engram file")?;
+                if !super::models::is_engram(file) {
+                    return Err("Choose a GGUF containing only the Engram embedding table.".into());
+                }
+                Ok(())
+            }
             Self::Template => super::templates::validate(path),
             Self::Mtp => validate_draft(path, "MTP file"),
             Self::Dspark => validate_draft(path, "DSpark draft file"),

@@ -1,6 +1,7 @@
 import ChangedSetting from './ChangedSetting';
 import SettingsField from '../../components/SettingsField';
 import TemplateSettings from './TemplateSettings';
+import EngramSettings from './EngramSettings';
 import type { SettingsController } from './useSettings';
 import FieldError from '../../components/FieldError';
 import Select from '../../components/Select';
@@ -38,7 +39,10 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
             ...(draft.model && !config.models.some((model) => model.path === draft.model)
               ? [{ value: draft.model, label: fileName(draft.model) }]
               : []),
-            ...config.models.map((model) => ({ value: model.path, label: model.label })),
+            ...config.models.map((model) => ({
+              value: model.path,
+              label: model.missingShard ? `${model.label} · missing GGUF part` : model.label,
+            })),
           ]}
         />
         <ChangedSetting field="model" />
@@ -54,6 +58,7 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           </div>
         </div>
       )}
+      <EngramSettings controller={controller} />
       <TemplateSettings controller={controller} />
       <SettingsField
         field="chat_reasoning_effort"

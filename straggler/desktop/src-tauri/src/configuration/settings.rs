@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 pub const PROFILE_FIELDS: &[&str] = &[
     "model",
+    "engram_file",
     "chat_template_file",
     "mtp",
     "mtp_file",
@@ -183,6 +184,7 @@ impl Settings {
                     | "chat_reasoning_effort"
                     | "chat_auto_compact"
                     | "model"
+                    | "engram_file"
             ) {
                 continue;
             }
@@ -222,6 +224,7 @@ impl Settings {
             }
         }
         let checks = [
+            ("engram_file", self.engram_file.is_empty() || std::path::Path::new(&self.engram_file).is_absolute(), "Choose an Engram file with an absolute path."),
             ("chat_template_file", self.chat_template_file.is_empty() || std::path::Path::new(&self.chat_template_file).is_absolute(), "Choose a chat template with an absolute path."),
             ("mtp", matches!(self.mtp.as_str(), "off" | "model" | "file" | "dspark"), "Choose Off, Use model's MTP, Use external MTP file, or DSpark draft file."),
             ("mtp_file", self.mtp_file.is_empty() || std::path::Path::new(&self.mtp_file).is_absolute(), "Choose a draft model file with an absolute path."),

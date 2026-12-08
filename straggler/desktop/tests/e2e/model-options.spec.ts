@@ -107,12 +107,57 @@ for (const { mode, kind, label } of [
   });
 }
 
-test('changing the model clears its template and speculative decoding choices', async ({
+test('Engram picker preserves the draft on cancel and errors, and profiles restore the choice', async ({
   page,
 }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  const engram = page.getByRole('combobox', { name: 'Engram table', exact: true });
+  await expect(engram).toHaveText('Use model’s table');
+  await page.evaluate(() =>
+    localStorage.setItem('straggler-fixture-engram-choice', '/fixture/engram/alternate.gguf_file'),
+  );
+  await selectValue(engram, 'alternate');
+  await expect(engram).toHaveText('Use alternative file…');
+  const file = page.getByText('alternate.gguf_file', { exact: true });
+  await file.click();
+  await expect(
+    page.getByText('/fixture/engram/alternate.gguf_file', { exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('straggler-fixture-engram-choice', 'cancel'));
+  await page.getByRole('button', { name: 'Change Engram file…', exact: true }).click();
+  await expect(file).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('straggler-fixture-engram-choice', 'error'));
+  await page.getByRole('button', { name: 'Change Engram file…', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Cannot read the selected model file.');
+  await expect(file).toBeVisible();
+  await manageConfigurations(page);
+  await page.getByRole('textbox', { name: 'New configuration name', exact: true }).fill('Engram');
+  await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
+  await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
+  await settingsSection(page, 'Model settings');
+  await selectValue(engram, 'default');
+  await expect(file).toHaveCount(0);
+  await manageConfigurations(page);
+  await loadSelectedConfiguration(page);
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Load configuration', exact: true })
+    .click();
+  await expect(engram).toHaveText('Use alternative file…');
+  await expect(file).toBeVisible();
+});
+
+test('changing the model clears its sidecar files and speculative decoding choices', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=normal');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Model settings');
+  const engram = page.getByRole('combobox', { name: 'Engram table', exact: true });
+  await selectValue(engram, 'alternate');
+  await expect(page.getByText('engram.gguf', { exact: true })).toBeVisible();
   await selectValue(page.getByRole('combobox', { name: 'Chat template', exact: true }), 'custom');
   await settingsSection(page, 'Model settings');
   await selectValue(
@@ -124,8 +169,10 @@ test('changing the model clears its template and speculative decoding choices', 
   await expect(page.getByRole('combobox', { name: 'Chat template', exact: true })).toHaveText(
     'Default',
   );
+  await expect(engram).toHaveText('Use model’s table');
+  await expect(page.getByText('engram.gguf', { exact: true })).toHaveCount(0);
   await expect(
-    page.getByText('Chat template and speculative decoding reset for the selected model.'),
+    page.getByText('Model-specific files and speculative decoding reset for the selected model.'),
   ).toBeVisible();
   await settingsSection(page, 'Model settings');
   await expect(
@@ -143,6 +190,7 @@ test('unsupported options and native overrides explain why activation is unavail
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toHaveCount(0);
   await expect(
     page.getByText('This backend does not advertise custom chat template support.'),
   ).toBeVisible();
@@ -167,12 +215,17 @@ test('unsupported options and native overrides explain why activation is unavail
   );
   await page.keyboard.press('Escape');
   await page.evaluate(() => {
+    localStorage.setItem('straggler-fixture-engram-override', 'true');
     localStorage.setItem('straggler-fixture-template-override', 'LLAMA_ARG_CHAT_TEMPLATE');
     localStorage.setItem('straggler-fixture-mtp-override', 'LLAMA_ARG_SPEC_TYPE');
   });
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toBeDisabled();
+  await expect(
+    page.getByText('Native environment overrides this setting: LLAMA_ARG_SHARD.'),
+  ).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Chat template', exact: true })).toBeDisabled();
   await expect(
     page.getByText('Native environment overrides this setting: LLAMA_ARG_CHAT_TEMPLATE.'),

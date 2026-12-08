@@ -1,6 +1,7 @@
 use super::{
     capabilities,
     environment::Environment,
+    model_files::ModelFileKind,
     models, settings, speculation,
     storage::{executable, readable_model, server_path, Paths, Store},
     templates, version,
@@ -19,6 +20,12 @@ use std::{
         Mutex,
     },
 };
+
+fn engram_flag(help: &str) -> Option<&'static str> {
+    ["--shard", "--ple"]
+        .into_iter()
+        .find(|flag| capabilities::supports(help, flag))
+}
 
 #[derive(Default)]
 struct Discovery {
@@ -107,7 +114,8 @@ impl NativeConfiguration {
         };
         if settings.model.is_empty() {
             settings.model = discovered_models
-                .first()
+                .iter()
+                .find(|model| !model.missing_shard)
                 .map(|model| model.path.clone())
                 .unwrap_or_default();
         }
@@ -242,6 +250,9 @@ impl NativeConfiguration {
             profiles: self.store.profiles()?,
             capabilities: {
                 let mut capabilities = capabilities::summary(&discovery.help, &discovery.devices);
+                capabilities["engramFile"] = json!(engram_flag(&discovery.help).is_some());
+                capabilities["engramOverride"] =
+                    json!(self.store.environment.value("LLAMA_ARG_SHARD").is_some());
                 capabilities["chatTemplateFile"] = json!(
                     capabilities::supports(&discovery.help, "--jinja")
                         && capabilities::supports(&discovery.help, "--chat-template-file")
@@ -298,6 +309,40 @@ impl NativeConfiguration {
                 .then_some(discovery.devices.as_slice()),
             &self.store.environment,
         )?;
+        if !settings.engram_file.is_empty()
+            && self.store.environment.value("LLAMA_ARG_SHARD").is_none()
+        {
+            let flag = engram_flag(&discovery.help).ok_or_else(|| {
+                settings::field_error("engram_file", "This llama-server does not advertise an Engram file option. Clear the selection or choose a supported build.")
+            })?;
+            let path = Path::new(&settings.engram_file)
+                .canonicalize()
+                .map_err(|error| {
+                    settings::field_error(
+                        "engram_file",
+                        &format!("Cannot resolve the Engram file: {error}"),
+                    )
+                })?;
+            if !self.model_access.permits(&path) {
+                return Err(settings::field_error(
+                    "engram_file",
+                    "Choose the Engram file again in Settings to grant access before launching.",
+                ));
+            }
+            ModelFileKind::Engram
+                .validate(&path)
+                .map_err(|error| settings::field_error("engram_file", &error))?;
+            let path = path.to_str().ok_or_else(|| {
+                settings::field_error("engram_file", "The Engram file path must be valid UTF-8.")
+            })?;
+            // llama.cpp parses a CSV list. Encode the selected path as a single field.
+            let argument = if path.contains([',', '"']) || path.trim_end() != path {
+                format!("\"{}\"", path.replace('"', "\"\""))
+            } else {
+                path.into()
+            };
+            args.extend([flag.into(), argument]);
+        }
         if let Some(template) = templates::launch_file(
             &settings.chat_template_file,
             &discovery.help,

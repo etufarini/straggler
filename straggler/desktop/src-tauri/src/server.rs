@@ -17,6 +17,18 @@ impl Runtime {
         let mut settings = config.settings;
         settings.select_model(model.clone());
         let settings = settings.validated()?;
+        if settings.engram_file.is_empty()
+            && config.capabilities["engramOverride"] != true
+            && config
+                .models
+                .iter()
+                .any(|entry| entry.path == model && entry.missing_shard)
+        {
+            return Err(crate::configuration::settings::field_error(
+                "engram_file",
+                "One GGUF part is missing. Restore it, or select an alternative Engram file if the missing part contains only the Engram table.",
+            ));
+        }
         let (executable, mut arguments) = self.native.launch(&paths, &settings)?;
         let temporary = self.temporary.lock().map_err(|e| e.to_string())?.is_some();
         if temporary {

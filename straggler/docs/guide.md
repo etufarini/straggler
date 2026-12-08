@@ -850,9 +850,9 @@ invalid selected file stops launch instead of silently using another template.
 Reasoning, effort and tool controls still use the loaded template's
 backend-reported capabilities.
 
-Template and speculative decoding selections are saved in configurations and participate in
+Template, Engram and speculative decoding selections are saved in configurations and participate in
 **Modified** and **Restart required**. Selecting a different model manually
-resets both to their defaults; loading a saved configuration restores the model
+resets these settings to their defaults; loading a saved configuration restores the model
 and its selections together, without launching. Stop and launch the server to
 apply changes. Editing a file's contents outside Straggler also requires a
 restart; content changes are not tracked by these indicators. Saved configurations
@@ -868,6 +868,20 @@ environment through unchanged.
 | Context size | **Auto** lets llama.cpp choose. **Model maximum** stores `0` and requests full model context, which may need more memory. A positive token count requests an explicit size. The active server’s capacity and any change for the next launch appear separately. |
 | Keys format / Values format | K/V cache formats default to `q4_0`. Choices come from the selected server's help. Quantized V may require Flash Attention; llama.cpp reports model/backend restrictions. |
 | Default effort for this model | Levels come from the loaded model’s chat template. The default is **Template default**. Apply changes saves this local default without requiring restart; a chat can override it from the message box. Cloud effort is chosen per chat. |
+
+#### Alternative Engram table
+
+For a model with a per-layer embedding table, such as Qwen4-35B-A3B, open
+**Model settings → Model → Engram table** and choose **Use alternative file…**.
+Select a compatible `.gguf` or `.gguf_file` that contains only the Engram table.
+Choose **Use model’s table** to return to the table distributed with the model.
+Canceling the picker keeps the current choice.
+
+The selector uses the backend’s advertised `--shard` or `--ple` option. An
+existing `LLAMA_ARG_SHARD` value takes precedence. If the original numbered
+GGUF part contained only the Engram table, it can be omitted when you choose a
+compatible replacement. llama.cpp checks that the remaining parts and the table
+match the model. The same configuration can enable speculative decoding.
 
 ### Chat defaults
 
@@ -1062,8 +1076,10 @@ picker; cancellation preserves the current folder. Flatpak uses FileChooser over
 D-Bus without an external helper fallback. A missing portal produces an error.
 
 Discovery searches the selected folder and two nested directory levels. Existing
-root-level GGUF files still work. Split models appear once, using the first part;
-all numbered parts must be present. Empty folders are valid.
+root-level GGUF files still work. Split models appear once, using the first part.
+A model with per-layer embedding metadata and one missing numbered part is
+marked in the list so you can select an [alternative Engram table](#alternative-engram-table)
+if that part held only the table. Empty folders are valid.
 
 In **llama.cpp**, **Choose external build…** opens the existing folder
 browser. Browse without saving, then accept with **Use this folder**. Hidden
@@ -1357,8 +1373,8 @@ Individual sampling controls use `STRAGGLER_TEMPERATURE`, `STRAGGLER_TOP_P`,
 `STRAGGLER_PRESENCE_PENALTY`, `STRAGGLER_FREQUENCY_PENALTY`, `STRAGGLER_SEED` and
 `STRAGGLER_MAX_TOKENS`, with corresponding legacy `LLAMA_*` aliases.
 
-Native `LLAMA_ARG_*` variables pass through unchanged. Template and speculative decoding native
-overrides disable their GUI controls as described above; other explicit GUI
+Native `LLAMA_ARG_*` variables pass through unchanged. Template, Engram and
+speculative decoding overrides disable their GUI controls as described above. Other explicit GUI
 launch arguments take precedence according to llama.cpp's parser. Requests can
 override server sampling defaults without changing another client's stored preferences.
 Explicit STRAGGLER_*, MIR_* and legacy LLAMA_* generation controls retain their

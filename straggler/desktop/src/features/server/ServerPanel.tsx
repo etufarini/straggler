@@ -230,6 +230,7 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                               {active && server.model === model.path ? 'In use · ' : ''}
                               {model.label}
                             </small>
+                            {model.missingShard && <small>Missing GGUF part</small>}
                             <MemoryBadge
                               bytes={model.sizeBytes}
                               memory={config?.memory}
