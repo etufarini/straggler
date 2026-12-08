@@ -162,22 +162,23 @@ async function resizeComposer(page: Page, width: number) {
   await page.evaluate(() => new Promise(requestAnimationFrame));
 }
 
-test('all four densities follow measured space with hysteresis and accessible active icons', async ({
+test('all four densities follow measured space with hysteresis and accessible active icons @smoke', async ({
   page,
 }) => {
   // Leave room for the forced full-density width alongside the desktop sidebars.
   await page.setViewportSize({ width: 1680, height: 820 });
   await prepare(page, 'on', true);
   const composer = page.locator('.composer');
-  const { fullWidth, compactWidth, iconWidth, fullWithHint } = await composer.evaluate(
+  const { fullWidth, compactWidth, iconWidth, fullWithHint, narrowLimit } = await composer.evaluate(
     async (form) => {
       await document.fonts.ready;
       const footer = form.querySelector('.composer-footer')!;
       const tools = form.querySelector('.composer-tools')!;
       const send = form.querySelector('.composer-send')!;
+      const formWidth = form.getBoundingClientRect().width;
       const style = getComputedStyle(footer);
       const overhead =
-        form.getBoundingClientRect().width -
+        formWidth -
         footer.clientWidth +
         parseFloat(style.paddingLeft) +
         parseFloat(style.paddingRight) +
@@ -196,12 +197,20 @@ test('all four densities follow measured space with hysteresis and accessible ac
       const fullWithHint = requiredWidth('full');
       form.setAttribute('data-density', original);
       form.setAttribute('data-narrow', originalNarrow);
-      return { fullWidth, compactWidth, iconWidth, fullWithHint };
+      // The hint hides at a client width of 900px. The test resizes the border box.
+      const narrowLimit = 900 + Math.round(formWidth - form.clientWidth);
+      return { fullWidth, compactWidth, iconWidth, fullWithHint, narrowLimit };
     },
   );
   // Widening the composer can reveal the keyboard hint and raise its minimum width.
   const widthWithRoomForFull = Math.max(fullWidth, fullWithHint) + 32;
-  const transitionWidth = fullWidth - 2;
+  const hysteresisProbe = 8;
+  const narrowTransitionWidth = fullWidth - 2;
+  // Measure the full-to-compact threshold with the hint in the same state at both probe widths.
+  const transitionWidth =
+    narrowTransitionWidth + hysteresisProbe <= narrowLimit
+      ? narrowTransitionWidth
+      : fullWithHint - 2;
   for (const [width, density] of [
     [widthWithRoomForFull, 'full'],
     [transitionWidth, 'compact'],
@@ -223,14 +232,9 @@ test('all four densities follow measured space with hysteresis and accessible ac
     .locator('.reasoning-compact-state');
   await expect(compactReasoning).toBeVisible();
   await expect(compactReasoning).toHaveText('On');
-  await composer.evaluate((form, width) => {
-    form.style.width = `${width}px`;
-  }, transitionWidth);
+  await resizeComposer(page, transitionWidth);
   await expect(composer).toHaveAttribute('data-density', 'compact');
-  await composer.evaluate((form, width) => {
-    form.style.width = `${width + 8}px`;
-  }, transitionWidth);
-  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await resizeComposer(page, transitionWidth + hysteresisProbe);
   await expect(composer).toHaveAttribute('data-density', 'compact');
   await resizeComposer(page, widthWithRoomForFull);
   await expect(composer).toHaveAttribute('data-density', 'full');
