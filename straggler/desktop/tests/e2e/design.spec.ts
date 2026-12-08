@@ -378,6 +378,36 @@ test('presence rail overlays narrow chat, remembers preference and keeps status 
   await expect(page.locator('.presence-stage')).toHaveAttribute('aria-hidden', 'true');
 });
 
+test('loading orb stays centered when the assistant panel is collapsed and reopened @smoke', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-model-loading', 'true'));
+  await page.goto('/?scenario=normal');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const orb = page.locator('.presence-stage .flat-orb');
+  await expect(orb).toHaveAttribute('data-state', 'loading');
+
+  await page.getByRole('button', { name: 'Collapse assistant panel' }).click();
+  await expect(orb).toHaveCSS('width', '48px');
+  await page.getByRole('button', { name: 'Expand assistant panel' }).click();
+  await expect(orb).toHaveCSS('width', '224px');
+
+  const ball = orb.locator('.fo-ball');
+  await expect(ball).toHaveCSS('animation-name', 'fo-breathe');
+  await expect(ball).toHaveCSS('animation-play-state', 'running');
+  // Check layout coordinates so centering cannot depend on the animated transform.
+  const { horizontalOffset, verticalOffset } = await ball.evaluate((element: HTMLElement) => {
+    const layer = element.offsetParent!;
+    return {
+      horizontalOffset: element.offsetLeft + element.offsetWidth / 2 - layer.clientWidth / 2,
+      verticalOffset: element.offsetTop + element.offsetHeight / 2 - layer.clientHeight * 0.44,
+    };
+  });
+  expect(Math.abs(horizontalOffset)).toBeLessThan(1);
+  expect(Math.abs(verticalOffset)).toBeLessThan(1);
+});
+
 test('reduced-motion presence holds a still and removes the renderer in Settings', async ({
   page,
 }) => {

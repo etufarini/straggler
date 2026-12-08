@@ -73,11 +73,12 @@
 
 /* Sphere: two pre-drawn hemispheres turning in opposite directions read as volume. */
 .fo-ball {
-  left: 50%;
-  top: 44%;
-  width: calc(var(--size) * 0.495);
-  height: calc(var(--size) * 0.495);
-  translate: -50% -50%;
+  --ball-size: 49.5%;
+  /* Keep the center in layout as the panel resizes during the scale animation. */
+  left: calc(50% - var(--ball-size) / 2);
+  top: calc(44% - var(--ball-size) / 2);
+  width: var(--ball-size);
+  height: var(--ball-size);
 }
 .fo-spin {
   inset: 0;
