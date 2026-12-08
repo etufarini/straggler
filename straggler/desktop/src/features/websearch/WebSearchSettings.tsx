@@ -6,7 +6,7 @@ import { ExternalLink } from 'lucide-react';
 import Feedback from '../../components/Feedback';
 import { openWebUrl } from '../../services/desktop';
 import { errorDetail } from '../../domain/errors';
-import { webSearchError } from '../../domain/webSearch';
+import { enabledDirectEngines, searchEngineName, webSearchError } from '../../domain/webSearch';
 import type { WebSearchController } from './useWebSearch';
 
 export default function WebSearchSettings({
@@ -49,6 +49,10 @@ export default function WebSearchSettings({
   const quota = status?.quota;
   const percentage = quota?.limit ? (quota.used / quota.limit) * 100 : 0;
   const error = controller.error || status?.error || status?.errorKind || linkError;
+  const catalog = status?.directEngines ?? [];
+  const engines = enabledDirectEngines(controller.preferences);
+  const [firstEngine, ...fallbacks] = engines;
+  const names = (id: string) => searchEngineName(id, catalog);
   return (
     <>
       <p className="field-help">
@@ -77,29 +81,68 @@ export default function WebSearchSettings({
       <p>
         {provider?.name ?? 'Loading service…'} <small>{provider?.planDescription}</small>
       </p>
-      {status?.providers.some((service) => service.id === 'direct') && (
-        <div className="setting-switch">
-          <div className="settings-note-group">
-            <label htmlFor="web-search-parallel">Use Parallel as a Direct search fallback</label>
-            <p id="web-search-parallel-help" className="field-help">
-              When DuckDuckGo can’t supply sources, Straggler sends the search query to Parallel. No
-              account or API key is required. Anonymous searches are rate limited.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="toggle-switch"
-            id="web-search-parallel"
-            role="switch"
-            aria-describedby="web-search-parallel-help"
-            aria-checked={!!controller.preferences.directSearchParallel}
-            onClick={() =>
-              void onPreferences({
-                directSearchParallel: !controller.preferences.directSearchParallel,
-              })
-            }
-          />
-        </div>
+      {catalog.some(({ configurable }) => configurable) && (
+        <section className="settings-note-group" aria-labelledby="direct-search-engines">
+          <h3 id="direct-search-engines" tabIndex={-1}>
+            Direct search engines
+          </h3>
+          <p className="field-help">
+            Enable the engines that can receive your search queries. No account or API key is
+            required. Anonymous searches can be rate limited.
+          </p>
+          {catalog
+            .filter(({ configurable }) => configurable)
+            .map(({ id, name }) => (
+              <div className="setting-switch" key={id}>
+                <label htmlFor={`web-search-engine-${id}`}>Use {name}</label>
+                <button
+                  type="button"
+                  className="toggle-switch"
+                  id={`web-search-engine-${id}`}
+                  role="switch"
+                  aria-checked={engines.includes(id)}
+                  disabled={busy}
+                  onClick={() =>
+                    void controller.saveDirectEngines(
+                      engines.includes(id)
+                        ? engines.filter((engine) => engine !== id)
+                        : [...engines, id],
+                    )
+                  }
+                />
+              </div>
+            ))}
+          {firstEngine ? (
+            <label className="setting-field">
+              <span>Search first with</span>
+              <Select
+                aria-label="Search first with"
+                value={firstEngine}
+                options={engines.map((id) => ({ value: id, label: names(id) }))}
+                disabled={busy || engines.length === 1}
+                onChange={(id) =>
+                  void controller.saveDirectEngines([
+                    id,
+                    ...engines.filter((engine) => engine !== id),
+                  ])
+                }
+              />
+              {fallbacks.length > 0 && (
+                <small>Then {fallbacks.map(names).join(', then ')} if needed.</small>
+              )}
+            </label>
+          ) : (
+            <p className="field-help">Direct search is limited to the independent sources below.</p>
+          )}
+          <p className="field-help">
+            Direct search can also try Wiby and Search My Site, then Wikipedia for background.
+          </p>
+          {controller.engineError && (
+            <Feedback title="Could not save search engines" severity="warning">
+              {controller.engineError}
+            </Feedback>
+          )}
+        </section>
       )}
       {keyService && (
         <section aria-label={`${keyService.name} connection`}>

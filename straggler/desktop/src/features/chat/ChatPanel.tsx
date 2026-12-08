@@ -368,6 +368,8 @@ export default function ChatPanel({
                         index === chat.messages.length - 1 &&
                         chat.messages[index - 1]?.role === 'user' &&
                         canSend &&
+                        !controller.webSearch.busy &&
+                        !controller.webSearch.engineError &&
                         !chat.localFiles &&
                         !controller.fileTools.folder?.read
                           ? (provider) =>
@@ -375,7 +377,7 @@ export default function ChatPanel({
                                 title: `Retry with ${provider.name}?`,
                                 text: provider.parallelOnce
                                   ? 'Search queries go to Parallel for this retry. This replaces the last response.'
-                                  : `${webSearchDisclosure(provider, controller.webSearch.preferences.directSearchParallel)} This replaces the last response.`,
+                                  : `${webSearchDisclosure(provider, controller.webSearch.preferences, controller.webSearch.status?.directEngines)} This replaces the last response.`,
                                 actionLabel: `Retry with ${provider.name}`,
                                 action: async () => {
                                   if (provider.id === 'direct' && !provider.parallelOnce) {

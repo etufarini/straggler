@@ -11,6 +11,7 @@ export function useWebSearch(
 ) {
   const [status, setStatus] = useState<WebSearchStatus | null>(null);
   const [error, setError] = useState('');
+  const [engineError, setEngineError] = useState('');
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async (remote = false) => {
     if (!isTauri()) return;
@@ -70,12 +71,30 @@ export function useWebSearch(
       setBusy(false);
     }
   }
+  async function saveDirectEngines(engines: string[]) {
+    // Drop any search armed with the previous recipients while saving the new set.
+    onKeyChanged();
+    setBusy(true);
+    setEngineError('');
+    try {
+      await onPreferences({
+        directSearchEngines: engines,
+        directSearchParallel: engines.includes('parallel'),
+      });
+    } catch (failure) {
+      setEngineError(errorDetail(failure).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return {
     status,
     error,
+    engineError,
     busy,
     refresh,
     saveKey,
+    saveDirectEngines,
     selectProvider,
     preferences,
     onPreferences,

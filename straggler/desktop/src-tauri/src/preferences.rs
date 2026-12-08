@@ -1,3 +1,4 @@
+use crate::web_search::{providers::direct, types::SearchEngine};
 use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::PathBuf, sync::Mutex};
@@ -17,6 +18,8 @@ pub struct UiPreferences {
     pub direct_search_notice_version: u8,
     #[serde(default, skip_serializing_if = "is_false")]
     pub direct_search_parallel: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_search_engines: Option<Vec<SearchEngine>>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub cloud_notice_seen: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -50,11 +53,36 @@ impl Default for UiPreferences {
             direct_search_notice_seen: false,
             direct_search_notice_version: 0,
             direct_search_parallel: false,
+            direct_search_engines: None,
             cloud_notice_seen: Default::default(),
             cloud_file_notice_seen: Default::default(),
             web_search_max_searches: 3,
             web_search_provider: crate::web_search::registry::tavily_provider(),
         }
+    }
+}
+
+impl UiPreferences {
+    pub(crate) fn direct_engines(&self, parallel_once: bool) -> Vec<SearchEngine> {
+        let mut engines = match &self.direct_search_engines {
+            Some(saved) => saved.clone(),
+            None if self.direct_search_parallel => {
+                vec![SearchEngine::DuckDuckGo, SearchEngine::Parallel]
+            }
+            None => vec![SearchEngine::DuckDuckGo],
+        };
+        if parallel_once {
+            engines.retain(|engine| *engine != SearchEngine::Parallel);
+            engines.insert(0, SearchEngine::Parallel);
+        }
+        engines
+    }
+
+    fn validate_direct_engines(&self) -> Result<()> {
+        if let Some(engines) = &self.direct_search_engines {
+            direct::validate_engines(engines)?;
+        }
+        Ok(())
     }
 }
 
@@ -74,8 +102,13 @@ impl Preferences {
     pub fn read(&self) -> Result<UiPreferences> {
         let _guard = self.writer.lock().map_err(|e| e.to_string())?;
         match fs::read(&self.path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|e| format!("Cannot read desktop preferences. The file was kept: {e}")),
+            Ok(bytes) => {
+                let preferences: UiPreferences = serde_json::from_slice(&bytes).map_err(|e| {
+                    format!("Cannot read desktop preferences. The file was kept: {e}")
+                })?;
+                preferences.validate_direct_engines()?;
+                Ok(preferences)
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 Ok(UiPreferences::default())
             }
@@ -84,6 +117,7 @@ impl Preferences {
     }
 
     pub fn save(&self, preferences: &UiPreferences) -> Result<()> {
+        preferences.validate_direct_engines()?;
         if !(1..=5).contains(&preferences.web_search_max_searches)
             || !crate::web_search::registry::providers()
                 .iter()
@@ -151,5 +185,43 @@ mod tests {
         let unavailable = Preferences::new(directory.path().join("missing"));
         assert!(unavailable.save(&selected).is_err());
         assert_eq!(fs::read(&preferences.path).unwrap(), b"{broken");
+    }
+
+    #[test]
+    fn direct_engines_keep_legacy_consent_and_validate_saved_order() {
+        use SearchEngine::{DuckDuckGo, Exa, Keenable, Parallel, Wikipedia};
+
+        let directory = tempfile::tempdir().unwrap();
+        let preferences = Preferences::new(directory.path().to_owned());
+        assert_eq!(
+            preferences.read().unwrap().direct_engines(false),
+            [DuckDuckGo]
+        );
+        fs::write(&preferences.path, br#"{"directSearchParallel":true}"#).unwrap();
+        let mut current = preferences.read().unwrap();
+        assert_eq!(current.direct_engines(false), [DuckDuckGo, Parallel]);
+
+        current.direct_search_engines = Some(vec![Keenable, Exa]);
+        preferences.save(&current).unwrap();
+        assert_eq!(
+            preferences.read().unwrap().direct_engines(false),
+            [Keenable, Exa]
+        );
+        assert_eq!(current.direct_engines(true), [Parallel, Keenable, Exa]);
+
+        for invalid in [vec![Exa, Exa], vec![Wikipedia]] {
+            current.direct_search_engines = Some(invalid);
+            assert!(preferences.save(&current).is_err());
+            assert_eq!(
+                preferences.read().unwrap().direct_engines(false),
+                [Keenable, Exa]
+            );
+        }
+        fs::write(
+            &preferences.path,
+            br#"{"directSearchEngines":["https://example.org"]}"#,
+        )
+        .unwrap();
+        assert!(preferences.read().is_err());
     }
 }

@@ -53,6 +53,7 @@ export const scenarios = [
   'web-direct-error',
   'web-direct-blocked',
   'web-direct-expanded',
+  'web-direct-engines',
   'web-direct-wikipedia',
   'web-no-key',
   'file-tools',

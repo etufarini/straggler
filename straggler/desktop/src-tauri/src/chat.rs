@@ -647,13 +647,12 @@ impl Runtime {
             return Err("Choose an available web search service.".into());
         }
         turn.summary.provider = Some(id.clone());
-        turn.allow_extended_fallbacks = id == crate::web_search::registry::default_provider()
-            && preferences.direct_search_notice_version
+        if id == crate::web_search::registry::default_provider() {
+            turn.allow_extended_fallbacks = preferences.direct_search_notice_version
                 >= crate::web_search::DIRECT_SEARCH_NOTICE_VERSION;
-        turn.prefer_parallel = id == crate::web_search::registry::default_provider()
-            && request.web_search_parallel_once;
-        turn.allow_parallel = id == crate::web_search::registry::default_provider()
-            && (turn.prefer_parallel || preferences.direct_search_parallel);
+            turn.direct_engines =
+                Some(preferences.direct_engines(request.web_search_parallel_once));
+        }
         let provider = match self.web_search.configured_provider(&id).await {
             Ok(provider) => Some(provider),
             Err(error) => {

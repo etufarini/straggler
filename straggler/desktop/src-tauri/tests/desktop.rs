@@ -1393,8 +1393,10 @@ impl straggler_desktop::web_search::provider::SearchProvider for CountingSearch 
     > {
         use straggler_desktop::web_search::types::*;
         self.calls.fetch_add(1, Ordering::SeqCst);
-        self.parallel_allowed
-            .store(request.allow_parallel, Ordering::SeqCst);
+        self.parallel_allowed.store(
+            request.direct_engines().contains(&SearchEngine::Parallel),
+            Ordering::SeqCst,
+        );
         if self.slow {
             tokio::time::sleep(Duration::from_secs(30)).await;
         }

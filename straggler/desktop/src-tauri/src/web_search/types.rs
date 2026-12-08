@@ -29,9 +29,10 @@ pub struct SearchRequest {
     pub include_domains: Vec<String>,
     pub exclude_domains: Vec<String>,
     pub allow_extended_fallbacks: bool,
-    pub allow_parallel: bool,
     #[serde(skip)]
-    pub(crate) direct_route: DirectRoute,
+    pub(crate) direct_engines: Option<Vec<SearchEngine>>,
+    #[serde(skip)]
+    pub(crate) attempted_engines: Vec<SearchEngine>,
     #[serde(skip)]
     pub(crate) deadline: Option<Instant>,
 }
@@ -45,8 +46,8 @@ impl Default for SearchRequest {
             include_domains: vec![],
             exclude_domains: vec![],
             allow_extended_fallbacks: false,
-            allow_parallel: false,
-            direct_route: DirectRoute::Standard,
+            direct_engines: None,
+            attempted_engines: vec![],
             deadline: None,
         }
     }
@@ -63,14 +64,12 @@ impl SearchRequest {
         }
         Ok(())
     }
-}
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub(crate) enum DirectRoute {
-    #[default]
-    Standard,
-    ParallelFirst,
-    ParallelOnly,
+    pub fn direct_engines(&self) -> &[SearchEngine] {
+        self.direct_engines
+            .as_deref()
+            .unwrap_or(&[SearchEngine::DuckDuckGo])
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -91,9 +90,19 @@ pub struct SearchResponse {
 pub enum SearchEngine {
     DuckDuckGo,
     Parallel,
+    Keenable,
+    Exa,
     Wiby,
     SearchMySite,
     Wikipedia,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineInfo {
+    pub id: SearchEngine,
+    pub name: &'static str,
+    pub configurable: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -115,6 +124,7 @@ pub enum SearchOutcome {
     Offline,
     Timeout,
     BudgetExpired,
+    InvalidResponse,
     Unavailable,
 }
 
@@ -199,6 +209,8 @@ pub enum SearchError {
     FetchFailed { url: Url },
     ProviderUnavailable,
     DuckDuckGoBlocked,
+    EngineBlocked,
+    InvalidResponse,
 }
 impl SearchError {
     pub fn kind(&self) -> &'static str {
@@ -213,6 +225,8 @@ impl SearchError {
             Self::FetchFailed { .. } => "fetch_failed",
             Self::ProviderUnavailable => "provider_unavailable",
             Self::DuckDuckGoBlocked => "duck_duck_go_blocked",
+            Self::EngineBlocked => "engine_blocked",
+            Self::InvalidResponse => "invalid_response",
         }
     }
 }

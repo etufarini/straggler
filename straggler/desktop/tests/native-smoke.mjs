@@ -442,6 +442,12 @@ try {
     assert.equal(initialSearch.saved, false);
     assert.equal(initialSearch.selected, 'direct');
     assert.equal(initialSearch.available, true);
+    for (const id of ['keenable', 'exa']) {
+      assert.equal(
+        initialSearch.directEngines.find((engine) => engine.id === id)?.configurable,
+        true,
+      );
+    }
     await evaluate('document.querySelector(".sidebar-bottom .nav-item").click()');
     await evaluate(
       'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Web search").click()',
@@ -450,6 +456,16 @@ try {
       () => evaluate(`!!document.querySelector('input[aria-label="Tavily API key"]')`),
       'web search settings',
     );
+    await evaluate('document.querySelector("#web-search-engine-exa").click()');
+    await until(async () => {
+      const preferences = await invokeNative('preferences_read');
+      return preferences.directSearchEngines?.includes('exa');
+    }, 'saved Exa opt-in');
+    await evaluate('document.querySelector("#web-search-engine-duck_duck_go").click()');
+    await until(async () => {
+      const preferences = await invokeNative('preferences_read');
+      return JSON.stringify(preferences.directSearchEngines) === '["exa"]';
+    }, 'saved Direct search order without DuckDuckGo');
     await fillField('input[aria-label="Tavily API key"]', 'native-search-secret');
     await evaluate(
       'Array.from(document.querySelectorAll(".settings-section button")).find(button => button.textContent === "Save and verify").click()',

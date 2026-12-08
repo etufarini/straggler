@@ -61,8 +61,7 @@ pub struct SearchTurn {
     budget: TurnBudget,
     remaining: usize,
     pub allow_extended_fallbacks: bool,
-    pub allow_parallel: bool,
-    pub prefer_parallel: bool,
+    pub(crate) direct_engines: Option<Vec<SearchEngine>>,
     page_limit: usize,
     page_terms: HashMap<u32, HashSet<String>>,
     failed: bool,
@@ -79,8 +78,7 @@ impl SearchTurn {
             budget: TurnBudget::new(limit),
             remaining,
             allow_extended_fallbacks: false,
-            allow_parallel: false,
-            prefer_parallel: false,
+            direct_engines: None,
             page_limit: (remaining / 4).min(6000),
             page_terms: HashMap::new(),
             failed: false,
@@ -166,12 +164,7 @@ impl SearchTurn {
         let request = SearchRequest {
             query: query.into(),
             allow_extended_fallbacks: self.allow_extended_fallbacks,
-            allow_parallel: self.allow_parallel,
-            direct_route: if self.prefer_parallel {
-                DirectRoute::ParallelFirst
-            } else {
-                DirectRoute::Standard
-            },
+            direct_engines: self.direct_engines.clone(),
             deadline: direct.then_some(deadline),
             ..Default::default()
         };
@@ -191,67 +184,68 @@ impl SearchTurn {
         mut request: SearchRequest,
         emit: &mut impl FnMut(Delta) -> Result<()>,
     ) -> Result<String> {
-        let (response, cached) = match service.search(provider, &request).await {
-            Ok(result) => result,
-            Err(error) => {
-                self.fail(&error, emit)?;
-                return Ok("Web search failed. Use any evidence already supplied and say which current facts could not be verified.".into());
-            }
-        };
-        let can_recover = request.allow_parallel
-            && response.engines == [SearchEngine::DuckDuckGo]
-            && response
-                .attempts
-                .iter()
-                .all(|attempt| attempt.engine != SearchEngine::Parallel);
-        let background_only = response.engines == [SearchEngine::Wikipedia];
-        let (mut text, sources) = self.record_search(response, cached, emit)?;
-        let Some(deadline) = request.deadline else {
-            return Ok(text);
-        };
-        if sources.is_empty() || background_only {
-            return Ok(text);
-        }
+        let page_deadline = request.deadline;
+        // Reserve time to read at least one group of pages, even if several
+        // engines time out before one returns results.
+        request.deadline =
+            page_deadline.and_then(|deadline| deadline.checked_sub(AUTOMATIC_PAGE_TIME));
         let terms = tools::search_terms(&request.query);
-        let (pages, supporting_text) = self
-            .read_candidates(service, provider, &sources, deadline, &terms, emit)
-            .await?;
-        text.push_str(&pages);
-        if can_recover && !supporting_text && Instant::now() < deadline {
-            request.direct_route = DirectRoute::ParallelOnly;
-            self.summary.active_query = Some(request.query.clone());
-            self.update(None, emit)?;
-            match service.search(provider, &request).await {
-                Ok((response, cached)) => {
-                    let (extra, sources) = self.record_search(response, cached, emit)?;
-                    if !sources.is_empty() {
-                        text.push_str("\n\nAdditional sources from Parallel:\n");
-                        text.push_str(&extra);
-                        let (pages, _) = self
-                            .read_candidates(service, provider, &sources, deadline, &terms, emit)
-                            .await?;
-                        text.push_str(&pages);
-                    }
-                }
-                Err(error) => {
+        let mut text = String::new();
+        loop {
+            let (response, cached) = match service.search(provider, &request).await {
+                Ok(result) => result,
+                Err(_) if !text.is_empty() => {
                     // A late fallback must preserve the evidence already collected.
                     self.summary.active_query = None;
-                    if let Some(lookup) = self.summary.lookups.last_mut() {
-                        lookup.attempts.push(SearchAttempt {
-                            engine: SearchEngine::Parallel,
-                            outcome: if error == SearchError::Timeout {
-                                SearchOutcome::BudgetExpired
-                            } else {
-                                SearchOutcome::Unavailable
-                            },
-                        });
-                        lookup.cached = false;
-                    }
                     self.update(None, emit)?;
+                    return Ok(text);
                 }
+                Err(error) => {
+                    self.fail(&error, emit)?;
+                    return Ok("Web search failed. Use any evidence already supplied and say which current facts could not be verified.".into());
+                }
+            };
+            let background_only = response.engines == [SearchEngine::Wikipedia];
+            let has_hits = !response.hits.is_empty();
+            request
+                .attempted_engines
+                .extend(response.attempts.iter().map(|attempt| attempt.engine));
+            let (results, sources) = self.record_search(response, cached, emit)?;
+            if text.is_empty() {
+                text = results;
+            } else if has_hits {
+                text.push_str("\n\nAdditional web sources:\n");
+                text.push_str(&results);
             }
+            let Some(deadline) = page_deadline else {
+                return Ok(text);
+            };
+            if sources.is_empty() || background_only {
+                return Ok(text);
+            }
+            let (pages, supporting_text) = self
+                .read_candidates(service, provider, &sources, deadline, &terms, emit)
+                .await?;
+            text.push_str(&pages);
+            let can_recover = self.remaining > 0
+                && request
+                    .deadline
+                    .is_some_and(|deadline| Instant::now() < deadline)
+                && request
+                    .direct_engines()
+                    .iter()
+                    .any(|id| !request.attempted_engines.contains(id))
+                && !request.attempted_engines.is_empty()
+                && request
+                    .attempted_engines
+                    .iter()
+                    .all(|id| request.direct_engines().contains(id));
+            if supporting_text || !can_recover {
+                return Ok(text);
+            }
+            self.summary.active_query = Some(request.query.clone());
+            self.update(None, emit)?;
         }
-        Ok(text)
     }
 
     fn record_search(
@@ -572,8 +566,8 @@ mod tests {
 
     struct EvidenceFixture {
         primary_page: Option<&'static str>,
-        parallel_matches: bool,
-        searches: Mutex<Vec<DirectRoute>>,
+        fallback_matches: bool,
+        searches: Mutex<Vec<Vec<SearchEngine>>>,
     }
 
     #[async_trait::async_trait]
@@ -590,27 +584,30 @@ mod tests {
             &self,
             request: &SearchRequest,
         ) -> std::result::Result<SearchResponse, SearchError> {
-            self.searches.lock().unwrap().push(request.direct_route);
-            let (engine, url) = if request.direct_route == DirectRoute::Standard {
+            self.searches
+                .lock()
+                .unwrap()
+                .push(request.attempted_engines.clone());
+            let (engine, url) = if request.attempted_engines.is_empty() {
                 (SearchEngine::DuckDuckGo, "https://example.org/hours")
             } else {
-                assert!(request.allow_parallel);
-                (SearchEngine::Parallel, "https://example.net/hours")
+                assert!(request.direct_engines().contains(&SearchEngine::Exa));
+                (SearchEngine::Exa, "https://example.net/hours")
             };
-            let (hits, engines, outcome) =
-                if engine == SearchEngine::Parallel && !self.parallel_matches {
-                    (vec![], vec![], SearchOutcome::RateLimited)
-                } else {
-                    (
-                        vec![SearchHit::new(
-                            "Library hours".into(),
-                            Url::parse(url).unwrap(),
-                            "Opening time",
-                        )?],
-                        vec![engine],
-                        SearchOutcome::Results { count: 1 },
-                    )
-                };
+            let (hits, engines, outcome) = if engine == SearchEngine::Exa && !self.fallback_matches
+            {
+                (vec![], vec![], SearchOutcome::RateLimited)
+            } else {
+                (
+                    vec![SearchHit::new(
+                        "Library hours".into(),
+                        Url::parse(url).unwrap(),
+                        "Opening time",
+                    )?],
+                    vec![engine],
+                    SearchOutcome::Results { count: 1 },
+                )
+            };
             Ok(SearchResponse {
                 query: request.query.clone(),
                 hits,
@@ -646,7 +643,7 @@ mod tests {
 
     #[tokio::test]
     async fn direct_recovers_unreadable_or_unrelated_sources_only_with_consent() {
-        for (page, authorized, parallel_matches, retried) in [
+        for (page, authorized, fallback_matches, retried) in [
             (None, false, true, false),
             (None, true, true, true),
             (Some("A list of regional museums."), true, true, true),
@@ -655,12 +652,14 @@ mod tests {
         ] {
             let provider = Arc::new(EvidenceFixture {
                 primary_page: page,
-                parallel_matches,
+                fallback_matches,
                 searches: Mutex::default(),
             });
             let service = WebSearchService::with_provider(provider.clone());
             let mut turn = SearchTurn::new(Uuid::new_v4(), 3, 5000, false);
-            turn.allow_parallel = authorized;
+            if authorized {
+                turn.direct_engines = Some(vec![SearchEngine::DuckDuckGo, SearchEngine::Exa]);
+            }
             let text = turn
                 .search(
                     &service,
@@ -677,14 +676,14 @@ mod tests {
             );
             assert_eq!(turn.citations.sources[0].n, 1);
             assert!(text.contains("https://example.org/hours"));
-            if retried && parallel_matches {
+            if retried && fallback_matches {
                 assert!(text.contains("from 09:00 to 18:00"));
                 assert_eq!(turn.citations.sources[1].n, 2);
                 assert!(turn.summary.read_sources.contains(&2));
             } else {
                 assert_eq!(turn.citations.sources.len(), 1);
             }
-            if retried && !parallel_matches {
+            if retried && !fallback_matches {
                 assert_eq!(
                     turn.summary.lookups[0].attempts[1].outcome,
                     SearchOutcome::RateLimited
@@ -712,6 +711,83 @@ mod tests {
                 .unwrap();
             assert!(exhausted.contains("Web lookup time is exhausted"));
             assert_eq!(turn.summary.queries.len(), 1);
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "sends public benchmark queries to external services and reads live web pages"]
+    async fn live_direct_search_benchmark() {
+        use SearchEngine::{DuckDuckGo, Exa, Keenable};
+
+        let cases = [
+            ("comando formattare disco Linux mkfs ext4", ["mkfs", "ext4"]),
+            ("previsioni meteo Viterbo domani", ["meteo", "viterbo"]),
+            (
+                "biblioteca consorziale Viterbo orari apertura",
+                ["biblioteca", "viterbo"],
+            ),
+            (
+                "Museo Egizio Torino orari biglietti",
+                ["museo", "biglietti"],
+            ),
+            (
+                "Treccani congiuntivo italiano uso",
+                ["treccani", "congiuntivo"],
+            ),
+            (
+                "ISPRA bollettino siccità Italia ultimo aggiornamento",
+                ["ispra", "siccità"],
+            ),
+            (
+                "Python asyncio TaskGroup cancellation documentation",
+                ["taskgroup", "cancellation"],
+            ),
+            (
+                "Git restore staged file official documentation",
+                ["restore", "staged"],
+            ),
+            ("London Science Museum opening hours", ["museum", "hours"]),
+            ("NASA recent Artemis mission updates", ["nasa", "artemis"]),
+            (
+                "NOAA San Francisco weather forecast tomorrow",
+                ["forecast", "francisco"],
+            ),
+            (
+                "USGS latest earthquake California map",
+                ["earthquake", "california"],
+            ),
+        ];
+        for engines in [
+            vec![DuckDuckGo],
+            vec![Keenable],
+            vec![Exa],
+            vec![Keenable, Exa],
+        ] {
+            let service = WebSearchService::default();
+            let provider = service
+                .configured_provider(&super::super::registry::default_provider())
+                .await
+                .unwrap();
+            for (query, expected) in cases {
+                let mut turn = SearchTurn::new(Uuid::new_v4(), 1, 12000, false);
+                turn.direct_engines = Some(engines.clone());
+                turn.allow_extended_fallbacks = true;
+                let started = Instant::now();
+                turn.search(&service, provider.as_ref(), query, &mut |_| Ok(()))
+                    .await
+                    .unwrap();
+                let read = turn.summary.read_sources.len();
+                let matched = turn
+                    .page_terms
+                    .values()
+                    .any(|terms| expected.iter().all(|term| terms.contains(*term)));
+                println!(
+                    "DIRECT_BENCH\t{engines:?}\t{query}\t{read}\t{matched}\t{}\t{:?}\t{:?}",
+                    started.elapsed().as_millis(),
+                    turn.summary.engines,
+                    turn.summary.lookups[0].attempts
+                );
+            }
         }
     }
 }

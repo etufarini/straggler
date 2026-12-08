@@ -1,13 +1,14 @@
-use super::direct::{add_hit, check_status, network_error, public_result_url, MAX_RESPONSE_BYTES};
-use crate::{stream::Decoder, web_search::types::*};
-use futures_util::StreamExt;
-use reqwest::{header, Client, Response};
+use super::{
+    engine_http::{add_hit, public_result_url},
+    mcp_http,
+};
+use crate::web_search::types::*;
+use reqwest::Client;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use url::Url;
 
 const ENDPOINT: &str = "https://mcp.parallel.ai/mcp?tools=web_search";
-const PROTOCOL_VERSION: &str = "2025-06-18";
 
 pub(super) async fn search(
     client: &Client,
@@ -21,112 +22,18 @@ async fn search_at(
     endpoint: &str,
     request: &SearchRequest,
 ) -> Result<Vec<SearchHit>, SearchError> {
-    let post = || {
-        client
-            .post(endpoint)
-            .header(header::ACCEPT, "application/json, text/event-stream")
-    };
-    let response = post()
-        .json(&json!({
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": {
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {"name": "Straggler", "version": env!("CARGO_PKG_VERSION")}
-            }
-        }))
-        .send()
-        .await
-        .map_err(network_error)?;
-    let session = response.headers().get("Mcp-Session-Id").cloned();
-    let initialized = rpc_result(response, 1).await?;
-    let version = match initialized["protocolVersion"].as_str() {
-        Some(version @ ("2025-03-26" | PROTOCOL_VERSION | "2025-11-25")) => version,
-        _ => return Err(SearchError::ProviderUnavailable),
-    };
-    let post_initialized = || {
-        let post = post().header("MCP-Protocol-Version", version);
-        match &session {
-            Some(session) => post.header("Mcp-Session-Id", session.clone()),
-            None => post,
-        }
-    };
-    let notification = post_initialized()
-        .json(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-        .send()
-        .await
-        .map_err(network_error)?;
-    check_status(&notification)?;
-
-    // Send only the query to the approved service, without chat history or page contents.
     let query = request.query.trim();
-    let response = post_initialized()
-        .json(&json!({
-            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": {
-                "name": "web_search",
-                "arguments": {
-                    "objective": format!("Find relevant web sources for this query: {query}"),
-                    "search_queries": [query]
-                }
-            }
-        }))
-        .send()
-        .await
-        .map_err(network_error)?;
-    results(rpc_result(response, 2).await?, request.max_results as usize)
-}
-
-async fn rpc_result(response: Response, id: u64) -> Result<Value, SearchError> {
-    check_status(&response)?;
-    let kind = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(';').next());
-    if !matches!(kind, Some("application/json" | "text/event-stream")) {
-        return Err(SearchError::ProviderUnavailable);
-    }
-    let event_stream = kind == Some("text/event-stream");
-    let mut decoder = Decoder::default();
-    let mut body = Vec::new();
-    let mut total = 0;
-    let mut stream = response.bytes_stream();
-    while let Some(bytes) = stream.next().await {
-        let bytes = bytes.map_err(network_error)?;
-        total += bytes.len();
-        if total > MAX_RESPONSE_BYTES {
-            return Err(SearchError::ProviderUnavailable);
-        }
-        if event_stream {
-            let events = decoder
-                .push(&bytes)
-                .map_err(|_| SearchError::ProviderUnavailable)?;
-            for event in events {
-                let message =
-                    serde_json::from_str(&event).map_err(|_| SearchError::ProviderUnavailable)?;
-                if let Some(result) = matching_result(message, id) {
-                    return result;
-                }
-            }
-        } else {
-            body.extend_from_slice(&bytes);
-        }
-    }
-    let message = serde_json::from_slice(&body).map_err(|_| SearchError::ProviderUnavailable)?;
-    matching_result(message, id).ok_or(SearchError::ProviderUnavailable)?
-}
-
-fn matching_result(mut message: Value, id: u64) -> Option<Result<Value, SearchError>> {
-    if message["jsonrpc"].as_str() != Some("2.0") || message["id"].as_u64() != Some(id) {
-        return None;
-    }
-    let result = message.get_mut("result").map_or(Value::Null, Value::take);
-    Some(if result.is_null() || message.get("error").is_some() {
-        Err(SearchError::ProviderUnavailable)
-    } else {
-        Ok(result)
-    })
+    let result = mcp_http::call(
+        client,
+        endpoint,
+        "web_search",
+        json!({
+            "objective": format!("Find relevant web sources for this query: {query}"),
+            "search_queries": [query]
+        }),
+    )
+    .await?;
+    results(result, request.max_results as usize)
 }
 
 fn results(mut result: Value, limit: usize) -> Result<Vec<SearchHit>, SearchError> {
@@ -318,6 +225,8 @@ mod tests {
         assert!(results(json!({"structuredContent": {"results": []}}), 5)
             .unwrap()
             .is_empty());
-        assert!(matching_result(json!({"jsonrpc":"2.0","id":1,"result":{}}), 2).is_none());
+        assert!(
+            mcp_http::matching_result(json!({"jsonrpc":"2.0","id":1,"result":{}}), 2).is_none()
+        );
     }
 }

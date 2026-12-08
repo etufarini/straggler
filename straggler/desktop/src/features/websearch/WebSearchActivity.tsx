@@ -1,6 +1,11 @@
 import { LoaderCircle } from 'lucide-react';
 import Feedback from '../../components/Feedback';
-import { searchEngineNames, searchOutcomeLabel, webSearchError } from '../../domain/webSearch';
+import {
+  enabledDirectEngines,
+  searchEngineName,
+  searchOutcomeLabel,
+  webSearchError,
+} from '../../domain/webSearch';
 import type { WebSearchRetry } from '../../domain/webSearch';
 import type { Message } from '../../domain/types';
 import type { WebSearchController } from './useWebSearch';
@@ -34,6 +39,7 @@ export default function WebSearchActivity({
   const triedParallel = lookups.some(({ attempts }) =>
     attempts.some(({ engine }) => engine === 'parallel'),
   );
+  const engineName = (id: string) => searchEngineName(id, search.status?.directEngines);
   let activity = wikipediaOnly ? 'Wikipedia background only' : 'Searched the web';
   if (active) {
     activity = turn.activeQuery ? 'Searching the web' : 'Reading a source';
@@ -86,7 +92,7 @@ export default function WebSearchActivity({
                     <ul className="web-search-engines">
                       {lookup.attempts.map(({ engine, outcome }) => (
                         <li key={engine}>
-                          <span>{searchEngineNames[engine]}</span>
+                          <span>{engineName(engine)}</span>
                           <small className="field-help">{searchOutcomeLabel(outcome)}</small>
                         </li>
                       ))}
@@ -103,9 +109,7 @@ export default function WebSearchActivity({
             })}
           </ul>
           {lookups.length === 0 && !!turn.engines?.length && (
-            <p className="field-help">
-              Search engines: {turn.engines.map((engine) => searchEngineNames[engine]).join(', ')}
-            </p>
+            <p className="field-help">Search engines: {turn.engines.map(engineName).join(', ')}</p>
           )}
           {active && turn.activeUrl && <p className="field-help">Reading {turn.activeUrl}</p>}
           {!!turn.readSources?.length && (
@@ -141,7 +145,7 @@ export default function WebSearchActivity({
       )}
       {directNeedsRecovery && onRetry && (
         <div className="row-actions">
-          {!triedParallel && !search.preferences.directSearchParallel && (
+          {!triedParallel && !enabledDirectEngines(search.preferences).includes('parallel') && (
             <button
               type="button"
               onClick={() => onRetry({ id: 'direct', name: 'Parallel', parallelOnce: true })}
@@ -154,6 +158,9 @@ export default function WebSearchActivity({
               Retry with {alternate.name}
             </button>
           )}
+          <button type="button" onClick={() => onSettings('direct-search-engines')}>
+            Change search engines
+          </button>
         </div>
       )}
       {turn.errors.map((error) => (

@@ -2,6 +2,10 @@ pub mod provider;
 pub mod types;
 pub mod providers {
     pub mod direct;
+    mod engine_http;
+    mod exa;
+    mod keenable;
+    mod mcp_http;
     pub mod mock;
     mod parallel;
     pub mod tavily;
@@ -26,6 +30,7 @@ pub(crate) const DIRECT_SEARCH_NOTICE_VERSION: u8 = 2;
 #[serde(rename_all = "camelCase")]
 pub struct SearchStatus {
     pub providers: Vec<ProviderInfo>,
+    pub direct_engines: Vec<EngineInfo>,
     pub selected: ProviderId,
     pub saved: bool,
     pub available: bool,
@@ -141,6 +146,7 @@ impl WebSearchService {
         let available = selected == registry::default_provider() || (selected == tavily && saved);
         let mut status = SearchStatus {
             providers: registry::providers(),
+            direct_engines: providers::direct::engine_catalog(),
             selected,
             saved,
             available,

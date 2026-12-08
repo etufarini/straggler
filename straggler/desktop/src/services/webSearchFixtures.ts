@@ -1,4 +1,5 @@
-import type { Delta } from '../domain/types';
+import type { Delta, UiPreferences } from '../domain/types';
+import { enabledDirectEngines } from '../domain/webSearch';
 import type { WebSearchStatus, WebSearchTurn, WebSource } from '../domain/webSearch';
 
 // Deliberately synthetic: no keychain access, remote search, page request or inference.
@@ -11,16 +12,31 @@ export function createWebSearchFixture(scenario: string) {
       'web-direct',
       'web-direct-blocked',
       'web-direct-expanded',
+      'web-direct-engines',
       'web-direct-wikipedia',
     ].includes(scenario);
   let used = scenario === 'web-low' ? 850 : scenario === 'web-exhausted' ? 1000 : 120;
   const limit = 1000;
-  function status(): WebSearchStatus {
-    const preferences = JSON.parse(
-      localStorage.getItem('straggler-fixture-ui-preferences') || '{}',
+  function preferences(): UiPreferences {
+    return JSON.parse(
+      localStorage.getItem('straggler-fixture-ui-preferences') ||
+        '{"sidebarCollapsed":false,"presenceExpanded":null}',
     );
-    const selected = direct ? preferences.webSearchProvider || 'direct' : 'mock';
+  }
+  function status(): WebSearchStatus {
+    const selected = direct ? preferences().webSearchProvider || 'direct' : 'mock';
     return {
+      directEngines: direct
+        ? [
+            { id: 'duck_duck_go', name: 'DuckDuckGo', configurable: true },
+            { id: 'keenable', name: 'Keenable', configurable: true },
+            { id: 'exa', name: 'Exa', configurable: true },
+            { id: 'parallel', name: 'Parallel', configurable: true },
+            { id: 'wiby', name: 'Wiby', configurable: false },
+            { id: 'search_my_site', name: 'Search My Site', configurable: false },
+            { id: 'wikipedia', name: 'Wikipedia', configurable: false },
+          ]
+        : [],
       providers: [
         ...(direct
           ? [
@@ -108,12 +124,11 @@ export function createWebSearchFixture(scenario: string) {
     emit('web_search:started', { turn_id: request.requestId, query });
     await new Promise((resolve) => setTimeout(resolve, 250));
     delete summary.activeQuery;
+    const enabled = enabledDirectEngines(preferences());
     const parallel =
       provider === 'direct' &&
       scenario === 'web-direct-blocked' &&
-      (request.webSearchParallelOnce ||
-        JSON.parse(localStorage.getItem('straggler-fixture-ui-preferences') || '{}')
-          .directSearchParallel === true);
+      (request.webSearchParallelOnce || enabled.includes('parallel'));
     const emptyDirect = provider === 'direct' && scenario === 'web-direct-blocked' && !parallel;
     const error =
       provider === 'direct'
@@ -170,6 +185,21 @@ export function createWebSearchFixture(scenario: string) {
               ],
             },
           ];
+        }
+        if (scenario === 'web-direct-engines') {
+          const attempts: NonNullable<WebSearchTurn['lookups']>[number]['attempts'] = [];
+          for (const engine of enabled) {
+            if (engine === 'exa') {
+              attempts.push({ engine, outcome: { status: 'results', count: 2 } });
+              break;
+            }
+            attempts.push({
+              engine,
+              outcome: { status: engine === 'keenable' ? 'rateLimited' : 'blocked' },
+            });
+          }
+          summary.engines = ['exa'];
+          summary.lookups = [{ queryIndex: 0, cached: false, attempts }];
         }
         summary.readSources = [1];
       } else {

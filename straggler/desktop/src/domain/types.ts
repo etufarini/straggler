@@ -289,6 +289,7 @@ export interface UiPreferences {
   directSearchNoticeSeen?: boolean;
   directSearchNoticeVersion?: number;
   directSearchParallel?: boolean;
+  directSearchEngines?: string[] | null;
   cloudNoticeSeen?: Record<string, string>;
   cloudFileNoticeSeen?: Record<string, string>;
   webSearchMaxSearches?: number;

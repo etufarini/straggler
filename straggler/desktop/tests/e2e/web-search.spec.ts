@@ -296,7 +296,7 @@ test('Direct search reports each engine and recovers after explicit Parallel opt
   await expect(activity.getByText('Parallel', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Web search');
-  const parallel = page.getByRole('switch', { name: 'Use Parallel as a Direct search fallback' });
+  const parallel = page.getByRole('switch', { name: 'Use Parallel', exact: true });
   await expect(parallel).toHaveAttribute('aria-checked', 'false');
   await parallel.click();
   await expect(parallel).toHaveAttribute('aria-checked', 'true');
@@ -310,6 +310,41 @@ test('Direct search reports each engine and recovers after explicit Parallel opt
   const result = activity.locator('.web-search-engines li').filter({ hasText: 'Parallel' });
   await expect(result).toContainText('2 results');
   await expect(response.getByRole('region', { name: 'Sources', exact: true })).toBeVisible();
+});
+
+test('keyless engines can replace DuckDuckGo and report a rate-limited fallback', async ({
+  page,
+}) => {
+  await ready(page, 'web-direct-engines');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Web search');
+  const duckDuckGo = page.getByRole('switch', { name: 'Use DuckDuckGo', exact: true });
+  const keenable = page.getByRole('switch', { name: 'Use Keenable', exact: true });
+  const exa = page.getByRole('switch', { name: 'Use Exa', exact: true });
+  const preferred = page.getByRole('combobox', { name: 'Search first with' });
+  await expect(duckDuckGo).toHaveAttribute('aria-checked', 'true');
+  await expect(keenable).toHaveAttribute('aria-checked', 'false');
+  await expect(exa).toHaveAttribute('aria-checked', 'false');
+  await exa.click();
+  await keenable.click();
+  await preferred.click();
+  await page.getByRole('option', { name: 'Keenable', exact: true }).click();
+  await duckDuckGo.click();
+  await expect(preferred).toHaveText('Keenable');
+  await expect(page.getByText('Then Exa if needed.')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to chat' }).click();
+  await chip(page).click();
+  const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
+  await expect(notice).toContainText('Queries go to Keenable first.');
+  await expect(notice).toContainText('Exa');
+  await expect(notice).not.toContainText('DuckDuckGo');
+  await notice.getByRole('button', { name: 'Got it' }).click();
+  await send(page, 'Biblioteca consorziale Viterbo orari');
+  const activity = page.locator('.message.assistant').last().locator('.web-search-activity');
+  await expect(activity.locator('summary')).toContainText('2 sources · 1 read');
+  await activity.locator('summary').click();
+  const attempts = activity.locator('.web-search-engines li');
+  await expect(attempts).toHaveText(['KeenableRate limited', 'Exa2 results']);
 });
 
 test('Parallel retry requires consent and only applies to the retried message', async ({

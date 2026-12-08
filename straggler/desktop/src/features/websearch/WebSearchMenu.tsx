@@ -23,6 +23,8 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
       className={`web-search-menu ${on ? 'is-on' : ''} ${!available ? 'is-unavailable' : ''}`}
       disabled={
         controller.chatOptionsDisabled ||
+        search.busy ||
+        (direct && !!search.engineError) ||
         !!controller.currentProject?.archived ||
         !status ||
         linkedFiles
@@ -69,7 +71,7 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
           </>
         ) : (
           <>
-            {provider && <p>{webSearchDisclosure(provider, preferences.directSearchParallel)}</p>}
+            {provider && <p>{webSearchDisclosure(provider, preferences, status?.directEngines)}</p>}
             <p>
               Queries can include details from the conversation. Up to {maxSearches} searches,{' '}
               {provider?.searchCostDescription}. Turns off after you send.

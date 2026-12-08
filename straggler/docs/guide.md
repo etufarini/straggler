@@ -1116,26 +1116,28 @@ and resets when opening or switching chats.
 
 Choose a service in **Settings → Web search**:
 
-- **Direct search** is available without an account or API key. It tries
-  DuckDuckGo first. If it has no usable results, Straggler tries Parallel when
-  **Use Parallel as a Direct search fallback** is enabled. This setting is off
-  by default. It sends the query to Parallel's anonymous, rate-limited service.
-  If there are still no usable results, Straggler queries Wiby and
+- **Direct search** is available without an account or API key. In
+  **Direct search engines**, enable the services you want to receive your queries
+  and choose **Search first with**. DuckDuckGo is on by default and can be turned
+  off. Keenable, Exa and Parallel use anonymous, rate-limited access and require
+  explicit opt-in. Existing Parallel consent is kept. The remaining enabled
+  engines are tried in the order shown in Settings. When all enabled general
+  engines return no usable results, Straggler queries Wiby and
   Search My Site in parallel and removes duplicate links. These engines index
   independent websites and can have limited coverage of recent information.
   If they also have no usable results, Straggler tries Wikipedia's public
   search endpoint for encyclopedic background and labels it accordingly.
   Straggler tries to read up to two promising public pages from the first
-  general search. When DuckDuckGo's pages are inaccessible or the available
-  text has weak relevance to the query, enabled Parallel search can add
-  sources in the same turn. Sources already found stay available for citations.
+  general search. When those pages are inaccessible or the text has weak
+  relevance to the query, another enabled general engine can add sources in the
+  same turn. Sources already found stay available for citations.
 - **Tavily** uses your API key. Choose **Save and verify** before selecting it.
   The key stays in the system keychain. Failed verification keeps the previous
   key, and removing the key preserves the sources in saved chats. Existing
   Tavily users with saved keys keep their service selection on upgrade.
 
-The first-use notice identifies where Straggler sends queries. Enabling Parallel
-in Settings is a separate choice. A query generated
+The first-use notice identifies where Straggler sends queries. Optional search
+engines are enabled individually in Settings. A query generated
 by the model can include details from the conversation. Web search is unavailable
 in chats with linked files. If a service fails and the other is available,
 the latest response offers a retry. Confirming it replaces that response and
@@ -1147,6 +1149,9 @@ It leaves the saved fallback setting unchanged.
 The default limit is three searches per message, adjustable from one to five.
 Identical searches can be cached in memory for 15 minutes. Direct searches
 with no sources can be retried immediately, subject to engine cooldowns.
+An access block or rate limit pauses only the affected engine. Straggler
+honors the service's retry interval when provided. An empty result only
+affects the current query.
 Direct search can spend up to 20 seconds on network work per message,
 including page reads. It counts a query and its provider fallbacks as one
 search and skips duplicate queries within a message.

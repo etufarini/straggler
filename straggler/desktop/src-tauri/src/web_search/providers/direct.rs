@@ -1,23 +1,113 @@
+use super::{engine_http::*, exa, keenable, parallel};
 use crate::{
-    web_search::{fetch_local, provider::SearchProvider, tools::search_terms, types::*},
+    web_search::{provider::SearchProvider, tools::search_terms, types::*},
     Result as AppResult,
 };
 use async_trait::async_trait;
 use dom_smoothie::Readability;
-use futures_util::StreamExt;
+use futures_util::future::BoxFuture;
 use reqwest::{header, Client, StatusCode};
 use std::{
     collections::{HashMap, HashSet},
     future::Future,
     sync::Mutex,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 use url::Url;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
-const PARALLEL_TIMEOUT: Duration = Duration::from_secs(8);
+const MCP_TIMEOUT: Duration = Duration::from_secs(8);
 const DEFAULT_COOLDOWN: Duration = Duration::from_secs(60);
-pub(super) const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+
+type EngineLookup =
+    for<'a> fn(&'a Client, &'a SearchRequest) -> BoxFuture<'a, Result<Vec<SearchHit>, SearchError>>;
+
+struct GeneralEngine {
+    info: EngineInfo,
+    timeout: Duration,
+    lookup: EngineLookup,
+}
+
+use SearchEngine::{DuckDuckGo, Exa, Keenable, Parallel, SearchMySite, Wiby, Wikipedia};
+
+const GENERAL_ENGINES: &[GeneralEngine] = &[
+    GeneralEngine {
+        info: EngineInfo {
+            id: DuckDuckGo,
+            name: "DuckDuckGo",
+            configurable: true,
+        },
+        timeout: TIMEOUT,
+        lookup: |client, request| Box::pin(lookup_web(client, DuckDuckGo, request)),
+    },
+    GeneralEngine {
+        info: EngineInfo {
+            id: Keenable,
+            name: "Keenable",
+            configurable: true,
+        },
+        timeout: TIMEOUT,
+        lookup: |client, request| Box::pin(keenable::search(client, request)),
+    },
+    GeneralEngine {
+        info: EngineInfo {
+            id: Exa,
+            name: "Exa",
+            configurable: true,
+        },
+        timeout: TIMEOUT,
+        lookup: |client, request| Box::pin(exa::search(client, request)),
+    },
+    GeneralEngine {
+        info: EngineInfo {
+            id: Parallel,
+            name: "Parallel",
+            configurable: true,
+        },
+        timeout: MCP_TIMEOUT,
+        lookup: |client, request| Box::pin(parallel::search(client, request)),
+    },
+];
+
+pub fn engine_catalog() -> Vec<EngineInfo> {
+    GENERAL_ENGINES
+        .iter()
+        .map(|engine| engine.info)
+        .chain([
+            EngineInfo {
+                id: Wiby,
+                name: "Wiby",
+                configurable: false,
+            },
+            EngineInfo {
+                id: SearchMySite,
+                name: "Search My Site",
+                configurable: false,
+            },
+            EngineInfo {
+                id: Wikipedia,
+                name: "Wikipedia",
+                configurable: false,
+            },
+        ])
+        .collect()
+}
+
+pub(crate) fn validate_engines(engines: &[SearchEngine]) -> AppResult<()> {
+    let mut seen = HashSet::new();
+    if engines
+        .iter()
+        .all(|id| seen.insert(id) && general_engine(*id).is_some())
+    {
+        Ok(())
+    } else {
+        Err("Choose each available Direct search engine at most once.".into())
+    }
+}
+
+fn general_engine(id: SearchEngine) -> Option<&'static GeneralEngine> {
+    GENERAL_ENGINES.iter().find(|engine| engine.info.id == id)
+}
 
 pub fn info() -> ProviderInfo {
     ProviderInfo {
@@ -25,8 +115,8 @@ pub fn info() -> ProviderInfo {
         name: "Direct search".into(),
         signup_url: None,
         key_placeholder: None,
-        plan_description: "No API key required. Searches DuckDuckGo, with optional Parallel and independent sources as fallbacks."
-            .into(),
+        plan_description:
+            "No API key required. Choose which search engines can receive your queries.".into(),
         search_cost_description: "no API credits".into(),
     }
 }
@@ -80,29 +170,24 @@ impl Direct {
             Err(_) => return Err(SearchOutcome::Unavailable),
             Ok(false) => {}
         }
-        let engine_timeout = if engine == SearchEngine::Parallel {
-            PARALLEL_TIMEOUT
-        } else {
-            TIMEOUT
-        };
+        let general = general_engine(engine);
+        let engine_timeout = general.map_or(TIMEOUT, |engine| engine.timeout);
         let timeout = request.deadline.map_or(engine_timeout, |deadline| {
             engine_timeout.min(deadline.saturating_duration_since(Instant::now()))
         });
         if timeout.is_zero() {
             return Err(SearchOutcome::BudgetExpired);
         }
-        let response = tokio::time::timeout(timeout, async {
-            if engine == SearchEngine::Parallel {
-                super::parallel::search(&self.client, request).await
-            } else {
-                self.lookup(engine, request).await
-            }
-        })
-        .await
-        .unwrap_or(Err(SearchError::Timeout));
+        let lookup = match general {
+            Some(adapter) => (adapter.lookup)(&self.client, request),
+            None => Box::pin(lookup_web(&self.client, engine, request)),
+        };
+        let response = tokio::time::timeout(timeout, lookup)
+            .await
+            .unwrap_or(Err(SearchError::Timeout));
         let outcome = match response {
             Ok(hits) => return Ok(hits),
-            Err(SearchError::DuckDuckGoBlocked) => {
+            Err(SearchError::DuckDuckGoBlocked | SearchError::EngineBlocked) => {
                 self.pause_engine(engine, DEFAULT_COOLDOWN);
                 SearchOutcome::Blocked
             }
@@ -117,85 +202,66 @@ impl Direct {
             }
             Err(SearchError::Offline) => SearchOutcome::Offline,
             Err(SearchError::Timeout) => SearchOutcome::Timeout,
+            Err(SearchError::InvalidResponse) => SearchOutcome::InvalidResponse,
             Err(_) => SearchOutcome::Unavailable,
         };
         Err(outcome)
     }
+}
 
-    async fn lookup(
-        &self,
-        engine: SearchEngine,
-        request: &SearchRequest,
-    ) -> Result<Vec<SearchHit>, SearchError> {
-        let endpoint = engine.endpoint(&request.query);
-        let mut http_request = self.client.get(endpoint.clone());
-        if engine == SearchEngine::Wikipedia {
-            http_request = http_request
-                .header(
-                    header::USER_AGENT,
-                    concat!(
-                        "Straggler/",
-                        env!("CARGO_PKG_VERSION"),
-                        " (https://github.com/etufarini/Straggler/issues)"
-                    ),
-                )
-                .header(header::ACCEPT, "application/json")
-                .query(&[
-                    ("action", "query"),
-                    ("list", "search"),
-                    ("format", "json"),
-                    ("srnamespace", "0"),
-                    ("srsearch", request.query.trim()),
-                    ("srlimit", &request.max_results.to_string()),
-                ]);
-        } else {
-            http_request = http_request
-                .header(header::ACCEPT, "text/html")
-                .query(&[("q", request.query.trim())]);
-        }
-        let response = http_request.send().await.map_err(network_error)?;
-        if engine == SearchEngine::DuckDuckGo
-            && matches!(
-                response.status(),
-                StatusCode::ACCEPTED | StatusCode::FORBIDDEN
+async fn lookup_web(
+    client: &Client,
+    engine: SearchEngine,
+    request: &SearchRequest,
+) -> Result<Vec<SearchHit>, SearchError> {
+    let endpoint = engine.endpoint(&request.query);
+    let mut http_request = client.get(endpoint.clone());
+    if engine == SearchEngine::Wikipedia {
+        http_request = http_request
+            .header(
+                header::USER_AGENT,
+                concat!(
+                    "Straggler/",
+                    env!("CARGO_PKG_VERSION"),
+                    " (https://github.com/etufarini/Straggler/issues)"
+                ),
             )
-        {
-            return Err(SearchError::DuckDuckGoBlocked);
-        }
-        check_status(&response)?;
-        let expected_type = if engine == SearchEngine::Wikipedia {
-            "application/json"
-        } else {
-            "text/html"
-        };
-        let matches_type = response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.split(';').next() == Some(expected_type));
-        if !matches_type
-            || response
-                .content_length()
-                .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
-        {
-            return Err(SearchError::ProviderUnavailable);
-        }
-        let mut bytes = Vec::new();
-        let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(network_error)?;
-            if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES {
-                return Err(SearchError::ProviderUnavailable);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        let limit = request.max_results as usize;
-        tokio::task::spawn_blocking(move || {
-            engine.parse(&String::from_utf8_lossy(&bytes), &endpoint, limit)
-        })
-        .await
-        .map_err(|_| SearchError::ProviderUnavailable)?
+            .header(header::ACCEPT, "application/json")
+            .query(&[
+                ("action", "query"),
+                ("list", "search"),
+                ("format", "json"),
+                ("srnamespace", "0"),
+                ("srsearch", request.query.trim()),
+                ("srlimit", &request.max_results.to_string()),
+            ]);
+    } else {
+        http_request = http_request
+            .header(header::ACCEPT, "text/html")
+            .query(&[("q", request.query.trim())]);
     }
+    let response = http_request.send().await.map_err(network_error)?;
+    if engine == SearchEngine::DuckDuckGo
+        && matches!(
+            response.status(),
+            StatusCode::ACCEPTED | StatusCode::FORBIDDEN
+        )
+    {
+        return Err(SearchError::DuckDuckGoBlocked);
+    }
+    check_status(&response)?;
+    let expected_type = if engine == SearchEngine::Wikipedia {
+        "application/json"
+    } else {
+        "text/html"
+    };
+    let bytes = read_body(response, expected_type).await?;
+    let limit = request.max_results as usize;
+    tokio::task::spawn_blocking(move || {
+        engine.parse(&String::from_utf8_lossy(&bytes), &endpoint, limit)
+    })
+    .await
+    .map_err(|_| SearchError::ProviderUnavailable)?
 }
 
 #[async_trait]
@@ -279,25 +345,20 @@ async fn search_engines<Fut>(
 where
     Fut: Future<Output = Result<Vec<SearchHit>, SearchOutcome>>,
 {
-    use SearchEngine::{DuckDuckGo, Parallel, SearchMySite, Wiby, Wikipedia};
     let limit = request.max_results as usize;
     let mut route = SearchRoute::default();
-    if request.direct_route != DirectRoute::Standard {
-        if request.allow_parallel {
-            route.record(Parallel, lookup(Parallel).await, limit, None);
+    for &engine in request.direct_engines() {
+        if request.attempted_engines.contains(&engine) {
+            continue;
         }
-        if request.direct_route == DirectRoute::ParallelOnly || !route.hits.is_empty() {
+        route.record(engine, lookup(engine).await, limit, None);
+        if !route.hits.is_empty() {
             return route;
         }
     }
-    route.record(DuckDuckGo, lookup(DuckDuckGo).await, limit, None);
-    if route.hits.is_empty()
-        && request.allow_parallel
-        && request.direct_route == DirectRoute::Standard
-    {
-        route.record(Parallel, lookup(Parallel).await, limit, None);
-    }
-    if !route.hits.is_empty() {
+    // Keep an evidence retry within the authorized general engines. The
+    // independent sources are used when the initial lookup has no general hits.
+    if !request.attempted_engines.is_empty() {
         return route;
     }
     if !request.allow_extended_fallbacks {
@@ -321,7 +382,7 @@ impl SearchEngine {
             Self::Wiby => "https://wiby.org/",
             Self::SearchMySite => "https://searchmysite.net/search/",
             Self::Wikipedia => wikipedia_endpoint(query),
-            Self::Parallel => unreachable!("Parallel uses Streamable HTTP"),
+            _ => unreachable!("this engine has a separate adapter"),
         })
         .expect("search engines have fixed HTTPS endpoints")
     }
@@ -382,7 +443,6 @@ impl SearchEngine {
                     }
                 }
             }
-            Self::Wikipedia | Self::Parallel => unreachable!("this engine returns JSON"),
             Self::Wiby => {
                 for link in doc.select("a.tlink").iter() {
                     let Some(href) = link.attr("href") else {
@@ -401,6 +461,7 @@ impl SearchEngine {
                     }
                 }
             }
+            _ => unreachable!("this engine uses a different response format"),
         }
         let empty = match self {
             Self::DuckDuckGo => doc.select(".result--no-result, .no-results").exists(),
@@ -408,11 +469,11 @@ impl SearchEngine {
                 .select("main, .container")
                 .text()
                 .contains("No results found"),
-            Self::Wikipedia | Self::Parallel => unreachable!("this engine returns JSON"),
             Self::Wiby => doc
                 .select("blockquote p.pin")
                 .text()
                 .contains("That's everything I could find."),
+            _ => unreachable!("this engine uses a different response format"),
         };
         if !hits.is_empty() || empty {
             Ok(hits)
@@ -504,72 +565,6 @@ fn result_url(engine: SearchEngine, endpoint: &Url, href: &str) -> Option<Url> {
     public_result_url(url)
 }
 
-pub(super) fn public_result_url(mut url: Url) -> Option<Url> {
-    validate_url(&url).ok()?;
-    match url.host()? {
-        url::Host::Ipv4(address) if !fetch_local::public_address(address.into()) => return None,
-        url::Host::Ipv6(address) if !fetch_local::public_address(address.into()) => return None,
-        url::Host::Domain(domain)
-            if !domain.trim_end_matches('.').contains('.')
-                || domain.trim_end_matches('.').ends_with(".localhost")
-                || domain.trim_end_matches('.').ends_with(".local") =>
-        {
-            return None
-        }
-        _ => {}
-    }
-    url.set_fragment(None);
-    Some(url)
-}
-
-pub(super) fn add_hit(
-    hits: &mut Vec<SearchHit>,
-    seen: &mut HashSet<Url>,
-    url: Option<Url>,
-    title: &str,
-    snippet: &str,
-) {
-    let title: String = title.trim().chars().take(4096).collect();
-    if title.is_empty() {
-        return;
-    }
-    let Some(url) = url.filter(|url| seen.insert(url.clone())) else {
-        return;
-    };
-    if let Ok(hit) = SearchHit::new(title, url, snippet.trim()) {
-        hits.push(hit);
-    }
-}
-
-pub(super) fn network_error(error: reqwest::Error) -> SearchError {
-    if error.is_timeout() {
-        SearchError::Timeout
-    } else {
-        SearchError::Offline
-    }
-}
-
-pub(super) fn check_status(response: &reqwest::Response) -> Result<(), SearchError> {
-    if response.status().is_success() {
-        return Ok(());
-    }
-    if response.status() != StatusCode::TOO_MANY_REQUESTS {
-        return Err(SearchError::ProviderUnavailable);
-    }
-    let retry_after_s = response
-        .headers()
-        .get(header::RETRY_AFTER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| {
-            value.parse().ok().or_else(|| {
-                let retry = httpdate::parse_http_date(value).ok()?;
-                let delay = retry.duration_since(SystemTime::now()).unwrap_or_default();
-                Some(delay.as_secs().saturating_add(1).min(u32::MAX as u64) as u32)
-            })
-        });
-    Err(SearchError::RateLimited { retry_after_s })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -604,29 +599,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_one_time_parallel_retry_starts_with_parallel_and_requires_consent() {
-        use std::future::ready;
-        let mut request = SearchRequest {
-            allow_parallel: true,
-            direct_route: DirectRoute::ParallelFirst,
-            ..Default::default()
-        };
-        let route = search_engines(&request, |engine| {
-            assert_eq!(engine, SearchEngine::Parallel);
-            ready(Ok(vec![test_hit("https://example.org/")]))
-        })
-        .await;
-        assert_eq!(route.engines, vec![SearchEngine::Parallel]);
-        request.allow_parallel = false;
-        request.direct_route = DirectRoute::ParallelOnly;
-        let route = search_engines(
-            &request,
-            |_| -> std::future::Ready<Result<Vec<SearchHit>, SearchOutcome>> {
-                panic!("The one-time route must still require consent");
-            },
-        )
-        .await;
-        assert!(route.attempts.is_empty());
+    async fn configured_order_can_bypass_duckduckgo_and_recover_from_engine_failures() {
+        for failure in [
+            Ok(vec![]),
+            Err(SearchOutcome::RateLimited),
+            Err(SearchOutcome::Timeout),
+            Err(SearchOutcome::InvalidResponse),
+        ] {
+            let request = SearchRequest {
+                direct_engines: Some(vec![Keenable, Exa]),
+                ..Default::default()
+            };
+            let route = search_engines(&request, |engine| {
+                std::future::ready(match engine {
+                    Keenable => failure.clone(),
+                    Exa => Ok(vec![test_hit("https://example.org/")]),
+                    _ => panic!("Only the configured engines can receive this query"),
+                })
+            })
+            .await;
+            assert_eq!(route.engines, vec![Exa]);
+            assert_eq!(
+                route.attempts.iter().map(|a| a.engine).collect::<Vec<_>>(),
+                vec![Keenable, Exa]
+            );
+        }
     }
 
     fn test_hit(url: &str) -> SearchHit {
@@ -653,7 +650,7 @@ mod tests {
             ),
         ] {
             let request = SearchRequest {
-                allow_parallel: opt_in,
+                direct_engines: opt_in.then(|| vec![DuckDuckGo, Parallel]),
                 ..Default::default()
             };
             let route = search_engines(&request, |engine| {
@@ -705,7 +702,7 @@ mod tests {
         let request = SearchRequest {
             query: "Rust".into(),
             allow_extended_fallbacks: true,
-            allow_parallel: true,
+            direct_engines: Some(vec![DuckDuckGo, Parallel]),
             ..Default::default()
         };
         let route = search_engines(&request, |engine| {
@@ -717,7 +714,7 @@ mod tests {
                     test_hit("https://example.org/a"),
                     test_hit("https://example.org/b"),
                 ]),
-                SearchEngine::Wikipedia => unreachable!("general search already found sources"),
+                _ => unreachable!("no other engines should be called"),
             })
         })
         .await;
@@ -729,13 +726,13 @@ mod tests {
         assert_eq!(route.attempts[1].outcome, SearchOutcome::RateLimited);
 
         let mut request = request;
-        request.allow_parallel = false;
+        request.direct_engines = None;
         let route = search_engines(&request, |engine| {
             ready(match engine {
                 SearchEngine::DuckDuckGo => Err(SearchOutcome::Blocked),
-                SearchEngine::Parallel => unreachable!("Parallel requires explicit opt-in"),
                 SearchEngine::Wiby | SearchEngine::SearchMySite => Ok(vec![]),
                 SearchEngine::Wikipedia => Ok(vec![test_hit("https://en.wikipedia.org/wiki/Rust")]),
+                _ => unreachable!("additional general engines require explicit opt-in"),
             })
         })
         .await;
