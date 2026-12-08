@@ -24,34 +24,31 @@ export default function AssistantPresence({
   useEffect(() => {
     const host = stage.current;
     if (!host) return;
-    const visual = new OrbRenderer();
-    renderer.current = visual;
     let windowVisible = true;
     let disposed = false;
     let stopWatching: (() => void) | undefined;
-    const visibility = () => visual.setPaused(document.hidden || !windowVisible);
-    const observer = new ResizeObserver(() => visual.resize(host.clientWidth));
+    let visual: OrbRenderer | undefined;
+    let observer: ResizeObserver | undefined;
+    const visibility = () => visual?.setPaused(document.hidden || !windowVisible);
+    const visibilityError = () => {
+      if (!disposed) setVisualError('Window visibility could not be monitored.');
+    };
     try {
-      visual.mount(host);
+      visual = new OrbRenderer(host);
+      renderer.current = visual;
+      observer = new ResizeObserver(() => visual?.resize(host.clientWidth));
       observer.observe(host);
       visibility();
       document.addEventListener('visibilitychange', visibility);
-      void watchWindowVisibility(
-        (visible) => {
-          windowVisible = visible;
-          visibility();
-        },
-        () => {
-          if (!disposed) setVisualError('Window visibility could not be monitored.');
-        },
-      )
+      void watchWindowVisibility((visible) => {
+        windowVisible = visible;
+        visibility();
+      }, visibilityError)
         .then((unlisten) => {
           if (disposed) unlisten();
           else stopWatching = unlisten;
         })
-        .catch(() => {
-          if (!disposed) setVisualError('Window visibility could not be monitored.');
-        });
+        .catch(visibilityError);
     } catch {
       setVisualError('Visualization unavailable.');
     }
@@ -59,8 +56,8 @@ export default function AssistantPresence({
       disposed = true;
       stopWatching?.();
       document.removeEventListener('visibilitychange', visibility);
-      observer.disconnect();
-      visual.destroy();
+      observer?.disconnect();
+      visual?.destroy();
       renderer.current = null;
     };
   }, []);

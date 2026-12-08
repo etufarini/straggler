@@ -26,7 +26,23 @@ test('only the current message journal confirms an interrupted or failed write',
     { id: 'published', messageId: 'current', kind: 'write', path: 'notes.txt' },
     { id: 'removed', messageId: 'older', kind: 'delete', path: 'unused.txt' },
   ];
-  expect(
-    reconcileFileOperations(operations, changes, 'current').map((entry) => entry.status),
-  ).toEqual(['failed', 'applied', 'applied', 'running']);
+  const reconciled = reconcileFileOperations(operations, changes, 'current');
+  expect(reconciled.map((entry) => entry.status)).toEqual([
+    'failed',
+    'applied',
+    'applied',
+    'running',
+  ]);
+  expect(reconciled[1].changeId).toBe('moved');
+});
+
+test('a journal entry already tied to a write does not confirm a second attempt', () => {
+  const operations: FileOperation[] = [
+    { id: 0, action: 'edit', status: 'applied', path: 'report.txt', changeId: 'published' },
+    { id: 1, action: 'write', status: 'running', path: 'report.txt' },
+  ];
+  const changes: FileChange[] = [
+    { id: 'published', messageId: 'current', kind: 'write', path: 'report.txt' },
+  ];
+  expect(reconcileFileOperations(operations, changes, 'current')).toEqual(operations);
 });

@@ -142,33 +142,32 @@ function orbLayers() {
 }
 
 export class OrbRenderer {
-  private root: HTMLDivElement | null = null;
+  private readonly root: HTMLDivElement;
   private state: PresenceState = 'offline';
   private paused = false;
-  private size = 0;
+  private size: number;
 
   private rest = (event: AnimationEvent) => {
-    if (event.animationName === 'fo-ready-turn' && this.root?.dataset.state === 'ready') {
+    if (event.animationName === 'fo-ready-turn' && this.root.dataset.state === 'ready') {
       this.root.classList.add('is-resting');
     }
   };
 
-  mount(container: HTMLElement) {
+  constructor(container: HTMLElement) {
     const root = document.createElement('div');
     root.className = 'flat-orb';
     root.setAttribute('aria-hidden', 'true');
+    root.dataset.state = this.state;
     root.append(orbLayers());
     root.addEventListener('animationend', this.rest);
     this.root = root;
-    this.size ||= container.clientWidth;
-    this.applyState();
+    this.size = container.clientWidth;
     this.applySize();
-    root.classList.toggle('is-paused', this.paused);
     container.append(root);
   }
 
   private applyState() {
-    if (!this.root || this.root.dataset.state === this.state) return;
+    if (this.root.dataset.state === this.state) return;
     this.root.dataset.state = this.state;
     this.root.classList.remove('is-resting');
   }
@@ -185,11 +184,11 @@ export class OrbRenderer {
       this.applyState();
       this.applySize();
     }
-    this.root?.classList.toggle('is-paused', paused);
+    this.root.classList.toggle('is-paused', paused);
   }
 
   private applySize() {
-    if (this.size > 0) this.root?.style.setProperty('--size', `${this.size}px`);
+    if (this.size > 0) this.root.style.setProperty('--size', `${this.size}px`);
   }
 
   resize(size: number) {
@@ -199,8 +198,7 @@ export class OrbRenderer {
   }
 
   destroy() {
-    this.root?.removeEventListener('animationend', this.rest);
-    this.root?.remove();
-    this.root = null;
+    this.root.removeEventListener('animationend', this.rest);
+    this.root.remove();
   }
 }

@@ -285,9 +285,10 @@ export default function useFileTools(
         let operations = fileOperations ?? turn?.operations ?? [];
         if (!fileOperations && fileOperation) {
           // Native tool calls arrive in order, with up to two events per call.
-          const previous =
-            operations.at(-1)?.id === fileOperation.id ? operations.slice(0, -1) : operations;
-          operations = [...previous, fileOperation];
+          const index =
+            operations.at(-1)?.id === fileOperation.id ? operations.length - 1 : operations.length;
+          operations = operations.slice();
+          operations[index] = fileOperation;
         }
         return {
           ...current,
@@ -323,10 +324,11 @@ export default function useFileTools(
         const turn = folder?.turn;
         if (!grantId || !turn?.activity) return;
         const result = await fileToolService.reviewAll(chatId, grantId);
+        // A failed batch ends with the consumed proposal that failed.
+        const failedId = result.error ? result.removed.at(-1) : undefined;
         const outcomes = new Map<string, FileOperation['status']>();
         for (const id of result.removed) {
-          // A failed batch ends with the consumed proposal that failed.
-          outcomes.set(id, result.error && id === result.removed.at(-1) ? 'failed' : 'applied');
+          outcomes.set(id, id === failedId ? 'failed' : 'applied');
         }
         finishReview(turn.messageId, outcomes, result.error ?? 'File changes applied.');
         await refreshChanges();

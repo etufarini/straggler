@@ -439,10 +439,9 @@ test('renderer freezes time and holds state and size during a visibility pause',
     const host = document.createElement('div');
     host.style.cssText = 'position:fixed;width:224px;height:224px;left:0;top:0';
     document.body.append(host);
-    const renderer = new OrbRenderer();
+    const renderer = new OrbRenderer(host);
     const refresh = () => new Promise(requestAnimationFrame);
     try {
-      renderer.mount(host);
       renderer.setState('generating');
       const orb = host.querySelector<HTMLElement>('.flat-orb')!;
       const sphere = orb.querySelector('.fo-spin-front')!;

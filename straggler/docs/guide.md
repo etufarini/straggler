@@ -1508,10 +1508,10 @@ Keep Linux builds independent of macOS files and Homebrew.
 Frontend modules separate app composition, features, shared controls and domain
 logic. All Tauri IPC passes through `src/services/desktop.ts`. Native defaults in
 `src-tauri/src/configuration/defaults.json` are also imported by development fixtures.
-Assistant presence instantiates `OrbRenderer` directly. Static SVG and CSS layers
-form the 2D orb. CSS animates transforms and opacity, honors reduced motion, and
-pauses when the component reports a hidden window. The ready state settles after
-14 seconds.
+`AssistantPresence` owns the lifecycle of the 2D orb and forwards document and
+native window visibility to `OrbRenderer`. Static SVG and CSS layers animate
+transforms and opacity, honor reduced motion, and settle after 14 seconds in the
+ready state. State and size changes received while hidden apply when visible.
 
 | Responsibility | Owning modules and flow |
 | --- | --- |
@@ -1519,7 +1519,7 @@ pauses when the component reports a hidden window. The ready state settles after
 | Native interface | `src/services/desktop.ts` owns IPC commands, channels, dialogs and development fixture dispatch; `src-tauri/src/main.rs` registers commands and delegates to the runtime. Fixture modules are excluded from production transport. |
 | Configuration and server | Rust `configuration/` validates and serializes profiles, environment controls and backend capabilities; `workspace.rs` coordinates settings; `server.rs` supervises loopback processes through `platform/`. |
 | Requests and persistence | `chat.rs`, `stream.rs` and `tokens.rs` handle requests, cancellation and SSE. `history.rs`, `projects.rs`, `temporary.rs` and frontend storage queues preserve save ordering, recovery and partial responses. |
-| Linked folder activity | `chat/file_tools.rs` emits operation updates through the chat channel. `file_tools/activity.rs` limits them to display metadata. `useFileTools.ts` keeps the preview and timeline for the latest reply together, then checks the native file change journal for uncertain writes. |
+| Linked folder activity | `chat/file_tools.rs` emits display metadata from `file_tools/activity.rs` through the chat channel. The final Tauri response also carries an authoritative operation snapshot. `useFileTools.ts` keeps the latest reply's previews and timeline in memory. An interrupted write without a change ID can match its target in the native journal when no other operation already owns that entry. |
 | Optional remote services | Rust `cloud/`, `web_search/` and `huggingface/` own provider requests. `credentials.rs` owns native keychain access and shared password operations; each service retains its account names, validation and error messages. |
 | Development and distribution | `straggler/tests/run.sh` selects checks; `tests/` and `src-tauri/tests/` supply isolated fixtures. `packaging/` prepares the pinned backend and native packages; these utilities are not application runtime dependencies. |
 

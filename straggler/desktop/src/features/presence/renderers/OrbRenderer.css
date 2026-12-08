@@ -190,20 +190,15 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
+  -webkit-mask-image: var(--ring-mask);
+  mask-image: var(--ring-mask);
 }
 .fo-track {
   background: repeating-conic-gradient(
     color-mix(in srgb, var(--fo-color) 80%, transparent) 0 0.7deg,
     transparent 0.7deg 2.2deg
   );
-  -webkit-mask-image: radial-gradient(
-    closest-side,
-    transparent calc(100% - 1.6px),
-    #000 calc(100% - 1.2px),
-    #000 100%,
-    transparent 100%
-  );
-  mask-image: radial-gradient(
+  --ring-mask: radial-gradient(
     closest-side,
     transparent calc(100% - 1.6px),
     #000 calc(100% - 1.2px),
@@ -220,14 +215,7 @@
     color-mix(in srgb, var(--fo-color) 15%, white) 97%,
     transparent 98%
   );
-  -webkit-mask-image: radial-gradient(
-    closest-side,
-    transparent calc(100% - 9px),
-    rgb(0 0 0 / 0.5) calc(100% - 6px),
-    #000 calc(100% - 3px),
-    transparent 100%
-  );
-  mask-image: radial-gradient(
+  --ring-mask: radial-gradient(
     closest-side,
     transparent calc(100% - 9px),
     rgb(0 0 0 / 0.5) calc(100% - 6px),
@@ -354,14 +342,9 @@
     opacity: 0;
   }
 }
-@keyframes fo-enter-split-front {
+@keyframes fo-enter-split {
   to {
-    translate: -5% -3%;
-  }
-}
-@keyframes fo-enter-split-back {
-  to {
-    translate: 6% 3%;
+    translate: var(--split-offset);
   }
 }
 
@@ -450,13 +433,16 @@
   --energy: 0.85;
 }
 .flat-orb[data-state='error'] .fo-spin-front {
+  --split-offset: -5% -3%;
   clip-path: polygon(0 0, 60% 0, 42% 55%, 50% 100%, 0 100%);
-  animation: fo-enter-split-front 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .flat-orb[data-state='error'] .fo-spin-back {
+  --split-offset: 6% 3%;
   clip-path: polygon(60% 0, 100% 0, 100% 100%, 50% 100%, 42% 55%);
   opacity: 1;
-  animation: fo-enter-split-back 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.flat-orb[data-state='error'] .fo-spin {
+  animation: fo-enter-split 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .flat-orb[data-state='error'] .fo-core {
   animation: none;
@@ -489,11 +475,8 @@
   .fo-panels-front .fo-panel {
     opacity: var(--still-front);
   }
-  .flat-orb[data-state='error'] .fo-spin-front {
-    translate: -5% -3%;
-  }
-  .flat-orb[data-state='error'] .fo-spin-back {
-    translate: 6% 3%;
+  .flat-orb[data-state='error'] .fo-spin {
+    translate: var(--split-offset);
   }
 }
 

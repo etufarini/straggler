@@ -203,7 +203,8 @@ test('cloud failures keep partial text and report credit exhaustion', async ({ p
   await expect(page.getByRole('alert')).toContainText('no credit left');
   await expect(page.getByText('An answer from the selected cloud fixture.')).toBeVisible();
   await expect(orb).toHaveAttribute('data-state', 'error');
-  await expect(orb.locator('.fo-spin-front')).toHaveCSS('animation-name', 'fo-enter-split-front');
+  await expect(orb.locator('.fo-spin-front')).toHaveCSS('translate', '-5% -3%');
+  await expect(orb.locator('.fo-spin-back')).toHaveCSS('translate', '6% 3%');
   await expect(orb.locator('.fo-base-ring').first()).toHaveCSS('stroke', 'rgb(255, 184, 92)');
 });
 
