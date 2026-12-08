@@ -157,6 +157,12 @@ test('a verified recovery report replaces the streamed claim and keeps the file 
   await expect(page.getByRole('button', { name: 'Stop response' })).toBeVisible();
   await page.evaluate(() => localStorage.removeItem('straggler-fixture-response-paused'));
   await expect(page.getByRole('region', { name: 'Proposed change to example.txt' })).toBeVisible();
+  const activity = page.locator('.file-activity');
+  await expect(activity.locator('summary')).toContainText('Limit reached');
+  await activity.locator('summary').click();
+  await expect(activity.getByText('The model reached its response token limit.')).toBeVisible();
+  await expect(activity.getByText('The tool call was incomplete.')).toBeVisible();
+  await expect(activity.getByText('Awaiting approval', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy response' })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: prompt, exact: true }).click();

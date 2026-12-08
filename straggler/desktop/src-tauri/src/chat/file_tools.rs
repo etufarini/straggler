@@ -17,6 +17,8 @@ use tokio_util::sync::CancellationToken;
 
 const MESSAGE_OVERHEAD: usize = 128;
 const EXECUTION_LIMIT: &str = "Run code is limited to three attempts per reply.";
+const ROUND_LIMIT: &str = "The reply reached the file tool round limit.";
+const RESPONSE_LIMIT: &str = "The model reached its response token limit.";
 const PLAN_REPLY_TOKENS: u64 = 1024;
 const MAX_PLAN_TEXT: usize = 16 * 1024;
 const PLAN_TIMEOUT: Duration = Duration::from_secs(60);
@@ -120,8 +122,23 @@ impl Runtime {
         let mut saw_unstructured_write = false;
         for round in 0..=MAX_ROUNDS {
             let execution_limit_reached = execution_attempts == MAX_EXECUTION_ATTEMPTS;
+            if round < MAX_ROUNDS
+                && history.make_room(
+                    body["messages"].as_array_mut().unwrap(),
+                    &profile,
+                    MIN_RESULT_BYTES,
+                )
+            {
+                sample.previous_prompt_and_output = None;
+            }
             let allow_calls = round < MAX_ROUNDS && history.remaining(&profile) >= MIN_RESULT_BYTES;
             if !allow_calls {
+                let limit = if round == MAX_ROUNDS {
+                    ROUND_LIMIT
+                } else {
+                    file_tools::CONTEXT_LIMIT
+                };
+                turn.set_limit(limit);
                 body.as_object_mut().unwrap().remove("tools");
                 body.as_object_mut().unwrap().remove("parallel_tool_calls");
                 let progress = history.progress();
@@ -176,38 +193,32 @@ impl Runtime {
                 let unstructured =
                     turn.can_report_unstructured_write() && standalone_write_markup(&step.content);
                 saw_unstructured_write |= unstructured;
-                if step.finish.as_deref() == Some("stop") && allow_calls && round + 1 < MAX_ROUNDS {
+                if allow_calls && round + 1 < MAX_ROUNDS {
                     if let Some(prompt) = turn.write_repair_prompt() {
-                        history.used = history.used.saturating_add(prompt.len() + MESSAGE_OVERHEAD);
                         let messages = body["messages"].as_array_mut().unwrap();
-                        if let Some(user) = messages.last_mut().filter(|m| m["role"] == "user") {
-                            append_message_text(user, &prompt)?;
-                        } else {
-                            messages.push(json!({"role":"user","content":prompt}));
+                        let cost = json!(prompt).to_string().len() + MESSAGE_OVERHEAD;
+                        let needed = cost + MIN_RESULT_BYTES;
+                        history.make_room(messages, &profile, needed);
+                        if history.remaining(&profile) >= needed {
+                            history.used += cost;
+                            turn.start_write_repair();
+                            // The premature answer is omitted from replay, so its
+                            // completion tokens cannot be used to measure the next prompt.
+                            sample.previous_prompt_and_output = None;
+                            start_write_repair(&mut body, &prompt)?;
+                            emit(stream::Delta {
+                                replace_content: true,
+                                ..Default::default()
+                            })?;
+                            continue;
                         }
-                        if let Some(parallel) = body.get_mut("parallel_tool_calls") {
-                            *parallel = json!(false);
-                        }
-                        if let Some(tools) = body["tools"].as_array_mut() {
-                            tools.retain(|tool| {
-                                !matches!(
-                                    tool["function"]["name"].as_str(),
-                                    Some("move_file" | "delete_file" | "execute_wat")
-                                )
-                            });
-                        }
-                        emit(stream::Delta {
-                            replace_content: true,
-                            ..Default::default()
-                        })?;
-                        continue;
+                        turn.set_limit(file_tools::CONTEXT_LIMIT);
                     }
                 }
-                let status = if turn.repairing_writes() {
-                    "complete"
-                } else {
-                    step.status()
-                };
+                let status = step.status();
+                if status == "length" {
+                    turn.set_limit(RESPONSE_LIMIT);
+                }
                 if let Some(issue) = turn.write_issue(saw_unstructured_write) {
                     emit(stream::Delta {
                         content: if status == "complete" {
@@ -219,13 +230,8 @@ impl Runtime {
                         ..Default::default()
                     })?;
                 }
-                let activity = if status == "complete" {
-                    self.finish_file_tool_turn(chat, turn)?
-                } else {
-                    turn.into_incomplete_activity()
-                };
                 emit(stream::Delta {
-                    file_tools: Some(activity),
+                    file_tools: Some(self.finish_file_tool_turn(chat, turn)?),
                     ..Default::default()
                 })?;
                 return Ok(status.into());
@@ -267,13 +273,17 @@ impl Runtime {
                 let mut operation =
                     OperationActivity::new(next_operation, &call.name, arguments.as_ref().ok());
                 next_operation += 1;
-                let value = if let Err(message) = arguments {
+                let mut value = if let Err(message) = arguments {
+                    operation.reject(message);
                     json!({"status":"error","message":message})
                 } else {
                     emit(stream::Delta {
                         file_operation: Some(operation.clone()),
                         ..Default::default()
                     })?;
+                    if history.make_room(messages, &profile, MIN_RESULT_BYTES) {
+                        sample.previous_prompt_and_output = None;
+                    }
                     loop {
                         let remaining = history.remaining(&profile);
                         let (next_turn, next_call, output) =
@@ -287,7 +297,9 @@ impl Runtime {
                         call = next_call;
                         // Only reads can request space. Compaction frees everything
                         // it can at this budget before the next dispatch.
-                        if !output.page_limited || !history.compact(messages, &profile) {
+                        let read_budget =
+                            (profile.budget().saturating_mul(2) / 5).saturating_sub(1);
+                        if !output.page_limited || !history.compact(messages, read_budget) {
                             operation.complete(&output);
                             break output.value;
                         }
@@ -311,6 +323,10 @@ impl Runtime {
                         ..Default::default()
                     })?;
                 }
+                let progress_budget = history
+                    .remaining(&profile)
+                    .saturating_sub(MIN_RESULT_BYTES + MESSAGE_OVERHEAD);
+                turn.add_write_progress(&call.name, &mut value, progress_budget);
                 let index = messages.len();
                 let content = history.record(index, &call.name, value);
                 messages.push(json!({"role":"tool","tool_call_id":call.id,"content":content}));
@@ -392,6 +408,30 @@ impl Runtime {
         }
         turn.set_write_plan(&step.calls, authored)
     }
+}
+
+fn start_write_repair(body: &mut Value, prompt: &str) -> Result<()> {
+    let messages = body["messages"].as_array_mut().unwrap();
+    if let Some(user) = messages
+        .last_mut()
+        .filter(|message| message["role"] == "user")
+    {
+        append_message_text(user, prompt)?;
+    } else {
+        messages.push(json!({"role":"user","content":prompt}));
+    }
+    if let Some(parallel) = body.get_mut("parallel_tool_calls") {
+        *parallel = json!(false);
+    }
+    if let Some(tools) = body["tools"].as_array_mut() {
+        tools.retain(|tool| {
+            !matches!(
+                tool["function"]["name"].as_str(),
+                Some("move_file" | "delete_file" | "execute_wat")
+            )
+        });
+    }
+    Ok(())
 }
 
 fn standalone_write_markup(text: &str) -> bool {
@@ -487,9 +527,16 @@ impl ToolHistory {
         content
     }
 
-    fn compact(&mut self, messages: &mut [Value], profile: &Profile) -> bool {
+    fn make_room(&mut self, messages: &mut [Value], profile: &Profile, needed: usize) -> bool {
+        profile
+            .budget()
+            .checked_sub(needed)
+            .is_some_and(|max_used| self.compact(messages, max_used))
+    }
+
+    fn compact(&mut self, messages: &mut [Value], max_used: usize) -> bool {
         let mut compacted = false;
-        while self.used >= profile.budget().saturating_mul(2) / 5 {
+        while self.used > max_used {
             let Some(block) = self.evictable.pop_front() else {
                 break;
             };

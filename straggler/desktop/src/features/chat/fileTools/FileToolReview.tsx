@@ -32,13 +32,14 @@ export default function FileToolReview({
   }
   return (
     <div className="file-tool-review">
-      {operations.length > 0 && (
+      {operations.length > 0 || activity?.limit ? (
         <FileOperationTimeline
           operations={operations}
           streaming={streaming}
           proposals={proposals}
+          limit={activity?.limit}
         />
-      )}
+      ) : null}
       {!!activity?.reads.length && (
         <details className="reasoning">
           <summary>{`Read ${activity.reads.length} ${activity.reads.length === 1 ? 'file' : 'files'}`}</summary>

@@ -85,6 +85,7 @@ export interface FileToolActivity {
   incompleteReads?: { path: string; readLines: number; totalLines: number; partialLine: boolean }[];
   proposals: FileToolPreview[];
   executions?: FileToolExecution[];
+  limit?: string;
 }
 
 export interface FileOperation {
@@ -107,6 +108,7 @@ export interface FileOperation {
   changeId?: string;
   lines?: [number, number];
   limited?: boolean;
+  detail?: string;
 }
 
 export const fileOperationChangeKind: Partial<Record<FileOperation['action'], FileChangeKind>> = {

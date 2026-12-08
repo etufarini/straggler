@@ -245,7 +245,7 @@ impl Runtime {
             }
         }
         let mut active = self.active.lock().map_err(|e| e.to_string())?;
-        if !matches!(result.as_deref(), Ok("complete")) && request.file_tools.is_some() {
+        if !matches!(result.as_deref(), Ok("complete" | "length")) && request.file_tools.is_some() {
             if let Some(chat) = request.conversation_id {
                 self.file_tools
                     .lock()
