@@ -1,14 +1,15 @@
 use crate::{workspace::Model, Result};
 use std::{
     fs::{self, File},
-    io::{Read, Seek, SeekFrom},
+    io::{BufReader, Read},
     path::{Path, PathBuf},
 };
 
 const MAX_METADATA_READS: usize = 500_000;
 
 struct Metadata {
-    file: File,
+    reader: BufReader<File>,
+    position: u64,
     limit: u64,
     operations: usize,
     big_endian: bool,
@@ -17,50 +18,50 @@ struct Metadata {
 }
 
 impl Metadata {
-    fn read(&mut self, length: usize) -> Option<Vec<u8>> {
-        self.operations += 1;
-        if self.operations > MAX_METADATA_READS
-            || self
-                .file
-                .stream_position()
-                .ok()?
-                .checked_add(length as u64)?
-                > self.limit
-        {
+    fn position_after(&self, length: u64) -> Option<u64> {
+        // Track the logical position even when the reader has prefetched bytes.
+        self.position
+            .checked_add(length)
+            .filter(|position| *position <= self.limit)
+    }
+
+    fn read(&mut self, bytes: &mut [u8]) -> Option<()> {
+        let position = self.position_after(bytes.len() as u64)?;
+        if self.operations == MAX_METADATA_READS {
             return None;
         }
-        let mut bytes = vec![0; length];
-        self.file.read_exact(&mut bytes).ok()?;
-        Some(bytes)
+        self.reader.read_exact(bytes).ok()?;
+        self.position = position;
+        self.operations += 1;
+        Some(())
     }
 
     fn number(&mut self, length: usize) -> Option<u64> {
-        let bytes = self.read(length)?;
-        Some(if self.big_endian {
-            bytes
-                .iter()
-                .fold(0, |value, byte| (value << 8) | u64::from(*byte))
+        let mut bytes = [0; 8];
+        if self.big_endian {
+            self.read(&mut bytes[8 - length..])?;
+            Some(u64::from_be_bytes(bytes))
         } else {
-            bytes
-                .iter()
-                .rev()
-                .fold(0, |value, byte| (value << 8) | u64::from(*byte))
-        })
+            self.read(&mut bytes[..length])?;
+            Some(u64::from_le_bytes(bytes))
+        }
     }
 
     fn skip(&mut self, length: u64) -> Option<()> {
-        let position = self.file.stream_position().ok()?.checked_add(length)?;
-        if position > self.limit {
-            return None;
-        }
-        self.file.seek(SeekFrom::Start(position)).ok()?;
+        let position = self.position_after(length)?;
+        self.reader
+            .seek_relative(i64::try_from(length).ok()?)
+            .ok()?;
+        self.position = position;
         Some(())
     }
 
     fn string(&mut self, keep: bool) -> Option<String> {
         let size = self.number(8)?;
         if keep && size <= 4096 {
-            return String::from_utf8(self.read(size as usize)?).ok();
+            let mut bytes = vec![0; size as usize];
+            self.read(&mut bytes)?;
+            return String::from_utf8(bytes).ok();
         }
         self.skip(size)?;
         Some(String::new())
@@ -145,17 +146,21 @@ struct Gguf {
 fn inspect_gguf(file: File) -> Option<Gguf> {
     let limit = file.metadata().ok()?.len().min(32 * 1024 * 1024);
     let mut metadata = Metadata {
-        file,
+        reader: BufReader::new(file),
+        position: 0,
         limit,
         operations: 0,
         big_endian: false,
         projector: false,
         has_ple: false,
     };
-    if metadata.read(4)? != b"GGUF" {
+    let mut magic = [0; 4];
+    metadata.read(&mut magic)?;
+    if &magic != b"GGUF" {
         return None;
     }
-    let version = metadata.read(4)?.try_into().ok()?;
+    let mut version = [0; 4];
+    metadata.read(&mut version)?;
     metadata.big_endian = !matches!(u32::from_le_bytes(version), 2 | 3);
     if metadata.big_endian && !matches!(u32::from_be_bytes(version), 2 | 3) {
         return None;

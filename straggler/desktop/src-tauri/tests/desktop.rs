@@ -307,7 +307,10 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
     header.extend(9u32.to_le_bytes()); // GGUF array
     header.extend(8u32.to_le_bytes()); // GGUF string
     header.extend(token_count.to_le_bytes());
-    header.resize(header.len() + token_count as usize * 8, 0); // Empty token strings
+    let long_token_size = 32 * 1024u64;
+    header.extend(long_token_size.to_le_bytes());
+    header.resize(header.len() + long_token_size as usize, b'a');
+    header.resize(header.len() + (token_count as usize - 1) * 8, 0); // Empty token strings
     header.extend((metadata_key.len() as u64).to_le_bytes());
     header.extend(metadata_key);
     let mut invalid_header = header.clone();
