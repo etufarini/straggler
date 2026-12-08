@@ -639,10 +639,8 @@ export function useConversation(
       assistant.reasoning += delta.reasoning;
       if (delta.sources) assistant.sources = delta.sources;
       if (delta.webSearch) assistant.webSearch = delta.webSearch;
-      if (delta.fileTools) {
-        current = { ...current, localFiles: true };
-        fileTools.report(assistant.id, delta.fileTools);
-      }
+      if (delta.fileTools) current = { ...current, localFiles: true };
+      fileTools.reportTurn(assistant.id, delta);
       if (delta.localFileProviders)
         current = { ...current, localFiles: true, localFileProviders: delta.localFileProviders };
       if (delta.metrics)
@@ -696,10 +694,8 @@ export function useConversation(
             });
       assistant.sources = response.sources ?? assistant.sources;
       assistant.webSearch = response.webSearch ?? assistant.webSearch;
-      if (response.fileTools) {
-        current = { ...current, localFiles: true };
-        fileTools.report(assistant.id, response.fileTools);
-      }
+      if (response.fileTools) current = { ...current, localFiles: true };
+      fileTools.reportTurn(assistant.id, response);
       if (response.localFileProviders)
         current = { ...current, localFiles: true, localFileProviders: response.localFileProviders };
       assistant.status = response.status;

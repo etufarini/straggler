@@ -19,6 +19,7 @@ import type {
   Attachment,
 } from '../domain/types';
 import { emptyServer, fileName } from '../domain/types';
+import type { FileOperation } from '../domain/fileTools';
 import {
   approximatePromptTokens,
   approximateTokens,
@@ -1018,6 +1019,11 @@ export function createFixture(scenario: Scenario) {
           reasoning: 'Example reasoning text.',
         };
         const channel = args.onDelta as { onmessage: (delta: Delta) => void };
+        const fileOperations: FileOperation[] = [];
+        const truncatedFileWrite =
+          scenario === 'file-tools' &&
+          !!request.fileTools &&
+          request.messages.at(-1)?.content === 'Update example.txt and create missing.txt';
         if (request.fileTools && request.conversationId) {
           const grant = fileGrants.get(request.conversationId);
           const current = history.find((value) => value.id === request.conversationId);
@@ -1039,6 +1045,73 @@ export function createFixture(scenario: Scenario) {
               : [];
           current.localFiles = true;
           persistHistory();
+          const sendOperation = (fileOperation: FileOperation) => {
+            fileOperations[fileOperation.id] = fileOperation;
+            channel.onmessage({ content: '', reasoning: '', fileOperation });
+          };
+          const startOperation = (action: FileOperation['action'], path?: string) => {
+            const operation: FileOperation = {
+              id: fileOperations.length,
+              action,
+              status: 'running',
+              ...(path && { path }),
+            };
+            sendOperation(operation);
+            return operation;
+          };
+          channel.onmessage({
+            content: '',
+            reasoning: '',
+            fileTools: { reads: [], proposals: [] },
+          });
+          const pauseKey = 'straggler-fixture-file-operation-paused';
+          for (const path of paths) {
+            const read = startOperation('read', path);
+            if (localStorage.getItem(pauseKey)) {
+              let stopped = false;
+              finish = () => {
+                stopped = true;
+              };
+              while (!stopped && localStorage.getItem(pauseKey))
+                await new Promise((resolve) => setTimeout(resolve, 20));
+              finish = undefined;
+              if (stopped) {
+                grant.proposals = [];
+                generatingConversation = null;
+                return {
+                  status: 'stopped',
+                  error: null,
+                  content: '',
+                  reasoning: '',
+                  fileTools: { reads: [], proposals: [] },
+                  fileOperations,
+                };
+              }
+            }
+            const partial = !!prompt?.includes('partial file');
+            sendOperation({
+              ...read,
+              status: 'completed',
+              lines: [1, partial ? 160 : 1],
+              limited: partial,
+            });
+          }
+          for (const proposal of grant.proposals) {
+            const edit = startOperation('edit', proposal.path);
+            sendOperation({ ...edit, status: 'proposed', changeId: proposal.id });
+          }
+          if (truncatedFileWrite) {
+            sendOperation({
+              id: fileOperations.length,
+              action: 'write',
+              status: 'rejected',
+              detail: 'The tool call was incomplete. Send the complete call again if needed.',
+            });
+          }
+          if (request.fileTools.execute) {
+            const run = startOperation('execute');
+            sendOperation({ ...run, status: 'completed' });
+          }
           delta.fileTools = {
             reads: paths,
             ...(prompt?.includes('partial file') && {
@@ -1047,6 +1120,7 @@ export function createFixture(scenario: Scenario) {
               ],
             }),
             proposals: grant.proposals,
+            ...(truncatedFileWrite && { limit: 'The model reached its response token limit.' }),
             ...(request.fileTools.execute && {
               executions: [
                 {
@@ -1117,11 +1191,7 @@ export function createFixture(scenario: Scenario) {
               reasoning: offset === 0 ? delta.reasoning : '',
             });
           localStorage.setItem('straggler-fixture-burst-emitted', '1');
-        } else if (
-          scenario === 'file-tools' &&
-          request.fileTools &&
-          request.messages.at(-1)?.content === 'Update example.txt and create missing.txt'
-        ) {
+        } else if (truncatedFileWrite) {
           channel.onmessage({ content: 'Both files were saved.', reasoning: '' });
           delta.content = '**File changes incomplete.**\n\n- `missing.txt` · Write not completed';
           channel.onmessage({ ...delta, replaceContent: true });
@@ -1179,6 +1249,7 @@ export function createFixture(scenario: Scenario) {
         generatingConversation = null;
         return {
           ...delta,
+          ...(fileOperations.length > 0 && { fileOperations }),
           status:
             scenario === 'cancel' || scenario === 'cloud-cancel'
               ? 'stopped'
@@ -1186,7 +1257,7 @@ export function createFixture(scenario: Scenario) {
                 ? 'error'
                 : scenario === 'interrupted'
                   ? 'interrupted'
-                  : summaryTruncated
+                  : summaryTruncated || truncatedFileWrite
                     ? 'length'
                     : 'complete',
           error:

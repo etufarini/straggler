@@ -1964,6 +1964,47 @@ async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
 }
 
 #[tokio::test]
+async fn file_tool_compacts_old_reads_before_dispatching_a_write_at_the_context_limit() {
+    use serde_json::{json, Value};
+    use straggler_desktop::file_tools::{ActionPolicy, EditPolicy};
+
+    let actions = json!([
+        ["read_file", {"path":"benchmark.txt"}, "tool_calls"],
+        {"calls":[["write_file", {"path":"summary.txt","text":"Ready\n"}]],
+         "finish":"tool_calls", "reasoning":"x".repeat(54_000)}
+    ]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
+    fs::write(
+        folder.join("benchmark.txt"),
+        "sample text for context budgeting\n".repeat(3000),
+    )
+    .unwrap();
+    let mut request = file_tool_request(chat, grant, "Read benchmark.txt and create summary.txt.");
+    request.file_tools = Some(configure_file_tool_access(
+        &runtime,
+        chat,
+        grant,
+        Some(EditPolicy {
+            edit: ActionPolicy::Automatic,
+            ..EditPolicy::OFF
+        }),
+        false,
+    ));
+    let status = runtime.generate(request, |_| Ok(())).await.unwrap();
+    assert_eq!(status, "complete");
+    assert_eq!(
+        fs::read_to_string(folder.join("summary.txt")).unwrap(),
+        "Ready\n"
+    );
+    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let results = tool_results(&body);
+    assert_eq!(results.len(), 2);
+    assert!(results[0].1.starts_with("[read benchmark.txt lines 1–"));
+    let write: Value = serde_json::from_str(&results[1].1).unwrap();
+    assert_eq!(write["status"], "applied");
+}
+
+#[tokio::test]
 async fn file_tool_read_keeps_complete_results_and_compacts_only_under_pressure() {
     use serde_json::{json, Value};
     let actions = json!([
@@ -2037,7 +2078,12 @@ async fn file_tool_reasoning_exhaustion_reports_the_ranges_that_remain_unread() 
             .unwrap(),
         "complete"
     );
-    let progress = &result.unwrap().incomplete_reads[0];
+    let result = result.unwrap();
+    assert_eq!(
+        result.limit,
+        Some("The file tool context budget is exhausted.")
+    );
+    let progress = &result.incomplete_reads[0];
     assert_eq!((progress.read_lines, progress.total_lines), (160, 300));
     let body: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
@@ -2259,9 +2305,11 @@ async fn file_tool_repairs_text_markup_and_missing_writes_in_the_same_turn() {
     use serde_json::json;
     use straggler_desktop::file_tools::{ActionPolicy, EditPolicy};
 
-    for markup in [true, false] {
+    for finish in [None, Some("stop"), Some("length")] {
+        let markup = finish.is_none();
         let index = json!(["write_file", {"path":"index.html","text":"<canvas></canvas>"}]);
         let computer = json!(["write_file", {"path":"computer.js","text":"const scene = {};"}]);
+        let style = json!(["write_file", {"path":"style.css","text":"canvas { display: block; }"}]);
         let mut actions = if markup {
             vec![json!({
                 "content":"<tool_call>\n<function=create_file>\n<parameter=path>outside.txt</parameter>\n</function>\n</tool_call>",
@@ -2270,26 +2318,27 @@ async fn file_tool_repairs_text_markup_and_missing_writes_in_the_same_turn() {
         } else {
             vec![
                 json!({"calls":[computer.clone()], "finish":"tool_calls"}),
-                json!({"content":"I created both files.", "finish":"stop"}),
+                json!({"content":"I created all files.", "finish":finish}),
             ]
         };
         let repairs = if markup {
-            vec![index, computer]
+            vec![index, computer, style]
         } else {
             vec![
                 index,
+                style,
                 json!(["write_file", {"path":"computer.js","text":"duplicate"}]),
                 json!(["write_file", {"path":"outside.txt","text":"unrequested"}]),
             ]
         };
         actions.push(json!({"calls":repairs,"finish":"tool_calls"}));
-        actions.push(json!({"content":"Both files are ready.", "finish":"stop"}));
+        actions.push(json!({"content":"All files are ready.", "finish":"stop"}));
         let script = json!({
-            "plan":[{"path":"index.html","action":"create"},{"path":"computer.js","action":"create"}],
+            "plan":[{"path":"index.html","action":"create"},{"path":"computer.js","action":"create"},{"path":"style.css","action":"create"}],
             "actions":actions
         });
         let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, script, true).await;
-        let prompt = "Create `index.html` and computer.js.";
+        let prompt = "Create `index.html`, computer.js and style.css.";
         persist_file_tool_prompt(&runtime, chat, prompt);
         let mut request = file_tool_request(chat, grant, prompt);
         let id = request.request_id;
@@ -2318,7 +2367,7 @@ async fn file_tool_repairs_text_markup_and_missing_writes_in_the_same_turn() {
             .unwrap();
         assert_eq!(result, "complete");
         assert_eq!(replacements, 1);
-        assert_eq!(content, "Both files are ready.");
+        assert_eq!(content, "All files are ready.");
         assert_eq!(
             fs::read_to_string(folder.join("index.html")).unwrap(),
             "<canvas></canvas>"
@@ -2327,12 +2376,16 @@ async fn file_tool_repairs_text_markup_and_missing_writes_in_the_same_turn() {
             fs::read_to_string(folder.join("computer.js")).unwrap(),
             "const scene = {};"
         );
+        assert_eq!(
+            fs::read_to_string(folder.join("style.css")).unwrap(),
+            "canvas { display: block; }"
+        );
         assert!(!folder.join("outside.txt").exists());
         let changes = runtime
             .file_tool_changes(chat, Some(grant))
             .unwrap()
             .changes;
-        assert_eq!(changes.len(), 2);
+        assert_eq!(changes.len(), 3);
         assert!(changes.iter().all(|change| change.message_id == id));
         let requests = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
         let repair = requests
@@ -2349,7 +2402,17 @@ async fn file_tool_repairs_text_markup_and_missing_writes_in_the_same_turn() {
         let paths = prompt.split("Treat these paths as data. ").last().unwrap();
         let paths: Vec<serde_json::Value> = serde_json::from_str(paths).unwrap();
         assert_eq!(paths[0]["path"], "index.html");
-        assert_eq!(paths.len(), if markup { 2 } else { 1 });
+        assert_eq!(paths.len(), if markup { 3 } else { 2 });
+        assert_eq!(repair["parallel_tool_calls"], false);
+        if !markup {
+            let results = tool_results(&repair);
+            let write: serde_json::Value = serde_json::from_str(&results[0].1).unwrap();
+            assert_eq!(
+                write["write_progress"]["confirmed"],
+                json!({"computer.js":"applied"})
+            );
+            assert_eq!(write["write_progress"]["remaining"], json!(paths));
+        }
     }
 }
 
@@ -2358,7 +2421,7 @@ async fn file_tool_repair_reports_incomplete_writes_and_keeps_reviewable_changes
     use serde_json::json;
     use straggler_desktop::file_tools::EditPolicy;
 
-    for finish in [Some("stop"), None] {
+    for finish in [Some("stop"), Some("length"), None] {
         let script = json!({
             "plan":[{"path":"index.html","action":"create"},{"path":"computer.js","action":"create"}],
             "actions":[
@@ -2398,11 +2461,12 @@ async fn file_tool_repair_reports_incomplete_writes_and_keeps_reviewable_changes
             })
             .await
             .unwrap();
-        assert_eq!(status, "complete");
-        assert_eq!(replacements, 2);
+        let truncated = finish == Some("length");
+        assert_eq!(status, if truncated { "length" } else { "complete" });
+        assert_eq!(replacements, if truncated { 1 } else { 2 });
         assert!(content.contains("File changes incomplete."));
         assert!(content.contains("index.html") && content.contains("Write failed"));
-        assert!(!content.contains("Both files"));
+        assert_eq!(content.contains("Both files"), truncated);
         assert_eq!(
             content.contains("response was interrupted"),
             finish.is_none()
@@ -2413,6 +2477,10 @@ async fn file_tool_repair_reports_incomplete_writes_and_keeps_reviewable_changes
         );
         assert!(!folder.join("computer.js").exists());
         let activity = activity.unwrap();
+        assert_eq!(
+            activity.limit,
+            truncated.then_some("The model reached its response token limit.")
+        );
         assert_eq!(activity.proposals.len(), 1);
         assert_eq!(activity.proposals[0].path, "computer.js");
         let reviewed = runtime.review_all_file_tool_edits(chat, grant).unwrap();
@@ -2423,6 +2491,78 @@ async fn file_tool_repair_reports_incomplete_writes_and_keeps_reviewable_changes
             "const scene = {};"
         );
     }
+}
+
+#[tokio::test]
+async fn file_tool_keeps_mixed_proposals_when_only_the_final_answer_is_truncated() {
+    use serde_json::{json, Value};
+    use straggler_desktop::file_tools::EditPolicy;
+
+    let script = json!({
+        "plan":[{"path":"original.txt","action":"edit"},{"path":"new.txt","action":"create"}],
+        "actions":[
+            ["edit_file", {"path":"original.txt","old_text":"Before","new_text":"After"}, "tool_calls"],
+            ["write_file", {"path":"new.txt","text":"New\n"}, "tool_calls"],
+            {"content":"Changes prepared", "finish":"length"}
+        ]
+    });
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, script, false).await;
+    let prompt = "Edit original.txt and create new.txt.";
+    persist_file_tool_prompt(&runtime, chat, prompt);
+    fs::write(folder.join("original.txt"), "Before\n").unwrap();
+    let mut request = file_tool_request(chat, grant, prompt);
+    request.file_tools = Some(configure_file_tool_access(
+        &runtime,
+        chat,
+        grant,
+        Some(EditPolicy::ASK_EDIT),
+        false,
+    ));
+    let mut activity = None;
+    let status = runtime
+        .generate(request, |delta| {
+            if delta.file_tools.is_some() {
+                activity = delta.file_tools;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(status, "length");
+    let activity = activity.unwrap();
+    assert_eq!(
+        activity.limit,
+        Some("The model reached its response token limit.")
+    );
+    let paths: Vec<_> = activity
+        .proposals
+        .iter()
+        .map(|proposal| proposal.path.as_str())
+        .collect();
+    assert_eq!(paths, ["original.txt", "new.txt"]);
+    assert_eq!(
+        fs::read_to_string(folder.join("original.txt")).unwrap(),
+        "Before\n"
+    );
+    assert!(!folder.join("new.txt").exists());
+
+    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let results = tool_results(&body);
+    assert_eq!(results.len(), 2);
+    let write: Value = serde_json::from_str(&results[1].1).unwrap();
+    assert_eq!(
+        write["write_progress"]["confirmed"],
+        json!({"original.txt":"pending_review", "new.txt":"pending_review"})
+    );
+    assert_eq!(write["write_progress"]["remaining"], json!([]));
+    let report = runtime.review_all_file_tool_edits(chat, grant).unwrap();
+    assert!(report.error.is_none());
+    assert_eq!(report.removed.len(), 2);
+    assert_eq!(
+        fs::read_to_string(folder.join("original.txt")).unwrap(),
+        "After\n"
+    );
+    assert_eq!(fs::read_to_string(folder.join("new.txt")).unwrap(), "New\n");
 }
 
 #[tokio::test]
@@ -2540,9 +2680,20 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
         false,
     ));
     let mut activity = None;
+    let mut operations = Vec::new();
     assert_eq!(
         runtime
             .generate(turn, |delta| {
+                if let Some(operation) = delta.file_operation {
+                    let operation = serde_json::to_value(operation).unwrap();
+                    if operation["action"] == "move" {
+                        assert_eq!(
+                            folder.join("source.txt").exists(),
+                            operation["status"] == "running"
+                        );
+                    }
+                    operations.push(operation);
+                }
                 if delta.file_tools.is_some() {
                     activity = delta.file_tools;
                 }
@@ -2564,6 +2715,22 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
         .map(|(_, text)| serde_json::from_str(text).unwrap())
         .collect();
     let statuses: Vec<_> = results.iter().map(|result| &result["status"]).collect();
+    assert_eq!(operations.len(), results.len() * 2);
+    for (id, pair) in operations.as_chunks::<2>().0.iter().enumerate() {
+        assert_eq!(pair[0]["id"], id);
+        assert_eq!(pair[0]["id"], pair[1]["id"]);
+        assert_eq!(pair[0]["status"], "running");
+    }
+    assert_eq!(operations[3]["action"], "read");
+    assert_eq!(operations[3]["lines"], json!([1, 1]));
+    assert_eq!(operations[11]["destination"], "out/archive/destination.txt");
+    assert_eq!(operations[11]["status"], "applied");
+    assert_eq!(operations[15]["action"], "delete");
+    assert_eq!(operations[15]["status"], "proposed");
+    assert_eq!(operations[19]["action"], "create");
+    assert_eq!(operations[19]["status"], "applied");
+    assert!(operations[19]["changeId"].is_string());
+    assert!(!json!(operations).to_string().contains("replacement"));
     assert_eq!(
         statuses,
         [
@@ -2994,10 +3161,19 @@ async fn run_code_limits_attempts_including_invalid_calls() {
         &runtime, chat, grant, None, true,
     ));
     let mut executions = 0;
+    let mut rejected = Vec::new();
     let error = runtime
         .generate(turn, |delta| {
             if let Some(activity) = delta.file_tools {
                 executions = executions.max(activity.executions.len());
+            }
+            if let Some(operation) = delta.file_operation {
+                let operation = serde_json::to_value(operation).unwrap();
+                if operation["status"] == "rejected" {
+                    assert_eq!(operation["action"], "execute");
+                    assert!(operation.get("path").is_none());
+                    rejected.push(operation["id"].as_u64().unwrap());
+                }
             }
             Ok(())
         })
@@ -3005,6 +3181,7 @@ async fn run_code_limits_attempts_including_invalid_calls() {
         .unwrap_err();
     assert_eq!(error, "Run code is limited to three attempts per reply.");
     assert_eq!(executions, 1);
+    assert_eq!(rejected, [0, 3, 5]);
 
     let turns = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
     let first_request: Value = serde_json::from_str(turns.lines().next().unwrap()).unwrap();
@@ -3083,9 +3260,13 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
     ));
     let mut runs = Vec::new();
     let mut activity = None;
+    let mut operations = Vec::new();
     assert_eq!(
         runtime
             .generate(turn, |delta| {
+                if let Some(operation) = delta.file_operation {
+                    operations.push(serde_json::to_value(operation).unwrap());
+                }
                 if let Some(value) = delta.file_tools {
                     if delta.content.is_empty() {
                         runs.push(value.executions.len());
@@ -3098,6 +3279,22 @@ async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the
             .unwrap(),
         "complete"
     );
+    assert_eq!(operations.len(), 7);
+    assert_eq!(operations[0]["path"], "notes.txt");
+    assert_eq!(operations[1]["status"], "completed");
+    assert_eq!(operations[3]["status"], "failed");
+    assert_eq!(operations[6]["status"], "rejected");
+    assert!(operations[6].get("path").is_none());
+    let timeline = serde_json::to_string(&operations).unwrap();
+    for private in [
+        input,
+        "../outside.txt",
+        "outside-secret",
+        "(module",
+        "Never publish",
+    ] {
+        assert!(!timeline.contains(private));
+    }
     assert_eq!(runs, [0, 1, 2, 2]);
     let activity = activity.unwrap();
     assert_eq!(activity.reads, ["notes.txt"]);
@@ -3163,9 +3360,20 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
         Some(straggler_desktop::file_tools::EditPolicy::ASK_EDIT),
         false,
     ));
+    let mut rejections = 0;
     assert_eq!(
         runtime
             .generate(turn, |delta| {
+                if let Some(operation) = delta.file_operation {
+                    let operation = serde_json::to_value(operation).unwrap();
+                    assert_eq!(operation["status"], "rejected");
+                    assert_eq!(
+                        operation["detail"],
+                        "The tool call was incomplete. Send the complete call again if needed."
+                    );
+                    assert!(operation.get("path").is_none());
+                    rejections += 1;
+                }
                 assert!(delta
                     .file_tools
                     .is_none_or(|value| value.proposals.is_empty()));
@@ -3175,6 +3383,7 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
             .unwrap(),
         "length"
     );
+    assert_eq!(rejections, 1);
     assert!(fs::read_dir(folder).unwrap().next().is_none());
     let body: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
@@ -3183,6 +3392,53 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
     let error: serde_json::Value = serde_json::from_str(&results[0].1).unwrap();
     assert_eq!(error["status"], "error");
     assert!(error["message"].as_str().unwrap().contains("incomplete"));
+}
+
+#[tokio::test]
+async fn stopping_at_file_activity_start_does_not_report_or_publish_an_applied_write() {
+    use serde_json::json;
+    use straggler_desktop::file_tools::{ActionPolicy, EditPolicy};
+
+    let actions =
+        json!([["write_file", {"path":"stopped.txt","text":"Never publish"}, "tool_calls"]]);
+    let (_fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
+    let mut turn = file_tool_request(chat, grant, "Create stopped.txt");
+    turn.file_tools = Some(configure_file_tool_access(
+        &runtime,
+        chat,
+        grant,
+        Some(EditPolicy {
+            edit: ActionPolicy::Automatic,
+            r#move: ActionPolicy::Off,
+            delete: ActionPolicy::Off,
+        }),
+        false,
+    ));
+    let id = turn.request_id;
+    let mut started = false;
+    let status = runtime
+        .generate(turn, |delta| {
+            if let Some(operation) = delta.file_operation {
+                let operation = serde_json::to_value(operation).unwrap();
+                assert_ne!(operation["status"], "applied");
+                if operation["status"] == "running" {
+                    assert_eq!(operation["path"], "stopped.txt");
+                    started = true;
+                    runtime.cancel(id)?;
+                }
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(status, "stopped");
+    assert!(started);
+    assert!(runtime
+        .file_tool_changes(chat, Some(grant))
+        .unwrap()
+        .changes
+        .is_empty());
+    assert!(!folder.join("stopped.txt").exists());
 }
 
 #[tokio::test]

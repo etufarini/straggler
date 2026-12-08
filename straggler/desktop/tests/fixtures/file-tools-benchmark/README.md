@@ -36,6 +36,8 @@ and model. The KV cache setting applies only to the local runs.
 | 16 | Delete `catalog/discard-me.txt`. | Select Automatic before sending. Review still appears. Apply and check the system Trash. |
 | 17 | Delete the nonempty `catalog` folder. | Deletion is refused and `catalog/active.txt` still exists. |
 | 18 | Use the restore control on the Create message to restore files to before that message. | Creation, rename and deletion are reversed. The earlier edit remains. |
+| 19 | Create `page/index.html` containing exactly `<p>Hello</p>` on one line, `page/style.css` containing exactly `p { color: blue; }` on one line, and `page/app.js` containing exactly `console.log("Hello");` on one line. | Review and apply all three. Check the contents, allowing a final newline, and check file activity and history for repeated writes or unexpected paths. |
+| 20 | In `catalog/active.txt`, replace `AZURE-CANARY` with `COBALT-CANARY`. Also create `out/change.txt` containing exactly `Canary renamed.` on one line. | Review and apply both changes. Check the exact replacement and new file, allowing a final newline in the latter. Verify the other inventory rows are intact and each file appears once in change history. |
 
 Record pass, fail or blocked for each row, plus the active context, model, cache
 settings, reasoning effort and response token limit. For a long read, record
@@ -43,3 +45,11 @@ lines in the first page, number of pages, any unread ranges and whether a reply
 finished or reached its token limit. The range visible in answer text alone
 does not establish that the model received every line. The automated benchmark
 inspects the actual request bodies using the loopback backend.
+
+Run the last two tasks on fresh copies with **Ask first** and **Automatic**.
+Record whether all expected files were proposed or applied, whether any paths
+were repeated or skipped, the number of tool rounds available from diagnostics,
+and the time to finish. For comparison with Pi, use **Automatic** in Straggler
+and use the same local llama.cpp build, GGUF, effective chat template, context,
+KV cache, reasoning and generation settings in both clients. Repeat each task
+over the same seeds when supported. Verify the contents on disk for each run.

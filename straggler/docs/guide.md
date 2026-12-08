@@ -546,12 +546,17 @@ from the model. Changes to ordinary hidden files and directories always
 require approval. Save settings using the controls in **Tools**.
 
 When editing is enabled, Straggler asks the active model to identify the file
-writes explicitly requested in your latest message. Straggler checks the plan
-against the tool results and makes one recovery attempt for pending targets that
-can be safely retried. Applied changes and proposals awaiting approval stay in
-the same reply. If writes are still incomplete, Straggler lists the outstanding
-paths and available errors in the chat. The selected edit permissions still govern
-each tool call. Planning uses an additional request to the active model.
+writes explicitly requested in your latest message. Planning uses an additional
+request to the active model. After each confirmed write, Straggler sends an update
+when context allows. The update reports applied changes, proposals awaiting review
+and outstanding paths from the plan. If the answer ends early or reaches its token
+limit, Straggler can make one recovery attempt for remaining targets when there is
+room in context. Each tool call uses the selected edit permissions.
+
+If the model reaches its response token limit, you can still review proposals it
+already completed. Straggler lists outstanding paths and available errors in the
+chat. Expand **File activity** for available rejection and conflict details and
+to see which limit ended the tool work.
 
 To edit, send a request such as “Find `pippo` in `notes.txt` and replace it with
 `pluto`.” Say “every occurrence” for repeated text, or provide surrounding text
@@ -568,6 +573,14 @@ destination. Deletion moves a file or empty folder to Straggler’s private
 recovery store on macOS and the system Trash on Linux. The item and its recovery
 location must be on the same filesystem. If an external edit prevents safe recovery during
 **Apply**, Straggler shows the sibling path that retains the displaced version.
+
+**File activity** in the assistant reply shows the current action and its
+relative path when available. Expand it to see the sequence of calls, the
+line ranges returned by reads, and each outcome. A proposed change appears as
+**Awaiting approval** when its preview is ready. Select **Review** to jump to
+that preview. After **Stop**, a write whose result has yet to be verified shows
+**Outcome unconfirmed** until the file change history confirms publication.
+The activity list stays in memory for the chat's most recent reply.
 
 When the root of the linked folder contains an `AGENTS.md`, **Use AGENTS.md**
 lets you review and approve its instructions. Straggler includes up to the
@@ -1500,9 +1513,10 @@ Keep Linux builds independent of macOS files and Homebrew.
 Frontend modules separate app composition, features, shared controls and domain
 logic. All Tauri IPC passes through `src/services/desktop.ts`. Native defaults in
 `src-tauri/src/configuration/defaults.json` are also imported by development fixtures.
-Assistant presence instantiates `OrbRenderer` directly. The component tracks
-window visibility and the renderer handles animation, reduced motion and canvas
-cleanup.
+`AssistantPresence` owns the lifecycle of the 2D orb and forwards document and
+native window visibility to `OrbRenderer`. Static SVG and CSS layers animate
+transforms and opacity, honor reduced motion, and settle after 14 seconds in the
+ready state. State and size changes received while hidden apply when visible.
 
 | Responsibility | Owning modules and flow |
 | --- | --- |
@@ -1510,6 +1524,7 @@ cleanup.
 | Native interface | `src/services/desktop.ts` owns IPC commands, channels, dialogs and development fixture dispatch; `src-tauri/src/main.rs` registers commands and delegates to the runtime. Fixture modules are excluded from production transport. |
 | Configuration and server | Rust `configuration/` validates and serializes profiles, environment controls and backend capabilities; `workspace.rs` coordinates settings; `server.rs` supervises loopback processes through `platform/`. |
 | Requests and persistence | `chat.rs`, `stream.rs` and `tokens.rs` handle requests, cancellation and SSE. `history.rs`, `projects.rs`, `temporary.rs` and frontend storage queues preserve save ordering, recovery and partial responses. |
+| Linked folder activity | `chat/file_tools.rs` emits display metadata from `file_tools/activity.rs` through the chat channel. The runtime derives previews from its review queue when generation settles. The final Tauri response carries an authoritative operation snapshot. `useFileTools.ts` keeps the latest reply's previews and timeline in memory. An interrupted write without a change ID can match its target in the native journal when no other operation already owns that entry. |
 | Optional remote services | Rust `cloud/`, `web_search/` and `huggingface/` own provider requests. `credentials.rs` owns native keychain access and shared password operations; each service retains its account names, validation and error messages. |
 | Development and distribution | `straggler/tests/run.sh` selects checks; `tests/` and `src-tauri/tests/` supply isolated fixtures. `packaging/` prepares the pinned backend and native packages; these utilities are not application runtime dependencies. |
 

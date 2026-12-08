@@ -186,11 +186,26 @@ test('temporary cloud chat declares its destination and keeps messages out of sa
 
 test('cloud failures keep partial text and report credit exhaustion', async ({ page }) => {
   await page.goto('/?scenario=cloud-error');
+  const orb = page.locator('.presence-stage .flat-orb');
+  await expect(orb).toHaveAttribute('data-state', 'ready');
+  await expect
+    .poll(() =>
+      orb.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const cloud = style.getPropertyValue('--ui-orb-primary').trim();
+        return cloud !== '' && style.getPropertyValue('--fo-color').trim() === cloud;
+      }),
+    )
+    .toBe(true);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A question');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('no credit left');
   await expect(page.getByText('An answer from the selected cloud fixture.')).toBeVisible();
+  await expect(orb).toHaveAttribute('data-state', 'error');
+  await expect(orb.locator('.fo-spin-front')).toHaveCSS('translate', '-5% -3%');
+  await expect(orb.locator('.fo-spin-back')).toHaveCSS('translate', '6% 3%');
+  await expect(orb.locator('.fo-base-ring').first()).toHaveCSS('stroke', 'rgb(255, 184, 92)');
 });
 
 test('general cloud consent does not approve sending linked-file contents @smoke', async ({

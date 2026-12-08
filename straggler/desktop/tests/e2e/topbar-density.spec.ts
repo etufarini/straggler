@@ -52,7 +52,7 @@ async function geometry(page: Page) {
     height: document.querySelector('.topbar')!.getBoundingClientRect().height,
     noticeTop: document.querySelector('.notice')!.getBoundingClientRect().top,
     panelTop: document.querySelector('.presence')!.getBoundingClientRect().top,
-    orbTop: document.querySelector('.presence-stage canvas')!.getBoundingClientRect().top,
+    orbTop: document.querySelector('.presence-stage .flat-orb')!.getBoundingClientRect().top,
   }));
 }
 

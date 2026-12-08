@@ -5,6 +5,7 @@ import { approximateTokens, attachmentTypesLabel } from '../../domain/attachment
 import RichComposer, { FormattingToggle, composerHint } from './composer/RichComposer';
 import FileToolMenu from './fileTools/FileToolMenu';
 import FileToolReview from './fileTools/FileToolReview';
+import { ActiveFileOperation } from './fileTools/FileOperationTimeline';
 import type { ComposerContext } from './composer/commands';
 import WebSearchMenu from '../websearch/WebSearchMenu';
 import WebSearchActivity from '../websearch/WebSearchActivity';
@@ -48,6 +49,10 @@ export default function ChatPanel({
 }) {
   const [copied, setCopied] = useState('');
   const [composerMode, setComposerMode] = useState<ComposerContext>('text');
+  const fileTurn = controller.fileTools.folder?.turn;
+  const lastFileOperation = fileTurn?.operations.at(-1);
+  const activeFileOperation =
+    lastFileOperation?.status === 'running' ? lastFileOperation : undefined;
   const summaryDetails = useRef<HTMLDetailsElement>(null);
   const {
     listRef,
@@ -367,7 +372,11 @@ export default function ChatPanel({
                     <ProjectSearchActivity sources={message.attachmentSources} attachments />
                   )}
                   {message.role === 'assistant' && (
-                    <FileToolReview controller={controller} messageId={message.id} />
+                    <FileToolReview
+                      controller={controller}
+                      messageId={message.id}
+                      streaming={message.status === 'streaming'}
+                    />
                   )}
                   {message.reasoning && (
                     <details className="reasoning">
@@ -489,11 +498,21 @@ export default function ChatPanel({
                       onProjectSource={onProjectSource}
                     />
                   )}
-                  {message.status === 'streaming' && (
-                    <span className="typing-indicator">
-                      {message.content ? 'Generating' : 'Thinking'}
-                    </span>
-                  )}
+                  {message.status === 'streaming' &&
+                    (activeFileOperation && fileTurn?.messageId === message.id ? (
+                      (message.content || message.reasoning) && (
+                        <span
+                          className="typing-indicator file-operation-indicator"
+                          aria-hidden="true"
+                        >
+                          <ActiveFileOperation operation={activeFileOperation} />
+                        </span>
+                      )
+                    ) : (
+                      <span className="typing-indicator">
+                        {message.content ? 'Generating' : 'Thinking'}
+                      </span>
+                    ))}
                   {messageStatusLabel[message.status] &&
                     !(message.error && (!server.issue || !!message.cloud)) && (
                       <div className="message-status">{messageStatusLabel[message.status]}</div>

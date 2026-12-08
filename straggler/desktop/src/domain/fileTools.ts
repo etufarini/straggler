@@ -85,6 +85,67 @@ export interface FileToolActivity {
   incompleteReads?: { path: string; readLines: number; totalLines: number; partialLine: boolean }[];
   proposals: FileToolPreview[];
   executions?: FileToolExecution[];
+  limit?: string;
+}
+
+export interface FileOperation {
+  id: number;
+  action:
+    | 'list'
+    | 'find'
+    | 'search'
+    | 'read'
+    | 'edit'
+    | 'write'
+    | 'create'
+    | 'move'
+    | 'delete'
+    | 'execute'
+    | 'unavailable';
+  status: 'running' | 'completed' | 'applied' | 'proposed' | 'failed' | 'rejected' | 'discarded';
+  path?: string;
+  destination?: string;
+  changeId?: string;
+  lines?: [number, number];
+  limited?: boolean;
+  detail?: string;
+}
+
+export const fileOperationChangeKind: Partial<Record<FileOperation['action'], FileChangeKind>> = {
+  edit: 'write',
+  write: 'write',
+  create: 'write',
+  move: 'move',
+  delete: 'delete',
+};
+
+export function reconcileFileOperations(
+  operations: FileOperation[],
+  changes: FileChange[],
+  messageId: string,
+): FileOperation[] {
+  const confirmedChanges = changes.filter((change) => change.messageId === messageId);
+  if (!confirmedChanges.length) return operations;
+  const knownChangeIds = new Set(operations.map((operation) => operation.changeId));
+  return operations.map((operation) => {
+    const { status, changeId, path, destination, action } = operation;
+    const kind = fileOperationChangeKind[action];
+    if (!kind || (status !== 'failed' && status !== 'running')) return operation;
+    // Stop can win the IPC race against a blocking write. Fall back to the
+    // target only when the journal entry is not tied to another operation.
+    const confirmed = confirmedChanges.find((change) =>
+      changeId
+        ? change.id === changeId
+        : status === 'running' &&
+          !knownChangeIds.has(change.id) &&
+          change.kind === kind &&
+          change.path === path &&
+          change.destination === destination,
+    );
+    if (!confirmed) return operation;
+    knownChangeIds.add(confirmed.id);
+    return { ...operation, status: 'applied', changeId: confirmed.id };
+  });
 }
 
 export const linkedFilesWithoutSearch =
