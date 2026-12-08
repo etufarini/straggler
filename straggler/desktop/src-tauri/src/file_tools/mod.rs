@@ -747,11 +747,17 @@ impl Runtime {
     }
 
     pub(crate) fn finish_file_tool_turn(&self, chat: Uuid, turn: Turn) -> Result<Activity> {
+        let mut activity = turn.activity;
+        activity.proposals = turn
+            .proposals
+            .iter()
+            .map(|pending| pending.preview.clone())
+            .collect();
         let mut grants = self.file_tools.lock().map_err(|error| error.to_string())?;
         let grant = grants.get(chat, turn.access.grant_id)?;
         grant.proposals = turn.proposals;
         grant.proposal_message = Some(turn.message);
-        Ok(turn.activity)
+        Ok(activity)
     }
 
     pub(crate) fn forget_file_tools(&self, chat: Uuid) -> Result<()> {
@@ -1282,7 +1288,6 @@ impl Turn {
         }
         Ok(if review {
             let path = pending.preview.path.clone();
-            self.activity.proposals.push(pending.preview.clone());
             self.proposals.push(pending);
             json!({"status":"pending_review","path":path,"message":"This change awaits the user's approval."})
         } else {

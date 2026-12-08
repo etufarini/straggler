@@ -59,7 +59,6 @@ pub(super) struct WritePlan {
     completed: BTreeMap<String, WriteStatus>,
     repairing: bool,
     planning_failed: bool,
-    has_targets: bool,
 }
 
 #[derive(Serialize)]
@@ -96,7 +95,6 @@ impl Turn {
             })
             .collect();
         self.write_plan.planning_failed = self.write_plan.missing.len() != count;
-        self.write_plan.has_targets = !self.write_plan.missing.is_empty();
         if self.write_plan.missing.is_empty() {
             return None;
         }
@@ -171,7 +169,8 @@ impl Turn {
     }
 
     pub(crate) fn can_report_unstructured_write(&self) -> bool {
-        self.write_plan.has_targets || self.write_plan.planning_failed
+        let plan = &self.write_plan;
+        plan.completed.is_empty() && (plan.planning_failed || !plan.missing.is_empty())
     }
 
     pub(crate) fn write_repair_prompt(&self) -> Option<String> {

@@ -87,9 +87,7 @@ function particleLayers() {
   };
 }
 
-function orbLayers() {
-  if (template) return template.content.cloneNode(true);
-
+function createOrbTemplate() {
   const particles = particleLayers();
   const baseRings = Array.from({ length: 6 }, (_, index) => {
     const radius = (index + 1) / 6;
@@ -117,8 +115,8 @@ function orbLayers() {
       : `<div class="fo-panel" style="${style}"><i></i><i></i><i></i></div>`;
   }).join('');
 
-  template = document.createElement('template');
-  template.innerHTML = `
+  const layers = document.createElement('template');
+  layers.innerHTML = `
     <div class="fo-halo"></div>
     <div class="fo-beam"></div>
     <svg class="fo-base" viewBox="-1 -1 2 2" preserveAspectRatio="none">${baseRings}</svg>
@@ -138,7 +136,7 @@ function orbLayers() {
       </div>
     </div>
     <div class="fo-layer fo-near"><div class="fo-rings fo-rings-front">${rings}</div></div>`;
-  return template.content.cloneNode(true);
+  return layers;
 }
 
 export class OrbRenderer {
@@ -158,7 +156,8 @@ export class OrbRenderer {
     root.className = 'flat-orb';
     root.setAttribute('aria-hidden', 'true');
     root.dataset.state = this.state;
-    root.append(orbLayers());
+    template ??= createOrbTemplate();
+    root.append(template.content.cloneNode(true));
     root.addEventListener('animationend', this.rest);
     this.root = root;
     this.size = container.clientWidth;
