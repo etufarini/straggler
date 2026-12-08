@@ -38,7 +38,7 @@ try {
           topbarHeight: document.querySelector('.topbar').getBoundingClientRect().height,
           noticeTop: document.querySelector('.notice').getBoundingClientRect().top,
           presenceTop: document.querySelector('.presence').getBoundingClientRect().top,
-          orbTop: document.querySelector('.presence-stage canvas').getBoundingClientRect().top,
+          orbTop: document.querySelector('.presence-stage .flat-orb').getBoundingClientRect().top,
           temporaryDensity: document.querySelector('.temp-toggle')?.dataset.density ?? null,
         }))),
       });

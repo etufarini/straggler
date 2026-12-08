@@ -62,10 +62,12 @@ export default function FileOperationTimeline({
   operations,
   streaming,
   proposals,
+  limit,
 }: {
   operations: FileOperation[];
   streaming: boolean;
   proposals: FileToolPreview[];
+  limit?: string;
 }) {
   const rows = operations.map((operation) => ({
     operation,
@@ -90,8 +92,10 @@ export default function FileOperationTimeline({
           )}
           {awaiting > 0 && ` · ${awaiting} to review`}
           {issues > 0 && ` · ${issues} ${issues === 1 ? 'needs' : 'need'} attention`}
+          {limit && ' · Limit reached'}
         </span>
       </summary>
+      {limit && <p>{limit}</p>}
       <ol className="file-activity-list" role="list">
         {rows.map(({ operation, status }) => {
           const { id, action, path, destination, lines, limited, changeId } = operation;
@@ -123,6 +127,9 @@ export default function FileOperationTimeline({
                 <span>
                   {label}
                   {limited && ' · Partial result'}
+                  {(status === 'failed' || status === 'rejected') && operation.detail && (
+                    <> · {operation.detail}</>
+                  )}
                 </span>
                 {status === 'awaiting' && changeId && (
                   <button

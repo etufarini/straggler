@@ -6,6 +6,12 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub(super) const STALE_ORIGINAL: &str = "The file changed. Request a new change.";
+pub(super) const EDIT_ARGUMENTS: &str =
+    "Supply old_text and new_text, or an ordered list of 1–20 edits.";
+pub(super) const NO_EXACT_MATCH: &str =
+    "The exact text was not found. Read the file and copy the text to replace.";
+
 pub(super) const MAX_HUNK_BYTES: usize = 24 * 1024;
 const MAX_REPLACEMENTS: usize = 20;
 
@@ -167,7 +173,7 @@ impl Pending {
     pub fn check_original(&self, folder: &Folder) -> Result<Option<Snapshot>> {
         let current = folder.snapshot(self.operation.path())?;
         if current.as_ref().map(|snapshot| &snapshot.version) != self.operation.version() {
-            return Err("The file changed. Request a new change.".into());
+            return Err(STALE_ORIGINAL.into());
         }
         Ok(current)
     }
@@ -220,7 +226,7 @@ impl Edit {
                 new_text,
                 replace_all: self.replace_all,
             }]),
-            _ => Err("Supply old_text and new_text, or an ordered list of 1–20 edits.".into()),
+            _ => Err(EDIT_ARGUMENTS.into()),
         }
     }
 }
@@ -236,7 +242,7 @@ pub(super) fn replace_exact(original: &str, edits: &[Replacement]) -> Result<Str
             .take(MAX_REPLACEMENTS + 1)
             .count();
         match matches {
-            0 => return Err("The exact text was not found. Read the file and copy the text to replace.".into()),
+            0 => return Err(NO_EXACT_MATCH.into()),
             2.. if !edit.replace_all => return Err("That text occurs more than once. Include surrounding text for a unique match or use replace_all if the user requested every occurrence.".into()),
             count if count > MAX_REPLACEMENTS => return Err("Too many matches to review together. Use a more specific match.".into()),
             _ => {}

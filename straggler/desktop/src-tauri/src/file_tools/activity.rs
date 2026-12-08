@@ -1,4 +1,8 @@
-use super::{folder::validate_path, Output};
+use super::{
+    folder::validate_path,
+    operations::{EDIT_ARGUMENTS, NO_EXACT_MATCH, STALE_ORIGINAL},
+    Output, CONTEXT_LIMIT, INVALID_ARGUMENTS, OVERWRITE_NEEDS_READ, STALE_READ,
+};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -46,6 +50,8 @@ pub struct OperationActivity {
     lines: Option<[u64; 2]>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     limited: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<&'static str>,
 }
 
 pub(super) struct OperationChange {
@@ -81,11 +87,7 @@ impl OperationActivity {
         Self {
             id,
             action,
-            status: if arguments.is_some() {
-                Status::Running
-            } else {
-                Status::Rejected
-            },
+            status: Status::Running,
             path,
             destination: arguments
                 .filter(|_| matches!(action, Action::Move))
@@ -93,7 +95,13 @@ impl OperationActivity {
             change_id: None,
             lines: None,
             limited: false,
+            detail: None,
         }
+    }
+
+    pub(crate) fn reject(&mut self, message: &'static str) {
+        self.status = Status::Rejected;
+        self.detail = Some(message);
     }
 
     pub(crate) fn complete(&mut self, output: &Output) {
@@ -121,6 +129,21 @@ impl OperationActivity {
             || value["partial_line"] == true
             || value["truncated"] == true
             || output.page_limited;
+        // The operation timeline only displays known safe messages. Dispatch
+        // errors can contain private paths or text from a document parser.
+        self.detail = value["message"].as_str().and_then(|message| {
+            [
+                CONTEXT_LIMIT,
+                INVALID_ARGUMENTS,
+                EDIT_ARGUMENTS,
+                NO_EXACT_MATCH,
+                OVERWRITE_NEEDS_READ,
+                STALE_READ,
+                STALE_ORIGINAL,
+            ]
+            .into_iter()
+            .find(|&detail| message == detail)
+        });
     }
 }
 
@@ -139,5 +162,31 @@ impl std::fmt::Debug for OperationActivity {
             .field("action", &self.action)
             .field("status", &self.status)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn timeline_shows_safe_failure_details_without_copying_native_errors() {
+        for (error, expected) in [
+            (STALE_READ, Some(STALE_READ)),
+            (INVALID_ARGUMENTS, Some(INVALID_ARGUMENTS)),
+            ("Cannot save the file at /private/example/store.json.", None),
+        ] {
+            let mut operation = OperationActivity::new(0, "write_file", None);
+            operation.complete(&Output {
+                value: json!({"status":"error","message":error}),
+                page_limited: false,
+                change: None,
+            });
+            let serialized = serde_json::to_value(operation).unwrap();
+            assert_eq!(serialized["status"], "failed");
+            assert_eq!(serialized["detail"].as_str(), expected);
+            assert!(!serialized.to_string().contains("/private/"));
+        }
     }
 }

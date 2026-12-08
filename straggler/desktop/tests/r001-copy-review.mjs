@@ -142,8 +142,8 @@ try {
       await page.screenshot({ path: path.join(output, `${name}-actual.png`) });
       const geometry = await page.evaluate(() => {
         const panel = document.querySelector('.presence');
-        const canvas = panel?.querySelector('canvas');
-        const rect = canvas?.getBoundingClientRect();
+        const orb = panel?.querySelector('.flat-orb');
+        const rect = orb?.getBoundingClientRect();
         return {
           horizontalOverflow: document.documentElement.scrollWidth > innerWidth,
           orb: rect
@@ -151,7 +151,6 @@ try {
                 width: rect.width,
                 height: rect.height,
                 topInPanel: rect.top - panel.getBoundingClientRect().top,
-                pixels: canvas.width,
               }
             : null,
         };

@@ -17,13 +17,13 @@ export default function FileToolReview({
   const heading = useRef<HTMLDivElement>(null);
   const turn = folder?.turn?.messageId === messageId ? folder.turn : undefined;
   const { activity, operations = [], notice } = turn ?? {};
+  const proposals = activity?.proposals ?? [];
   const changes =
     fileTools.changes?.changes.filter((change) => change.messageId === messageId) ?? [];
   const result = fileTools.undoResult?.messageId === messageId ? fileTools.undoResult : undefined;
   const discarded =
     fileTools.changes?.discarded && fileTools.changes.changes[0]?.messageId === messageId;
-  if (!activity && operations.length === 0 && changes.length === 0 && !result && !discarded)
-    return null;
+  if (!activity && operations.length === 0 && changes.length === 0 && !result) return null;
   const disabled =
     fileTools.busy || controller.chatOptionsDisabled || !!controller.currentProject?.archived;
   async function review(id: string, apply: boolean) {
@@ -32,13 +32,14 @@ export default function FileToolReview({
   }
   return (
     <div className="file-tool-review">
-      {operations.length > 0 && (
+      {operations.length > 0 || activity?.limit ? (
         <FileOperationTimeline
           operations={operations}
           streaming={streaming}
-          proposals={activity?.proposals ?? []}
+          proposals={proposals}
+          limit={activity?.limit}
         />
-      )}
+      ) : null}
       {!!activity?.reads.length && (
         <details className="reasoning">
           <summary>{`Read ${activity.reads.length} ${activity.reads.length === 1 ? 'file' : 'files'}`}</summary>
@@ -75,12 +76,12 @@ export default function FileToolReview({
       <div ref={heading} tabIndex={-1}>
         {notice && <p role="status">{notice}</p>}
       </div>
-      {!!activity && activity.proposals.length > 1 && (
+      {proposals.length > 1 && (
         <button type="button" disabled={disabled} onClick={() => void fileTools.reviewAll()}>
           Apply all
         </button>
       )}
-      {activity?.proposals.map((proposal) => (
+      {proposals.map((proposal) => (
         <section
           key={proposal.id}
           id={`file-proposal-${proposal.id}`}

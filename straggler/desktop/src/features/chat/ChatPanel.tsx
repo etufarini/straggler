@@ -51,7 +51,8 @@ export default function ChatPanel({
   const [composerMode, setComposerMode] = useState<ComposerContext>('text');
   const fileTurn = controller.fileTools.folder?.turn;
   const lastFileOperation = fileTurn?.operations.at(-1);
-  const busyFileMessage = lastFileOperation?.status === 'running' ? fileTurn?.messageId : undefined;
+  const activeFileOperation =
+    lastFileOperation?.status === 'running' ? lastFileOperation : undefined;
   const summaryDetails = useRef<HTMLDetailsElement>(null);
   const {
     listRef,
@@ -497,22 +498,21 @@ export default function ChatPanel({
                       onProjectSource={onProjectSource}
                     />
                   )}
-                  {message.status === 'streaming' && busyFileMessage !== message.id && (
-                    <span className="typing-indicator">
-                      {message.content ? 'Generating' : 'Thinking'}
-                    </span>
-                  )}
                   {message.status === 'streaming' &&
-                    (message.content || message.reasoning) &&
-                    busyFileMessage === message.id &&
-                    lastFileOperation && (
-                      <span
-                        className="typing-indicator file-operation-indicator"
-                        aria-hidden="true"
-                      >
-                        <ActiveFileOperation operation={lastFileOperation} />
+                    (activeFileOperation && fileTurn?.messageId === message.id ? (
+                      (message.content || message.reasoning) && (
+                        <span
+                          className="typing-indicator file-operation-indicator"
+                          aria-hidden="true"
+                        >
+                          <ActiveFileOperation operation={activeFileOperation} />
+                        </span>
+                      )
+                    ) : (
+                      <span className="typing-indicator">
+                        {message.content ? 'Generating' : 'Thinking'}
                       </span>
-                    )}
+                    ))}
                   {messageStatusLabel[message.status] &&
                     !(message.error && (!server.issue || !!message.cloud)) && (
                       <div className="message-status">{messageStatusLabel[message.status]}</div>

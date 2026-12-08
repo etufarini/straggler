@@ -37,7 +37,7 @@ async function processTicks(rootPid) {
   );
 }
 
-export async function measureNativeOrb({ pid, evaluate, hide, output }) {
+export async function measureNativeOrb({ pid, evaluate, hide, until, output }) {
   const measureCpu = process.platform === 'linux';
   if (!measureCpu) console.log('SKIP: native GUI CPU measurement requires Linux /proc.');
   const hz = measureCpu
@@ -52,7 +52,8 @@ export async function measureNativeOrb({ pid, evaluate, hide, output }) {
       'window.__TAURI_INTERNALS__.invoke("plugin:window|is_visible",{label:"main"})',
     );
     const hidden = documentHidden || nativeMinimized || !nativeVisible;
-    const frames = await evaluate('window.__stragglerOrbMeasurement.frames.length');
+    const motionStart = await evaluate('window.__stragglerOrbMeasurement.motion()');
+    const offset = await evaluate('window.__stragglerOrbMeasurement.samples.length');
     const before = measureCpu ? await processTicks(pid) : new Map();
     const start = performance.now();
     await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -62,13 +63,13 @@ export async function measureNativeOrb({ pid, evaluate, hide, output }) {
       (sum, [processId, value]) => sum + Math.max(0, value - (before.get(processId) ?? value)),
       0,
     );
-    const frameTimes = await evaluate(
-      `window.__stragglerOrbMeasurement.frames.slice(${frames}).map(frame => frame.time)`,
+    const motionEnd = await evaluate('window.__stragglerOrbMeasurement.motion()');
+    const callbacks = await evaluate(
+      `window.__stragglerOrbMeasurement.samples.slice(${offset}).map(sample => sample.time)`,
     );
-    const drawn = frameTimes.length;
-    const intervals = frameTimes
+    const intervals = callbacks
       .slice(1)
-      .map((time, index) => time - frameTimes[index])
+      .map((time, index) => time - callbacks[index])
       .sort((a, b) => a - b);
     return {
       hidden,
@@ -77,15 +78,22 @@ export async function measureNativeOrb({ pid, evaluate, hide, output }) {
       nativeVisible,
       seconds,
       guiCpuPercent: measureCpu ? Math.round((ticks / hz / seconds) * 10000) / 100 : null,
-      orbFrames: drawn,
-      orbFps: drawn / seconds,
-      frameIntervalMsMedian: intervals[Math.floor(intervals.length * 0.5)] ?? null,
-      frameIntervalMsP95: intervals[Math.floor(intervals.length * 0.95)] ?? null,
+      motionStart,
+      motionEnd,
+      refreshCallbacks: callbacks.length,
+      callbackIntervalMsMedian: intervals[Math.floor(intervals.length * 0.5)] ?? null,
+      callbackIntervalMsP95: intervals[Math.floor(intervals.length * 0.95)] ?? null,
     };
   }
   const visible = await sample();
   await hide();
-  await new Promise((resolve) => setTimeout(resolve, 1300));
+  await until(
+    () =>
+      evaluate(
+        'document.querySelector(".presence-stage .flat-orb")?.classList.contains("is-paused")',
+      ),
+    'orb paused after native hide',
+  );
   const hidden = await sample();
   const animation = await evaluate('window.__stragglerOrbMeasurement.snapshot()');
   await evaluate('window.__stragglerOrbMeasurement.stop()');
@@ -94,7 +102,7 @@ export async function measureNativeOrb({ pid, evaluate, hide, output }) {
     JSON.stringify(
       {
         method:
-          'Native WebView draw callbacks, not presented frames; local fixture responses; Linux CPU percentage of one core for the owned GUI process tree. Rendering mode depends on the host environment.',
+          'Native WebView refresh callbacks and CSS animation clocks, with local fixture responses. Linux CPU is a percentage of one core for the owned GUI process tree. The host chooses the rendering mode.',
         visible,
         hidden,
         animation,
@@ -106,22 +114,33 @@ export async function measureNativeOrb({ pid, evaluate, hide, output }) {
   const cpuLabel = (sample) =>
     sample.guiCpuPercent === null ? 'CPU unavailable' : `${sample.guiCpuPercent}% CPU`;
   console.log(
-    `Native orb: visible ${cpuLabel(visible)}, ${visible.orbFps.toFixed(1)} draws/s; hidden ${cpuLabel(hidden)}, ${hidden.orbFrames} draws. ${output}`,
+    `Native orb: visible ${cpuLabel(visible)}, ${visible.refreshCallbacks} refresh callbacks; hidden ${cpuLabel(hidden)}, ${hidden.motionEnd.running} running animations. ${output}`,
   );
   assert.equal(visible.hidden, false, 'Visible window must be visible to WebKit');
   assert.ok(
-    visible.orbFrames > 0,
-    'Live orb must draw while visible; the browser determines the available refresh rate',
+    visible.motionStart.running > 0 &&
+      visible.motionStart.time !== null &&
+      visible.motionEnd.time > visible.motionStart.time,
+    'Visible orb animation must advance',
   );
   const maxP95 = process.env.STRAGGLER_ORB_MAX_FRAME_P95_MS;
   if (maxP95 !== undefined) {
     const limit = Number(maxP95);
-    assert.ok(Number.isFinite(limit) && limit > 0, 'Frame interval limit must be positive');
     assert.ok(
-      visible.frameIntervalMsP95 !== null && visible.frameIntervalMsP95 <= limit,
-      `Visible frame interval p95 ${visible.frameIntervalMsP95} ms exceeds ${limit} ms`,
+      Number.isFinite(limit) && limit > 0,
+      'Refresh callback interval limit must be positive',
+    );
+    assert.ok(
+      visible.callbackIntervalMsP95 !== null && visible.callbackIntervalMsP95 <= limit,
+      `Visible refresh callback interval p95 ${visible.callbackIntervalMsP95} ms exceeds ${limit} ms`,
     );
   }
   assert.equal(hidden.hidden, true, 'Native window must actually be hidden for the hidden sample');
-  assert.equal(hidden.orbFrames, 0, 'Hidden orb must stop drawing');
+  assert.equal(hidden.motionStart.running, 0, 'Hidden orb must pause all animations');
+  assert.equal(hidden.motionEnd.running, 0, 'Hidden orb must stay paused');
+  assert.equal(
+    hidden.motionEnd.time,
+    hidden.motionStart.time,
+    'Hidden animation clock must stay still',
+  );
 }

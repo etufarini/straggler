@@ -85,6 +85,7 @@ export interface FileToolActivity {
   incompleteReads?: { path: string; readLines: number; totalLines: number; partialLine: boolean }[];
   proposals: FileToolPreview[];
   executions?: FileToolExecution[];
+  limit?: string;
 }
 
 export interface FileOperation {
@@ -107,6 +108,7 @@ export interface FileOperation {
   changeId?: string;
   lines?: [number, number];
   limited?: boolean;
+  detail?: string;
 }
 
 export const fileOperationChangeKind: Partial<Record<FileOperation['action'], FileChangeKind>> = {
@@ -124,21 +126,25 @@ export function reconcileFileOperations(
 ): FileOperation[] {
   const confirmedChanges = changes.filter((change) => change.messageId === messageId);
   if (!confirmedChanges.length) return operations;
+  const knownChangeIds = new Set(operations.map((operation) => operation.changeId));
   return operations.map((operation) => {
     const { status, changeId, path, destination, action } = operation;
     const kind = fileOperationChangeKind[action];
     if (!kind || (status !== 'failed' && status !== 'running')) return operation;
-    // Stop can win the IPC race against a blocking write. The journal confirms
-    // publication by change ID, or by this message's target if no ID arrived.
-    const applied = confirmedChanges.some((change) =>
+    // Stop can win the IPC race against a blocking write. Fall back to the
+    // target only when the journal entry is not tied to another operation.
+    const confirmed = confirmedChanges.find((change) =>
       changeId
         ? change.id === changeId
         : status === 'running' &&
+          !knownChangeIds.has(change.id) &&
           change.kind === kind &&
           change.path === path &&
           change.destination === destination,
     );
-    return applied ? { ...operation, status: 'applied' } : operation;
+    if (!confirmed) return operation;
+    knownChangeIds.add(confirmed.id);
+    return { ...operation, status: 'applied', changeId: confirmed.id };
   });
 }
 
