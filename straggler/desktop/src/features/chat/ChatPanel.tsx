@@ -1,3 +1,4 @@
+import { DIRECT_SEARCH_NOTICE_VERSION, webSearchDisclosure } from '../../domain/webSearch';
 import ChatSummary from './ChatSummary';
 import CloudNotice from '../cloud/CloudNotice';
 import { Paperclip } from 'lucide-react';
@@ -316,7 +317,7 @@ export default function ChatPanel({
         ) : (
           <div className="message-column" ref={columnRef}>
             {!hasBranchPoint && divider}
-            {chat.messages.map((message) => (
+            {chat.messages.map((message, index) => (
               <article className={`message ${message.role}`} key={message.id}>
                 <div className="message-body">
                   <div className="message-heading">
@@ -362,7 +363,33 @@ export default function ChatPanel({
                     <WebSearchActivity
                       message={message}
                       search={controller.webSearch}
-                      onSettings={() => reviewSettings('websearch', 'web-search-key')}
+                      onSettings={(field) => reviewSettings('websearch', field)}
+                      onRetry={
+                        index === chat.messages.length - 1 &&
+                        chat.messages[index - 1]?.role === 'user' &&
+                        canSend &&
+                        !chat.localFiles &&
+                        !controller.fileTools.folder?.read
+                          ? (provider) =>
+                              controller.setConfirmation({
+                                title: `Retry with ${provider.name}?`,
+                                text: `${webSearchDisclosure(provider, controller.webSearch.preferences.directSearchParallel)} This replaces the last response.`,
+                                actionLabel: `Retry with ${provider.name}`,
+                                action: async () => {
+                                  if (provider.id === 'direct') {
+                                    await controller.webSearch.onPreferences({
+                                      directSearchNoticeVersion: DIRECT_SEARCH_NOTICE_VERSION,
+                                    });
+                                  }
+                                  await regenerate(
+                                    chat.messages[index - 1].id,
+                                    undefined,
+                                    provider.id,
+                                  );
+                                },
+                              })
+                          : undefined
+                      }
                     />
                   )}
                   {message.projectSources && (

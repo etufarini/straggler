@@ -687,6 +687,7 @@ export function useWorkspace() {
     localServerDetails,
     webSearch,
     webSearchOn: conversation.webSearchOn,
+    enableWebSearch: conversation.enableWebSearch,
     setWebSearchOn: conversation.setWebSearchOn,
     fileTools: conversation.fileTools,
     fileToolUnavailable: conversation.fileToolUnavailable,

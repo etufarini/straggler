@@ -438,7 +438,10 @@ try {
       fixture: cloudFixture,
     });
     // Exercise the real window and IPC with a memory keychain and injected search provider.
-    assert.equal((await invokeNative('web_search_status', { refresh: false })).saved, false);
+    const initialSearch = await invokeNative('web_search_status', { refresh: false });
+    assert.equal(initialSearch.saved, false);
+    assert.equal(initialSearch.selected, 'direct');
+    assert.equal(initialSearch.available, true);
     await evaluate('document.querySelector(".sidebar-bottom .nav-item").click()');
     await evaluate(
       'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Web search").click()',
@@ -497,6 +500,8 @@ try {
     );
     assert.equal(webConversation.messages[1].sources[0].n, 1);
     assert.equal(webConversation.messages[1].webSearch.fallback, true);
+    assert.equal(webConversation.messages[1].webSearch.provider, 'direct');
+    assert.deepEqual(webConversation.messages[1].webSearch.readSources, [1]);
     assert.ok(!JSON.stringify(webConversation).includes('native-search-secret'));
     await writeFile(
       path.join(desktop, 'test-results/native-web-search.png'),

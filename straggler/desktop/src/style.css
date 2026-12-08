@@ -4108,16 +4108,9 @@ input:focus-visible {
 .file-tool-after {
   color: var(--ui-cyan);
 }
-.web-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ui-muted);
-  font-size: var(--ui-fs-meta);
-  overflow-wrap: anywhere;
-}
 .web-spinner {
-  flex-shrink: 0;
+  margin-right: 6px;
+  vertical-align: text-bottom;
   animation: web-search-spin 1s linear infinite;
 }
 @keyframes web-search-spin {
@@ -4135,6 +4128,22 @@ input:focus-visible {
 }
 .web-search-activity ul {
   padding-left: 18px;
+}
+.web-search-activity small.field-help {
+  margin: 0;
+}
+.web-search-activity .web-search-engines {
+  display: grid;
+  gap: 3px;
+  padding: 4px 0 8px;
+  margin: 0;
+  list-style: none;
+}
+.web-search-engines li {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  justify-content: space-between;
 }
 .web-citation {
   display: inline-flex;

@@ -1,6 +1,6 @@
 import { LoaderCircle } from 'lucide-react';
 import Feedback from '../../components/Feedback';
-import { webSearchError } from '../../domain/webSearch';
+import { searchEngineNames, searchOutcomeLabel, webSearchError } from '../../domain/webSearch';
 import type { Message } from '../../domain/types';
 import type { WebSearchController } from './useWebSearch';
 
@@ -8,38 +8,115 @@ export default function WebSearchActivity({
   message,
   search,
   onSettings,
+  onRetry,
 }: {
   message: Message;
   search: WebSearchController;
-  onSettings: () => void;
+  onSettings: (field: string) => void;
+  onRetry?: (provider: { id: string; name: string }) => void;
 }) {
   const turn = message.webSearch;
   if (!turn) return null;
   const busy = message.status === 'streaming';
-  const quota = search.status?.quota;
+  const sourceCount = message.sources?.length ?? 0;
+  const includesWikipedia = turn.engines?.includes('wikipedia');
+  const wikipediaOnly = includesWikipedia && turn.engines?.length === 1;
+  const active = busy && (turn.activeQuery || turn.activeUrl);
+  const interrupted = !busy && (turn.activeQuery || turn.activeUrl);
+  const lookups = turn.lookups ?? [];
+  const directWithoutSources =
+    !sourceCount && !active && !interrupted && !busy && lookups.length > 0;
+  let activity = wikipediaOnly ? 'Wikipedia background only' : 'Searched the web';
+  if (active) {
+    activity = turn.activeQuery ? 'Searching the web' : 'Reading a source';
+  } else if (interrupted) {
+    activity = 'Web search interrupted';
+  } else if (!sourceCount) {
+    if (turn.errors.length > 0) activity = 'Web search failed';
+    else if (lookups.length > 0) {
+      const responded = lookups.some(({ attempts }) =>
+        attempts.some(({ outcome }) =>
+          ['noResults', 'noUsableResults', 'results'].includes(outcome.status),
+        ),
+      );
+      activity = responded ? 'No usable web sources' : 'Web search unavailable';
+    } else activity = 'No web results';
+  }
+  const provider = search.status?.providers.find((service) => service.id === turn.provider);
+  const usesCredits = !!provider?.signupUrl || turn.credits > 0;
+  const quota = provider?.signupUrl ? search.status?.quota : null;
+  const alternate =
+    onRetry && provider
+      ? search.status?.providers.find(
+          (service) => service.id !== provider.id && (!service.signupUrl || search.status?.saved),
+        )
+      : undefined;
   return (
     <>
-      {busy && (turn.activeQuery || turn.activeUrl) && (
-        <p className="web-status" role="status">
-          <LoaderCircle size={14} className="web-spinner" />
-          {turn.activeQuery
-            ? `Searching the web for “${turn.activeQuery}”…`
-            : `Reading ${turn.activeUrl}…`}
-        </p>
-      )}
+      <div className="visually-hidden" role="status">
+        {active && (turn.activeQuery ? `Searching the web for “${turn.activeQuery}”` : activity)}
+      </div>
       {turn.queries.length > 0 && (
         <details className="reasoning web-search-activity">
           <summary>
-            Searched the web · {turn.queries.length}{' '}
-            {turn.queries.length === 1 ? 'search' : 'searches'} · {message.sources?.length ?? 0}{' '}
-            sources · {turn.credits} {turn.credits === 1 ? 'credit' : 'credits'}
+            {active && <LoaderCircle size={14} className="web-spinner" aria-hidden="true" />}
+            {activity}
+            {provider && ` with ${provider.name}`} · {turn.queries.length}{' '}
+            {turn.queries.length === 1 ? 'search' : 'searches'} · {sourceCount}{' '}
+            {sourceCount === 1 ? 'source' : 'sources'}
+            {usesCredits && ` · ${turn.credits} ${turn.credits === 1 ? 'credit' : 'credits'}`}
           </summary>
           <ul>
-            {turn.queries.map((query, index) => (
-              <li key={index}>{query}</li>
-            ))}
+            {turn.queries.map((query, index) => {
+              const lookup = lookups.find(({ queryIndex }) => queryIndex === index);
+              return (
+                <li key={index}>
+                  {query}
+                  {lookup?.cached && <small className="field-help"> · From cache</small>}
+                  {lookup && (
+                    <ul className="web-search-engines">
+                      {lookup.attempts.map(({ engine, outcome }) => (
+                        <li key={engine}>
+                          <span>{searchEngineNames[engine]}</span>
+                          <small className="field-help">{searchOutcomeLabel(outcome)}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {index === turn.queries.length - 1 && turn.activeQuery && (
+                    <small className="field-help">
+                      {' · '}
+                      {busy ? 'Waiting for results' : 'Interrupted'}
+                    </small>
+                  )}
+                </li>
+              );
+            })}
           </ul>
-          {turn.fallback && (
+          {lookups.length === 0 && !!turn.engines?.length && (
+            <p className="field-help">
+              Search engines: {turn.engines.map((engine) => searchEngineNames[engine]).join(', ')}
+            </p>
+          )}
+          {active && turn.activeUrl && <p className="field-help">Reading {turn.activeUrl}</p>}
+          {!!turn.readSources?.length && (
+            <p className="field-help">
+              Pages read: {turn.readSources.map((source) => `[${source}]`).join(', ')}
+            </p>
+          )}
+          {!!turn.unreadSources?.length && (
+            <p className="field-help">
+              Pages unavailable: {turn.unreadSources.map((source) => `[${source}]`).join(', ')}
+            </p>
+          )}
+          {includesWikipedia && (
+            <p className="field-help">
+              {wikipediaOnly
+                ? 'Wikipedia provides background. Current information could not be verified.'
+                : 'Wikipedia sources provide background.'}
+            </p>
+          )}
+          {turn.fallback && sourceCount > 0 && (
             <p className="field-help">
               This model can’t call tools, so Straggler ran one search with your message and gave
               the results to the model.
@@ -53,18 +130,44 @@ export default function WebSearchActivity({
           ) : null}
         </details>
       )}
+      {directWithoutSources && onRetry && (
+        <div className="row-actions">
+          {!search.preferences.directSearchParallel && (
+            <button type="button" onClick={() => onSettings('web-search-parallel')}>
+              Set up Parallel fallback
+            </button>
+          )}
+          {alternate && (
+            <button type="button" onClick={() => onRetry(alternate)}>
+              Retry with {alternate.name}
+            </button>
+          )}
+        </div>
+      )}
       {turn.errors.map((error) => (
         <Feedback
           key={error}
-          title={webSearchError(error, search.provider?.name)}
+          title={webSearchError(error, provider?.name)}
           severity="warning"
           actions={
-            <button type="button" onClick={onSettings}>
-              Open Web search settings
-            </button>
+            alternate && onRetry && error !== 'offline' ? (
+              <button type="button" onClick={() => onRetry(alternate)}>
+                Retry with {alternate.name}
+              </button>
+            ) : (
+              <button type="button" onClick={() => onSettings('web-search-key')}>
+                {error === 'duck_duck_go_blocked' && !search.status?.saved
+                  ? 'Set up Tavily'
+                  : 'Open Web search settings'}
+              </button>
+            )
           }
         >
-          This answer continues without web search.
+          {error === 'duck_duck_go_blocked' &&
+            'The fallback engines could not provide usable sources. '}
+          {sourceCount > 0
+            ? 'The response can still use the sources already found.'
+            : 'This answer continues without web search.'}
           {error === 'quota_exhausted' && quota?.resets_on
             ? ` Credits reset on ${quota.resets_on}.`
             : ''}

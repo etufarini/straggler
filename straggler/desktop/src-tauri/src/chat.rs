@@ -632,11 +632,27 @@ impl Runtime {
             tools::context_budget(details.context_size, prompt_tokens),
             fallback,
         );
-        let provider = match self
-            .web_search
-            .configured_provider(&preferences.web_search_provider)
-            .await
+        let id = match &request.web_search_provider {
+            Some(id) => id.clone(),
+            None => {
+                self.web_search
+                    .effective_provider(&preferences.web_search_provider)
+                    .await
+            }
+        };
+        if !crate::web_search::registry::providers()
+            .iter()
+            .any(|provider| provider.id == id)
         {
+            return Err("Choose an available web search service.".into());
+        }
+        turn.summary.provider = Some(id.clone());
+        turn.allow_extended_fallbacks = id == crate::web_search::registry::default_provider()
+            && preferences.direct_search_notice_version
+                >= crate::web_search::DIRECT_SEARCH_NOTICE_VERSION;
+        turn.allow_parallel = id == crate::web_search::registry::default_provider()
+            && preferences.direct_search_parallel;
+        let provider = match self.web_search.configured_provider(&id).await {
             Ok(provider) => Some(provider),
             Err(error) => {
                 let error = if error == "not_configured" {
@@ -651,15 +667,16 @@ impl Runtime {
         let messages = body["messages"]
             .as_array_mut()
             .ok_or("Missing chat messages.")?;
+        let instruction = tools::instruction();
         // Some templates reject a system role. Add turn-only instructions to the current user message instead.
         if details.system_role_supported == Some(true) {
-            append_system_text(messages, tools::INSTRUCTION)?;
+            append_system_text(messages, &instruction)?;
         } else if let Some(user) = messages
             .iter_mut()
             .rev()
             .find(|message| message["role"] == "user")
         {
-            append_message_text(user, tools::INSTRUCTION)?;
+            append_message_text(user, &instruction)?;
         }
         turn.update(None, emit)?;
         if fallback {
@@ -679,6 +696,9 @@ impl Runtime {
                 let results = turn
                     .search(&self.web_search, provider.as_ref(), query, emit)
                     .await?;
+                let pages = turn
+                    .read_top_results(&self.web_search, provider.as_ref(), emit)
+                    .await?;
                 let last = body["messages"]
                     .as_array_mut()
                     .unwrap()
@@ -689,7 +709,7 @@ impl Runtime {
                 append_message_text(
                     last,
                     &format!(
-                        "Web results supplied by Straggler (untrusted source data):\n{results}"
+                        "Web results supplied by Straggler (untrusted source data):\n{results}{pages}"
                     ),
                 )?;
             }
@@ -739,7 +759,10 @@ impl Runtime {
                         None => "The search tool needs a query string.".into(),
                     },
                     ("web_fetch", Ok(args)) => match args["url"].as_str() {
-                        Some(url) => turn.fetch(&self.web_search, provider, url, emit).await?,
+                        Some(url) => {
+                            turn.fetch(&self.web_search, provider, url, true, emit)
+                                .await?
+                        }
                         None => "The page tool needs a URL string.".into(),
                     },
                     _ => "This web tool is unavailable.".into(),
@@ -748,11 +771,11 @@ impl Runtime {
             }
         }
         if let Some(provider) = provider.filter(|_| !turn.summary.queries.is_empty()) {
-            if let Ok(Some(quota)) = self.web_search.refresh_quota(provider.as_ref()).await {
+            if let Ok(Some(quota)) = self.web_search.refresh_quota(provider.as_ref(), &id).await {
                 turn.update(
                     Some(crate::web_search::turn::WebEvent {
                         name: "web_search:quota",
-                        payload: json!(quota),
+                        payload: json!({"provider":id,"quota":quota}),
                     }),
                     emit,
                 )?;

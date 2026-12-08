@@ -17,11 +17,12 @@ export default function WebSearchSettings({
   onPrimaryActionChange: (active: boolean) => void;
 }) {
   const { status, provider, busy, maxSearches, onPreferences, refresh } = controller;
+  const keyService = status?.providers.find((service) => service.signupUrl);
   const [key, setKey] = useState('');
   const [message, setMessage] = useState('');
   const [linkError, setLinkError] = useState('');
   const [refreshingUsage, setRefreshingUsage] = useState(false);
-  const canSaveKey = !busy && !refreshingUsage && !!key.trim() && !!provider;
+  const canSaveKey = !busy && !refreshingUsage && !!key.trim() && !!keyService;
   usePagePrimaryAction(canSaveKey, onPrimaryActionChange);
   useEffect(() => {
     void refresh();
@@ -51,8 +52,8 @@ export default function WebSearchSettings({
   return (
     <>
       <p className="field-help">
-        Turn on Web search in a message to let the model look things up. Only search queries and
-        page addresses are sent; chats stay on this computer.
+        Turn on Web search for a message to let the model look things up. Search queries can include
+        details from the conversation.
       </p>
       <h3>Service</h3>
       {status && status.providers.length > 1 && (
@@ -62,6 +63,12 @@ export default function WebSearchSettings({
           options={status.providers.map((provider) => ({
             value: provider.id,
             label: provider.name,
+            description: provider.signupUrl
+              ? status.saved
+                ? 'Key saved'
+                : 'Add a key below'
+              : 'No API key required',
+            disabled: !!provider.signupUrl && !status.saved,
           }))}
           disabled={busy || refreshingUsage}
           onChange={(value) => void controller.selectProvider(value)}
@@ -70,115 +77,146 @@ export default function WebSearchSettings({
       <p>
         {provider?.name ?? 'Loading service…'} <small>{provider?.planDescription}</small>
       </p>
-      <h3>API key</h3>
-      <StatusChip live tone={status?.error ? 'attention' : status?.saved ? 'positive' : 'neutral'}>
-        {status?.saved
-          ? 'Key saved'
-          : status?.error
-            ? 'Couldn’t check key'
-            : 'No key yet. Web search stays off until you add one.'}
-      </StatusChip>
-      <label className="setting-field">
-        <span>{provider?.name} API key</span>
-        <input
-          aria-label={`${provider?.name ?? 'Web search'} API key`}
-          id="web-search-key"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={provider?.keyPlaceholder}
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-          disabled={busy}
-        />
-        <small>Stored only in the system keychain and never shown again.</small>
-      </label>
-      <div className="row-actions">
-        <button
-          type="button"
-          disabled={!provider}
-          onClick={() => {
-            if (provider)
-              void openWebUrl(provider.signupUrl).catch((failure) =>
-                setLinkError(errorDetail(failure).message),
-              );
-          }}
-        >
-          Get a free key <ExternalLink size={12} />
-        </button>
-        <button
-          type="button"
-          className="primary-button"
-          disabled={!canSaveKey}
-          onClick={() => void save(false)}
-        >
-          {busy ? 'Verifying…' : 'Save and verify'}
-        </button>
-        <button
-          type="button"
-          disabled={busy || refreshingUsage || !status?.saved}
-          onClick={() => void save(true)}
-        >
-          Remove key
-        </button>
-      </div>
-      {error && (
-        <Feedback title={webSearchError(error, provider?.name)}>
-          {webSearchError(error, provider?.name)} The saved key is kept if verification fails.
-        </Feedback>
-      )}
-      {message && (
-        <p className="success-message" role="status">
-          {message}
-        </p>
-      )}
-      {(status?.saved || status?.error) && (
-        <>
-          <h3>Usage this month</h3>
+      {status?.providers.some((service) => service.id === 'direct') && (
+        <div className="setting-switch">
+          <div className="settings-note-group">
+            <label htmlFor="web-search-parallel">Use Parallel as a Direct search fallback</label>
+            <p id="web-search-parallel-help" className="field-help">
+              When DuckDuckGo can’t supply sources, Straggler sends the search query to Parallel. No
+              account or API key is required. Anonymous searches are rate limited.
+            </p>
+          </div>
           <button
             type="button"
-            disabled={busy || refreshingUsage}
-            onClick={() => void refreshUsage()}
+            className="toggle-switch"
+            id="web-search-parallel"
+            role="switch"
+            aria-describedby="web-search-parallel-help"
+            aria-checked={!!controller.preferences.directSearchParallel}
+            onClick={() =>
+              void onPreferences({
+                directSearchParallel: !controller.preferences.directSearchParallel,
+              })
+            }
+          />
+        </div>
+      )}
+      {keyService && (
+        <section aria-label={`${keyService.name} connection`}>
+          <h3>{keyService.name} API key</h3>
+          <StatusChip
+            live
+            tone={status?.error ? 'attention' : status?.saved ? 'positive' : 'neutral'}
           >
-            {refreshingUsage ? 'Refreshing usage…' : 'Refresh usage'}
-          </button>
-          {quota ? (
+            {status?.saved ? 'Key saved' : status?.error ? 'Couldn’t check key' : 'No key saved.'}
+          </StatusChip>
+          <label className="setting-field">
+            <span>{keyService.name} API key</span>
+            <input
+              aria-label={`${keyService.name} API key`}
+              id="web-search-key"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={keyService.keyPlaceholder ?? undefined}
+              value={key}
+              onChange={(event) => setKey(event.target.value)}
+              disabled={busy}
+            />
+            <small>Stored only in the system keychain and never shown again.</small>
+          </label>
+          <div className="row-actions">
+            <button
+              type="button"
+              disabled={!keyService.signupUrl}
+              onClick={() => {
+                if (keyService.signupUrl)
+                  void openWebUrl(keyService.signupUrl).catch((failure) =>
+                    setLinkError(errorDetail(failure).message),
+                  );
+              }}
+            >
+              Get a free key <ExternalLink size={12} />
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!canSaveKey}
+              onClick={() => void save(false)}
+            >
+              {busy ? 'Verifying…' : 'Save and verify'}
+            </button>
+            <button
+              type="button"
+              disabled={busy || refreshingUsage || !status?.saved}
+              onClick={() => void save(true)}
+            >
+              Remove key
+            </button>
+          </div>
+          {error && (
+            <Feedback title={webSearchError(error, keyService.name)}>
+              {webSearchError(error, keyService.name)} The saved key is kept if verification fails.
+            </Feedback>
+          )}
+          {message && (
+            <p className="success-message" role="status">
+              {message}
+            </p>
+          )}
+          {(status?.saved || status?.error) && (
             <>
-              {quota.limit !== null && (
-                <meter
-                  className={`web-usage ${percentage >= 100 ? 'is-full' : percentage >= 80 ? 'is-high' : ''}`}
-                  low={(quota.limit || 1) * 0.8}
-                  high={(quota.limit || 1) * 0.99}
-                  optimum={0}
-                  min={0}
-                  max={quota.limit || 1}
-                  value={quota.used}
-                  aria-label="Credits used this month"
-                />
-              )}
-              <p>
-                {quota.used.toLocaleString('en-US')}
-                {quota.limit !== null ? ` of ${quota.limit.toLocaleString('en-US')}` : ''} credits
-                used
-                {quota.resets_on ? ` · resets ${quota.resets_on}` : ' · renewal date unavailable'}
-              </p>
-              {percentage >= 80 && (
-                <p role="status" className="field-help">
-                  {percentage >= 100
-                    ? 'Monthly credits are used up.'
-                    : '80% of this month’s credits used.'}
+              <h3>Usage this month</h3>
+              <button
+                type="button"
+                disabled={busy || refreshingUsage}
+                onClick={() => void refreshUsage()}
+              >
+                {refreshingUsage ? 'Refreshing usage…' : 'Refresh usage'}
+              </button>
+              {quota ? (
+                <>
+                  {quota.limit !== null && (
+                    <meter
+                      className={`web-usage ${percentage >= 100 ? 'is-full' : percentage >= 80 ? 'is-high' : ''}`}
+                      low={(quota.limit || 1) * 0.8}
+                      high={(quota.limit || 1) * 0.99}
+                      optimum={0}
+                      min={0}
+                      max={quota.limit || 1}
+                      value={quota.used}
+                      aria-label="Credits used this month"
+                    />
+                  )}
+                  <p>
+                    {quota.used.toLocaleString('en-US')}
+                    {quota.limit !== null ? ` of ${quota.limit.toLocaleString('en-US')}` : ''}{' '}
+                    credits used
+                    {quota.resets_on
+                      ? ` · resets ${quota.resets_on}`
+                      : ' · renewal date unavailable'}
+                  </p>
+                  {percentage >= 80 && (
+                    <p role="status" className="field-help">
+                      {percentage >= 100
+                        ? 'Monthly credits are used up.'
+                        : '80% of this month’s credits used.'}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="field-help">
+                  Usage is unavailable. You can still use the local model.
                 </p>
               )}
             </>
-          ) : (
-            <p className="field-help">Usage is unavailable. You can still use the local model.</p>
           )}
-        </>
+          <p className="field-help">
+            Free: pages read on this computer and repeated searches within 15 minutes. The service
+            may charge when a page can’t be read locally.
+          </p>
+        </section>
       )}
-      <p className="field-help">
-        Free: pages read on this computer and repeated searches within 15 minutes. The service may
-        charge when a page can’t be read locally.
-      </p>
       <fieldset className="choice-group">
         <legend>Searches per message</legend>
         <div className="segmented">
@@ -199,7 +237,9 @@ export default function WebSearchSettings({
           ))}
         </div>
       </fieldset>
-      <p className="field-help">Maximum searches per message. Fewer searches use fewer credits.</p>
+      <p className="field-help">
+        Maximum searches per message. Tavily uses credits for uncached searches.
+      </p>
     </>
   );
 }

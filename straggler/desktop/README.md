@@ -284,7 +284,18 @@ target against the remaining plan. A reply truncated by its token limit keeps
 proposals staged by completed calls.
 
 Web search fixtures follow the provider-neutral types in `src-tauri/src/web_search/`.
-Only `providers/tavily.rs` owns the remote API, billing details and country mapping:
+`providers/direct.rs` tries DuckDuckGo HTML search, the opt-in Parallel fallback,
+Wiby and Search My Site in parallel, and finally the public Wikipedia Action API.
+The native turn reads saved consent before enabling additional query recipients.
+`providers/parallel.rs` calls only the search tool at the fixed
+[Parallel endpoint](https://docs.parallel.ai/integrations/mcp/quickstart) over
+Streamable HTTP. Responses and requests have size and time limits. Access
+blocks, cooldowns, no matches and rejected hits have separate activity states.
+Direct search and Tavily share the native public-page reader and turn-level
+citation budget. The native search turn adds the local calendar date to the
+model request.
+
+`providers/tavily.rs` owns the Tavily API, billing details and country mapping:
 [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search),
 [Extract](https://docs.tavily.com/documentation/api-reference/endpoint/extract),
 [Usage](https://docs.tavily.com/documentation/api-reference/endpoint/usage) and
@@ -303,8 +314,9 @@ store and the mock provider. They never access a real search key or remote servi
 schemas are removed. The runtime regression checks that this extra call cannot
 reach the provider. `TEST_TOOL_ACTIONS` scripts web calls to cover incomplete
 steps, malformed arguments and duplicate call IDs with the same provider mock.
-Browser web scenarios identify their service as **Mock search** and emit development
-events for assertions, without network calls. The new end-to-end checks run as part
+Browser web scenarios emit development events without network calls. The
+`web-direct` and `web-direct-error` fixtures also cover keyless activation,
+engine and page attribution, and an explicit per-response retry with Tavily. The new end-to-end checks run as part
 of the existing WebKit suite; Chromium can also be used for supplemental local
 checks where WebKit runtime dependencies are unavailable.
 

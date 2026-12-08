@@ -27,6 +27,8 @@ pub struct SearchRequest {
     pub region: Option<CountryCode>,
     pub include_domains: Vec<String>,
     pub exclude_domains: Vec<String>,
+    pub allow_extended_fallbacks: bool,
+    pub allow_parallel: bool,
 }
 impl Default for SearchRequest {
     fn default() -> Self {
@@ -37,6 +39,8 @@ impl Default for SearchRequest {
             region: None,
             include_domains: vec![],
             exclude_domains: vec![],
+            allow_extended_fallbacks: false,
+            allow_parallel: false,
         }
     }
 }
@@ -60,9 +64,53 @@ pub struct SearchResponse {
     pub query: String,
     pub hits: Vec<SearchHit>,
     pub provider: ProviderId,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub engines: Vec<SearchEngine>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attempts: Vec<SearchAttempt>,
     pub elapsed_ms: u32,
     pub cost_units: Option<u32>,
 }
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchEngine {
+    DuckDuckGo,
+    Parallel,
+    Wiby,
+    SearchMySite,
+    Wikipedia,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchAttempt {
+    pub engine: SearchEngine,
+    pub outcome: SearchOutcome,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum SearchOutcome {
+    Results { count: usize },
+    NoResults,
+    NoUsableResults,
+    Blocked,
+    CoolingDown,
+    RateLimited,
+    Offline,
+    Timeout,
+    Unavailable,
+}
+
+impl SearchOutcome {
+    pub fn responded(&self) -> bool {
+        matches!(
+            self,
+            Self::Results { .. } | Self::NoResults | Self::NoUsableResults
+        )
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchHit {
@@ -134,6 +182,7 @@ pub enum SearchError {
     InvalidRequest(String),
     FetchFailed { url: Url },
     ProviderUnavailable,
+    DuckDuckGoBlocked,
 }
 impl SearchError {
     pub fn kind(&self) -> &'static str {
@@ -147,6 +196,7 @@ impl SearchError {
             Self::InvalidRequest(_) => "invalid_request",
             Self::FetchFailed { .. } => "fetch_failed",
             Self::ProviderUnavailable => "provider_unavailable",
+            Self::DuckDuckGoBlocked => "duck_duck_go_blocked",
         }
     }
 }
@@ -165,8 +215,8 @@ pub struct Capabilities {
 pub struct ProviderInfo {
     pub id: ProviderId,
     pub name: String,
-    pub signup_url: Url,
-    pub key_placeholder: String,
+    pub signup_url: Option<Url>,
+    pub key_placeholder: Option<String>,
     pub plan_description: String,
     pub search_cost_description: String,
 }

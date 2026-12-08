@@ -8,8 +8,8 @@ const CACHE_TTL: Duration = Duration::from_secs(15 * 60);
 #[derive(Default)]
 pub struct Budget {
     cache: HashMap<(ProviderId, SearchRequest), (Instant, SearchResponse)>,
-    pub quota: Option<QuotaStatus>,
-    quota_reads: VecDeque<Instant>,
+    quotas: HashMap<ProviderId, QuotaStatus>,
+    quota_reads: HashMap<ProviderId, VecDeque<Instant>>,
     cooldowns: HashMap<ProviderId, Instant>,
 }
 impl Budget {
@@ -43,7 +43,7 @@ impl Budget {
             })
     }
     pub fn remember(&mut self, request: &SearchRequest, response: SearchResponse) {
-        self.charge(response.cost_units.unwrap_or(0));
+        self.charge(&response.provider, response.cost_units.unwrap_or(0));
         if self.cache.len() >= 128 {
             self.cache.clear();
         }
@@ -68,26 +68,36 @@ impl Budget {
             self.cooldowns.insert(provider, until);
         }
     }
-    pub fn charge(&mut self, units: u32) {
-        if let Some(quota) = &mut self.quota {
+    pub fn charge(&mut self, provider: &ProviderId, units: u32) {
+        if let Some(quota) = self.quotas.get_mut(provider) {
             quota.used = quota.used.saturating_add(units);
         }
     }
     pub fn clear_cache(&mut self) {
         self.cache.clear();
     }
-    pub fn clear(&mut self) {
-        self.cache.clear();
-        self.quota = None;
+    pub fn clear(&mut self, provider: &ProviderId) {
+        self.cache.retain(|(id, _), _| id != provider);
+        self.quotas.remove(provider);
+        self.cooldowns.remove(provider);
     }
-    pub fn allow_quota_read(&mut self) -> bool {
+    pub fn quota(&self, provider: &ProviderId) -> Option<QuotaStatus> {
+        self.quotas.get(provider).cloned()
+    }
+    pub fn set_quota(&mut self, provider: ProviderId, quota: Option<QuotaStatus>) {
+        self.quotas.remove(&provider);
+        if let Some(quota) = quota {
+            self.quotas.insert(provider, quota);
+        }
+    }
+    pub fn allow_quota_read(&mut self, provider: &ProviderId) -> bool {
         let now = Instant::now();
-        self.quota_reads
-            .retain(|time| now.duration_since(*time) < Duration::from_secs(600));
-        if self.quota_reads.len() >= 10 {
+        let reads = self.quota_reads.entry(provider.clone()).or_default();
+        reads.retain(|time| now.duration_since(*time) < Duration::from_secs(600));
+        if reads.len() >= 10 {
             return false;
         }
-        self.quota_reads.push_back(now);
+        reads.push_back(now);
         true
     }
 }
@@ -142,19 +152,22 @@ mod tests {
             query: request.query.clone(),
             hits: vec![],
             provider: id.clone(),
+            engines: vec![],
+            attempts: vec![],
             elapsed_ms: 1,
             cost_units: Some(1),
         };
-        let mut budget = Budget {
-            quota: Some(QuotaStatus {
+        let mut budget = Budget::default();
+        budget.set_quota(
+            id.clone(),
+            Some(QuotaStatus {
                 used: 2,
                 limit: Some(10),
                 resets_on: None,
             }),
-            ..Default::default()
-        };
+        );
         budget.remember(&request, response);
-        assert_eq!(budget.quota.as_ref().unwrap().used, 3);
+        assert_eq!(budget.quota(&id).unwrap().used, 3);
         let same = SearchRequest {
             query: "hello world".into(),
             ..Default::default()
@@ -179,8 +192,8 @@ mod tests {
             .insert(id.clone(), Instant::now() - Duration::from_secs(1));
         assert!(budget.retry_after(&id).is_none());
         for _ in 0..10 {
-            assert!(budget.allow_quota_read());
+            assert!(budget.allow_quota_read(&id));
         }
-        assert!(!budget.allow_quota_read());
+        assert!(!budget.allow_quota_read(&id));
     }
 }

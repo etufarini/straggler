@@ -1,26 +1,26 @@
 import { Globe } from 'lucide-react';
+import { DIRECT_SEARCH_NOTICE_VERSION, webSearchDisclosure } from '../../domain/webSearch';
 import Popover from '../../components/Popover';
 import type { WorkspaceController } from '../../app/useWorkspace';
 
 export default function WebSearchMenu({ controller }: { controller: WorkspaceController }) {
   const { webSearch: search, webSearchOn: on, setWebSearchOn: setOn } = controller;
   const { status, provider, preferences, maxSearches } = search;
-  const saved = !!status?.saved;
+  const available = !!status?.available;
+  const direct = provider?.id === 'direct';
+  const noticeSeen = direct
+    ? (preferences.directSearchNoticeVersion ?? 0) >= DIRECT_SEARCH_NOTICE_VERSION
+    : preferences.webSearchNoticeSeen;
   const linkedFiles = controller.chat.localFiles || controller.fileTools.folder?.read;
-  const quota = status?.quota;
-  const remaining =
-    quota?.limit !== null && quota?.limit !== undefined
-      ? Math.max(0, quota.limit - quota.used)
-      : null;
-  const title = !saved
-    ? `Web search needs a ${provider?.name ?? 'search service'} API key`
-    : `${on ? 'Web search is on' : 'Turn on web search'} for this message${remaining !== null ? ` · ${remaining.toLocaleString('en-US')} credits left this month` : ' · usage unavailable'}`;
+  const title = available
+    ? `${on ? 'Web search is on' : 'Turn on web search'} for this message · ${provider?.name}`
+    : `Web search needs a ${provider?.name ?? 'search service'} API key`;
   return (
     <Popover
       label="Web search"
       title={linkedFiles ? 'Web search is unavailable when using linked files' : title}
       pressed={on}
-      className={`web-search-menu ${on ? 'is-on' : ''} ${!saved ? 'is-unavailable' : ''}`}
+      className={`web-search-menu ${on ? 'is-on' : ''} ${!available ? 'is-unavailable' : ''}`}
       disabled={
         controller.chatOptionsDisabled ||
         !!controller.currentProject?.archived ||
@@ -28,11 +28,7 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
         linkedFiles
       }
       containFocus
-      heading={
-        !saved
-          ? `Web search needs a ${provider?.name ?? 'search service'} API key`
-          : 'Web search is on for this message'
-      }
+      heading={available ? `Search with ${provider?.name}` : title}
       trigger={
         <>
           <Globe size={14} />
@@ -41,13 +37,18 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
         </>
       }
       onTrigger={() => {
-        if (!saved) return true;
-        setOn(!on);
-        return !on && !preferences.webSearchNoticeSeen;
+        if (!available) return true;
+        if (on) {
+          setOn(false);
+          return false;
+        }
+        if (!noticeSeen) return true;
+        if (provider) controller.enableWebSearch(provider.id);
+        return false;
       }}
     >
       {(close) =>
-        !saved ? (
+        !available ? (
           <>
             <p>{provider?.planDescription} You add the key once, in Settings.</p>
             {search.error && <p role="status">{search.error}</p>}
@@ -57,7 +58,6 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
               </button>
               <button
                 type="button"
-                className="primary-button"
                 onClick={() => {
                   close();
                   controller.reviewSettings('websearch', 'web-search-key');
@@ -69,21 +69,30 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
           </>
         ) : (
           <>
-            <p>Only search queries are sent to {provider?.name ?? 'the search service'}.</p>
+            {provider && <p>{webSearchDisclosure(provider, preferences.directSearchParallel)}</p>}
             <p>
-              Up to {maxSearches} searches, {provider?.searchCostDescription}. Turns off after you
-              send.
+              Queries can include details from the conversation. Up to {maxSearches} searches,{' '}
+              {provider?.searchCostDescription}. Turns off after you send.
             </p>
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => {
-                search.onPreferences({ webSearchNoticeSeen: true });
-                close();
-              }}
-            >
-              Got it
-            </button>
+            <div className="row-actions">
+              <button type="button" onClick={close}>
+                Not now
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await search.onPreferences(
+                    direct
+                      ? { directSearchNoticeVersion: DIRECT_SEARCH_NOTICE_VERSION }
+                      : { webSearchNoticeSeen: true },
+                  );
+                  if (provider) controller.enableWebSearch(provider.id);
+                  close();
+                }}
+              >
+                Got it
+              </button>
+            </div>
           </>
         )
       }

@@ -218,3 +218,136 @@ test('web search and send controls remain inside a small desktop composer', asyn
   await send(page, 'Small window web query');
   await expect(page.locator('.message-sources')).toBeVisible();
 });
+
+test('Direct search works without a key and identifies the engine and pages read', async ({
+  page,
+}) => {
+  await ready(page, 'web-direct');
+  await chip(page).click();
+  const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
+  await expect(notice).toContainText('DuckDuckGo');
+  await expect(notice).toContainText('Wiby');
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await notice.getByRole('button', { name: 'Got it' }).click();
+  await send(page, 'Current web question without a key');
+  const activity = page.locator('.web-search-activity');
+  await expect(activity.locator('summary')).toContainText('Direct search');
+  await expect(activity.locator('summary')).not.toContainText('credit');
+  await activity.locator('summary').click();
+  await expect(activity).toContainText('Search engines: Wiby');
+  await expect(activity).toContainText('Pages read: [1]');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Web search');
+  const service = page.getByRole('combobox', { name: 'Search service' });
+  await expect(service).toHaveText('Direct search');
+  await service.click();
+  await expect(page.getByRole('option', { name: 'Tavily' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Tavily API key' }).fill('sample-fixture-key');
+  await page.getByRole('button', { name: 'Save and verify' }).click();
+  await expect(page.getByText('Key verified and saved in the system keychain.')).toBeVisible();
+  await expect(service).toHaveText('Direct search');
+  await service.click();
+  await page.getByRole('option', { name: 'Tavily' }).click();
+  await expect(service).toHaveText('Tavily');
+  await page.getByRole('button', { name: 'Back to chat' }).click();
+  await chip(page).click();
+  await expect(notice).toContainText('Search queries go to Tavily');
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('retrying with Tavily requires confirmation and leaves the default service selected', async ({
+  page,
+}) => {
+  await ready(page, 'web-direct-error');
+  await enable(page);
+  await send(page, 'Retry the failing web question');
+  await expect(page.locator('.web-search-activity summary')).toContainText('Web search failed');
+  const retry = page.getByRole('button', { name: 'Retry with Tavily', exact: true });
+  await retry.click();
+  const confirmation = page.getByRole('alertdialog', { name: 'Retry with Tavily?' });
+  await expect(confirmation).toContainText('Search queries go to Tavily');
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.web-search-activity summary')).toContainText('with Direct search');
+  await retry.click();
+  await confirmation.getByRole('button', { name: 'Retry with Tavily', exact: true }).click();
+  await expect(page.locator('.web-search-activity summary')).toContainText('with Tavily');
+  await expect(chip(page)).toHaveAttribute('title', /Direct search/);
+});
+
+test('Direct search reports each engine and recovers after explicit Parallel opt-in', async ({
+  page,
+}) => {
+  await ready(page, 'web-direct-blocked');
+  await enable(page);
+  await send(page, 'meteo Viterbo domani previsioni');
+  const response = page.locator('.message.assistant').last();
+  const activity = response.locator('.web-search-activity');
+  await expect(activity.locator('summary')).toContainText('No usable web sources');
+  await expect(activity.getByText('Access blocked')).toBeHidden();
+  await activity.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(activity.getByText('Access blocked')).toBeVisible();
+  await expect(activity.getByText('No results', { exact: true })).toHaveCount(2);
+  await expect(activity.getByText('No usable results', { exact: true })).toBeVisible();
+  await expect(activity.getByText('Parallel', { exact: true })).toHaveCount(0);
+  await response.getByRole('button', { name: 'Set up Parallel fallback' }).click();
+  const parallel = page.getByRole('switch', { name: 'Use Parallel as a Direct search fallback' });
+  await expect(parallel).toHaveAttribute('aria-checked', 'false');
+  await expect(parallel).toBeFocused();
+  await parallel.click();
+  await expect(parallel).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Back to chat' }).click();
+  await enable(page);
+  await send(page, 'meteo Viterbo domani previsioni');
+  await expect(activity.locator('summary')).toContainText('2 sources');
+  await expect(response.locator('.feedback')).toHaveCount(0);
+  await activity.locator('summary').click();
+  await expect(activity.getByText('Access blocked')).toBeVisible();
+  const result = activity.locator('.web-search-engines li').filter({ hasText: 'Parallel' });
+  await expect(result).toContainText('2 results');
+  await expect(response.getByRole('region', { name: 'Sources', exact: true })).toBeVisible();
+});
+
+test('new Direct search destinations require acknowledgement and appear in the response', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'straggler-fixture-ui-preferences',
+      JSON.stringify({
+        directSearchNoticeSeen: true,
+        sidebarCollapsed: false,
+        presenceExpanded: null,
+      }),
+    );
+  });
+  await ready(page, 'web-direct-expanded');
+  await chip(page).click();
+  const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
+  await expect(notice).toContainText('Search My Site, then Wikipedia for background');
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await notice.getByRole('button', { name: 'Got it' }).click();
+  await send(page, 'Python asyncio TaskGroup cancellation');
+  const response = page.locator('.message.assistant').last();
+  await response.locator('.web-search-activity summary').click();
+  await expect(response.locator('.web-search-activity')).toContainText(
+    'Search engines: Search My Site',
+  );
+  await expect(response.getByRole('region', { name: 'Sources', exact: true })).toContainText(
+    'Simulated independent article',
+  );
+});
+
+test('Wikipedia-only results are identified as background', async ({ page }) => {
+  await ready(page, 'web-direct-wikipedia');
+  await enable(page);
+  await send(page, 'What is the history of the Rust programming language?');
+  const activity = page.locator('.web-search-activity');
+  await expect(activity.locator('summary')).toContainText('Wikipedia background only');
+  await activity.locator('summary').click();
+  await expect(activity).toContainText('Current information could not be verified.');
+});

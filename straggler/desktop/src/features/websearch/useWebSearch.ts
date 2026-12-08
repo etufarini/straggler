@@ -25,8 +25,14 @@ export function useWebSearch(
     void refresh();
   }, [refresh]);
   useEffect(() => {
-    const pending = listen<WebQuota>('web_search:quota', ({ payload }) =>
-      setStatus((previous) => (previous ? { ...previous, quota: payload } : previous)),
+    const pending = listen<{ provider: string; quota: WebQuota }>(
+      'web_search:quota',
+      ({ payload }) => {
+        if (payload.provider === 'tavily' || payload.provider === 'mock')
+          setStatus((previous) =>
+            previous?.saved ? { ...previous, quota: payload.quota } : previous,
+          );
+      },
     );
     return () => {
       void pending.then((unlisten) => unlisten());
@@ -49,7 +55,11 @@ export function useWebSearch(
     setBusy(true);
     setError('');
     try {
-      setStatus(await invoke<WebSearchStatus>('web_search_key_save', { key }));
+      const updated = await invoke<WebSearchStatus>('web_search_key_save', { key });
+      if (key !== null && status?.selected === 'direct' && updated.selected !== status.selected) {
+        await onPreferences({ webSearchProvider: status.selected });
+      }
+      setStatus(updated);
       onKeyChanged();
       await refresh(key !== null);
       return true;

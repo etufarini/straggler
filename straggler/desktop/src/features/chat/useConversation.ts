@@ -183,6 +183,11 @@ export function useConversation(
   );
   useEffect(() => setSummaryError(null), [chat.id]);
   const [webSearchOn, setWebSearchOn] = useState(false);
+  const [searchProvider, setSearchProvider] = useState<string>();
+  function enableWebSearch(provider: string) {
+    setSearchProvider(provider);
+    setWebSearchOn(true);
+  }
   const [temporaryId, setTemporaryId] = useState<string | null>(null);
   const fileTools = useFileTools(
     chat,
@@ -348,7 +353,15 @@ export function useConversation(
   async function send(
     replacement?: Message[],
     submittedText?: string,
-    { compacted, triedCompacting }: { compacted?: CompactedDraft; triedCompacting?: boolean } = {},
+    {
+      compacted,
+      triedCompacting,
+      retrySearchProvider,
+    }: {
+      compacted?: CompactedDraft;
+      triedCompacting?: boolean;
+      retrySearchProvider?: string;
+    } = {},
   ) {
     const text = (submittedText ?? input).trim();
     const draftRevision = inputRevision.current;
@@ -361,8 +374,12 @@ export function useConversation(
       (!temporaryRef.current && (!historyReady || storageError))
     )
       return;
-    if (fileToolBlock) {
-      setContextError({ message: fileToolBlock, kind: 'other' });
+    const searchBlocked =
+      retrySearchProvider && (chatRef.current.localFiles || fileTools.folder?.read)
+        ? linkedFilesWithoutSearch
+        : fileToolBlock;
+    if (searchBlocked) {
+      setContextError({ message: searchBlocked, kind: 'other' });
       return;
     }
     if (
@@ -384,7 +401,7 @@ export function useConversation(
       setContextError({ message: 'Restore this project to continue the chat.', kind: 'other' });
       return;
     }
-    const useWebSearch = webSearchOn;
+    const useWebSearch = webSearchOn || !!retrySearchProvider;
     const requestId = crypto.randomUUID();
     requestRef.current = requestId;
     setGenerating(true);
@@ -683,6 +700,9 @@ export function useConversation(
                   : [],
                 webSearch: useWebSearch,
                 webSearchQuery: query,
+                webSearchProvider: useWebSearch
+                  ? (retrySearchProvider ?? searchProvider)
+                  : undefined,
                 fileTools: fileToolAccess,
                 conversationId: temporaryRef.current ? undefined : current.id,
                 temporaryId: temporaryRef.current ?? undefined,
@@ -1231,11 +1251,11 @@ export function useConversation(
     setEditor({ messageId: message.id, text: message.content });
   }
 
-  async function regenerate(messageId: string, text?: string) {
+  async function regenerate(messageId: string, text?: string, retrySearchProvider?: string) {
     const original = chatRef.current;
     const value =
       text === undefined ? original : replaceMessage(original, messageId, text, Date.now());
-    const pending = send(regenerationHistory(value, messageId));
+    const pending = send(regenerationHistory(value, messageId), undefined, { retrySearchProvider });
     sendPromise.current = pending;
     await pending;
   }
@@ -1349,6 +1369,7 @@ export function useConversation(
     reasoningProviderId,
     webSearchOn,
     setWebSearchOn,
+    enableWebSearch,
     fileTools,
     fileToolUnavailable,
     fileToolContextWarning,

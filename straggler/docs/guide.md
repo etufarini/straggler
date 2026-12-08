@@ -1110,44 +1110,62 @@ are the network actions. No inference service is contacted by these controls.
 
 ### Web search
 
-In **Settings → Web search**, add your API key and choose **Save and verify**.
-The key stays in the operating system's keychain; replacing it requires successful
-verification before the old key is changed. Removing a key does not remove saved sources.
-The service, its signup link and its free plan are shown in Settings.
+Turn on **Web search** in the composer to search for the next message. This
+also works in temporary chats. Search starts off, turns off after sending,
+and resets when opening or switching chats.
 
-Turn on **Web search** in the composer before sending a message. It applies to that
-message only, including in temporary chats. It starts off, returns off after sending,
-and resets when opening or switching chats. Saving a key does not enable it. Only
-the first-use acknowledgement and the search limit are saved in preferences.
-Search queries and fallback page addresses go to the selected service. The chat
-history and attachments remain local; a model-generated query can include details
-from the context, so review what you share when enabling web access.
+Choose a service in **Settings → Web search**:
+
+- **Direct search** is available without an account or API key. It tries
+  DuckDuckGo first. If it has no usable results, Straggler tries Parallel when
+  **Use Parallel as a Direct search fallback** is enabled. This setting is off
+  by default. It sends the query to Parallel's anonymous, rate-limited service.
+  If there are still no usable results, Straggler queries Wiby and
+  Search My Site in parallel and removes duplicate links. These engines index
+  independent websites and can have limited coverage of recent information.
+  If they also have no usable results, Straggler tries Wikipedia's public
+  search endpoint for encyclopedic background and labels it accordingly.
+  Straggler reads public pages directly.
+- **Tavily** uses your API key. Choose **Save and verify** before selecting it.
+  The key stays in the system keychain. Failed verification keeps the previous
+  key, and removing the key preserves the sources in saved chats. Existing
+  Tavily users with saved keys keep their service selection on upgrade.
+
+The first-use notice identifies where Straggler sends queries. Enabling Parallel
+in Settings is a separate choice. A query generated
+by the model can include details from the conversation. Web search is unavailable
+in chats with linked files. If a service fails and the other is available,
+the latest response offers a retry. Confirming it replaces that response and
+uses the other service for the retry only.
 
 The default limit is three searches per message, adjustable from one to five.
-Identical searches are cached in memory for 15 minutes. Straggler first reads public
-web pages locally with a timeout and size limit; the service is used only if local
-reading fails. Page extraction may incur additional service charges. Local/private
-network addresses and non-HTTP(S) pages are excluded.
+Identical searches can be cached in memory for 15 minutes. Direct searches
+with no sources can be retried immediately, subject to engine cooldowns.
+The native page reader
+only opens public HTTP(S) pages from search results and applies time and size
+limits. With Tavily, a model-requested page read can send the URL to Tavily
+Extract if native reading fails. Extraction may use additional credits.
 
-Supported backends start with `--jinja` when advertised. Straggler uses the loaded
-template's advertised tool capabilities, never a model filename. If support is
-unknown or absent, it runs one search with your submitted text and adds the results
-to the current request. Template compatibility cannot guarantee that a model will
-choose or use tools correctly. Search failures show a notice and the local answer
-continues without web search.
+Supported backends start with `--jinja` when advertised. Straggler uses the
+active template's advertised tool capabilities. When Web search is on, the
+model receives the desktop's local date to resolve terms such as “tomorrow.”
+Models with tool support can
+search again and open relevant sources. With unknown or absent support,
+Straggler searches once with the submitted text and tries to read up to two
+results directly, then passes the available excerpts and page text to the
+model. A failed search displays a notice and the response can continue.
 
-Straggler waits for the model to finish generating a tool call before sending a
-search query or opening a page. An interrupted tool call keeps the partial answer
-and reports the interruption.
+Straggler executes a model-requested web tool only after it finishes generating
+the call. An interrupted tool call keeps the partial answer. The chat
+summarizes search activity and the number of sources. Expand it to see each
+query, the outcome of each Direct search engine, and which pages were read.
+A blocked engine remains visible in the details when a fallback succeeds.
+Numbered citations resolve to sources in the message. The latest
+response's sources also appear in the right panel. Links open in the default
+browser. Saved chats contain normalized sources and search activity.
 
-Search activity, numbered citations and **Sources** appear in the response. Sources
-for the latest response also appear in the right panel. Links open in the default
-browser. Only numbers associated with an existing source become citation links.
-Saved chats contain normalized sources and activity, never provider JSON or keys.
-Use **Refresh usage** in **Settings → Web search** to retrieve monthly usage.
-Straggler also refreshes usage after saving a key and after searched responses,
-subject to the service's rate limit. An unknown renewal date is displayed as
-unavailable.
+For Tavily, **Refresh usage** retrieves monthly usage. Straggler also refreshes
+usage after saving a key and after Tavily searches, subject to rate limits.
 
 ### llama.cpp
 
