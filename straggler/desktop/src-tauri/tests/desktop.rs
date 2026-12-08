@@ -302,6 +302,14 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
     header.extend(1u64.to_le_bytes());
     header.extend((metadata_key.len() as u64).to_le_bytes());
     header.extend(metadata_key);
+    let mut invalid_header = header.clone();
+    invalid_header.extend(7u32.to_le_bytes()); // GGUF boolean, not an embedding dimension
+    invalid_header.push(1);
+    fs::write(
+        split.with_file_name("invalid-00001-of-00002.gguf"),
+        invalid_header,
+    )
+    .unwrap();
     header.extend(4u32.to_le_bytes()); // GGUF uint32
     header.extend(128u32.to_le_bytes());
     fs::write(&split, header).unwrap();
@@ -381,6 +389,32 @@ fn backend_without_a_shard_option_rejects_a_configured_engram_file() {
         .unwrap_err()
         .contains("does not advertise an Engram file option"));
     assert!(!fixture._directory.path().join("launch.json").exists());
+}
+
+#[tokio::test]
+async fn an_explicit_native_engram_override_skips_the_gui_file_even_when_empty() {
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("LLAMA_ARG_SHARD".into(), "".into());
+    let runtime = fixture.runtime();
+    let configuration = runtime.inspect().unwrap();
+    assert_eq!(configuration.capabilities["engramOverride"], true);
+    let mut settings = configuration.settings;
+    settings.engram_file = fixture
+        ._directory
+        .path()
+        .join("stale-engram.gguf")
+        .to_str()
+        .unwrap()
+        .into();
+    runtime.configure(settings).unwrap();
+    fixture.ready(&runtime).await;
+    let launch: serde_json::Value =
+        serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
+            .unwrap();
+    assert_eq!(launch.get("shard"), Some(&serde_json::Value::Null));
 }
 
 fn stored_files(root: &std::path::Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {

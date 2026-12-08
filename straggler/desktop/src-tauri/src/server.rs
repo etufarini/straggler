@@ -18,7 +18,7 @@ impl Runtime {
         settings.select_model(model.clone());
         let settings = settings.validated()?;
         if settings.engram_file.is_empty()
-            && config.capabilities["engramOverride"] != true
+            && !self.native.engram_overridden()
             && config
                 .models
                 .iter()

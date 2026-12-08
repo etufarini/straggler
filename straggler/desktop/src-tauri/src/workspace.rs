@@ -1,5 +1,8 @@
 use crate::{
-    configuration::storage::{executable, server_path, Paths},
+    configuration::{
+        models,
+        storage::{executable, server_path, Paths},
+    },
     platform,
 };
 use crate::{Result, Runtime};
@@ -436,15 +439,9 @@ impl Runtime {
                                     .into(),
                             );
                         }
-                        let models = crate::configuration::models::discover(&directory)?;
-                        if !models.iter().any(|model| model.path == settings.model) {
-                            settings.select_model(
-                                models
-                                    .iter()
-                                    .find(|model| !model.missing_shard)
-                                    .map(|model| model.path.clone())
-                                    .unwrap_or_default(),
-                            );
+                        let discovered = models::discover(&directory)?;
+                        if !discovered.iter().any(|model| model.path == settings.model) {
+                            settings.select_model(models::default_model_path(&discovered));
                         }
                         paths.models = value;
                     }

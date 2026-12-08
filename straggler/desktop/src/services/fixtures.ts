@@ -302,6 +302,16 @@ export function createFixture(scenario: Scenario) {
   }
 
   async function invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    if (
+      command === 'cloud_status' &&
+      localStorage.getItem('straggler-fixture-defer-cloud-status')
+    ) {
+      await new Promise<void>((resolve) => {
+        window.addEventListener('straggler-fixture-cloud-status-ready', () => resolve(), {
+          once: true,
+        });
+      });
+    }
     if (command.startsWith('cloud_')) return cloud.invoke(command, args);
     if (command.startsWith('hf_') || command === 'models_folder_info')
       return huggingFace.invoke(command, args);

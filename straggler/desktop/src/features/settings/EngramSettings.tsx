@@ -1,7 +1,7 @@
 import ChangedSetting from './ChangedSetting';
+import ModelFileSelection from './ModelFileSelection';
 import FieldError from '../../components/FieldError';
 import Select from '../../components/Select';
-import { fileName } from '../../domain/types';
 import type { SettingsController } from './useSettings';
 
 export default function EngramSettings({ controller }: { controller: SettingsController }) {
@@ -40,15 +40,12 @@ export default function EngramSettings({ controller }: { controller: SettingsCon
               : 'Choose a compatible GGUF that contains only the Engram table. Changes apply after restarting the server.'}
       </small>
       {draft.engram_file && (
-        <div className="model-file-selection">
-          <details>
-            <summary>{fileName(draft.engram_file)}</summary>
-            <code>{draft.engram_file}</code>
-          </details>
-          <button disabled={override || !supported} onClick={() => void chooseModelFile('engram')}>
-            Change Engram file…
-          </button>
-        </div>
+        <ModelFileSelection
+          path={draft.engram_file}
+          buttonLabel="Change Engram file…"
+          disabled={override || !supported}
+          onChoose={() => void chooseModelFile('engram')}
+        />
       )}
       <ChangedSetting field="engram_file" />
       <FieldError id="engram-error" message={error} />

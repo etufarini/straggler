@@ -65,6 +65,7 @@ export function useSettings({
   const modified = config.savedSettings ? !equalSettings(draft, config.savedSettings) : false;
   const restart =
     !!server.runningSettings && !sameServerConfiguration(draft, server.runningSettings);
+  const destination = settingsDestination(section);
   const change = (key: keyof Values, value: string) => {
     setDraft(key === 'model' ? settingsForModel(draft, value) : { ...draft, [key]: value });
     if (key === 'model' && draft.model !== value) {
@@ -164,8 +165,8 @@ export function useSettings({
     acceptChatDefaults,
     confirm,
     onBack,
-    section: settingsDestination(section).section,
-    target: target ?? settingsDestination(section).target,
+    section: destination.section,
+    target: target ?? destination.target,
     setSection,
     busy,
     message,

@@ -198,6 +198,10 @@ Advance it from `1` through `4` to append reasoning, start the answer, append
 answer text, and stream the final block before finishing. With the key absent,
 the fixture advances on its own.
 
+Model picker tests can hold the initial cloud status by setting
+`straggler-fixture-defer-cloud-status` before loading the page. Remove the key
+and dispatch `straggler-fixture-cloud-status-ready` on `window` to release it.
+
 ## Upstream fixture contracts
 
 The backend pin is `packaging/llama-runtime.json`. Review these contracts when

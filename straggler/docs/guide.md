@@ -1526,6 +1526,11 @@ or system inspection commands. Bundled resources are resolved relative to the
 native executable or resource directory, independently of the working directory.
 Keep Linux builds independent of macOS files and Homebrew.
 
+Model discovery reads bounded GGUF headers and pairs image projectors within
+each directory. Launch checks the selected files again. The native
+`LLAMA_ARG_SHARD` override governs both launch and the Engram control shown in
+Settings. A profile stores only the selected Engram path.
+
 Frontend modules separate app composition, features, shared controls and domain
 logic. All Tauri IPC passes through `src/services/desktop.ts`. Native defaults in
 `src-tauri/src/configuration/defaults.json` are also imported by development fixtures.

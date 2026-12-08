@@ -75,6 +75,10 @@ impl NativeConfiguration {
         }
     }
 
+    pub(crate) fn engram_overridden(&self) -> bool {
+        self.store.environment.value("LLAMA_ARG_SHARD").is_some()
+    }
+
     fn verify_bundled(&self, output: &str) -> Result<()> {
         let manifest = bundled_manifest();
         let commit = manifest["commit"]
@@ -113,11 +117,7 @@ impl NativeConfiguration {
             }
         };
         if settings.model.is_empty() {
-            settings.model = discovered_models
-                .iter()
-                .find(|model| !model.missing_shard)
-                .map(|model| model.path.clone())
-                .unwrap_or_default();
+            settings.model = models::default_model_path(&discovered_models);
         }
         let server = self.server(paths);
         let metadata = server.as_ref().and_then(|server| server.metadata().ok());
@@ -251,8 +251,7 @@ impl NativeConfiguration {
             capabilities: {
                 let mut capabilities = capabilities::summary(&discovery.help, &discovery.devices);
                 capabilities["engramFile"] = json!(engram_flag(&discovery.help).is_some());
-                capabilities["engramOverride"] =
-                    json!(self.store.environment.value("LLAMA_ARG_SHARD").is_some());
+                capabilities["engramOverride"] = json!(self.engram_overridden());
                 capabilities["chatTemplateFile"] = json!(
                     capabilities::supports(&discovery.help, "--jinja")
                         && capabilities::supports(&discovery.help, "--chat-template-file")
@@ -309,9 +308,7 @@ impl NativeConfiguration {
                 .then_some(discovery.devices.as_slice()),
             &self.store.environment,
         )?;
-        if !settings.engram_file.is_empty()
-            && self.store.environment.value("LLAMA_ARG_SHARD").is_none()
-        {
+        if !settings.engram_file.is_empty() && !self.engram_overridden() {
             let flag = engram_flag(&discovery.help).ok_or_else(|| {
                 settings::field_error("engram_file", "This llama-server does not advertise an Engram file option. Clear the selection or choose a supported build.")
             })?;

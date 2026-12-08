@@ -2,7 +2,7 @@ use crate::{workspace::Model, Result};
 use std::{
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 struct Metadata {
@@ -80,7 +80,8 @@ impl Metadata {
             let signed_positive =
                 !matches!(kind, 1 | 3 | 5 | 11) || value & (1 << (size * 8 - 1)) == 0;
             let positive_integer = !matches!(kind, 6 | 12) && value > 0 && signed_positive;
-            self.has_ple |= positive_integer && key.ends_with(".embedding_length_per_layer_input");
+            self.has_ple |=
+                positive_integer && kind != 7 && key.ends_with(".embedding_length_per_layer_input");
             return Some(key == "split.no" && positive_integer);
         }
         if kind == 8 {
@@ -147,16 +148,9 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
     if metadata.read(4)? != b"GGUF" {
         return None;
     }
-    let version = metadata.read(4)?;
-    if !matches!(u32::from_le_bytes(version.clone().try_into().ok()?), 2 | 3) {
-        metadata.big_endian = true;
-    }
-    let version = if metadata.big_endian {
-        u32::from_be_bytes(version.try_into().ok()?)
-    } else {
-        u32::from_le_bytes(version.try_into().ok()?)
-    };
-    if !matches!(version, 2 | 3) {
+    let version = metadata.read(4)?.try_into().ok()?;
+    metadata.big_endian = !matches!(u32::from_le_bytes(version), 2 | 3);
+    if metadata.big_endian && !matches!(u32::from_be_bytes(version), 2 | 3) {
         return None;
     }
     let tensors = metadata.number(8)?;
@@ -183,6 +177,14 @@ pub(super) fn is_engram(file: File) -> bool {
     inspect_gguf(file).is_some_and(|metadata| metadata.ple_only)
 }
 
+pub(crate) fn default_model_path(models: &[Model]) -> String {
+    models
+        .iter()
+        .find(|model| !model.missing_shard)
+        .map(|model| model.path.clone())
+        .unwrap_or_default()
+}
+
 pub fn discover(root: &Path) -> Result<Vec<Model>> {
     if root.as_os_str().is_empty() {
         return Ok(Vec::new());
@@ -190,6 +192,8 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
     let mut models = Vec::new();
     let mut pending = vec![(root.to_owned(), 0)];
     while let Some((directory, depth)) = pending.pop() {
+        let first_model = models.len();
+        let mut projectors = Vec::new();
         let entries = fs::read_dir(&directory).map_err(|error| {
             format!("Cannot read models folder {}: {error}", directory.display())
         })?;
@@ -203,25 +207,32 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
                 continue;
             }
             let path = entry.path();
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            if name.starts_with("._")
-                || !name.to_ascii_lowercase().ends_with(".gguf")
-                || !path.is_file()
-            {
-                continue;
-            }
-            let split = split_file_name(&name);
-            if split.is_some_and(|(_, part, _)| part != 1) {
+            let gguf_extension = has_gguf_extension(&path);
+            let file_name = entry.file_name();
+            let model_name = file_name.to_str().filter(|name| {
+                !name.starts_with("._") && (gguf_extension || name.eq_ignore_ascii_case(".gguf"))
+            });
+            if !(gguf_extension || model_name.is_some()) || !path.is_file() {
                 continue;
             }
-            // Inspection failures retain a possibly supported model. Tensor data is never read.
+            // Read each candidate header once per directory. An inspection failure
+            // retains a possible model but cannot identify a projector.
             let metadata = File::open(&path)
                 .ok()
                 .and_then(inspect_gguf)
                 .unwrap_or_default();
+            if metadata.projector && gguf_extension {
+                projectors.push(path);
+                continue;
+            }
             if metadata.excluded {
+                continue;
+            }
+            let Some(name) = model_name else {
+                continue;
+            };
+            let split = split_file_name(name);
+            if split.is_some_and(|(_, part, _)| part != 1) {
                 continue;
             }
             let Some(value) = path.to_str() else {
@@ -247,7 +258,7 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
                 size_bytes,
                 path: value.into(),
                 template: super::templates::candidate(&path),
-                projector: projector_candidate(&path),
+                projector: None,
                 missing_shard,
                 label: path
                     .strip_prefix(root)
@@ -255,6 +266,9 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
                     .to_string_lossy()
                     .into_owned(),
             });
+        }
+        for model in &mut models[first_model..] {
+            model.projector = match_projector(Path::new(&model.path), &projectors);
         }
     }
     models.sort_by(|left, right| left.path.cmp(&right.path));
@@ -280,9 +294,8 @@ pub fn projector_candidate(model: &Path) -> Option<String> {
     for entry in fs::read_dir(model.parent()?).ok()?.flatten() {
         let path = entry.path();
         if path != model
-            && path
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("gguf"))
+            && has_gguf_extension(&path)
+            && path.is_file()
             && File::open(&path)
                 .ok()
                 .and_then(inspect_gguf)
@@ -291,6 +304,15 @@ pub fn projector_candidate(model: &Path) -> Option<String> {
             candidates.push(path);
         }
     }
+    match_projector(model, &candidates)
+}
+
+fn has_gguf_extension(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("gguf"))
+}
+
+fn match_projector(model: &Path, candidates: &[PathBuf]) -> Option<String> {
     if candidates.len() == 1 {
         return candidates[0].to_str().map(str::to_owned);
     }
