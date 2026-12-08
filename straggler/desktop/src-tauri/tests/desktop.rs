@@ -2716,7 +2716,7 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
         .collect();
     let statuses: Vec<_> = results.iter().map(|result| &result["status"]).collect();
     assert_eq!(operations.len(), results.len() * 2);
-    for (id, pair) in operations.chunks_exact(2).enumerate() {
+    for (id, pair) in operations.as_chunks::<2>().0.iter().enumerate() {
         assert_eq!(pair[0]["id"], id);
         assert_eq!(pair[0]["id"], pair[1]["id"]);
         assert_eq!(pair[0]["status"], "running");
