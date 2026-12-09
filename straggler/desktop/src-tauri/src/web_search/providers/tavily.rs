@@ -13,8 +13,8 @@ pub fn info() -> ProviderInfo {
     ProviderInfo {
         id: ProviderId("tavily".into()),
         name: "Tavily".into(),
-        signup_url: Url::parse("https://app.tavily.com").unwrap(),
-        key_placeholder: "tvly-…".into(),
+        signup_url: Some(Url::parse("https://app.tavily.com").unwrap()),
+        key_placeholder: Some("tvly-…".into()),
         plan_description:
             "Free plan: 1,000 credits a month, no card required. A search costs 1 credit.".into(),
         search_cost_description: "about 1 credit each".into(),
@@ -146,6 +146,8 @@ impl Tavily {
             query: request.query.clone(),
             hits,
             provider: info().id,
+            engines: vec![],
+            attempts: vec![],
             elapsed_ms,
             cost_units: value["usage"]["credits"]
                 .as_u64()

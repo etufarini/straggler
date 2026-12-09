@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::time::Instant;
 use url::Url;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -27,6 +28,12 @@ pub struct SearchRequest {
     pub region: Option<CountryCode>,
     pub include_domains: Vec<String>,
     pub exclude_domains: Vec<String>,
+    #[serde(skip)]
+    pub(crate) direct_engines: Vec<SearchEngine>,
+    #[serde(skip)]
+    pub(crate) attempted_engines: Vec<SearchEngine>,
+    #[serde(skip)]
+    pub(crate) deadline: Option<Instant>,
 }
 impl Default for SearchRequest {
     fn default() -> Self {
@@ -37,6 +44,9 @@ impl Default for SearchRequest {
             region: None,
             include_domains: vec![],
             exclude_domains: vec![],
+            direct_engines: vec![],
+            attempted_engines: vec![],
+            deadline: None,
         }
     }
 }
@@ -52,6 +62,10 @@ impl SearchRequest {
         }
         Ok(())
     }
+
+    pub fn direct_engines(&self) -> &[SearchEngine] {
+        &self.direct_engines
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -60,9 +74,65 @@ pub struct SearchResponse {
     pub query: String,
     pub hits: Vec<SearchHit>,
     pub provider: ProviderId,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub engines: Vec<SearchEngine>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attempts: Vec<SearchAttempt>,
     pub elapsed_ms: u32,
     pub cost_units: Option<u32>,
 }
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchEngine {
+    Keenable,
+    Parallel,
+    // These IDs still occur in saved preferences and conversation history.
+    DuckDuckGo,
+    Exa,
+    Wiby,
+    SearchMySite,
+    Wikipedia,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineInfo {
+    pub id: SearchEngine,
+    pub name: &'static str,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchAttempt {
+    pub engine: SearchEngine,
+    pub outcome: SearchOutcome,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum SearchOutcome {
+    Results { count: usize },
+    NoResults,
+    NoUsableResults,
+    Blocked,
+    CoolingDown,
+    RateLimited,
+    Offline,
+    Timeout,
+    BudgetExpired,
+    InvalidResponse,
+    Unavailable,
+}
+
+impl SearchOutcome {
+    pub fn responded(&self) -> bool {
+        matches!(
+            self,
+            Self::Results { .. } | Self::NoResults | Self::NoUsableResults
+        )
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchHit {
@@ -134,6 +204,9 @@ pub enum SearchError {
     InvalidRequest(String),
     FetchFailed { url: Url },
     ProviderUnavailable,
+    NoSearchEngines,
+    EngineBlocked,
+    InvalidResponse,
 }
 impl SearchError {
     pub fn kind(&self) -> &'static str {
@@ -147,6 +220,9 @@ impl SearchError {
             Self::InvalidRequest(_) => "invalid_request",
             Self::FetchFailed { .. } => "fetch_failed",
             Self::ProviderUnavailable => "provider_unavailable",
+            Self::NoSearchEngines => "no_search_engines",
+            Self::EngineBlocked => "engine_blocked",
+            Self::InvalidResponse => "invalid_response",
         }
     }
 }
@@ -165,8 +241,8 @@ pub struct Capabilities {
 pub struct ProviderInfo {
     pub id: ProviderId,
     pub name: String,
-    pub signup_url: Url,
-    pub key_placeholder: String,
+    pub signup_url: Option<Url>,
+    pub key_placeholder: Option<String>,
     pub plan_description: String,
     pub search_cost_description: String,
 }

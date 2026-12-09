@@ -93,7 +93,7 @@ async fn fetch_page(url: &Url, budget: usize) -> Result<PageContent, SearchError
         .await
         .map_err(|_| SearchError::ProviderUnavailable)?
 }
-fn public_address(address: std::net::IpAddr) -> bool {
+pub(super) fn public_address(address: std::net::IpAddr) -> bool {
     use std::net::IpAddr;
     match address {
         IpAddr::V4(ip) => {
