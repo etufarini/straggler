@@ -7,6 +7,7 @@ export interface Model {
   template?: string | null;
   projector?: string | null;
   sizeBytes?: number | null;
+  missingShard?: boolean;
 }
 export interface Settings {
   chat_system_prompt: string;
@@ -14,6 +15,7 @@ export interface Settings {
   chat_reasoning_effort: string;
   chat_auto_compact: 'on' | 'off';
   model: string;
+  engram_file: string;
   chat_template_file: string;
   mtp: 'off' | 'model' | 'file' | 'dspark';
   mtp_file: string;
@@ -88,6 +90,8 @@ export interface Configuration {
     cacheTypesV: string[];
     splitModes: string[];
     multipleDevices: boolean;
+    engramFile: boolean;
+    engramOverride: boolean;
     chatTemplateFile: boolean;
     mtp: boolean;
     mtpFile: boolean;
@@ -204,6 +208,7 @@ export function settingsForModel(settings: Settings, model: string): Settings {
   return {
     ...settings,
     model,
+    engram_file: nativeDefaults.engram_file,
     chat_template_file: nativeDefaults.chat_template_file,
     mtp: nativeDefaults.mtp as Settings['mtp'],
     mtp_file: nativeDefaults.mtp_file,

@@ -1,63 +1,67 @@
 use crate::{workspace::Model, Result};
 use std::{
     fs::{self, File},
-    io::{Read, Seek, SeekFrom},
-    path::Path,
+    io::{BufReader, Read},
+    path::{Path, PathBuf},
 };
 
+const MAX_METADATA_READS: usize = 500_000;
+
 struct Metadata {
-    file: File,
+    reader: BufReader<File>,
+    position: u64,
     limit: u64,
     operations: usize,
     big_endian: bool,
     projector: bool,
+    has_ple: bool,
 }
 
 impl Metadata {
-    fn read(&mut self, length: usize) -> Option<Vec<u8>> {
-        self.operations += 1;
-        if self.operations > 500_000
-            || self
-                .file
-                .stream_position()
-                .ok()?
-                .checked_add(length as u64)?
-                > self.limit
-        {
+    fn position_after(&self, length: u64) -> Option<u64> {
+        // Track the logical position even when the reader has prefetched bytes.
+        self.position
+            .checked_add(length)
+            .filter(|position| *position <= self.limit)
+    }
+
+    fn read(&mut self, bytes: &mut [u8]) -> Option<()> {
+        let position = self.position_after(bytes.len() as u64)?;
+        if self.operations == MAX_METADATA_READS {
             return None;
         }
-        let mut bytes = vec![0; length];
-        self.file.read_exact(&mut bytes).ok()?;
-        Some(bytes)
+        self.reader.read_exact(bytes).ok()?;
+        self.position = position;
+        self.operations += 1;
+        Some(())
     }
 
     fn number(&mut self, length: usize) -> Option<u64> {
-        let bytes = self.read(length)?;
-        Some(if self.big_endian {
-            bytes
-                .iter()
-                .fold(0, |value, byte| (value << 8) | u64::from(*byte))
+        let mut bytes = [0; 8];
+        if self.big_endian {
+            self.read(&mut bytes[8 - length..])?;
+            Some(u64::from_be_bytes(bytes))
         } else {
-            bytes
-                .iter()
-                .rev()
-                .fold(0, |value, byte| (value << 8) | u64::from(*byte))
-        })
+            self.read(&mut bytes[..length])?;
+            Some(u64::from_le_bytes(bytes))
+        }
     }
 
     fn skip(&mut self, length: u64) -> Option<()> {
-        let position = self.file.stream_position().ok()?.checked_add(length)?;
-        if position > self.limit {
-            return None;
-        }
-        self.file.seek(SeekFrom::Start(position)).ok()?;
+        let position = self.position_after(length)?;
+        self.reader
+            .seek_relative(i64::try_from(length).ok()?)
+            .ok()?;
+        self.position = position;
         Some(())
     }
 
     fn string(&mut self, keep: bool) -> Option<String> {
         let size = self.number(8)?;
         if keep && size <= 4096 {
-            return String::from_utf8(self.read(size as usize)?).ok();
+            let mut bytes = vec![0; size as usize];
+            self.read(&mut bytes)?;
+            return String::from_utf8(bytes).ok();
         }
         self.skip(size)?;
         Some(String::new())
@@ -78,9 +82,10 @@ impl Metadata {
             let value = self.number(size)?;
             let signed_positive =
                 !matches!(kind, 1 | 3 | 5 | 11) || value & (1 << (size * 8 - 1)) == 0;
-            return Some(
-                key == "split.no" && !matches!(kind, 6 | 12) && value > 0 && signed_positive,
-            );
+            let positive_integer = !matches!(kind, 6 | 12) && value > 0 && signed_positive;
+            self.has_ple |=
+                positive_integer && kind != 7 && key.ends_with(".embedding_length_per_layer_input");
+            return Some(key == "split.no" && positive_integer);
         }
         if kind == 8 {
             let value = self.string(key == "general.type")?;
@@ -96,7 +101,12 @@ impl Metadata {
         let count = self.number(8)?;
         if let Some(size) = Self::scalar_size(subtype) {
             self.skip((size as u64).checked_mul(count)?)?;
-        } else if subtype == 8 && count <= 100_000 {
+        } else if subtype == 8 {
+            // Each string uses at least one read for its length. Large tokenizers
+            // can use the remaining header budget across multiple arrays.
+            if count > (MAX_METADATA_READS - self.operations) as u64 {
+                return None;
+            }
             for _ in 0..count {
                 self.string(false)?;
             }
@@ -105,34 +115,57 @@ impl Metadata {
         }
         Some(false)
     }
+
+    fn ple_tensor(&mut self) -> Option<()> {
+        if self.string(true)? != "per_layer_token_embd.weight" {
+            return None;
+        }
+        let dimensions = self.number(4)?;
+        if !(1..=4).contains(&dimensions) {
+            return None;
+        }
+        for _ in 0..dimensions {
+            if self.number(8)? == 0 {
+                return None;
+            }
+        }
+        self.number(4)?; // Tensor type
+        self.number(8)?; // Tensor offset
+        Some(())
+    }
 }
 
-fn component(path: &Path) -> Option<(bool, bool)> {
-    let file = File::open(path).ok()?;
+#[derive(Default)]
+struct Gguf {
+    excluded: bool,
+    projector: bool,
+    has_ple: bool,
+    ple_only: bool,
+}
+
+fn inspect_gguf(file: File) -> Option<Gguf> {
     let limit = file.metadata().ok()?.len().min(32 * 1024 * 1024);
     let mut metadata = Metadata {
-        file,
+        reader: BufReader::new(file),
+        position: 0,
         limit,
         operations: 0,
         big_endian: false,
         projector: false,
+        has_ple: false,
     };
-    if metadata.read(4)? != b"GGUF" {
+    let mut magic = [0; 4];
+    metadata.read(&mut magic)?;
+    if &magic != b"GGUF" {
         return None;
     }
-    let version = metadata.read(4)?;
-    if !matches!(u32::from_le_bytes(version.clone().try_into().ok()?), 2 | 3) {
-        metadata.big_endian = true;
-    }
-    let version = if metadata.big_endian {
-        u32::from_be_bytes(version.try_into().ok()?)
-    } else {
-        u32::from_le_bytes(version.try_into().ok()?)
-    };
-    if !matches!(version, 2 | 3) {
+    let mut version = [0; 4];
+    metadata.read(&mut version)?;
+    metadata.big_endian = !matches!(u32::from_le_bytes(version), 2 | 3);
+    if metadata.big_endian && !matches!(u32::from_be_bytes(version), 2 | 3) {
         return None;
     }
-    metadata.number(8)?;
+    let tensors = metadata.number(8)?;
     let count = metadata.number(8)?;
     if count > 100_000 {
         return None;
@@ -143,7 +176,25 @@ fn component(path: &Path) -> Option<(bool, bool)> {
         let kind = metadata.number(4)?;
         excluded |= metadata.value(kind, &key)?;
     }
-    Some((excluded, metadata.projector))
+    let ple_only = tensors == 1 && metadata.ple_tensor().is_some();
+    Some(Gguf {
+        excluded: excluded || ple_only,
+        projector: metadata.projector,
+        has_ple: metadata.has_ple,
+        ple_only,
+    })
+}
+
+pub(super) fn is_engram(file: File) -> bool {
+    inspect_gguf(file).is_some_and(|metadata| metadata.ple_only)
+}
+
+pub(crate) fn default_model_path(models: &[Model]) -> String {
+    models
+        .iter()
+        .find(|model| !model.missing_shard)
+        .map(|model| model.path.clone())
+        .unwrap_or_default()
 }
 
 pub fn discover(root: &Path) -> Result<Vec<Model>> {
@@ -153,10 +204,12 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
     let mut models = Vec::new();
     let mut pending = vec![(root.to_owned(), 0)];
     while let Some((directory, depth)) = pending.pop() {
+        let first_model = models.len();
+        let mut projectors = Vec::new();
         let entries = fs::read_dir(&directory).map_err(|error| {
             format!("Cannot read models folder {}: {error}", directory.display())
         })?;
-        for entry in entries {
+        'entries: for entry in entries {
             let entry = entry.map_err(|error| error.to_string())?;
             let kind = entry.file_type().map_err(|error| error.to_string())?;
             if kind.is_dir() {
@@ -166,57 +219,68 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
                 continue;
             }
             let path = entry.path();
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            let gguf_extension = has_gguf_extension(&path);
+            let file_name = entry.file_name();
+            let model_name = file_name.to_str().filter(|name| {
+                !name.starts_with("._") && (gguf_extension || name.eq_ignore_ascii_case(".gguf"))
+            });
+            if !(gguf_extension || model_name.is_some()) || !path.is_file() {
+                continue;
+            }
+            // Read each candidate header once per directory. An inspection failure
+            // retains a possible model but cannot identify a projector.
+            let metadata = File::open(&path)
+                .ok()
+                .and_then(inspect_gguf)
+                .unwrap_or_default();
+            if metadata.projector && gguf_extension {
+                projectors.push(path);
+                continue;
+            }
+            if metadata.excluded {
+                continue;
+            }
+            let Some(name) = model_name else {
                 continue;
             };
-            if name.starts_with("._")
-                || !name.to_ascii_lowercase().ends_with(".gguf")
-                || !path.is_file()
-            {
-                continue;
-            }
-            if let Some((prefix, part, total)) = split_file_name(&name) {
-                if part != 1
-                    || !(1..=total).all(|part| {
-                        directory
-                            .join(format!("{prefix}-{part:05}-of-{total:05}.gguf"))
-                            .is_file()
-                    })
-                {
-                    continue;
-                }
-            }
-            // Inspection failures retain a possibly supported model; tensors are never read.
-            if component(&path).is_some_and(|(excluded, _)| excluded) {
+            let split = split_file_name(name);
+            if split.is_some_and(|(_, part, _)| part != 1) {
                 continue;
             }
             let Some(value) = path.to_str() else {
                 continue;
             };
-            let size_bytes = if let Some((prefix, _, total)) = split_file_name(&name) {
-                (1..=total).try_fold(0u64, |sum, part| {
-                    sum.checked_add(
-                        fs::metadata(
-                            directory.join(format!("{prefix}-{part:05}-of-{total:05}.gguf")),
-                        )
-                        .ok()?
-                        .len(),
-                    )
-                })
-            } else {
-                fs::metadata(&path).ok().map(|metadata| metadata.len())
-            };
+            let mut size_bytes = fs::metadata(&path).ok().map(|file| file.len());
+            let mut missing_shard = false;
+            if let Some((prefix, _, total)) = split {
+                for part in 2..=total {
+                    let shard = directory.join(format!("{prefix}-{part:05}-of-{total:05}.gguf"));
+                    if let Some(file) = fs::metadata(shard).ok().filter(|file| file.is_file()) {
+                        size_bytes = size_bytes.and_then(|size| size.checked_add(file.len()));
+                    } else if metadata.has_ple && !missing_shard {
+                        // llama.cpp can replace one missing shard if it held only the PLE table.
+                        missing_shard = true;
+                        size_bytes = None;
+                    } else {
+                        continue 'entries;
+                    }
+                }
+            }
             models.push(Model {
                 size_bytes,
                 path: value.into(),
                 template: super::templates::candidate(&path),
-                projector: projector_candidate(&path),
+                projector: None,
+                missing_shard,
                 label: path
                     .strip_prefix(root)
                     .unwrap_or(&path)
                     .to_string_lossy()
                     .into_owned(),
             });
+        }
+        for model in &mut models[first_model..] {
+            model.projector = match_projector(Path::new(&model.path), &projectors);
         }
     }
     models.sort_by(|left, right| left.path.cmp(&right.path));
@@ -242,14 +306,25 @@ pub fn projector_candidate(model: &Path) -> Option<String> {
     for entry in fs::read_dir(model.parent()?).ok()?.flatten() {
         let path = entry.path();
         if path != model
-            && path
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("gguf"))
-            && component(&path).is_some_and(|(_, projector)| projector)
+            && has_gguf_extension(&path)
+            && path.is_file()
+            && File::open(&path)
+                .ok()
+                .and_then(inspect_gguf)
+                .is_some_and(|metadata| metadata.projector)
         {
             candidates.push(path);
         }
     }
+    match_projector(model, &candidates)
+}
+
+fn has_gguf_extension(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("gguf"))
+}
+
+fn match_projector(model: &Path, candidates: &[PathBuf]) -> Option<String> {
     if candidates.len() == 1 {
         return candidates[0].to_str().map(str::to_owned);
     }

@@ -11,7 +11,7 @@ export default function ChangedSetting({ field }: { field?: keyof Settings }) {
   const values = useContext(ChangedSettingsContext);
   if (!values?.saved || !field || values.draft[field] === values.saved[field]) return null;
   const previous = values.saved[field];
-  const display = ['model', 'chat_template_file', 'mtp_file'].includes(field)
+  const display = ['model', 'engram_file', 'chat_template_file', 'mtp_file'].includes(field)
     ? fileName(previous)
     : previous;
   return (

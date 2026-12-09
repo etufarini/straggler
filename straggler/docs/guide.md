@@ -850,9 +850,9 @@ invalid selected file stops launch instead of silently using another template.
 Reasoning, effort and tool controls still use the loaded template's
 backend-reported capabilities.
 
-Template and speculative decoding selections are saved in configurations and participate in
+Template, Engram and speculative decoding selections are saved in configurations and participate in
 **Modified** and **Restart required**. Selecting a different model manually
-resets both to their defaults; loading a saved configuration restores the model
+resets these settings to their defaults; loading a saved configuration restores the model
 and its selections together, without launching. Stop and launch the server to
 apply changes. Editing a file's contents outside Straggler also requires a
 restart; content changes are not tracked by these indicators. Saved configurations
@@ -984,6 +984,22 @@ is missing, not that capacity is zero. Missing measurements never block server
 controls. Device support depends on the backend and drivers; a backend label does
 not establish hardware identity or guarantee a model will fit.
 
+#### Alternative Engram table
+
+For a model with a per-layer embedding table, such as Qwen4-35B-A3B, open
+**Model settings → Speed → Engram table** and choose **Use alternative file…**.
+Select a compatible `.gguf` or `.gguf_file` that contains only the Engram table.
+Choose **Use model’s table** to return to the table distributed with the model.
+Canceling the picker keeps the current choice. The Engram table and speculative
+decoding can be set independently in the same configuration.
+
+The selector uses the backend’s advertised `--shard` or `--ple` option. An
+existing `LLAMA_ARG_SHARD` value takes precedence. If the selected model is
+missing a GGUF part and the backend supports selecting a replacement in Settings,
+**Review Engram table** next to the model opens the selector. A compatible Engram
+table can replace the missing part if it held only that table. llama.cpp checks
+that the remaining parts and the table match the model.
+
 #### Speculative decoding
 
 **Model settings → Speed → Speculative decoding** offers these choices.
@@ -1062,8 +1078,10 @@ picker; cancellation preserves the current folder. Flatpak uses FileChooser over
 D-Bus without an external helper fallback. A missing portal produces an error.
 
 Discovery searches the selected folder and two nested directory levels. Existing
-root-level GGUF files still work. Split models appear once, using the first part;
-all numbered parts must be present. Empty folders are valid.
+root-level GGUF files still work. Split models appear once, using the first part.
+A model with per-layer embedding metadata and one missing numbered part is
+marked in the list so you can select an [alternative Engram table](#alternative-engram-table)
+if that part held only the table. Empty folders are valid.
 
 In **llama.cpp**, **Choose external build…** opens the existing folder
 browser. Browse without saving, then accept with **Use this folder**. Hidden
@@ -1357,8 +1375,8 @@ Individual sampling controls use `STRAGGLER_TEMPERATURE`, `STRAGGLER_TOP_P`,
 `STRAGGLER_PRESENCE_PENALTY`, `STRAGGLER_FREQUENCY_PENALTY`, `STRAGGLER_SEED` and
 `STRAGGLER_MAX_TOKENS`, with corresponding legacy `LLAMA_*` aliases.
 
-Native `LLAMA_ARG_*` variables pass through unchanged. Template and speculative decoding native
-overrides disable their GUI controls as described above; other explicit GUI
+Native `LLAMA_ARG_*` variables pass through unchanged. Template, Engram and
+speculative decoding overrides disable their GUI controls as described above. Other explicit GUI
 launch arguments take precedence according to llama.cpp's parser. Requests can
 override server sampling defaults without changing another client's stored preferences.
 Explicit STRAGGLER_*, MIR_* and legacy LLAMA_* generation controls retain their
@@ -1509,6 +1527,11 @@ uses procfs/pidfd; macOS uses libproc. The app does not invoke shell/Python help
 or system inspection commands. Bundled resources are resolved relative to the
 native executable or resource directory, independently of the working directory.
 Keep Linux builds independent of macOS files and Homebrew.
+
+Model discovery reads bounded GGUF headers and pairs image projectors within
+each directory. Launch checks the selected files again. The native
+`LLAMA_ARG_SHARD` override governs both launch and the Engram control shown in
+Settings. A profile stores only the selected Engram path.
 
 Frontend modules separate app composition, features, shared controls and domain
 logic. All Tauri IPC passes through `src/services/desktop.ts`. Native defaults in

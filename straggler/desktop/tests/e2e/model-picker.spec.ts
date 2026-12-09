@@ -4,17 +4,22 @@ import { expect, test } from '@playwright/test';
 test('one picker filters local and cloud models without network and restores download focus @platform', async ({
   page,
 }) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-defer-cloud-status', '1'));
   await page.goto('/?scenario=cloud-ready');
   await page.getByRole('button', { name: /^Choose model ·/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Models', exact: true });
   const search = dialog.getByRole('textbox', { name: 'Search models', exact: true });
   await expect(search).toBeFocused();
+  await page.evaluate(() => {
+    localStorage.removeItem('straggler-fixture-defer-cloud-status');
+    window.dispatchEvent(new Event('straggler-fixture-cloud-status-ready'));
+  });
   await expect(dialog.locator('[data-in-use="true"]')).toBeInViewport();
   await expect(dialog.getByRole('group', { name: 'On this computer', exact: true })).toBeVisible();
   await expect(
     dialog.getByRole('group', { name: 'Cloud · OpenRouter', exact: true }),
   ).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Use model', exact: true })).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: 'Use model', exact: true })).toBeDisabled();
   await expect(dialog.locator('.model-consequence')).toHaveText('Already in use.');
   await search.fill('OPENROUTER');
   await expect(dialog.getByRole('group', { name: 'On this computer', exact: true })).toHaveCount(0);
