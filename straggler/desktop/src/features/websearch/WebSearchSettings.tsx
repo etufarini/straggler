@@ -6,7 +6,7 @@ import { ExternalLink } from 'lucide-react';
 import Feedback from '../../components/Feedback';
 import { openWebUrl } from '../../services/desktop';
 import { errorDetail } from '../../domain/errors';
-import { enabledDirectEngines, searchEngineName, webSearchError } from '../../domain/webSearch';
+import { searchEngineName, webSearchError } from '../../domain/webSearch';
 import type { WebSearchController } from './useWebSearch';
 
 export default function WebSearchSettings({
@@ -51,7 +51,7 @@ export default function WebSearchSettings({
   const error = controller.error || status?.error || status?.errorKind || linkError;
   const catalog = status?.directEngines ?? [];
   const canChooseService = !!status && status.providers.length > 1;
-  const engines = enabledDirectEngines(controller.preferences);
+  const engines = controller.engines;
   const [firstEngine, ...fallbacks] = engines;
   const names = (id: string) => searchEngineName(id, catalog);
   return (
@@ -86,7 +86,7 @@ export default function WebSearchSettings({
           {provider?.planDescription && <small>{provider.planDescription}</small>}
         </div>
       </section>
-      {catalog.some(({ configurable }) => configurable) && (
+      {catalog.length > 0 && (
         <section className="web-search-settings-group" aria-labelledby="direct-search-engines">
           <div className="settings-note-group">
             <h3 id="direct-search-engines" tabIndex={-1}>
@@ -98,28 +98,26 @@ export default function WebSearchSettings({
             </p>
           </div>
           <div className="web-search-engine-list">
-            {catalog
-              .filter(({ configurable }) => configurable)
-              .map(({ id, name }) => (
-                <div className="setting-switch" key={id}>
-                  <label htmlFor={`web-search-engine-${id}`}>Use {name}</label>
-                  <button
-                    type="button"
-                    className="toggle-switch"
-                    id={`web-search-engine-${id}`}
-                    role="switch"
-                    aria-checked={engines.includes(id)}
-                    disabled={busy}
-                    onClick={() =>
-                      void controller.saveDirectEngines(
-                        engines.includes(id)
-                          ? engines.filter((engine) => engine !== id)
-                          : [...engines, id],
-                      )
-                    }
-                  />
-                </div>
-              ))}
+            {catalog.map(({ id, name }) => (
+              <div className="setting-switch" key={id}>
+                <label htmlFor={`web-search-engine-${id}`}>Use {name}</label>
+                <button
+                  type="button"
+                  className="toggle-switch"
+                  id={`web-search-engine-${id}`}
+                  role="switch"
+                  aria-checked={engines.includes(id)}
+                  disabled={busy}
+                  onClick={() =>
+                    void controller.saveDirectEngines(
+                      engines.includes(id)
+                        ? engines.filter((engine) => engine !== id)
+                        : [...engines, id],
+                    )
+                  }
+                />
+              </div>
+            ))}
           </div>
           {firstEngine ? (
             <label className="setting-field">
@@ -141,11 +139,8 @@ export default function WebSearchSettings({
               )}
             </label>
           ) : (
-            <p className="field-help">Direct search is limited to the independent sources below.</p>
+            <p className="field-help">Enable an engine to use Direct search.</p>
           )}
-          <p className="field-help">
-            Direct search can also try Wiby and Search My Site, then Wikipedia for background.
-          </p>
           {controller.engineError && (
             <Feedback title="Could not save search engines" severity="warning">
               {controller.engineError}

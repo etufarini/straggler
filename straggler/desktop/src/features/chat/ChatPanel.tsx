@@ -375,12 +375,10 @@ export default function ChatPanel({
                           ? (provider) =>
                               controller.setConfirmation({
                                 title: `Retry with ${provider.name}?`,
-                                text: provider.parallelOnce
-                                  ? 'Search queries go to Parallel for this retry. This replaces the last response.'
-                                  : `${webSearchDisclosure(provider, controller.webSearch.preferences, controller.webSearch.status?.directEngines)} This replaces the last response.`,
+                                text: `${webSearchDisclosure(provider, controller.webSearch.preferences, controller.webSearch.status?.directEngines)} This replaces the last response.`,
                                 actionLabel: `Retry with ${provider.name}`,
                                 action: async () => {
-                                  if (provider.id === 'direct' && !provider.parallelOnce) {
+                                  if (provider.id === 'direct') {
                                     await controller.webSearch.acknowledge(provider.id);
                                   }
                                   await regenerate(

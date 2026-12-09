@@ -636,7 +636,6 @@ fn request(selection: Selection) -> ChatRequest {
         web_search: false,
         web_search_query: None,
         web_search_provider: None,
-        web_search_parallel_once: false,
         file_tools: None,
         cloud: Some(selection),
         image_ids: vec![],

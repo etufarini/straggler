@@ -284,18 +284,14 @@ target against the remaining plan. A reply truncated by its token limit keeps
 proposals staged by completed calls.
 
 Web search fixtures follow the provider-neutral types in `src-tauri/src/web_search/`.
-`providers/direct.rs` owns the native general-engine catalog and schedules
-the user's enabled engines in saved order. It falls back to Wiby and Search
-My Site in parallel, then to the public Wikipedia Action API for background.
-The native turn reads saved consent before enabling additional query recipients.
-New general engines declare a stable ID and an adapter in the native catalog.
-[Keenable](https://docs.keenable.ai/guides/keyless-access) uses its public REST
-endpoint. [Exa](https://exa.ai/mcp) and
-[Parallel](https://docs.parallel.ai/integrations/mcp/quickstart) share the
-Streamable HTTP MCP transport in `providers/mcp_http.rs`. Adapters use fixed
-endpoints and tool names. Responses and requests have size and time limits.
-Access blocks, cooldowns, no matches and unexpected replies have separate
-activity states.
+`providers/direct.rs` owns the native engine catalog. Direct search reads the
+user's saved opt-ins and tries those engines in saved order. An empty selection
+sends no queries. [Keenable](https://docs.keenable.ai/guides/keyless-access)
+uses its public REST endpoint. [Parallel](https://docs.parallel.ai/integrations/mcp/quickstart)
+uses the Streamable HTTP MCP transport in `providers/mcp_http.rs`. Adapters use
+fixed endpoints and tool names, with size and time limits. Access blocks,
+cooldowns, no matches and unexpected replies have separate activity states.
+Saved conversations keep retired engine IDs for attribution.
 Direct search and Tavily share the native public-page reader and turn-level
 citation budget. The native search turn adds the local calendar date to the
 model request.
@@ -306,11 +302,12 @@ engine if the first pages fail or have weak term overlap. The
 overlap check triggers retrieval and leaves the assessment of individual
 claims and dates to the model. Tests simulate blocked engines, unreadable
 and unrelated pages, cooldown, an exhausted deadline and a rate-limited
-fallback. The browser fixture checks that a confirmed one-time Parallel
-retry does not change the default provider or persist consent.
+fallback. Browser fixtures check disabled search when no engines are enabled,
+saved ordering, the consent prompt, and a confirmed retry with Tavily that
+leaves the selected service unchanged.
 
 The optional live benchmark sends the same public Italian and English queries
-through DuckDuckGo, Keenable, Exa and Keenable with Exa as fallback. It records
+through Keenable, Parallel, and Keenable with Parallel as fallback. It records
 the number of pages read, whether a page contains the two expected query terms,
 elapsed time and the engines' actual outcomes. It requires internet access and
 runs only when explicitly selected.

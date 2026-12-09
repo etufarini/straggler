@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke, isTauri, listen } from '../../services/desktop';
 import { errorDetail } from '../../domain/errors';
 import type { UiPreferences } from '../../domain/types';
-import { DIRECT_SEARCH_NOTICE_VERSION } from '../../domain/webSearch';
+import { DIRECT_SEARCH_NOTICE_VERSION, enabledDirectEngines } from '../../domain/webSearch';
 import type { WebQuota, WebSearchStatus } from '../../domain/webSearch';
 
 export function useWebSearch(
@@ -104,8 +104,11 @@ export function useWebSearch(
       setBusy(false);
     }
   }
+  const engines = enabledDirectEngines(preferences, status?.directEngines ?? []);
   return {
     status,
+    engines,
+    available: status?.selected === 'direct' ? engines.length > 0 : !!status?.available,
     error,
     engineError,
     busy,

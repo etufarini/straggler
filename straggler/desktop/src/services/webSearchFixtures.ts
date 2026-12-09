@@ -5,16 +5,15 @@ import type { WebSearchStatus, WebSearchTurn, WebSource } from '../domain/webSea
 // Deliberately synthetic: no keychain access, remote search, page request or inference.
 export function createWebSearchFixture(scenario: string) {
   const direct = scenario.startsWith('web-direct');
-  let saved =
-    scenario.startsWith('web-') &&
-    ![
-      'web-no-key',
-      'web-direct',
-      'web-direct-blocked',
-      'web-direct-expanded',
-      'web-direct-engines',
-      'web-direct-wikipedia',
-    ].includes(scenario);
+  const directEngines = direct
+    ? [
+        { id: 'keenable', name: 'Keenable' },
+        { id: 'parallel', name: 'Parallel' },
+      ]
+    : [];
+  let saved = direct
+    ? scenario === 'web-direct-error'
+    : scenario.startsWith('web-') && scenario !== 'web-no-key';
   let used = scenario === 'web-low' ? 850 : scenario === 'web-exhausted' ? 1000 : 120;
   const limit = 1000;
   function preferences(): UiPreferences {
@@ -26,17 +25,7 @@ export function createWebSearchFixture(scenario: string) {
   function status(): WebSearchStatus {
     const selected = direct ? preferences().webSearchProvider || 'direct' : 'mock';
     return {
-      directEngines: direct
-        ? [
-            { id: 'duck_duck_go', name: 'DuckDuckGo', configurable: true },
-            { id: 'keenable', name: 'Keenable', configurable: true },
-            { id: 'exa', name: 'Exa', configurable: true },
-            { id: 'parallel', name: 'Parallel', configurable: true },
-            { id: 'wiby', name: 'Wiby', configurable: false },
-            { id: 'search_my_site', name: 'Search My Site', configurable: false },
-            { id: 'wikipedia', name: 'Wikipedia', configurable: false },
-          ]
-        : [],
+      directEngines,
       providers: [
         ...(direct
           ? [
@@ -61,7 +50,10 @@ export function createWebSearchFixture(scenario: string) {
       ],
       selected,
       saved,
-      available: selected === 'direct' || saved,
+      available:
+        selected === 'direct'
+          ? enabledDirectEngines(preferences(), directEngines).length > 0
+          : saved,
       error: null,
       errorKind: null,
       quota: saved ? { used, limit, resets_on: '2026-12-01' } : null,
@@ -97,7 +89,6 @@ export function createWebSearchFixture(scenario: string) {
       webSearch?: boolean;
       webSearchQuery?: string;
       webSearchProvider?: string;
-      webSearchParallelOnce?: boolean;
     },
     channel: { onmessage: (delta: Delta) => void },
   ): Promise<Partial<Delta>> {
@@ -107,128 +98,83 @@ export function createWebSearchFixture(scenario: string) {
     if (!request.webSearch) return {};
     const provider = request.webSearchProvider || status().selected;
     const query = request.webSearchQuery || 'Demonstration query';
+    const usingDirect = provider === 'direct';
+    const enabled = enabledDirectEngines(preferences(), directEngines);
+    const error = usingDirect
+      ? enabled.length === 0
+        ? 'no_search_engines'
+        : null
+      : !saved
+        ? 'not_configured'
+        : scenario === 'web-offline'
+          ? 'offline'
+          : scenario === 'web-invalid'
+            ? 'invalid_credentials'
+            : scenario === 'web-exhausted'
+              ? 'quota_exhausted'
+              : null;
+    const configured = error !== 'no_search_engines';
     const summary: WebSearchTurn = {
-      queries: [query],
+      queries: configured ? [query] : [],
       provider,
       credits: 0,
       fallback: scenario === 'web-no-tools',
       errors: [],
-      activeQuery: query,
     };
-    channel.onmessage({
-      content: '',
-      reasoning: '',
-      webSearch: structuredClone(summary),
-      sources: [],
-    });
-    emit('web_search:started', { turn_id: request.requestId, query });
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    delete summary.activeQuery;
-    const enabled = enabledDirectEngines(preferences());
-    const parallel =
-      provider === 'direct' &&
-      scenario === 'web-direct-blocked' &&
-      (request.webSearchParallelOnce || enabled.includes('parallel'));
-    const emptyDirect = provider === 'direct' && scenario === 'web-direct-blocked' && !parallel;
-    const error =
-      provider === 'direct'
-        ? scenario === 'web-direct-error'
-          ? 'duck_duck_go_blocked'
-          : null
-        : !saved
-          ? 'not_configured'
-          : scenario === 'web-offline'
-            ? 'offline'
-            : scenario === 'web-invalid'
-              ? 'invalid_credentials'
-              : scenario === 'web-exhausted'
-                ? 'quota_exhausted'
-                : null;
+    if (configured) {
+      channel.onmessage({
+        content: '',
+        reasoning: '',
+        webSearch: { ...structuredClone(summary), activeQuery: query },
+        sources: [],
+      });
+      emit('web_search:started', { turn_id: request.requestId, query });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
     const sources: WebSource[] = [];
     if (error) {
       summary.errors.push(error);
       emit('web_search:failed', { turn_id: request.requestId, error_kind: error });
-    } else if (emptyDirect) {
-      summary.lookups = [
-        {
-          queryIndex: 0,
-          cached: false,
-          attempts: [
-            { engine: 'duck_duck_go', outcome: { status: 'blocked' } },
-            { engine: 'wiby', outcome: { status: 'noResults' } },
-            { engine: 'search_my_site', outcome: { status: 'noResults' } },
-            { engine: 'wikipedia', outcome: { status: 'noUsableResults' } },
-          ],
-        },
-      ];
     } else {
-      if (provider === 'direct') {
-        summary.engines = [
-          scenario === 'web-direct-expanded'
-            ? 'search_my_site'
-            : parallel
-              ? 'parallel'
-              : scenario === 'web-direct-wikipedia'
-                ? 'wikipedia'
-                : 'wiby',
-        ];
-        if (parallel) {
-          summary.lookups = [
-            {
-              queryIndex: 0,
-              cached: false,
-              attempts: [
-                ...(request.webSearchParallelOnce
-                  ? []
-                  : [{ engine: 'duck_duck_go', outcome: { status: 'blocked' } } as const]),
-                { engine: 'parallel', outcome: { status: 'results', count: 2 } },
-              ],
-            },
-          ];
-        }
-        if (scenario === 'web-direct-engines') {
-          const attempts: NonNullable<WebSearchTurn['lookups']>[number]['attempts'] = [];
-          for (const engine of enabled) {
-            if (engine === 'exa') {
-              attempts.push({ engine, outcome: { status: 'results', count: 2 } });
-              break;
-            }
+      if (usingDirect) {
+        const attempts: NonNullable<WebSearchTurn['lookups']>[number]['attempts'] = [];
+        for (const engine of enabled) {
+          if (engine === 'keenable' && scenario !== 'web-direct') {
             attempts.push({
               engine,
-              outcome: { status: engine === 'keenable' ? 'rateLimited' : 'blocked' },
+              outcome: { status: scenario === 'web-direct-engines' ? 'rateLimited' : 'blocked' },
             });
+            continue;
           }
-          summary.engines = ['exa'];
-          summary.lookups = [{ queryIndex: 0, cached: false, attempts }];
+          summary.engines = [engine];
+          summary.readSources = [1];
+          attempts.push({ engine, outcome: { status: 'results', count: 2 } });
+          break;
         }
-        summary.readSources = [1];
+        summary.lookups = [{ queryIndex: 0, cached: false, attempts }];
       } else {
         summary.credits = 1;
         used += 1;
       }
-      sources.push(
-        {
-          n: 1,
-          title:
-            scenario === 'web-direct-expanded'
-              ? 'Simulated independent article'
-              : 'Simulated source: overview',
-          url:
-            scenario === 'web-direct-expanded'
-              ? 'https://example.net/article'
-              : 'https://example.org/overview',
-          domain: scenario === 'web-direct-expanded' ? 'example.net' : 'example.org',
-          published_at: '2026-11-10',
-        },
-        {
-          n: 2,
-          title: 'Simulated source: reference',
-          url: 'https://example.com/reference',
-          domain: 'example.com',
-          published_at: null,
-        },
-      );
       window.dispatchEvent(new CustomEvent('straggler-fixture-web-request', { detail: { query } }));
+      if (!usingDirect || summary.engines?.length) {
+        sources.push(
+          {
+            n: 1,
+            title: 'Simulated source: overview',
+            url: 'https://example.org/overview',
+            domain: 'example.org',
+            published_at: '2026-11-10',
+          },
+          {
+            n: 2,
+            title: 'Simulated source: reference',
+            url: 'https://example.com/reference',
+            domain: 'example.com',
+            published_at: null,
+          },
+        );
+      }
     }
     if (!error) {
       emit('web_search:completed', {

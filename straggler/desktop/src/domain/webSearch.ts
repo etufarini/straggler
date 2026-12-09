@@ -1,6 +1,6 @@
 import type { UiPreferences } from './types';
 
-export const DIRECT_SEARCH_NOTICE_VERSION = 2;
+export const DIRECT_SEARCH_NOTICE_VERSION = 3;
 
 export interface WebSource {
   n: number;
@@ -12,18 +12,31 @@ export interface WebSource {
 export interface SearchEngineInfo {
   id: string;
   name: string;
-  configurable: boolean;
 }
+
+// Retired IDs still appear on saved responses and exports.
+const historicalEngineNames: Record<string, string> = {
+  duck_duck_go: 'DuckDuckGo',
+  exa: 'Exa',
+  wiby: 'Wiby',
+  search_my_site: 'Search My Site',
+  wikipedia: 'Wikipedia',
+};
 
 export function searchEngineName(id: string, engines: readonly SearchEngineInfo[] = []): string {
-  return engines.find((engine) => engine.id === id)?.name ?? id;
+  return (
+    engines.find((engine) => engine.id === id)?.name ??
+    (Object.hasOwn(historicalEngineNames, id) ? historicalEngineNames[id] : id)
+  );
 }
 
-export function enabledDirectEngines(preferences: UiPreferences): string[] {
-  return (
-    preferences.directSearchEngines ??
-    (preferences.directSearchParallel ? ['duck_duck_go', 'parallel'] : ['duck_duck_go'])
-  );
+export function enabledDirectEngines(
+  preferences: UiPreferences,
+  catalog: readonly SearchEngineInfo[],
+): string[] {
+  const saved =
+    preferences.directSearchEngines ?? (preferences.directSearchParallel ? ['parallel'] : []);
+  return saved.filter((id) => catalog.some((engine) => engine.id === id));
 }
 type SearchOutcome =
   | { status: 'results'; count: number }
@@ -78,7 +91,6 @@ export interface WebSearchTurn {
 export interface WebSearchRetry {
   id: string;
   name: string;
-  parallelOnce?: boolean;
 }
 export interface WebQuota {
   used: number;
@@ -110,13 +122,14 @@ export function webSearchDisclosure(
 ): string {
   if (provider.id !== 'direct')
     return `Search queries go to ${provider.name}. If Straggler cannot read a page directly, it may send the URL to the service for extraction.`;
-  const [preferred, ...fallbacks] = enabledDirectEngines(preferences).map((id) =>
+  const [preferred, ...fallbacks] = enabledDirectEngines(preferences, engines).map((id) =>
     searchEngineName(id, engines),
   );
-  const general = preferred
-    ? `Queries go to ${preferred} first. If needed, Straggler can query ${fallbacks.map((name) => `${name}, then `).join('')}`
-    : 'Straggler searches ';
-  return `${general}Wiby and Search My Site, then Wikipedia for background. Straggler opens public pages directly.`;
+  if (!preferred) return 'Enable a search engine in Settings to use Direct search.';
+  const route = fallbacks.length
+    ? `Queries go to ${preferred} first. If needed, Straggler can query ${fallbacks.join(', then ')}.`
+    : `Queries go to ${preferred}.`;
+  return `${route} Straggler opens public pages directly.`;
 }
 export function webSearchError(kind: string, provider = 'The search service'): string {
   switch (kind) {
@@ -126,6 +139,8 @@ export function webSearchError(kind: string, provider = 'The search service'): s
       return `${provider} didn’t accept the API key`;
     case 'quota_exhausted':
       return `This month’s ${provider} credits are used up`;
+    case 'no_search_engines':
+      return 'Enable a search engine in Settings';
     case 'not_configured':
       return 'Web search needs an API key';
     case 'rate_limited':

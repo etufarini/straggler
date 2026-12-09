@@ -137,7 +137,6 @@ fn request(id: Uuid, content: &str) -> ChatRequest {
         image_ids: Vec::new(),
         web_search_query: None,
         web_search_provider: None,
-        web_search_parallel_once: false,
         file_tools: None,
         temporary_id: None,
         conversation_id: None,
@@ -1451,6 +1450,45 @@ async fn web_search_is_false_when_omitted_and_never_passes_tools_or_calls_the_pr
 }
 
 #[tokio::test]
+async fn direct_search_with_no_enabled_engine_continues_chat_without_calling_a_provider() {
+    use straggler_desktop::web_search::registry;
+
+    let fixture = Fixture::new();
+    let mut runtime = Runtime::new(fixture.environment.clone(), fixture.data.clone()).unwrap();
+    let provider = Arc::new(CountingSearch::default());
+    runtime.web_search =
+        straggler_desktop::web_search::WebSearchService::with_provider(provider.clone());
+    fixture.ready(&runtime).await;
+    // Older clients could send this flag to allow Parallel for a single message.
+    let request: ChatRequest = serde_json::from_value(serde_json::json!({
+        "requestId": Uuid::new_v4(),
+        "webSearch": true,
+        "webSearchProvider": registry::default_provider(),
+        "webSearchParallelOnce": true,
+        "messages": [{"role": "user", "content": "Ordinary chat with no search engine"}]
+    }))
+    .unwrap();
+    let mut summary = None;
+    runtime
+        .generate(request, |delta| {
+            if let Some(value) = delta.web_search {
+                summary = Some(value);
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let summary = summary.unwrap();
+    assert_eq!(summary.errors, ["no_search_engines"]);
+    assert!(summary.queries.is_empty());
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+    let recorded = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
+    let turn: serde_json::Value = serde_json::from_str(recorded.lines().next().unwrap()).unwrap();
+    assert!(turn.get("tools").is_none());
+    assert!(!recorded.contains("Web search is enabled"));
+}
+
+#[tokio::test]
 async fn web_tools_stream_fragments_cache_and_limit_searches_without_affecting_normal_requests() {
     for tools_supported in [false, true] {
         let mut fixture = Fixture::new();
@@ -1471,7 +1509,11 @@ async fn web_tools_stream_fragments_cache_and_limit_searches_without_affecting_n
         runtime
             .preferences
             .save(&straggler_desktop::preferences::UiPreferences {
-                direct_search_parallel: tools_supported,
+                direct_search_engines: Some(vec![if tools_supported {
+                    straggler_desktop::web_search::types::SearchEngine::Parallel
+                } else {
+                    straggler_desktop::web_search::types::SearchEngine::Keenable
+                }]),
                 ..Default::default()
             })
             .unwrap();

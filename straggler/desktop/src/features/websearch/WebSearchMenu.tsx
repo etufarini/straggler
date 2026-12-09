@@ -5,8 +5,7 @@ import type { WorkspaceController } from '../../app/useWorkspace';
 
 export default function WebSearchMenu({ controller }: { controller: WorkspaceController }) {
   const { webSearch: search, webSearchOn: on, disableWebSearch } = controller;
-  const { status, provider, preferences, maxSearches } = search;
-  const available = !!status?.available;
+  const { status, provider, preferences, maxSearches, available } = search;
   const direct = provider?.id === 'direct';
   const noticeSeen = direct
     ? (preferences.directSearchNoticeVersion ?? 0) >= DIRECT_SEARCH_NOTICE_VERSION
@@ -14,7 +13,9 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
   const linkedFiles = controller.chat.localFiles || controller.fileTools.folder?.read;
   const title = available
     ? `${on ? 'Web search is on' : 'Turn on web search'} for this message · ${provider?.name}`
-    : `Web search needs a ${provider?.name ?? 'search service'} API key`;
+    : direct
+      ? 'Choose a web search engine'
+      : `Web search needs a ${provider?.name ?? 'search service'} API key`;
   return (
     <Popover
       label="Web search"
@@ -52,7 +53,11 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
       {(close) =>
         !available ? (
           <>
-            <p>{provider?.planDescription} You add the key once, in Settings.</p>
+            <p>
+              {direct
+                ? 'Enable Keenable or Parallel in Settings to use web search without a key.'
+                : `${provider?.planDescription ?? ''} You add the key once, in Settings.`}
+            </p>
             {search.error && <p role="status">{search.error}</p>}
             <div className="row-actions">
               <button type="button" onClick={close}>
@@ -62,10 +67,13 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
                 type="button"
                 onClick={() => {
                   close();
-                  controller.reviewSettings('websearch', 'web-search-key');
+                  controller.reviewSettings(
+                    'websearch',
+                    direct ? 'direct-search-engines' : 'web-search-key',
+                  );
                 }}
               >
-                Add API key
+                {direct ? 'Choose search engines' : 'Add API key'}
               </button>
             </div>
           </>

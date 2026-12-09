@@ -1,11 +1,6 @@
 import { LoaderCircle } from 'lucide-react';
 import Feedback from '../../components/Feedback';
-import {
-  enabledDirectEngines,
-  searchEngineName,
-  searchOutcomeLabel,
-  webSearchError,
-} from '../../domain/webSearch';
+import { searchEngineName, searchOutcomeLabel, webSearchError } from '../../domain/webSearch';
 import type { WebSearchRetry } from '../../domain/webSearch';
 import type { Message } from '../../domain/types';
 import type { WebSearchController } from './useWebSearch';
@@ -36,10 +31,9 @@ export default function WebSearchActivity({
     !interrupted &&
     lookups.length > 0 &&
     (!sourceCount || wikipediaOnly || (!readCount && !!turn.unreadSources?.length));
-  const triedParallel = lookups.some(({ attempts }) =>
-    attempts.some(({ engine }) => engine === 'parallel'),
-  );
   const engineName = (id: string) => searchEngineName(id, search.status?.directEngines);
+  const lastAttempts =
+    !busy && !interrupted && !sourceCount ? (lookups.at(-1)?.attempts ?? []) : [];
   let activity = wikipediaOnly ? 'Wikipedia background only' : 'Searched the web';
   if (active) {
     activity = turn.activeQuery ? 'Searching the web' : 'Reading a source';
@@ -62,7 +56,9 @@ export default function WebSearchActivity({
   const alternate =
     onRetry && provider
       ? search.status?.providers.find(
-          (service) => service.id !== provider.id && (!service.signupUrl || search.status?.saved),
+          (service) =>
+            service.id !== provider.id &&
+            (service.id === 'direct' ? search.engines.length > 0 : search.status?.saved),
         )
       : undefined;
   return (
@@ -143,16 +139,15 @@ export default function WebSearchActivity({
           ) : null}
         </details>
       )}
+      {lastAttempts.length > 0 && (
+        <p className="field-help">
+          {lastAttempts
+            .map(({ engine, outcome }) => `${engineName(engine)}: ${searchOutcomeLabel(outcome)}`)
+            .join(' · ')}
+        </p>
+      )}
       {directNeedsRecovery && onRetry && (
         <div className="row-actions">
-          {!triedParallel && !enabledDirectEngines(search.preferences).includes('parallel') && (
-            <button
-              type="button"
-              onClick={() => onRetry({ id: 'direct', name: 'Parallel', parallelOnce: true })}
-            >
-              Try with Parallel
-            </button>
-          )}
           {alternate && (
             <button type="button" onClick={() => onRetry(alternate)}>
               Retry with {alternate.name}
@@ -174,7 +169,16 @@ export default function WebSearchActivity({
                 Retry with {alternate.name}
               </button>
             ) : (
-              <button type="button" onClick={() => onSettings('web-search-key')}>
+              <button
+                type="button"
+                onClick={() =>
+                  onSettings(
+                    provider?.id === 'direct' && error !== 'duck_duck_go_blocked'
+                      ? 'direct-search-engines'
+                      : 'web-search-key',
+                  )
+                }
+              >
                 {error === 'duck_duck_go_blocked' && !search.status?.saved
                   ? 'Set up Tavily'
                   : 'Open Web search settings'}

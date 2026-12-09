@@ -3,7 +3,6 @@ pub mod types;
 pub mod providers {
     pub mod direct;
     mod engine_http;
-    mod exa;
     mod keenable;
     mod mcp_http;
     pub mod mock;
@@ -18,13 +17,11 @@ pub mod fetch_local;
 pub mod registry;
 pub mod tools;
 
-use crate::{huggingface::credentials::TokenStore, Result};
+use crate::{huggingface::credentials::TokenStore, preferences::UiPreferences, Result};
 use provider::SearchProvider;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use types::*;
-
-pub(crate) const DIRECT_SEARCH_NOTICE_VERSION: u8 = 2;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,11 +136,15 @@ impl WebSearchService {
         Self::selected_provider(preferred, saved)
     }
 
-    pub async fn status(&self, preferred: &ProviderId, refresh: bool) -> SearchStatus {
+    pub async fn status(&self, preferences: &UiPreferences, refresh: bool) -> SearchStatus {
         let tavily = registry::tavily_provider();
         let (saved, error) = self.tavily_key_status().await;
-        let selected = Self::selected_provider(preferred, saved);
-        let available = selected == registry::default_provider() || (selected == tavily && saved);
+        let selected = Self::selected_provider(&preferences.web_search_provider, saved);
+        let available = if selected == registry::default_provider() {
+            !preferences.direct_engines().is_empty()
+        } else {
+            selected == tavily && saved
+        };
         let mut status = SearchStatus {
             providers: registry::providers(),
             direct_engines: providers::direct::engine_catalog(),
@@ -171,7 +172,7 @@ impl WebSearchService {
     }
     pub async fn save_key(
         &self,
-        preferred: &ProviderId,
+        preferences: &UiPreferences,
         key: Option<String>,
     ) -> Result<SearchStatus> {
         let id = &registry::tavily_provider();
@@ -209,7 +210,7 @@ impl WebSearchService {
             .map_err(|_| "The system keychain task failed.")??;
         self.budget.lock().map_err(|e| e.to_string())?.clear(id);
         // No quota request here: verification just used the quota endpoint.
-        Ok(self.status(preferred, false).await)
+        Ok(self.status(preferences, false).await)
     }
     pub async fn search(
         &self,
@@ -342,7 +343,10 @@ mod service_tests {
         let tavily = registry::tavily_provider();
         let direct = registry::default_provider();
         assert_eq!(service.effective_provider(&tavily).await, direct);
-        let status = service.status(&tavily, false).await;
+        let mut preferences = UiPreferences::default();
+        assert!(!service.status(&preferences, false).await.available);
+        preferences.direct_search_engines = Some(vec![SearchEngine::Keenable]);
+        let status = service.status(&preferences, false).await;
         assert!(status.available);
         assert!(!status.saved);
         assert_eq!(status.selected, direct);
@@ -386,21 +390,23 @@ mod service_tests {
             }),
             keys.clone(),
         );
-        let id = registry::tavily_provider();
         assert_eq!(
             service
-                .save_key(&id, Some("rejected-secret".into()))
+                .save_key(&UiPreferences::default(), Some("rejected-secret".into()))
                 .await
                 .unwrap_err(),
             "invalid_credentials"
         );
         assert_eq!(keys.read().unwrap().as_deref(), Some("previous-secret"));
-        let status = service.status(&id, false).await;
+        let status = service.status(&UiPreferences::default(), false).await;
         assert!(status.saved);
         let json = serde_json::to_string(&status).unwrap();
         assert!(!json.contains("previous-secret"));
         assert!(!json.contains("rejected-secret"));
-        let status = service.save_key(&id, None).await.unwrap();
+        let status = service
+            .save_key(&UiPreferences::default(), None)
+            .await
+            .unwrap();
         assert!(!status.saved);
         assert!(keys.read().unwrap().is_none());
     }
@@ -413,10 +419,10 @@ mod service_tests {
             keys.clone(),
         );
         let id = registry::tavily_provider();
-        assert!(!service.status(&id, false).await.saved);
+        assert!(!service.status(&UiPreferences::default(), false).await.saved);
         assert!(
             service
-                .save_key(&id, Some("new-secret".into()))
+                .save_key(&UiPreferences::default(), Some("new-secret".into()))
                 .await
                 .unwrap()
                 .saved
@@ -464,11 +470,10 @@ mod service_tests {
             Arc::new(MockProvider::default()),
             Arc::new(LockedStore),
         );
-        let id = registry::tavily_provider();
-        let status = service.status(&id, false).await;
+        let status = service.status(&UiPreferences::default(), false).await;
         assert!(status.saved);
         assert!(status.error.is_none());
-        let status = service.status(&id, true).await;
+        let status = service.status(&UiPreferences::default(), true).await;
         assert!(status.saved);
         assert_eq!(
             status.error.as_deref(),
@@ -476,7 +481,7 @@ mod service_tests {
         );
         assert_eq!(
             service
-                .save_key(&id, Some("new-secret".into()))
+                .save_key(&UiPreferences::default(), Some("new-secret".into()))
                 .await
                 .unwrap_err(),
             "The system keychain is locked."

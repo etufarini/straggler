@@ -60,8 +60,7 @@ pub struct SearchTurn {
     pub summary: TurnSummary,
     budget: TurnBudget,
     remaining: usize,
-    pub allow_extended_fallbacks: bool,
-    pub(crate) direct_engines: Option<Vec<SearchEngine>>,
+    pub(crate) direct_engines: Vec<SearchEngine>,
     page_limit: usize,
     page_terms: HashMap<u32, HashSet<String>>,
     failed: bool,
@@ -77,8 +76,7 @@ impl SearchTurn {
             },
             budget: TurnBudget::new(limit),
             remaining,
-            allow_extended_fallbacks: false,
-            direct_engines: None,
+            direct_engines: vec![],
             page_limit: (remaining / 4).min(6000),
             page_terms: HashMap::new(),
             failed: false,
@@ -101,7 +99,7 @@ impl SearchTurn {
         error: &SearchError,
         emit: &mut impl FnMut(Delta) -> Result<()>,
     ) -> Result<()> {
-        self.failed = error != &SearchError::DuckDuckGoBlocked;
+        self.failed = true;
         self.summary.active_query = None;
         self.summary.active_url = None;
         let kind = error.kind().to_owned();
@@ -163,7 +161,6 @@ impl SearchTurn {
         )?;
         let request = SearchRequest {
             query: query.into(),
-            allow_extended_fallbacks: self.allow_extended_fallbacks,
             direct_engines: self.direct_engines.clone(),
             deadline: direct.then_some(deadline),
             ..Default::default()
@@ -205,7 +202,6 @@ impl SearchTurn {
                     return Ok("Web search failed. Use any evidence already supplied and say which current facts could not be verified.".into());
                 }
             };
-            let background_only = response.engines == [SearchEngine::Wikipedia];
             let has_hits = !response.hits.is_empty();
             request
                 .attempted_engines
@@ -220,7 +216,7 @@ impl SearchTurn {
             let Some(deadline) = page_deadline else {
                 return Ok(text);
             };
-            if sources.is_empty() || background_only {
+            if sources.is_empty() {
                 return Ok(text);
             }
             let (pages, supporting_text) = self
@@ -235,11 +231,7 @@ impl SearchTurn {
                     .direct_engines()
                     .iter()
                     .any(|id| !request.attempted_engines.contains(id))
-                && !request.attempted_engines.is_empty()
-                && request
-                    .attempted_engines
-                    .iter()
-                    .all(|id| request.direct_engines().contains(id));
+                && !request.attempted_engines.is_empty();
             if supporting_text || !can_recover {
                 return Ok(text);
             }
@@ -295,24 +287,11 @@ impl SearchTurn {
                 "The search engines are currently unavailable. Use any sources already found and say when current facts cannot be verified.".into()
             }
         } else {
-            self.summary
-                .errors
-                .retain(|kind| kind != SearchError::DuckDuckGoBlocked.kind());
             let snippets = self.remaining / 2;
             let mut remaining = snippets;
             let text = tools::results(&response.hits, &sources, &mut remaining);
             self.remaining -= snippets - remaining;
-            if response.engines.contains(&SearchEngine::Wikipedia) {
-                format!("Wikipedia results provide encyclopedic background and cannot verify current facts.\n{text}")
-            } else if response
-                .engines
-                .iter()
-                .any(|engine| matches!(engine, SearchEngine::Wiby | SearchEngine::SearchMySite))
-            {
-                format!("These independent-web results may have limited coverage of recent information.\n{text}")
-            } else {
-                text
-            }
+            text
         };
         self.update(Some(WebEvent { name: "web_search:completed", payload: json!({"turn_id":self.id,"query":response.query,"hits":sources,"cached":cached}) }), emit)?;
         Ok((text, sources))
@@ -589,25 +568,25 @@ mod tests {
                 .unwrap()
                 .push(request.attempted_engines.clone());
             let (engine, url) = if request.attempted_engines.is_empty() {
-                (SearchEngine::DuckDuckGo, "https://example.org/hours")
+                (SearchEngine::Keenable, "https://example.org/hours")
             } else {
-                assert!(request.direct_engines().contains(&SearchEngine::Exa));
-                (SearchEngine::Exa, "https://example.net/hours")
+                assert!(request.direct_engines().contains(&SearchEngine::Parallel));
+                (SearchEngine::Parallel, "https://example.net/hours")
             };
-            let (hits, engines, outcome) = if engine == SearchEngine::Exa && !self.fallback_matches
-            {
-                (vec![], vec![], SearchOutcome::RateLimited)
-            } else {
-                (
-                    vec![SearchHit::new(
-                        "Library hours".into(),
-                        Url::parse(url).unwrap(),
-                        "Opening time",
-                    )?],
-                    vec![engine],
-                    SearchOutcome::Results { count: 1 },
-                )
-            };
+            let (hits, engines, outcome) =
+                if engine == SearchEngine::Parallel && !self.fallback_matches {
+                    (vec![], vec![], SearchOutcome::RateLimited)
+                } else {
+                    (
+                        vec![SearchHit::new(
+                            "Library hours".into(),
+                            Url::parse(url).unwrap(),
+                            "Opening time",
+                        )?],
+                        vec![engine],
+                        SearchOutcome::Results { count: 1 },
+                    )
+                };
             Ok(SearchResponse {
                 query: request.query.clone(),
                 hits,
@@ -658,7 +637,7 @@ mod tests {
             let service = WebSearchService::with_provider(provider.clone());
             let mut turn = SearchTurn::new(Uuid::new_v4(), 3, 5000, false);
             if authorized {
-                turn.direct_engines = Some(vec![SearchEngine::DuckDuckGo, SearchEngine::Exa]);
+                turn.direct_engines = vec![SearchEngine::Keenable, SearchEngine::Parallel];
             }
             let text = turn
                 .search(
@@ -717,7 +696,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "sends public benchmark queries to external services and reads live web pages"]
     async fn live_direct_search_benchmark() {
-        use SearchEngine::{DuckDuckGo, Exa, Keenable};
+        use SearchEngine::{Keenable, Parallel};
 
         let cases = [
             ("comando formattare disco Linux mkfs ext4", ["mkfs", "ext4"]),
@@ -757,12 +736,7 @@ mod tests {
                 ["earthquake", "california"],
             ),
         ];
-        for engines in [
-            vec![DuckDuckGo],
-            vec![Keenable],
-            vec![Exa],
-            vec![Keenable, Exa],
-        ] {
+        for engines in [vec![Keenable], vec![Parallel], vec![Keenable, Parallel]] {
             let service = WebSearchService::default();
             let provider = service
                 .configured_provider(&super::super::registry::default_provider())
@@ -770,8 +744,7 @@ mod tests {
                 .unwrap();
             for (query, expected) in cases {
                 let mut turn = SearchTurn::new(Uuid::new_v4(), 1, 12000, false);
-                turn.direct_engines = Some(engines.clone());
-                turn.allow_extended_fallbacks = true;
+                turn.direct_engines = engines.clone();
                 let started = Instant::now();
                 turn.search(&service, provider.as_ref(), query, &mut |_| Ok(()))
                     .await

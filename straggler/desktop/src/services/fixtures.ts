@@ -52,9 +52,7 @@ export const scenarios = [
   'web-direct',
   'web-direct-error',
   'web-direct-blocked',
-  'web-direct-expanded',
   'web-direct-engines',
-  'web-direct-wikipedia',
   'web-no-key',
   'file-tools',
   'file-recovery',
@@ -968,7 +966,6 @@ export function createFixture(scenario: Scenario) {
           webSearch?: boolean;
           webSearchQuery?: string;
           webSearchProvider?: string;
-          webSearchParallelOnce?: boolean;
           fileTools?: FileToolAccess;
           conversationId?: string;
           temporaryId?: string;

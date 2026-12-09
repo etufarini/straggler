@@ -17,6 +17,20 @@ async function enable(page: Page) {
   if (await acknowledgement.isVisible()) await acknowledgement.click();
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
 }
+async function directSettings(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Web search');
+}
+const engine = (page: Page, name: string) =>
+  page.getByRole('switch', { name: `Use ${name}`, exact: true });
+
+async function enableKeenable(page: Page) {
+  await directSettings(page);
+  await engine(page, 'Keenable').click();
+  await expect(engine(page, 'Keenable')).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Back to chat' }).click();
+}
+
 async function send(page: Page, text: string) {
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill(text);
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
@@ -225,16 +239,26 @@ test('Direct search works without a key and identifies the engine and pages read
   await ready(page, 'web-direct');
   await chip(page).click();
   const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
-  await expect(notice).toContainText('DuckDuckGo');
-  await expect(notice).toContainText('Wiby');
+  await expect(notice).toContainText('Enable Keenable or Parallel');
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await notice.getByRole('button', { name: 'Choose search engines' }).click();
+  await expect(page.getByRole('heading', { name: 'Direct search engines' })).toBeVisible();
+  await expect(engine(page, 'Keenable')).toHaveAttribute('aria-checked', 'false');
+  await expect(engine(page, 'Parallel')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('switch', { name: 'Use DuckDuckGo' })).toHaveCount(0);
+  await engine(page, 'Keenable').click();
+  await expect(engine(page, 'Keenable')).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Back to chat' }).click();
+  await chip(page).click();
+  await expect(notice).toContainText('Queries go to Keenable.');
+  await expect(notice).not.toContainText('Parallel');
   await notice.getByRole('button', { name: 'Got it' }).click();
   await send(page, 'Current web question without a key');
   const activity = page.locator('.web-search-activity');
   await expect(activity.locator('summary')).toContainText('Direct search');
   await expect(activity.locator('summary')).not.toContainText('credit');
   await activity.locator('summary').click();
-  await expect(activity).toContainText('Search engines: Wiby');
+  await expect(activity.locator('.web-search-engines li')).toHaveText(['Keenable2 results']);
   await expect(activity).toContainText('Pages read: [1]');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Web search');
@@ -263,9 +287,12 @@ test('retrying with Tavily requires confirmation and leaves the default service 
   page,
 }) => {
   await ready(page, 'web-direct-error');
+  await enableKeenable(page);
   await enable(page);
   await send(page, 'Retry the failing web question');
-  await expect(page.locator('.web-search-activity summary')).toContainText('Web search failed');
+  await expect(page.locator('.web-search-activity summary')).toContainText(
+    'Web search unavailable',
+  );
   const retry = page.getByRole('button', { name: 'Retry with Tavily', exact: true });
   await retry.click();
   const confirmation = page.getByRole('alertdialog', { name: 'Retry with Tavily?' });
@@ -282,18 +309,19 @@ test('Direct search reports each engine and recovers after explicit Parallel opt
   page,
 }) => {
   await ready(page, 'web-direct-blocked');
+  await enableKeenable(page);
   await enable(page);
   await send(page, 'meteo Viterbo domani previsioni');
   const response = page.locator('.message.assistant').last();
   const activity = response.locator('.web-search-activity');
-  await expect(activity.locator('summary')).toContainText('No usable web sources');
+  await expect(activity.locator('summary')).toContainText('Web search unavailable');
+  await expect(response.getByText('Keenable: Access blocked', { exact: true })).toBeVisible();
   await expect(activity.getByText('Access blocked')).toBeHidden();
   await activity.locator('summary').focus();
   await page.keyboard.press('Enter');
   await expect(activity.getByText('Access blocked')).toBeVisible();
-  await expect(activity.getByText('No results', { exact: true })).toHaveCount(2);
-  await expect(activity.getByText('No usable results', { exact: true })).toBeVisible();
-  await expect(activity.getByText('Parallel', { exact: true })).toHaveCount(0);
+  await expect(activity.locator('.web-search-engines li')).toHaveText(['KeenableAccess blocked']);
+  await expect(response.getByRole('button', { name: 'Try with Parallel' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Web search');
   const parallel = page.getByRole('switch', { name: 'Use Parallel', exact: true });
@@ -312,104 +340,104 @@ test('Direct search reports each engine and recovers after explicit Parallel opt
   await expect(response.getByRole('region', { name: 'Sources', exact: true })).toBeVisible();
 });
 
-test('keyless engines can replace DuckDuckGo and report a rate-limited fallback', async ({
-  page,
-}) => {
+test('keyless engines use saved order and report a rate-limited fallback', async ({ page }) => {
   await ready(page, 'web-direct-engines');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Web search');
-  const duckDuckGo = page.getByRole('switch', { name: 'Use DuckDuckGo', exact: true });
-  const keenable = page.getByRole('switch', { name: 'Use Keenable', exact: true });
-  const exa = page.getByRole('switch', { name: 'Use Exa', exact: true });
+  await directSettings(page);
   const preferred = page.getByRole('combobox', { name: 'Search first with' });
-  await expect(duckDuckGo).toHaveAttribute('aria-checked', 'true');
-  await expect(keenable).toHaveAttribute('aria-checked', 'false');
-  await expect(exa).toHaveAttribute('aria-checked', 'false');
-  await exa.click();
-  await keenable.click();
+  await engine(page, 'Parallel').click();
+  await expect(engine(page, 'Parallel')).toHaveAttribute('aria-checked', 'true');
+  await engine(page, 'Keenable').click();
+  await expect(engine(page, 'Keenable')).toHaveAttribute('aria-checked', 'true');
   await preferred.click();
   await page.getByRole('option', { name: 'Keenable', exact: true }).click();
-  await duckDuckGo.click();
   await expect(preferred).toHaveText('Keenable');
-  await expect(page.getByText('Then Exa if needed.')).toBeVisible();
+  await expect(page.getByText('Then Parallel if needed.')).toBeVisible();
   await page.getByRole('button', { name: 'Back to chat' }).click();
   await chip(page).click();
   const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
   await expect(notice).toContainText('Queries go to Keenable first.');
-  await expect(notice).toContainText('Exa');
-  await expect(notice).not.toContainText('DuckDuckGo');
+  await expect(notice).toContainText('If needed, Straggler can query Parallel.');
   await notice.getByRole('button', { name: 'Got it' }).click();
   await send(page, 'Biblioteca consorziale Viterbo orari');
   const activity = page.locator('.message.assistant').last().locator('.web-search-activity');
   await expect(activity.locator('summary')).toContainText('2 sources · 1 read');
   await activity.locator('summary').click();
   const attempts = activity.locator('.web-search-engines li');
-  await expect(attempts).toHaveText(['KeenableRate limited', 'Exa2 results']);
+  await expect(attempts).toHaveText(['KeenableRate limited', 'Parallel2 results']);
 });
 
-test('Parallel retry requires consent and only applies to the retried message', async ({
+test('turning off the last engine clears an armed search and returns to setup', async ({
   page,
 }) => {
-  await ready(page, 'web-direct-blocked');
+  await ready(page, 'web-direct');
+  await enableKeenable(page);
   await enable(page);
-  await send(page, 'Biblioteca consorziale Viterbo orari');
-  const activity = page.locator('.message.assistant').last().locator('.web-search-activity');
-  await expect(activity.locator('summary')).toContainText('No usable web sources');
-  const retry = page.getByRole('button', { name: 'Try with Parallel', exact: true });
-  const confirmation = page.getByRole('alertdialog', { name: 'Retry with Parallel?' });
-  await retry.click();
-  await expect(confirmation).toContainText('Search queries go to Parallel for this retry');
-  await confirmation.getByRole('button', { name: 'Cancel' }).click();
-  await expect(activity.locator('summary')).toContainText('No usable web sources');
-  await retry.click();
-  await confirmation.getByRole('button', { name: 'Retry with Parallel', exact: true }).click();
-  await expect(activity.locator('summary')).toContainText('2 sources · 1 read');
-  await activity.locator('summary').click();
-  await expect(activity.getByText('Parallel', { exact: true })).toBeVisible();
-  await expect(activity.getByText('DuckDuckGo', { exact: true })).toHaveCount(0);
-  await enable(page);
-  await send(page, 'Biblioteca Viterbo ingresso');
-  await expect(activity.locator('summary')).toContainText('No usable web sources');
+  await directSettings(page);
+  await engine(page, 'Keenable').click();
+  await expect(engine(page, 'Keenable')).toHaveAttribute('aria-checked', 'false');
+  await page.getByRole('button', { name: 'Back to chat' }).click();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await chip(page).click();
+  await expect(page.getByRole('button', { name: 'Choose search engines' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await send(page, 'Local question with Direct search disabled');
+  await expect(page.locator('.web-search-activity')).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('straggler-fixture-request')!).webSearch,
+    ),
+  ).toBe(false);
 });
 
-test('new Direct search destinations require acknowledgement and appear in the response', async ({
+test('legacy settings keep Parallel consent and require the updated disclosure', async ({
   page,
 }) => {
   await page.addInitScript(() => {
     localStorage.setItem(
       'straggler-fixture-ui-preferences',
       JSON.stringify({
-        directSearchNoticeSeen: true,
+        directSearchNoticeVersion: 2,
+        directSearchParallel: true,
+        directSearchEngines: ['duck_duck_go', 'parallel', 'exa'],
         sidebarCollapsed: false,
         presenceExpanded: null,
       }),
     );
   });
-  await ready(page, 'web-direct-expanded');
+  await ready(page, 'web-direct');
   await chip(page).click();
   const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
-  await expect(notice).toContainText('Search My Site, then Wikipedia for background');
+  await expect(notice).toContainText('Queries go to Parallel.');
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
   await notice.getByRole('button', { name: 'Got it' }).click();
-  await send(page, 'Python asyncio TaskGroup cancellation');
-  const response = page.locator('.message.assistant').last();
-  await response.locator('.web-search-activity summary').click();
-  await expect(response.locator('.web-search-activity')).toContainText(
-    'Search engines: Search My Site',
-  );
-  await expect(response.getByRole('region', { name: 'Sources', exact: true })).toContainText(
-    'Simulated independent article',
-  );
+  await send(page, 'Question after moving to the updated search engines');
+  const activity = page.locator('.web-search-activity');
+  await activity.locator('summary').click();
+  await expect(activity.locator('.web-search-engines li')).toHaveText(['Parallel2 results']);
 });
 
-test('Wikipedia-only results are identified as background', async ({ page }) => {
-  await ready(page, 'web-direct-wikipedia');
+test('a saved Wikipedia response still identifies its sources as background', async ({ page }) => {
+  await ready(page, 'web-direct');
+  await enableKeenable(page);
   await enable(page);
-  await send(page, 'What is the history of the Rust programming language?');
+  const query = 'What is the history of the Rust programming language?';
+  await send(page, query);
+  await expect(page.locator('.web-search-activity summary')).toContainText('2 sources');
+  await page.evaluate(() => {
+    const key = 'straggler-fixture-web-direct';
+    const chats = JSON.parse(localStorage.getItem(key)!);
+    const summary = chats[0].messages[1].webSearch;
+    summary.engines = ['wikipedia'];
+    summary.lookups[0].attempts[0].engine = 'wikipedia';
+    localStorage.setItem(key, JSON.stringify(chats));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: query, exact: true }).click();
   const activity = page.locator('.web-search-activity');
   await expect(activity.locator('summary')).toContainText('Wikipedia background only');
   await activity.locator('summary').click();
   await expect(activity).toContainText('Current information could not be verified.');
+  await expect(activity.locator('.web-search-engines li')).toHaveText(['Wikipedia2 results']);
 });
 
 test('a failed consent save keeps search off and requires another acknowledgement', async ({
@@ -430,7 +458,8 @@ test('a failed consent save keeps search off and requires another acknowledgemen
       setItem.call(this, key, value);
     };
   });
-  await ready(page, 'web-direct-expanded');
+  await ready(page, 'web-direct');
+  await enableKeenable(page);
   await chip(page).click();
   const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
   await notice.getByRole('button', { name: 'Got it' }).click();
@@ -451,5 +480,5 @@ test('a failed consent save keeps search off and requires another acknowledgemen
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
   await notice.getByRole('button', { name: 'Got it' }).click();
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
-  expect(await savedPreferences()).toHaveProperty('directSearchNoticeVersion', 2);
+  expect(await savedPreferences()).toHaveProperty('directSearchNoticeVersion', 3);
 });

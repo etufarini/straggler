@@ -647,37 +647,42 @@ impl Runtime {
             return Err("Choose an available web search service.".into());
         }
         turn.summary.provider = Some(id.clone());
-        if id == crate::web_search::registry::default_provider() {
-            turn.allow_extended_fallbacks = preferences.direct_search_notice_version
-                >= crate::web_search::DIRECT_SEARCH_NOTICE_VERSION;
-            turn.direct_engines =
-                Some(preferences.direct_engines(request.web_search_parallel_once));
-        }
-        let provider = match self.web_search.configured_provider(&id).await {
-            Ok(provider) => Some(provider),
-            Err(error) => {
-                let error = if error == "not_configured" {
-                    SearchError::NotConfigured
-                } else {
-                    SearchError::ProviderUnavailable
-                };
-                turn.fail(&error, emit)?;
-                None
+        let direct = id == crate::web_search::registry::default_provider();
+        let provider = if direct && preferences.direct_engines().is_empty() {
+            turn.fail(&SearchError::NoSearchEngines, emit)?;
+            None
+        } else {
+            if direct {
+                turn.direct_engines = preferences.direct_engines().to_vec();
+            }
+            match self.web_search.configured_provider(&id).await {
+                Ok(provider) => Some(provider),
+                Err(error) => {
+                    let error = if error == "not_configured" {
+                        SearchError::NotConfigured
+                    } else {
+                        SearchError::ProviderUnavailable
+                    };
+                    turn.fail(&error, emit)?;
+                    None
+                }
             }
         };
-        let messages = body["messages"]
-            .as_array_mut()
-            .ok_or("Missing chat messages.")?;
-        let instruction = tools::instruction();
-        // Some templates reject a system role. Add turn-only instructions to the current user message instead.
-        if details.system_role_supported == Some(true) {
-            append_system_text(messages, &instruction)?;
-        } else if let Some(user) = messages
-            .iter_mut()
-            .rev()
-            .find(|message| message["role"] == "user")
-        {
-            append_message_text(user, &instruction)?;
+        if provider.is_some() {
+            let messages = body["messages"]
+                .as_array_mut()
+                .ok_or("Missing chat messages.")?;
+            let instruction = tools::instruction();
+            // Some templates reject a system role. Add turn-only instructions to the current user message instead.
+            if details.system_role_supported == Some(true) {
+                append_system_text(messages, &instruction)?;
+            } else if let Some(user) = messages
+                .iter_mut()
+                .rev()
+                .find(|message| message["role"] == "user")
+            {
+                append_message_text(user, &instruction)?;
+            }
         }
         turn.update(None, emit)?;
         if fallback {

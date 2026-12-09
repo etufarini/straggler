@@ -702,7 +702,6 @@ export function useConversation(
                 webSearch: useWebSearch,
                 webSearchQuery: query,
                 webSearchProvider: requestSearchProvider,
-                webSearchParallelOnce: searchRetry?.parallelOnce ? true : undefined,
                 fileTools: fileToolAccess,
                 conversationId: temporaryRef.current ? undefined : current.id,
                 temporaryId: temporaryRef.current ?? undefined,
