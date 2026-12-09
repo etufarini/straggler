@@ -215,6 +215,7 @@ export function createFixture(scenario: Scenario) {
                 path: initialModel,
                 label: fileName(initialModel),
                 template: localStorage.getItem('straggler-fixture-template-candidate'),
+                missingShard: !!localStorage.getItem('straggler-fixture-missing-shard'),
               },
             ]
           : []),
@@ -230,6 +231,8 @@ export function createFixture(scenario: Scenario) {
         cacheTypesV: ['q4_0', 'f16'],
         splitModes: ['layer', 'row'],
         multipleDevices: devices.length > 1,
+        engramFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
+        engramOverride: !!localStorage.getItem('straggler-fixture-engram-override'),
         chatTemplateFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
         mtp: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
         mtpFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
@@ -304,6 +307,16 @@ export function createFixture(scenario: Scenario) {
   }
 
   async function invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    if (
+      command === 'cloud_status' &&
+      localStorage.getItem('straggler-fixture-defer-cloud-status')
+    ) {
+      await new Promise<void>((resolve) => {
+        window.addEventListener('straggler-fixture-cloud-status-ready', () => resolve(), {
+          once: true,
+        });
+      });
+    }
     if (command.startsWith('cloud_')) return cloud.invoke(command, args);
     if (command.startsWith('hf_') || command === 'models_folder_info')
       return huggingFace.invoke(command, args);

@@ -1,4 +1,5 @@
 import ChangedSetting from './ChangedSetting';
+import ModelFileSelection from './ModelFileSelection';
 import type { SettingsController } from './useSettings';
 import Select from '../../components/Select';
 import FieldError from '../../components/FieldError';
@@ -37,18 +38,12 @@ export default function TemplateSettings({ controller }: { controller: SettingsC
             : 'This backend does not advertise custom chat template support.'}
       </small>
       {draft.chat_template_file && (
-        <div className="model-file-selection">
-          <details>
-            <summary>{fileName(draft.chat_template_file)}</summary>
-            <code>{draft.chat_template_file}</code>
-          </details>
-          <button
-            disabled={!!override || !supported}
-            onClick={() => void chooseModelFile('template')}
-          >
-            Change template…
-          </button>
-        </div>
+        <ModelFileSelection
+          path={draft.chat_template_file}
+          buttonLabel="Change template…"
+          disabled={!!override || !supported}
+          onChoose={() => void chooseModelFile('template')}
+        />
       )}
       {!draft.chat_template_file && candidate && supported && !override && (
         <div className="model-file-selection">

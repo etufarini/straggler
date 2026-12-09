@@ -286,12 +286,17 @@ fn malformed_and_bounded_gguf_metadata_remains_selectable_without_reading_tensor
     let root = work.path();
     let mut oversized = header(3, 1);
     oversized.extend(u64::MAX.to_le_bytes());
-    let mut strings = header(3, 1);
+    let mut strings = header(3, 2);
+    let string_count = 500_001u64;
     string(&mut strings, "tokenizer.ggml.tokens");
     strings.extend(9_u32.to_le_bytes());
     strings.extend(8_u32.to_le_bytes());
-    strings.extend(100_001_u64.to_le_bytes());
-    strings.resize(strings.len() + 100_001 * 8, 0);
+    strings.extend(string_count.to_le_bytes());
+    strings.resize(strings.len() + string_count as usize * 8, 0);
+    // The adapter would be excluded if discovery accepted this oversized array.
+    string(&mut strings, "general.type");
+    strings.extend(8_u32.to_le_bytes());
+    string(&mut strings, "adapter");
     let mut unknown_type = header(3, 1);
     string(&mut unknown_type, "future");
     unknown_type.extend(99_u32.to_le_bytes());
@@ -348,25 +353,30 @@ fn projector_pairing_requires_identified_components_and_an_unambiguous_prefix() 
     let root = directory.path();
     let model = root.join("sample-chat-q4.gguf");
     fs::write(&model, gguf("model", 0, false)).unwrap();
+    let nested = root.join("nested");
+    fs::create_dir(&nested).unwrap();
+    fs::write(nested.join("sample-chat-q4.gguf"), gguf("model", 0, false)).unwrap();
+    let assert_projector = |expected| {
+        assert_eq!(models::projector_candidate(&model), expected);
+        let discovered = models::discover(root).unwrap();
+        assert_eq!(discovered.len(), 2);
+        assert_eq!(discovered[0].label, "nested/sample-chat-q4.gguf");
+        assert_eq!(discovered[0].projector, None);
+        assert_eq!(discovered[1].projector, expected);
+    };
     let first = root.join("mmproj-other-f16.gguf");
     fs::write(&first, gguf("mmproj", 0, false)).unwrap();
-    assert_eq!(
-        models::projector_candidate(&model),
-        first.to_str().map(str::to_owned)
-    );
+    assert_projector(first.to_str().map(str::to_owned));
     let second = root.join("mmproj-unrelated-f16.gguf");
     fs::write(&second, gguf("mmproj", 0, false)).unwrap();
-    assert!(models::projector_candidate(&model).is_none());
+    assert_projector(None);
     let matched = root.join("mmproj-sample-chat-f16.gguf");
     fs::write(&matched, gguf("mmproj", 0, false)).unwrap();
-    assert_eq!(
-        models::projector_candidate(&model),
-        matched.to_str().map(str::to_owned)
-    );
+    assert_projector(matched.to_str().map(str::to_owned));
     fs::write(
         root.join("mmproj-sample-chat-q8.gguf"),
         gguf("mmproj", 0, false),
     )
     .unwrap();
-    assert!(models::projector_candidate(&model).is_none());
+    assert_projector(None);
 }

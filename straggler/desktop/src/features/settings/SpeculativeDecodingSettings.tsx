@@ -1,8 +1,8 @@
 import ChangedSetting from './ChangedSetting';
+import ModelFileSelection from './ModelFileSelection';
 import type { SettingsController } from './useSettings';
 import Select from '../../components/Select';
 import FieldError from '../../components/FieldError';
-import { fileName } from '../../domain/types';
 
 export default function SpeculativeDecodingSettings({
   controller,
@@ -50,22 +50,13 @@ export default function SpeculativeDecodingSettings({
         <small>Requires MTP components included in the selected model.</small>
       )}
       {(draft.mtp === 'file' || draft.mtp === 'dspark') && (
-        <div className="model-file-selection">
-          {draft.mtp_file ? (
-            <details>
-              <summary>{fileName(draft.mtp_file)}</summary>
-              <code>{draft.mtp_file}</code>
-            </details>
-          ) : (
-            <small>Choose a GGUF draft compatible with the selected model.</small>
-          )}
-          <button
-            disabled={!!override || !draftSupported}
-            onClick={() => void chooseModelFile(draftKind)}
-          >
-            {draft.mtp_file ? `Change ${draftLabel} file…` : `Choose ${draftLabel} file…`}
-          </button>
-        </div>
+        <ModelFileSelection
+          path={draft.mtp_file}
+          emptyHint="Choose a GGUF draft compatible with the selected model."
+          buttonLabel={draft.mtp_file ? `Change ${draftLabel} file…` : `Choose ${draftLabel} file…`}
+          disabled={!!override || !draftSupported}
+          onChoose={() => void chooseModelFile(draftKind)}
+        />
       )}
       <ChangedSetting field="mtp" />
       <ChangedSetting field="mtp_file" />

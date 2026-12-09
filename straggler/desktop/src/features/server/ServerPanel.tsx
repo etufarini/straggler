@@ -29,9 +29,9 @@ import ModelsFolderActions from '../huggingface/ModelsFolderActions';
 export default function ServerPanel({ controller }: { controller: WorkspaceController }) {
   const [view, setView] = useState<'models' | 'downloads'>('models');
   const [query, setQuery] = useState('');
-  const [cloudSelection, setCloudSelection] = useState<CloudSelection | null>(
-    controller.cloud.active?.selection ?? null,
-  );
+  const [modelChoice, setModelChoice] = useState<CloudSelection | 'local'>();
+  const cloudSelection =
+    modelChoice === 'local' ? null : (modelChoice ?? controller.cloud.active?.selection ?? null);
   const download = useRef<HTMLButtonElement>(null);
   const downloadTitle = useRef<HTMLHeadingElement>(null);
   const modelPanel = useRef<HTMLElement>(null);
@@ -220,7 +220,7 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                           disabled={(active && server.model !== model.path) || unavailable}
                           onClick={() => {
                             setSelected(model.path);
-                            setCloudSelection(null);
+                            setModelChoice('local');
                           }}
                         >
                           <HardDrive size={20} />
@@ -230,6 +230,7 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                               {active && server.model === model.path ? 'In use · ' : ''}
                               {model.label}
                             </small>
+                            {model.missingShard && <small>Missing GGUF part</small>}
                             <MemoryBadge
                               bytes={model.sizeBytes}
                               memory={config?.memory}
@@ -274,7 +275,7 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                   controller={controller}
                   groups={groups}
                   selection={cloudSelection}
-                  onSelect={setCloudSelection}
+                  onSelect={setModelChoice}
                   query={needle}
                 />
                 <p className="model-consequence">

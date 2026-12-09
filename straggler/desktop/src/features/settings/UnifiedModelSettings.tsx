@@ -3,22 +3,8 @@ import ModelSettings from './ModelSettings';
 import MemorySettings from './MemorySettings';
 import PerformanceSettings from './PerformanceSettings';
 import ServerSettings from './ServerSettings';
+import { focusSettingsTarget } from './settingsNavigation';
 import type { SettingsController } from './useSettings';
-
-export function focusSettingsTarget(id: string) {
-  const element = document.getElementById(id);
-  if (!element) return;
-  let ancestor = element.parentElement;
-  while (ancestor) {
-    if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
-    ancestor = ancestor.parentElement;
-  }
-  const control = element.matches('input, button, textarea, select')
-    ? element
-    : element.querySelector<HTMLElement>('input, button, textarea, select');
-  (control ?? element).focus({ preventScroll: true });
-  element.scrollIntoView({ block: 'start' });
-}
 
 const blocks = [
   { id: 'model-model', label: 'Model', Component: ModelSettings },

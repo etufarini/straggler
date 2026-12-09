@@ -1,5 +1,8 @@
 use crate::{
-    configuration::storage::{executable, server_path, Paths},
+    configuration::{
+        models,
+        storage::{executable, server_path, Paths},
+    },
     platform,
 };
 use crate::{Result, Runtime};
@@ -15,6 +18,8 @@ pub struct Settings {
     pub chat_reasoning_effort: String,
     pub chat_auto_compact: String,
     pub model: String,
+    #[serde(default)]
+    pub engram_file: String,
     pub chat_template_file: String,
     pub mtp: String,
     pub mtp_file: String,
@@ -43,6 +48,7 @@ pub struct Settings {
 impl Settings {
     pub fn select_model(&mut self, model: String) {
         if self.model != model {
+            self.engram_file.clear();
             self.chat_template_file.clear();
             self.mtp = "off".into();
             self.mtp_file.clear();
@@ -100,6 +106,8 @@ pub struct Model {
     pub template: Option<String>,
     #[serde(default)]
     pub projector: Option<String>,
+    #[serde(default, rename = "missingShard")]
+    pub missing_shard: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Device {
@@ -431,14 +439,9 @@ impl Runtime {
                                     .into(),
                             );
                         }
-                        let models = crate::configuration::models::discover(&directory)?;
-                        if !models.iter().any(|model| model.path == settings.model) {
-                            settings.select_model(
-                                models
-                                    .first()
-                                    .map(|model| model.path.clone())
-                                    .unwrap_or_default(),
-                            );
+                        let discovered = models::discover(&directory)?;
+                        if !discovered.iter().any(|model| model.path == settings.model) {
+                            settings.select_model(models::default_model_path(&discovered));
                         }
                         paths.models = value;
                     }
