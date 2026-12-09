@@ -49,6 +49,10 @@ export const scenarios = [
   'web-offline',
   'web-invalid',
   'web-no-tools',
+  'web-direct',
+  'web-direct-error',
+  'web-direct-blocked',
+  'web-direct-engines',
   'web-no-key',
   'file-tools',
   'file-recovery',
@@ -974,6 +978,7 @@ export function createFixture(scenario: Scenario) {
           messages: { role: string; content: string }[];
           webSearch?: boolean;
           webSearchQuery?: string;
+          webSearchProvider?: string;
           fileTools?: FileToolAccess;
           conversationId?: string;
           temporaryId?: string;

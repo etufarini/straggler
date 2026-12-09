@@ -1,20 +1,31 @@
-use super::{provider::SearchProvider, providers::tavily, types::*};
+use super::{
+    provider::SearchProvider,
+    providers::{direct, tavily},
+    types::*,
+};
 use crate::{
     credentials, credentials::CredentialStatus, huggingface::credentials::TokenStore, Result,
 };
 use std::sync::Arc;
 
 pub fn providers() -> Vec<ProviderInfo> {
-    vec![tavily::info()]
+    vec![direct::info(), tavily::info()]
 }
-pub fn create(id: &ProviderId, key: String) -> Result<Arc<dyn SearchProvider>> {
-    if *id == tavily::info().id {
-        return Ok(Arc::new(tavily::Tavily::new(key)?));
+pub fn create(id: &ProviderId, key: Option<String>) -> Result<Arc<dyn SearchProvider>> {
+    if *id == direct::info().id {
+        return Ok(Arc::new(direct::Direct::new()?));
+    }
+    if *id == tavily_provider() {
+        return Ok(Arc::new(tavily::Tavily::new(key.ok_or("not_configured")?)?));
     }
     Err("The selected web search service is unavailable.".into())
 }
 pub fn default_provider() -> ProviderId {
-    providers()[0].id.clone()
+    direct::info().id
+}
+
+pub fn tavily_provider() -> ProviderId {
+    tavily::info().id
 }
 
 pub struct SearchKeyStore {

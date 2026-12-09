@@ -438,7 +438,14 @@ try {
       fixture: cloudFixture,
     });
     // Exercise the real window and IPC with a memory keychain and injected search provider.
-    assert.equal((await invokeNative('web_search_status', { refresh: false })).saved, false);
+    const initialSearch = await invokeNative('web_search_status', { refresh: false });
+    assert.equal(initialSearch.saved, false);
+    assert.equal(initialSearch.selected, 'direct');
+    assert.equal(initialSearch.available, false);
+    assert.deepEqual(
+      initialSearch.directEngines.map((engine) => engine.id),
+      ['keenable', 'parallel'],
+    );
     await evaluate('document.querySelector(".sidebar-bottom .nav-item").click()');
     await evaluate(
       'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Web search").click()',
@@ -447,6 +454,12 @@ try {
       () => evaluate(`!!document.querySelector('input[aria-label="Tavily API key"]')`),
       'web search settings',
     );
+    await evaluate('document.querySelector("#web-search-engine-keenable").click()');
+    await until(async () => {
+      const preferences = await invokeNative('preferences_read');
+      return JSON.stringify(preferences.directSearchEngines) === '["keenable"]';
+    }, 'saved Keenable opt-in');
+    assert.equal((await invokeNative('web_search_status', { refresh: false })).available, true);
     await fillField('input[aria-label="Tavily API key"]', 'native-search-secret');
     await evaluate(
       'Array.from(document.querySelectorAll(".settings-section button")).find(button => button.textContent === "Save and verify").click()',
@@ -497,6 +510,8 @@ try {
     );
     assert.equal(webConversation.messages[1].sources[0].n, 1);
     assert.equal(webConversation.messages[1].webSearch.fallback, true);
+    assert.equal(webConversation.messages[1].webSearch.provider, 'direct');
+    assert.deepEqual(webConversation.messages[1].webSearch.readSources, [1]);
     assert.ok(!JSON.stringify(webConversation).includes('native-search-secret'));
     await writeFile(
       path.join(desktop, 'test-results/native-web-search.png'),

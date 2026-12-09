@@ -298,8 +298,8 @@ async fn web_search_status(
     state: State<'_, Application>,
 ) -> Result<straggler_desktop::web_search::SearchStatus> {
     let runtime = runtime(&state)?;
-    let provider = runtime.preferences.read()?.web_search_provider;
-    Ok(runtime.web_search.status(&provider, refresh).await)
+    let preferences = runtime.preferences.read()?;
+    Ok(runtime.web_search.status(&preferences, refresh).await)
 }
 #[tauri::command]
 async fn web_search_key_save(
@@ -307,8 +307,8 @@ async fn web_search_key_save(
     state: State<'_, Application>,
 ) -> Result<straggler_desktop::web_search::SearchStatus> {
     let runtime = runtime(&state)?;
-    let provider = runtime.preferences.read()?.web_search_provider;
-    runtime.web_search.save_key(&provider, key).await
+    let preferences = runtime.preferences.read()?;
+    runtime.web_search.save_key(&preferences, key).await
 }
 #[tauri::command]
 async fn open_web_url(url: String) -> Result<()> {

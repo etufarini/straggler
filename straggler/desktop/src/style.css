@@ -4108,16 +4108,9 @@ input:focus-visible {
 .file-tool-after {
   color: var(--ui-cyan);
 }
-.web-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ui-muted);
-  font-size: var(--ui-fs-meta);
-  overflow-wrap: anywhere;
-}
 .web-spinner {
-  flex-shrink: 0;
+  margin-right: 6px;
+  vertical-align: text-bottom;
   animation: web-search-spin 1s linear infinite;
 }
 @keyframes web-search-spin {
@@ -4135,6 +4128,22 @@ input:focus-visible {
 }
 .web-search-activity ul {
   padding-left: 18px;
+}
+.web-search-activity small.field-help {
+  margin: 0;
+}
+.web-search-activity .web-search-engines {
+  display: grid;
+  gap: 3px;
+  padding: 4px 0 8px;
+  margin: 0;
+  list-style: none;
+}
+.web-search-engines li {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  justify-content: space-between;
 }
 .web-citation {
   display: inline-flex;
@@ -5345,6 +5354,34 @@ body {
 }
 .settings-note-group > * {
   margin-block: 0;
+}
+.web-search-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  border-block-start: 1px solid var(--ui-section-line);
+  padding-block-start: var(--ui-space-4);
+}
+.web-search-settings-group > * {
+  margin-block: 0;
+}
+.web-search-settings-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2) var(--ui-space-3);
+}
+.web-search-settings-heading .status-chip {
+  align-self: center;
+}
+.web-search-settings-group .setting-switch {
+  min-block-size: 40px;
+}
+.web-search-engine-list {
+  border-block: 1px solid var(--ui-section-line);
+}
+.web-search-engine-list .setting-switch + .setting-switch {
+  border-block-start: 1px solid var(--ui-section-line);
 }
 .setting-switch {
   display: grid;

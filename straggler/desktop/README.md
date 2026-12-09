@@ -290,7 +290,40 @@ target against the remaining plan. A reply truncated by its token limit keeps
 proposals staged by completed calls.
 
 Web search fixtures follow the provider-neutral types in `src-tauri/src/web_search/`.
-Only `providers/tavily.rs` owns the remote API, billing details and country mapping:
+`providers/direct.rs` owns the native engine catalog. Direct search reads the
+user's saved opt-ins and tries those engines in saved order. An empty selection
+sends no queries. [Keenable](https://docs.keenable.ai/guides/keyless-access)
+uses its public REST endpoint. [Parallel](https://docs.parallel.ai/integrations/mcp/quickstart)
+uses the Streamable HTTP MCP transport in `providers/mcp_http.rs`. Adapters use
+fixed endpoints and tool names, with size and time limits. Access blocks,
+cooldowns, no matches and unexpected replies have separate activity states.
+Saved conversations keep retired engine IDs for attribution.
+Direct search and Tavily share the native public-page reader and turn-level
+citation budget. The native search turn adds the local calendar date to the
+model request.
+
+The Direct turn budgets search and page-reading time together. It reads a
+bounded set of public pages concurrently and can query the next enabled general
+engine if the first pages fail or have weak term overlap. The
+overlap check triggers retrieval and leaves the assessment of individual
+claims and dates to the model. Tests simulate blocked engines, unreadable
+and unrelated pages, cooldown, an exhausted deadline and a rate-limited
+fallback. Browser fixtures check disabled search when no engines are enabled,
+saved ordering, the consent prompt, and a confirmed retry with Tavily that
+leaves the selected service unchanged.
+
+The optional live benchmark sends the same public Italian and English queries
+through Keenable, Parallel, and Keenable with Parallel as fallback. It records
+the number of pages read, whether a page contains the two expected query terms,
+elapsed time and the engines' actual outcomes. It requires internet access and
+runs only when explicitly selected.
+
+```bash
+cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
+  --no-default-features --lib live_direct_search_benchmark -- --ignored --nocapture
+```
+
+`providers/tavily.rs` owns the Tavily API, billing details and country mapping:
 [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search),
 [Extract](https://docs.tavily.com/documentation/api-reference/endpoint/extract),
 [Usage](https://docs.tavily.com/documentation/api-reference/endpoint/usage) and
@@ -309,8 +342,9 @@ store and the mock provider. They never access a real search key or remote servi
 schemas are removed. The runtime regression checks that this extra call cannot
 reach the provider. `TEST_TOOL_ACTIONS` scripts web calls to cover incomplete
 steps, malformed arguments and duplicate call IDs with the same provider mock.
-Browser web scenarios identify their service as **Mock search** and emit development
-events for assertions, without network calls. The new end-to-end checks run as part
+Browser web scenarios emit development events without network calls. The
+`web-direct` and `web-direct-error` fixtures also cover keyless activation,
+engine and page attribution, and an explicit per-response retry with Tavily. The new end-to-end checks run as part
 of the existing WebKit suite; Chromium can also be used for supplemental local
 checks where WebKit runtime dependencies are unavailable.
 

@@ -58,6 +58,7 @@ import {
 } from '../../domain/conversationExport';
 import type { ConversationExportKind } from '../../domain/conversationExport';
 import { errorDetail, isContextRejection } from '../../domain/errors';
+import type { WebSearchRetry } from '../../domain/webSearch';
 import type {
   Conversation,
   Delta,
@@ -182,7 +183,11 @@ export function useConversation(
     null,
   );
   useEffect(() => setSummaryError(null), [chat.id]);
-  const [webSearchOn, setWebSearchOn] = useState(false);
+  const [searchProvider, setSearchProvider] = useState<string>();
+  const webSearchOn = searchProvider !== undefined;
+  function disableWebSearch() {
+    setSearchProvider(undefined);
+  }
   const [temporaryId, setTemporaryId] = useState<string | null>(null);
   const fileTools = useFileTools(
     chat,
@@ -191,7 +196,7 @@ export function useConversation(
       setConversations((values) =>
         values.some((value) => value.id === draft.id) ? values : [draft, ...values],
       ),
-    () => setWebSearchOn(false),
+    disableWebSearch,
   );
   const fileToolUnavailable = temporaryId
     ? 'File tools are available in regular chats.'
@@ -289,7 +294,7 @@ export function useConversation(
       throw new Error(storageError);
   }
   function updateChat(value: Conversation) {
-    if (chatRef.current.id !== value.id) setWebSearchOn(false);
+    if (chatRef.current.id !== value.id) disableWebSearch();
     chatRef.current = value;
     setChat(value);
   }
@@ -348,7 +353,15 @@ export function useConversation(
   async function send(
     replacement?: Message[],
     submittedText?: string,
-    { compacted, triedCompacting }: { compacted?: CompactedDraft; triedCompacting?: boolean } = {},
+    {
+      compacted,
+      triedCompacting,
+      searchRetry,
+    }: {
+      compacted?: CompactedDraft;
+      triedCompacting?: boolean;
+      searchRetry?: WebSearchRetry;
+    } = {},
   ) {
     const text = (submittedText ?? input).trim();
     const draftRevision = inputRevision.current;
@@ -361,8 +374,12 @@ export function useConversation(
       (!temporaryRef.current && (!historyReady || storageError))
     )
       return;
-    if (fileToolBlock) {
-      setContextError({ message: fileToolBlock, kind: 'other' });
+    const searchBlocked =
+      searchRetry && (chatRef.current.localFiles || fileTools.folder?.read)
+        ? linkedFilesWithoutSearch
+        : fileToolBlock;
+    if (searchBlocked) {
+      setContextError({ message: searchBlocked, kind: 'other' });
       return;
     }
     if (
@@ -384,7 +401,8 @@ export function useConversation(
       setContextError({ message: 'Restore this project to continue the chat.', kind: 'other' });
       return;
     }
-    const useWebSearch = webSearchOn;
+    const requestSearchProvider = searchRetry?.id ?? searchProvider;
+    const useWebSearch = requestSearchProvider !== undefined;
     const requestId = crypto.randomUUID();
     requestRef.current = requestId;
     setGenerating(true);
@@ -606,7 +624,7 @@ export function useConversation(
       setInput('');
       submittedInputRevision = inputRevision.current;
     }
-    setWebSearchOn(false);
+    disableWebSearch();
     fileTools.beginTurn();
     setContextError(null);
     rejectedDraft.current = null;
@@ -683,6 +701,7 @@ export function useConversation(
                   : [],
                 webSearch: useWebSearch,
                 webSearchQuery: query,
+                webSearchProvider: requestSearchProvider,
                 fileTools: fileToolAccess,
                 conversationId: temporaryRef.current ? undefined : current.id,
                 temporaryId: temporaryRef.current ?? undefined,
@@ -1231,11 +1250,11 @@ export function useConversation(
     setEditor({ messageId: message.id, text: message.content });
   }
 
-  async function regenerate(messageId: string, text?: string) {
+  async function regenerate(messageId: string, text?: string, searchRetry?: WebSearchRetry) {
     const original = chatRef.current;
     const value =
       text === undefined ? original : replaceMessage(original, messageId, text, Date.now());
-    const pending = send(regenerationHistory(value, messageId));
+    const pending = send(regenerationHistory(value, messageId), undefined, { searchRetry });
     sendPromise.current = pending;
     await pending;
   }
@@ -1286,7 +1305,7 @@ export function useConversation(
 
   function openConversation(value: Conversation) {
     if (requestRef.current || mutation.current) return;
-    setWebSearchOn(false);
+    disableWebSearch();
     setEditor(null);
     updateChat(structuredClone(value));
     setInput('');
@@ -1348,7 +1367,8 @@ export function useConversation(
     attachmentSearch,
     reasoningProviderId,
     webSearchOn,
-    setWebSearchOn,
+    disableWebSearch,
+    enableWebSearch: setSearchProvider,
     fileTools,
     fileToolUnavailable,
     fileToolContextWarning,

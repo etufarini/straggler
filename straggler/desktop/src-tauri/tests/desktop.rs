@@ -136,6 +136,7 @@ fn request(id: Uuid, content: &str) -> ChatRequest {
         web_search: false,
         image_ids: Vec::new(),
         web_search_query: None,
+        web_search_provider: None,
         file_tools: None,
         temporary_id: None,
         conversation_id: None,
@@ -1527,6 +1528,7 @@ fn unavailable_project_storage_and_failed_recovery_stay_at_storage_boundaries() 
 #[derive(Default)]
 struct CountingSearch {
     calls: std::sync::atomic::AtomicUsize,
+    parallel_allowed: std::sync::atomic::AtomicBool,
     offline: bool,
     slow: bool,
 }
@@ -1552,6 +1554,10 @@ impl straggler_desktop::web_search::provider::SearchProvider for CountingSearch 
     > {
         use straggler_desktop::web_search::types::*;
         self.calls.fetch_add(1, Ordering::SeqCst);
+        self.parallel_allowed.store(
+            request.direct_engines().contains(&SearchEngine::Parallel),
+            Ordering::SeqCst,
+        );
         if self.slow {
             tokio::time::sleep(Duration::from_secs(30)).await;
         }
@@ -1566,6 +1572,8 @@ impl straggler_desktop::web_search::provider::SearchProvider for CountingSearch 
                 "A recorded snippet.",
             )?],
             provider: self.id(),
+            engines: vec![],
+            attempts: vec![],
             elapsed_ms: 0,
             cost_units: Some(1),
         })
@@ -1594,10 +1602,52 @@ async fn web_search_is_false_when_omitted_and_never_passes_tools_or_calls_the_pr
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
     assert!(body.get("tools").is_none());
     assert!(!body.to_string().contains("Web search is enabled"));
+    assert!(!body
+        .to_string()
+        .contains("Today's date on the user's device"));
     let launch: serde_json::Value =
         serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
             .unwrap();
     assert_eq!(launch["jinja"], true);
+}
+
+#[tokio::test]
+async fn direct_search_with_no_enabled_engine_continues_chat_without_calling_a_provider() {
+    use straggler_desktop::web_search::registry;
+
+    let fixture = Fixture::new();
+    let mut runtime = Runtime::new(fixture.environment.clone(), fixture.data.clone()).unwrap();
+    let provider = Arc::new(CountingSearch::default());
+    runtime.web_search =
+        straggler_desktop::web_search::WebSearchService::with_provider(provider.clone());
+    fixture.ready(&runtime).await;
+    // Older clients could send this flag to allow Parallel for a single message.
+    let request: ChatRequest = serde_json::from_value(serde_json::json!({
+        "requestId": Uuid::new_v4(),
+        "webSearch": true,
+        "webSearchProvider": registry::default_provider(),
+        "webSearchParallelOnce": true,
+        "messages": [{"role": "user", "content": "Ordinary chat with no search engine"}]
+    }))
+    .unwrap();
+    let mut summary = None;
+    runtime
+        .generate(request, |delta| {
+            if let Some(value) = delta.web_search {
+                summary = Some(value);
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let summary = summary.unwrap();
+    assert_eq!(summary.errors, ["no_search_engines"]);
+    assert!(summary.queries.is_empty());
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+    let recorded = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
+    let turn: serde_json::Value = serde_json::from_str(recorded.lines().next().unwrap()).unwrap();
+    assert!(turn.get("tools").is_none());
+    assert!(!recorded.contains("Web search is enabled"));
 }
 
 #[tokio::test]
@@ -1618,12 +1668,25 @@ async fn web_tools_stream_fragments_cache_and_limit_searches_without_affecting_n
         let provider = Arc::new(CountingSearch::default());
         runtime.web_search =
             straggler_desktop::web_search::WebSearchService::with_provider(provider.clone());
+        runtime
+            .preferences
+            .save(&straggler_desktop::preferences::UiPreferences {
+                direct_search_engines: Some(vec![if tools_supported {
+                    straggler_desktop::web_search::types::SearchEngine::Parallel
+                } else {
+                    straggler_desktop::web_search::types::SearchEngine::Keenable
+                }]),
+                ..Default::default()
+            })
+            .unwrap();
         fixture.ready(&runtime).await;
         let mut request = request(
             Uuid::new_v4(),
             "Question plus private local attachment context",
         );
         request.web_search = true;
+        request.web_search_provider =
+            Some(straggler_desktop::web_search::registry::default_provider());
         request.web_search_query = Some("contract query".into());
         let mut summary = None;
         let mut sources = vec![];
@@ -1650,6 +1713,10 @@ async fn web_tools_stream_fragments_cache_and_limit_searches_without_affecting_n
             .all(|query| query == "contract query"));
         assert_eq!(summary.credits, 1);
         assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            provider.parallel_allowed.load(Ordering::SeqCst),
+            tools_supported
+        );
         assert_eq!(sources.len(), 1);
         assert_eq!(sources[0].n, 1);
         assert!(events.contains(&"web_search:completed"));
@@ -1659,6 +1726,16 @@ async fn web_tools_stream_fragments_cache_and_limit_searches_without_affecting_n
                 .lines()
                 .map(|line| serde_json::from_str(line).unwrap())
                 .collect();
+        let first = turns[0].to_string();
+        let (_, date_context) = first
+            .split_once("Today's date on the user's device is ")
+            .unwrap();
+        let date = &date_context[..10];
+        assert_eq!(date.as_bytes()[4], b'-');
+        assert_eq!(date.as_bytes()[7], b'-');
+        assert!(date
+            .chars()
+            .all(|character| character.is_ascii_digit() || character == '-'));
         if tools_supported {
             assert_eq!(turns[0]["tools"][0]["function"]["name"], "web_search");
             assert_eq!(

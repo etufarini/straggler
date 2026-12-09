@@ -96,9 +96,11 @@ export default function SettingsOverview({
         link: 'Set up cloud models',
       },
       websearch: {
-        value: webSearch.status?.saved
+        value: webSearch.available
           ? `${webSearch.provider?.name || 'Web search'} · ${webSearch.maxSearches} ${webSearch.maxSearches === 1 ? 'search' : 'searches'} per message`
-          : 'Off until you add a key',
+          : webSearch.provider?.id === 'direct'
+            ? 'Choose a search engine'
+            : 'Off until you add a key',
         link: 'Set up web search',
       },
     };

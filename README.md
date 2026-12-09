@@ -48,6 +48,10 @@ app requires no Node.js, Rust or compilation.
 The model selector and server controls stay at the top of chat. **Stop response**
 keeps the text received so far; **Stop server** shuts down llama.cpp.
 
+Turn on **Web search** in the composer to look up sources for one message.
+Under **Settings → Web search**, enable Keenable or Parallel for keyless
+search, or add a Tavily key. See the [web search guide](straggler/docs/guide.md#web-search).
+
 ## CPU and GPU support
 
 Both packages support CPU inference. The macOS Apple Silicon backend also includes

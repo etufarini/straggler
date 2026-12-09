@@ -113,6 +113,8 @@ pub struct ChatRequest {
     #[serde(default)]
     pub web_search_query: Option<String>,
     #[serde(default)]
+    pub web_search_provider: Option<web_search::types::ProviderId>,
+    #[serde(default)]
     pub file_tools: Option<file_tools::Access>,
     #[serde(default)]
     pub cloud: Option<cloud::Selection>,

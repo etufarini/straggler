@@ -36,12 +36,24 @@ impl SearchProvider for MockProvider {
             query: request.query.clone(),
             hits,
             provider: self.id(),
+            engines: vec![],
+            attempts: vec![],
             elapsed_ms: 0,
             cost_units: Some(0),
         })
     }
     async fn fetch(&self, url: &Url) -> Result<PageContent, SearchError> {
-        Err(SearchError::FetchFailed { url: url.clone() })
+        if url.as_str() != "https://example.org/source" {
+            return Err(SearchError::FetchFailed { url: url.clone() });
+        }
+        Ok(PageContent {
+            url: url.clone(),
+            title: Some("Simulated source".into()),
+            markdown: "The fixture lighthouse was painted cobalt in 1947.".into(),
+            truncated: false,
+            source: FetchSource::Local,
+            cost_units: None,
+        })
     }
     async fn verify(&self) -> Result<(), SearchError> {
         self.failure.clone().map_or(Ok(()), Err)
