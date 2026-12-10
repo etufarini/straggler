@@ -198,11 +198,14 @@ test('closing reasoning after scrolling up preserves manual reading', async ({ p
   await expect(answer).toContainText('The opening answer fills the viewport.');
 
   await viewport.hover();
-  await page.mouse.wheel(0, 100);
-  await expect.poll(scrollTop).toBeGreaterThan(70);
-  const lowerPosition = await scrollTop();
-  await page.mouse.wheel(0, -48);
-  await expect.poll(scrollTop).toBeLessThan(lowerPosition - 20);
+  const downwardDistance = 100;
+  const upwardDistance = 48;
+  const lowerPosition = (await scrollTop()) + downwardDistance;
+  // Wheel input can resolve before the browser finishes moving the viewport.
+  await page.mouse.wheel(0, downwardDistance);
+  await expect.poll(scrollTop).toBeCloseTo(lowerPosition, 0);
+  await page.mouse.wheel(0, -upwardDistance);
+  await expect.poll(scrollTop).toBeCloseTo(lowerPosition - upwardDistance, 0);
   // The wheel leaves keyboard focus on the summary. Close without moving to it.
   await page.keyboard.press('Space');
   await expect(reasoning).not.toHaveAttribute('open', '');
