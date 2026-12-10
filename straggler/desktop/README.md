@@ -188,7 +188,7 @@ fixture services are excluded from production transport.
 | Setup and devices | `normal`, `empty`, `cpu`, `multiple`, `unknown-memory`, `occupied` |
 | Storage and backend errors | `save-error`, `history-error`, `model-error`, `backend-error` |
 | Generation and recovery | `interrupted`, `cancel`, `oom`, `oom-startup`, `oom-and-save-error`, `compute-error` |
-| Web search | `web-normal`, `web-no-key`, `web-low`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
+| Web search | `web-normal`, `web-no-key`, `web-low`, `web-usage-limited`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
 | Chat file tools | `file-tools`, `cloud-deepseek-tools` |
 | Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `cloud-always-on`, `cloud-mistral-off-only`, `context-high`, `context-full`, `reasoning-stream` |
 
@@ -304,8 +304,10 @@ These are local limits. A Parallel lookup needs room for its three POSTs before
 it starts, and each dispatched POST counts against the window. Waiting for
 request spacing is cancellable and spends the engine's existing deadline.
 Direct search and Tavily share the native public-page reader and turn-level
-citation budget. The native search turn adds the local calendar date to the
-model request.
+citation budget. The page reader holds one request per origin through the
+response body, checks each redirect's origin independently, and skips Extract
+fallback for blocked or rate-limited origins. The native search turn adds the
+local calendar date to the model request.
 
 The Direct turn budgets search and page-reading time together. It reads a
 bounded set of public pages concurrently and can query the next enabled general

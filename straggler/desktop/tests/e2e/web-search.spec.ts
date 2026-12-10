@@ -217,6 +217,39 @@ test('low quota is visible with an accessible usage meter', async ({ page }) => 
   await expect.poll(async () => (await checks()).filter(Boolean)).toEqual([true]);
 });
 
+test('key verification reuses usage and a limited refresh keeps the displayed total', async ({
+  page,
+}) => {
+  await ready(page, 'web-usage-limited');
+  await page.evaluate(() => {
+    const state = Object.assign(window, { webSearchRemoteChecks: 0 });
+    window.addEventListener('straggler-fixture-event:web_search:status-checked', (event) => {
+      if ((event as CustomEvent<boolean>).detail) state.webSearchRemoteChecks++;
+    });
+  });
+  await directSettings(page);
+  const input = page.getByRole('textbox', { name: 'Mock search API key', exact: true });
+  await input.fill('fixture-api-key');
+  await page.getByRole('button', { name: 'Save and verify', exact: true }).click();
+  await expect(page.getByText('Key verified and saved in the system keychain.')).toBeVisible();
+  const remoteChecks = () =>
+    page.evaluate(
+      () => (window as Window & { webSearchRemoteChecks?: number }).webSearchRemoteChecks,
+    );
+  expect(await remoteChecks()).toBe(0);
+
+  await page.getByRole('button', { name: 'Refresh usage', exact: true }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Showing the last available usage total.' }),
+  ).toContainText('The search service has limited requests.');
+  await expect(page.getByRole('meter', { name: 'Credits used this month' })).toHaveAttribute(
+    'value',
+    '120',
+  );
+  await expect(page.getByText('Key saved', { exact: true })).toBeVisible();
+  expect(await remoteChecks()).toBe(1);
+});
+
 test('web search and send controls remain inside a small desktop composer', async ({ page }) => {
   await page.setViewportSize({ width: 760, height: 620 });
   await ready(page);
