@@ -45,6 +45,7 @@ export const defaultSettings = {
 export const scenarios = [
   'web-normal',
   'web-low',
+  'web-usage-limited',
   'web-exhausted',
   'web-offline',
   'web-invalid',

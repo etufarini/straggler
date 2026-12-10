@@ -1,22 +1,99 @@
-use super::types::*;
+use super::{
+    rate_limit::{self, Cooldown},
+    types::*,
+};
 use dom_smoothie::{Config, Readability, TextMode};
 use futures_util::StreamExt;
-use reqwest::Client;
-use std::time::Duration;
-use url::Url;
+use reqwest::{header::HeaderMap, Client, StatusCode};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::sync::Mutex as AsyncMutex;
+use url::{Origin, Url};
 
 const MAX_PAGE_BYTES: usize = 2 * 1024 * 1024;
-pub async fn fetch(url: &Url, budget: usize) -> Result<PageContent, SearchError> {
-    validate_url(url)?;
-    tokio::time::timeout(Duration::from_secs(15), fetch_page(url, budget))
-        .await
-        .map_err(|_| SearchError::Timeout)?
+const MAX_TRACKED_ORIGINS: usize = 128;
+
+#[derive(Default)]
+struct OriginState {
+    cooldown: Option<Cooldown>,
 }
-async fn fetch_page(url: &Url, budget: usize) -> Result<PageContent, SearchError> {
+
+impl OriginState {
+    fn check(&self) -> Result<(), SearchError> {
+        self.cooldown
+            .as_ref()
+            .and_then(Cooldown::active_error)
+            .map_or(Ok(()), Err)
+    }
+
+    fn observe(&mut self, status: StatusCode, headers: &HeaderMap) -> Result<(), SearchError> {
+        let retry_after_s = rate_limit::retry_after(headers);
+        let error = match status {
+            StatusCode::FORBIDDEN => SearchError::EngineBlocked,
+            StatusCode::TOO_MANY_REQUESTS => SearchError::RateLimited { retry_after_s },
+            StatusCode::SERVICE_UNAVAILABLE if retry_after_s.is_some() => {
+                SearchError::RateLimited { retry_after_s }
+            }
+            _ => return Ok(()),
+        };
+        let delay = retry_after_s
+            .map(|seconds| Duration::from_secs(u64::from(seconds)))
+            .unwrap_or(rate_limit::DEFAULT_COOLDOWN);
+        self.cooldown = Cooldown::new(delay, error.clone());
+        Err(error)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct PageReader {
+    origins: Mutex<HashMap<Origin, Arc<AsyncMutex<OriginState>>>>,
+}
+
+impl PageReader {
+    fn origin(&self, url: &Url) -> Result<Arc<AsyncMutex<OriginState>>, SearchError> {
+        let mut origins = self
+            .origins
+            .lock()
+            .map_err(|_| SearchError::ProviderUnavailable)?;
+        let origin = url.origin();
+        if let Some(state) = origins.get(&origin) {
+            return Ok(state.clone());
+        }
+        // Keep only active readers and origins that are still paused.
+        origins.retain(|_, state| {
+            Arc::strong_count(state) > 1
+                || state.try_lock().is_ok_and(|state| state.check().is_err())
+        });
+        if origins.len() >= MAX_TRACKED_ORIGINS {
+            return Err(SearchError::RateLimited {
+                retry_after_s: None,
+            });
+        }
+        Ok(origins.entry(origin).or_default().clone())
+    }
+
+    pub(super) async fn fetch(&self, url: &Url, budget: usize) -> Result<PageContent, SearchError> {
+        tokio::time::timeout(Duration::from_secs(15), fetch_page(self, url, budget))
+            .await
+            .map_err(|_| SearchError::Timeout)?
+    }
+}
+
+async fn fetch_page(
+    reader: &PageReader,
+    url: &Url,
+    budget: usize,
+) -> Result<PageContent, SearchError> {
     let mut target = url.clone();
     let mut final_response = None;
     for _ in 0..=3 {
         validate_url(&target)?;
+        // Redirects enter the target origin's own queue and cooldown.
+        let mut permit = reader.origin(&target)?.lock_owned().await;
+        permit.check()?;
         let lookup = target.clone();
         let addresses = tokio::task::spawn_blocking(move || lookup.socket_addrs(|| None))
             .await
@@ -37,6 +114,7 @@ async fn fetch_page(url: &Url, budget: usize) -> Result<PageContent, SearchError
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(12))
             .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
             .resolve_to_addrs(target.host_str().unwrap_or_default(), &addresses)
             .user_agent("Straggler desktop")
             .build()
@@ -46,6 +124,7 @@ async fn fetch_page(url: &Url, budget: usize) -> Result<PageContent, SearchError
             .send()
             .await
             .map_err(|_| SearchError::FetchFailed { url: url.clone() })?;
+        permit.observe(response.status(), response.headers())?;
         if response.status().is_redirection() {
             let location = response
                 .headers()
@@ -56,11 +135,12 @@ async fn fetch_page(url: &Url, budget: usize) -> Result<PageContent, SearchError
                 .join(location)
                 .map_err(|_| SearchError::FetchFailed { url: url.clone() })?;
         } else {
-            final_response = Some(response);
+            final_response = Some((response, permit));
             break;
         }
     }
-    let response = final_response.ok_or_else(|| SearchError::FetchFailed { url: url.clone() })?;
+    let (response, permit) =
+        final_response.ok_or_else(|| SearchError::FetchFailed { url: url.clone() })?;
     if !response.status().is_success()
         || validate_url(response.url()).is_err()
         || response
@@ -74,8 +154,10 @@ async fn fetch_page(url: &Url, budget: usize) -> Result<PageContent, SearchError
         .headers()
         .get("content-type")
         .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_owned();
+        .unwrap_or("");
+    if !content_type.contains("text/html") && !content_type.contains("application/xhtml+xml") {
+        return Err(SearchError::FetchFailed { url: url.clone() });
+    }
     let mut bytes = Vec::new();
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
@@ -85,9 +167,7 @@ async fn fetch_page(url: &Url, budget: usize) -> Result<PageContent, SearchError
         }
         bytes.extend_from_slice(&chunk);
     }
-    if !content_type.contains("text/html") && !content_type.contains("application/xhtml+xml") {
-        return Err(SearchError::FetchFailed { url: url.clone() });
-    }
+    drop(permit);
     let html = String::from_utf8_lossy(&bytes).into_owned();
     tokio::task::spawn_blocking(move || extract(final_url, &html, budget))
         .await
@@ -150,6 +230,8 @@ fn extract(url: Url, html: &str, budget: usize) -> Result<PageContent, SearchErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::web_search::{providers::mock::MockProvider, WebSearchService};
+    use reqwest::header::RETRY_AFTER;
     #[test]
     fn pages_cannot_reach_local_networks_or_metadata_services() {
         for address in [
@@ -184,7 +266,8 @@ mod tests {
     }
     #[tokio::test]
     async fn rejects_non_http_and_unreadable_pages() {
-        assert!(fetch(&Url::parse("file:///etc/passwd").unwrap(), 1000)
+        assert!(PageReader::default()
+            .fetch(&Url::parse("file:///etc/passwd").unwrap(), 1000)
             .await
             .is_err());
         assert!(extract(
@@ -193,5 +276,50 @@ mod tests {
             1000
         )
         .is_err());
+    }
+
+    #[tokio::test]
+    async fn blocked_origins_pause_other_urls_and_prevent_extract_fallback() {
+        // The mock would return FetchFailed for these URLs if the reader sent them to Extract.
+        let provider = MockProvider::default();
+        for (status, error) in [
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                SearchError::RateLimited {
+                    retry_after_s: Some(90),
+                },
+            ),
+            (StatusCode::FORBIDDEN, SearchError::EngineBlocked),
+        ] {
+            let service = WebSearchService::default();
+            let blocked = Url::parse("http://127.0.0.1:1/blocked").unwrap();
+            let sibling = blocked.join("/other-page").unwrap();
+            let other_origin = Url::parse("http://127.0.0.1:2/other-page").unwrap();
+            let mut headers = HeaderMap::new();
+            headers.insert(RETRY_AFTER, "90".parse().unwrap());
+            assert_eq!(
+                service
+                    .pages
+                    .origin(&blocked)
+                    .unwrap()
+                    .lock()
+                    .await
+                    .observe(status, &headers),
+                Err(error.clone())
+            );
+            for url in [&blocked, &sibling] {
+                let error_from_read = service
+                    .read_page(&provider, url, 1000, true)
+                    .await
+                    .unwrap_err();
+                assert_eq!(error_from_read.kind(), error.kind());
+            }
+            assert!(matches!(
+                service
+                    .read_page(&provider, &other_origin, 1000, true)
+                    .await,
+                Err(SearchError::InvalidRequest(_))
+            ));
+        }
     }
 }

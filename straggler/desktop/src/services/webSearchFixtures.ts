@@ -64,8 +64,11 @@ export function createWebSearchFixture(scenario: string) {
   }
   async function invoke(command: string, args: Record<string, unknown>) {
     if (command === 'web_search_status') {
-      emit('web_search:status-checked', args.refresh === true);
-      return status();
+      const refresh = args.refresh === true;
+      emit('web_search:status-checked', refresh);
+      return refresh && scenario === 'web-usage-limited'
+        ? { ...status(), errorKind: 'rate_limited' }
+        : status();
     }
     if (command === 'web_search_key_save') {
       if (args.key !== null && scenario === 'web-offline') throw new Error('offline');

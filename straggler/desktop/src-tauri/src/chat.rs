@@ -780,7 +780,11 @@ impl Runtime {
             }
         }
         if let Some(provider) = provider.filter(|_| !turn.summary.queries.is_empty()) {
-            if let Ok(Some(quota)) = self.web_search.refresh_quota(provider.as_ref(), &id).await {
+            if let Some(quota) = self
+                .web_search
+                .quota_after_turn(provider.as_ref(), &id, turn.summary.credits > 0)
+                .await
+            {
                 turn.update(
                     Some(crate::web_search::turn::WebEvent {
                         name: "web_search:quota",

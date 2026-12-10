@@ -48,7 +48,8 @@ export default function WebSearchSettings({
   }
   const quota = status?.quota;
   const percentage = quota?.limit ? (quota.used / quota.limit) * 100 : 0;
-  const error = controller.error || status?.error || status?.errorKind || linkError;
+  const error = controller.error || status?.error || linkError;
+  const usageError = status?.errorKind;
   const catalog = status?.directEngines ?? [];
   const canChooseService = !!status && status.providers.length > 1;
   const engines = controller.engines;
@@ -225,6 +226,11 @@ export default function WebSearchSettings({
                   {refreshingUsage ? 'Refreshing usage…' : 'Refresh usage'}
                 </button>
               </div>
+              {usageError && (
+                <Feedback title={webSearchError(usageError, keyService.name)} severity="warning">
+                  {quota && 'Showing the last available usage total.'}
+                </Feedback>
+              )}
               {quota ? (
                 <>
                   {quota.limit !== null && (

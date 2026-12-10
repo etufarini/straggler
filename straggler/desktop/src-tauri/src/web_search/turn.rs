@@ -454,9 +454,6 @@ impl SearchTurn {
         } else {
             read.await
         };
-        if let (Ok(page), Some(id)) = (&page, &self.summary.provider) {
-            service.charge(id, page.cost_units.unwrap_or(0))?;
-        }
         self.finish_page(number, &url, page, limit, None, emit)
     }
 

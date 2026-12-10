@@ -188,7 +188,7 @@ fixture services are excluded from production transport.
 | Setup and devices | `normal`, `empty`, `cpu`, `multiple`, `unknown-memory`, `occupied` |
 | Storage and backend errors | `save-error`, `history-error`, `model-error`, `backend-error` |
 | Generation and recovery | `interrupted`, `cancel`, `oom`, `oom-startup`, `oom-and-save-error`, `compute-error` |
-| Web search | `web-normal`, `web-no-key`, `web-low`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
+| Web search | `web-normal`, `web-no-key`, `web-low`, `web-usage-limited`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
 | Chat file tools | `file-tools`, `cloud-deepseek-tools` |
 | Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `cloud-always-on`, `cloud-mistral-off-only`, `context-high`, `context-full`, `reasoning-stream` |
 
@@ -298,9 +298,16 @@ uses the Streamable HTTP MCP transport in `providers/mcp_http.rs`. Adapters use
 fixed endpoints and tool names, with size and time limits. Access blocks,
 cooldowns, no matches and unexpected replies have separate activity states.
 Saved conversations keep retired engine IDs for attribution.
+The Direct HTTP adapters share the same request spacing policy with independent
+rolling windows for Keenable (10 HTTP requests per minute) and Parallel (24).
+These are local limits. A Parallel lookup needs room for its three POSTs before
+it starts, and each dispatched POST counts against the window. Waiting for
+request spacing is cancellable and spends the engine's existing deadline.
 Direct search and Tavily share the native public-page reader and turn-level
-citation budget. The native search turn adds the local calendar date to the
-model request.
+citation budget. The page reader holds one request per origin through the
+response body, checks each redirect's origin independently, and skips Extract
+fallback for blocked or rate-limited origins. The native search turn adds the
+local calendar date to the model request.
 
 The Direct turn budgets search and page-reading time together. It reads a
 bounded set of public pages concurrently and can query the next enabled general
@@ -332,6 +339,12 @@ Search requests pin `search_depth: basic`, `auto_parameters: false` and opt out 
 provider-generated answers and raw pages. Usage and favicon metadata require
 explicit opt-in. Usage reports account plan totals and does not document a renewal
 date. Search units are normalized before leaving the adapter.
+The native service counts up to 30 Tavily Search and Extract requests per
+rolling minute and pauses both endpoints on a provider rate limit or for five
+minutes after a quota-exhausted response. The Usage window is separate and
+includes key verification. Automatic Usage reads are spaced by at least two
+minutes and have a two-second deadline. Cached searches and locally counted
+credits remain available during pauses.
 
 `tests/fixtures/server.py` advertises `--jinja`. With `TEST_TOOLS`, it exposes both
 `supports_tools` and `supports_tool_calls` and streams fragmented OpenAI tool calls;

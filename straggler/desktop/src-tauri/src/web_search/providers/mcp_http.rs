@@ -1,7 +1,9 @@
-use super::engine_http::{check_status, media_type, network_error, read_body, MAX_RESPONSE_BYTES};
+use super::engine_http::{
+    check_status, media_type, network_error, read_body, EngineHttp, MAX_RESPONSE_BYTES,
+};
 use crate::{stream::Decoder, web_search::types::SearchError};
 use futures_util::StreamExt;
-use reqwest::{header, Client, Response};
+use reqwest::{header, Response};
 use serde_json::{json, Value};
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -9,28 +11,28 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 // Endpoints and tool names are fixed by their adapters. This client never runs
 // tools advertised by the remote server.
 pub(super) async fn call(
-    client: &Client,
+    client: &EngineHttp,
     endpoint: &str,
     tool: &str,
     arguments: Value,
 ) -> Result<Value, SearchError> {
+    // Avoid starting a handshake when the local window cannot fit the tool call.
+    client.check_capacity(3).await?;
     let post = || {
         client
             .post(endpoint)
             .header(header::ACCEPT, "application/json, text/event-stream")
     };
-    let response = post()
-        .json(&json!({
+    let response = client
+        .send(post().json(&json!({
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
                 "clientInfo": {"name": "Straggler", "version": env!("CARGO_PKG_VERSION")}
             }
-        }))
-        .send()
-        .await
-        .map_err(network_error)?;
+        })))
+        .await?;
     let session = response.headers().get("Mcp-Session-Id").cloned();
     let initialized = rpc_result(response, 1).await?;
     let version = match initialized["protocolVersion"].as_str() {
@@ -44,21 +46,19 @@ pub(super) async fn call(
             None => post,
         }
     };
-    let notification = post_initialized()
-        .json(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-        .send()
-        .await
-        .map_err(network_error)?;
+    let notification = client
+        .send(post_initialized().json(&json!({
+            "jsonrpc": "2.0", "method": "notifications/initialized"
+        })))
+        .await?;
     check_status(&notification)?;
 
-    let response = post_initialized()
-        .json(&json!({
+    let response = client
+        .send(post_initialized().json(&json!({
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
             "params": {"name": tool, "arguments": arguments}
-        }))
-        .send()
-        .await
-        .map_err(network_error)?;
+        })))
+        .await?;
     rpc_result(response, 2).await
 }
 
@@ -107,6 +107,7 @@ pub(super) fn matching_result(mut message: Value, id: u64) -> Option<Result<Valu
 mod tests {
     use super::super::engine_http::read_fixture_request;
     use super::*;
+    use reqwest::Client;
     use std::{io::Write, net::TcpListener, time::Duration};
 
     #[tokio::test]

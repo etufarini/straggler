@@ -79,7 +79,7 @@ export function useWebSearch(
       }
       setStatus(updated);
       onKeyChanged();
-      await refresh(key !== null);
+      await refresh();
       return true;
     } catch (failure) {
       setError(errorDetail(failure).message);
