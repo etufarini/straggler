@@ -2,7 +2,6 @@ use super::engine_http::{add_hit, check_status, public_result_url, read_body, En
 use crate::web_search::types::*;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use url::Url;
 
 const ENDPOINT: &str = "https://api.keenable.ai/v1/search/public";
 
@@ -65,23 +64,15 @@ fn results(data: &Value, limit: usize) -> Result<Vec<SearchHit>, SearchError> {
     let mut hits = Vec::new();
     let mut seen = HashSet::new();
     for item in items {
-        let Some(url) = item["url"]
-            .as_str()
-            .and_then(|url| Url::parse(url).ok())
-            .and_then(public_result_url)
-        else {
+        let Some(url) = public_result_url(item) else {
             continue;
         };
-        let title = item["title"]
-            .as_str()
-            .filter(|title| !title.trim().is_empty())
-            .unwrap_or_else(|| url.host_str().unwrap_or_default());
         let snippet = item["snippet"]
             .as_str()
             .filter(|text| !text.trim().is_empty())
             .or_else(|| item["description"].as_str())
             .unwrap_or_default();
-        add_hit(&mut hits, &mut seen, Some(url.clone()), title, snippet);
+        add_hit(&mut hits, &mut seen, item, url, snippet);
         if hits.len() == limit {
             break;
         }
@@ -163,13 +154,15 @@ mod tests {
         let hits = results(&json!({"results": [
             {"url": "http://127.0.0.1/admin", "title": "Local"},
             {"url": "https://private.example.org@public.example.org/", "title": "Credentials"},
-            {"url": "https://example.org/article#section", "title": "Example", "snippet": "Snippet"},
+            {"url": "https://example.org/article#section", "title": " Example ", "snippet": "Snippet"},
             {"url": "https://example.org/article", "title": "Duplicate"},
             {"url": "https://example.net/page", "description": "Description"},
         ]}), 2).unwrap();
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[0].url.as_str(), "https://example.org/article");
+        assert_eq!(hits[0].title, "Example");
         assert_eq!(hits[0].snippet, "Snippet");
+        assert_eq!(hits[1].title, "example.net");
         assert_eq!(hits[1].snippet, "Description");
         assert!(results(&json!({"results": []}), 5).unwrap().is_empty());
         assert_eq!(

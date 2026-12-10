@@ -53,7 +53,7 @@ fn kib_field(contents: &str, field: &str) -> Option<u64> {
     })
 }
 
-pub(super) fn available_memory() -> Option<u64> {
+pub fn available_memory() -> Option<u64> {
     Some(kib_field(&fs::read_to_string("/proc/meminfo").ok()?, "MemAvailable:")? / MIB)
 }
 

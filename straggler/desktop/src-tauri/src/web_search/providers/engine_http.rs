@@ -109,7 +109,8 @@ pub(super) fn join_excerpts(excerpts: &Value) -> String {
         .collect()
 }
 
-pub(super) fn public_result_url(mut url: Url) -> Option<Url> {
+pub(super) fn public_result_url(item: &Value) -> Option<Url> {
+    let mut url = Url::parse(item["url"].as_str()?).ok()?;
     validate_url(&url).ok()?;
     match url.host()? {
         url::Host::Ipv4(address) if !fetch_local::public_address(address.into()) => return None,
@@ -130,17 +131,21 @@ pub(super) fn public_result_url(mut url: Url) -> Option<Url> {
 pub(super) fn add_hit(
     hits: &mut Vec<SearchHit>,
     seen: &mut HashSet<Url>,
-    url: Option<Url>,
-    title: &str,
+    item: &Value,
+    url: Url,
     snippet: &str,
 ) {
-    let title: String = title.trim().chars().take(4096).collect();
-    if title.is_empty() {
+    let title: String = item["title"]
+        .as_str()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| url.host_str().unwrap_or_default())
+        .chars()
+        .take(4096)
+        .collect();
+    if title.is_empty() || !seen.insert(url.clone()) {
         return;
     }
-    let Some(url) = url.filter(|url| seen.insert(url.clone())) else {
-        return;
-    };
     if let Ok(hit) = SearchHit::new(title, url, snippet.trim()) {
         hits.push(hit);
     }

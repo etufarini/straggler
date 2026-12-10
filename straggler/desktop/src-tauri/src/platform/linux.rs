@@ -1,4 +1,5 @@
 pub(crate) mod memory;
+pub use memory::available_memory;
 
 use crate::{workspace::Listener, Result};
 use std::{
@@ -39,10 +40,6 @@ pub fn bundled_server(executable: &Path) -> Option<PathBuf> {
     ]
     .into_iter()
     .find(|path| path.is_file())
-}
-
-pub fn available_memory() -> Option<u64> {
-    memory::available_memory()
 }
 
 pub fn identity(pid: u32) -> Option<Listener> {
