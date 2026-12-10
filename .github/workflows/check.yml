@@ -190,7 +190,7 @@ jobs:
           if-no-files-found: warn
 
   required:
-    name: Straggler merge checks
+    name: ${{ github.event_name == 'pull_request' && 'Straggler merge checks' || 'Merge check (pull requests only)' }}
     if: always() && github.event_name == 'pull_request'
     needs: [plan, frontend, desktop]
     runs-on: ubuntu-24.04

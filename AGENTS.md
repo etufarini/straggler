@@ -142,9 +142,9 @@ security, storage, IPC, or packaging boundaries. Run the broader checks before
 merging when the impact is unclear. Every failure in the applicable checks
 blocks the merge. Record a failure outside that scope with evidence that it is
 pre-existing on the base and unrelated to the change. End review when these
-conditions are met. After merging, verify the next applicable run on `main`.
-When CI itself changes, verify the new workflow on `main`. Summarize failures
-and fixes in the PR and preserve run history under normal retention.
+conditions are met. Review and resolve failures from scheduled checks on
+`main`. When CI itself changes, verify the new workflow on `main`. Summarize
+failures and fixes in the PR and preserve run history under normal retention.
 
 Keep the required path within the budgets in the desktop development guide.
 When adding or expanding a required check, document the uncovered regression,
