@@ -1,7 +1,33 @@
+use super::types::SearchError;
 use reqwest::header::{HeaderMap, RETRY_AFTER};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 pub(super) const DEFAULT_COOLDOWN: Duration = Duration::from_secs(60);
+
+pub(super) struct Cooldown {
+    until: Instant,
+    pub(super) reason: SearchError,
+}
+
+impl Cooldown {
+    pub(super) fn new(delay: Duration, reason: SearchError) -> Option<Self> {
+        let until = Instant::now().checked_add(delay)?;
+        Some(Self { until, reason })
+    }
+
+    pub(super) fn active_error(&self) -> Option<SearchError> {
+        let remaining = self.until.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return None;
+        }
+        Some(match self.reason {
+            SearchError::RateLimited { .. } => SearchError::RateLimited {
+                retry_after_s: Some(whole_seconds(remaining)),
+            },
+            _ => self.reason.clone(),
+        })
+    }
+}
 
 pub(super) fn retry_after(headers: &HeaderMap) -> Option<u32> {
     let value = headers.get(RETRY_AFTER)?.to_str().ok()?.trim();

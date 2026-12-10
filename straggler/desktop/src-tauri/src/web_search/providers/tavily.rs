@@ -30,6 +30,7 @@ impl Tavily {
     pub fn new(key: String) -> AppResult<Self> {
         let client = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(25))
             .user_agent("Straggler desktop")

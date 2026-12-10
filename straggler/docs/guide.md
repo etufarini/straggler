@@ -1167,8 +1167,11 @@ including page reads. It counts a query and its provider fallbacks as one
 search and skips duplicate queries within a message.
 The native page reader
 only opens public HTTP(S) pages from search results and applies time and size
-limits. With Tavily, a model-requested page read can send the URL to Tavily
-Extract if native reading fails. Extraction may use additional credits.
+limits. It reads one page at a time per origin and pauses an origin after an
+access block or rate limit. With Tavily, a model-requested page read can send
+the URL to Tavily Extract when the native reader cannot retrieve it. An origin
+that blocks or rate limits the reader is skipped, including for extraction.
+Extraction may use additional credits.
 
 Supported backends start with `--jinja` when advertised. Straggler uses the
 active template's advertised tool capabilities. When Web search is on, the

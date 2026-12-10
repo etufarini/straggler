@@ -1,4 +1,7 @@
-use super::{rate_limit, types::*};
+use super::{
+    rate_limit::{self, Cooldown},
+    types::*,
+};
 use std::{
     collections::{HashMap, VecDeque},
     time::{Duration, Instant},
@@ -15,11 +18,6 @@ const EXHAUSTED_COOLDOWN: Duration = Duration::from_secs(5 * 60);
 pub(super) enum RequestGroup {
     Content,
     Usage,
-}
-
-struct Cooldown {
-    until: Instant,
-    error: SearchError,
 }
 
 pub(super) fn normalized_query(query: &str) -> String {
@@ -79,20 +77,11 @@ impl Budget {
         group: RequestGroup,
     ) -> Result<(), SearchError> {
         let key = (provider.clone(), group);
-        let Some(cooldown) = self.cooldowns.get(&key) else {
-            return Ok(());
-        };
-        let remaining = cooldown.until.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            self.cooldowns.remove(&key);
-            return Ok(());
+        if let Some(error) = self.cooldowns.get(&key).and_then(Cooldown::active_error) {
+            return Err(error);
         }
-        Err(match cooldown.error {
-            SearchError::RateLimited { .. } => SearchError::RateLimited {
-                retry_after_s: Some(rate_limit::whole_seconds(remaining)),
-            },
-            _ => cooldown.error.clone(),
-        })
+        self.cooldowns.remove(&key);
+        Ok(())
     }
     pub(super) fn record_error(
         &mut self,
@@ -107,14 +96,8 @@ impl Budget {
             SearchError::QuotaExhausted if group == RequestGroup::Content => EXHAUSTED_COOLDOWN,
             _ => return,
         };
-        if let Some(until) = Instant::now().checked_add(delay) {
-            self.cooldowns.insert(
-                (provider.clone(), group),
-                Cooldown {
-                    until,
-                    error: error.clone(),
-                },
-            );
+        if let Some(cooldown) = Cooldown::new(delay, error.clone()) {
+            self.cooldowns.insert((provider.clone(), group), cooldown);
         }
     }
     pub fn charge(&mut self, provider: &ProviderId, units: u32) {
@@ -133,7 +116,7 @@ impl Budget {
         if self
             .cooldowns
             .get(&content)
-            .is_some_and(|cooldown| cooldown.error == SearchError::QuotaExhausted)
+            .is_some_and(|cooldown| cooldown.reason == SearchError::QuotaExhausted)
         {
             self.cooldowns.remove(&content);
         }
@@ -306,11 +289,16 @@ mod tests {
                 retry_after_s: Some(1..=60)
             })
         ));
-        budget
-            .cooldowns
-            .get_mut(&(id.clone(), content))
-            .unwrap()
-            .until = Instant::now() - Duration::from_secs(1);
+        budget.cooldowns.insert(
+            (id.clone(), content),
+            Cooldown::new(
+                Duration::ZERO,
+                SearchError::RateLimited {
+                    retry_after_s: None,
+                },
+            )
+            .unwrap(),
+        );
         assert!(budget.check_cooldown(&id, content).is_ok());
         assert!(budget.reserve_usage_read(&id, true).unwrap());
         assert!(!budget.reserve_usage_read(&id, true).unwrap());

@@ -41,6 +41,7 @@ pub struct SearchStatus {
 #[derive(Default)]
 pub struct WebSearchService {
     budget: Mutex<budget::Budget>,
+    pages: fetch_local::PageReader,
     operation: tokio::sync::Mutex<()>,
     direct: tokio::sync::OnceCell<Arc<dyn SearchProvider>>,
     provider_override: Option<Arc<dyn SearchProvider>>,
@@ -297,9 +298,13 @@ impl WebSearchService {
         if self.provider_override.is_some() {
             return self.fetch_from_provider(provider, url).await;
         }
-        match fetch_local::fetch(url, budget).await {
+        match self.pages.fetch(url, budget).await {
             Ok(page) => Ok(page),
-            Err(error @ SearchError::InvalidRequest(_)) => Err(error),
+            Err(
+                error @ (SearchError::InvalidRequest(_)
+                | SearchError::RateLimited { .. }
+                | SearchError::EngineBlocked),
+            ) => Err(error),
             Err(_) if allow_extract && provider.capabilities().fetch => {
                 self.fetch_from_provider(provider, url).await
             }
