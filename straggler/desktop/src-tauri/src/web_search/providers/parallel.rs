@@ -1,9 +1,8 @@
 use super::{
-    engine_http::{add_hit, join_excerpts, public_result_url},
+    engine_http::{add_hit, join_excerpts, public_result_url, EngineHttp},
     mcp_http,
 };
 use crate::web_search::types::*;
-use reqwest::Client;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use url::Url;
@@ -11,14 +10,14 @@ use url::Url;
 const ENDPOINT: &str = "https://mcp.parallel.ai/mcp?tools=web_search";
 
 pub(super) async fn search(
-    client: &Client,
+    client: &EngineHttp,
     request: &SearchRequest,
 ) -> Result<Vec<SearchHit>, SearchError> {
     search_at(client, ENDPOINT, request).await
 }
 
 async fn search_at(
-    client: &Client,
+    client: &EngineHttp,
     endpoint: &str,
     request: &SearchRequest,
 ) -> Result<Vec<SearchHit>, SearchError> {
@@ -100,6 +99,7 @@ fn results(mut result: Value, limit: usize) -> Result<Vec<SearchHit>, SearchErro
 mod tests {
     use super::super::engine_http::read_fixture_request;
     use super::*;
+    use reqwest::Client;
     use std::{io::Write, net::TcpListener, time::Duration};
 
     #[tokio::test]
@@ -161,21 +161,25 @@ mod tests {
             .timeout(Duration::from_secs(3))
             .build()
             .unwrap();
-        let hits = search_at(
-            &client,
-            &endpoint,
-            &SearchRequest {
-                query: " public search terms ".into(),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
+        let client = EngineHttp::new(client, 4);
+        let request = SearchRequest {
+            query: " public search terms ".into(),
+            ..Default::default()
+        };
+        let hits = search_at(&client, &endpoint, &request).await.unwrap();
         server.join().unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].url.as_str(), "https://example.org/article");
         assert_eq!(hits[0].snippet, "First. Second.");
         assert_eq!(hits[0].published_at.as_deref(), Some("2026-03-05"));
+        assert!(client.check_capacity(1).await.is_ok());
+        assert!(client.check_capacity(2).await.is_err());
+        assert!(matches!(
+            search_at(&client, &endpoint, &request).await,
+            Err(SearchError::RateLimited {
+                retry_after_s: Some(1..=60)
+            })
+        ));
     }
 
     #[test]

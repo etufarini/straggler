@@ -1157,8 +1157,11 @@ The default limit is three searches per message, adjustable from one to five.
 Identical searches can be cached in memory for 15 minutes. Direct searches
 with no sources can be retried immediately, subject to engine cooldowns.
 An access block or rate limit pauses only the affected engine. Straggler
-honors the service's retry interval when provided. An empty result only
-affects the current query.
+honors the service's retry interval when provided. Direct search also spaces
+HTTP requests to each engine by one second and applies a rolling limit per
+minute, including the requests that open a Parallel search session. These local
+limits reduce bursts on shared networks. An empty result only affects the
+current query.
 Direct search can spend up to 20 seconds on network work per message,
 including page reads. It counts a query and its provider fallbacks as one
 search and skips duplicate queries within a message.

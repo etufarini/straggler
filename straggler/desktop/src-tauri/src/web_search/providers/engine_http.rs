@@ -1,11 +1,69 @@
-use crate::web_search::{fetch_local, types::*};
+use crate::web_search::{fetch_local, rate_limit, types::*};
 use futures_util::StreamExt;
-use reqwest::{header, Response, StatusCode};
+use reqwest::{header, Client, RequestBuilder, Response, StatusCode};
 use serde_json::Value;
-use std::{collections::HashSet, time::SystemTime};
+use std::{
+    collections::{HashSet, VecDeque},
+    time::Duration,
+};
+use tokio::{sync::Mutex, time::Instant};
 use url::Url;
 
 pub(super) const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+const REQUEST_SPACING: Duration = Duration::from_secs(1);
+const REQUEST_WINDOW: Duration = Duration::from_secs(60);
+
+pub(super) struct EngineHttp {
+    client: Client,
+    max_requests: usize,
+    starts: Mutex<VecDeque<Instant>>,
+}
+
+impl EngineHttp {
+    pub(super) fn new(client: Client, max_requests: usize) -> Self {
+        Self {
+            client,
+            max_requests,
+            starts: Mutex::default(),
+        }
+    }
+
+    pub(super) fn post(&self, endpoint: &str) -> RequestBuilder {
+        self.client.post(endpoint)
+    }
+
+    pub(super) async fn check_capacity(&self, requests: usize) -> Result<(), SearchError> {
+        let mut starts = self.starts.lock().await;
+        self.allow(&mut starts, requests)
+    }
+
+    fn allow(&self, starts: &mut VecDeque<Instant>, requests: usize) -> Result<(), SearchError> {
+        let now = Instant::now();
+        starts.retain(|start| now.duration_since(*start) < REQUEST_WINDOW);
+        let needed = starts.len() + requests;
+        if needed > self.max_requests {
+            let retry_after_s = starts
+                .get(needed - self.max_requests - 1)
+                .map(|start| rate_limit::whole_seconds(*start + REQUEST_WINDOW - now));
+            return Err(SearchError::RateLimited { retry_after_s });
+        }
+        Ok(())
+    }
+
+    pub(super) async fn send(&self, request: RequestBuilder) -> Result<Response, SearchError> {
+        {
+            // Count each POST, including MCP setup. Waiting for spacing is cancellable
+            // and stays within the caller's engine deadline.
+            let mut starts = self.starts.lock().await;
+            self.allow(&mut starts, 1)?;
+            if let Some(last) = starts.back() {
+                tokio::time::sleep_until(*last + REQUEST_SPACING).await;
+            }
+            starts.push_back(Instant::now());
+        }
+        request.send().await.map_err(network_error)
+    }
+}
 
 pub(super) fn media_type(response: &Response) -> Option<&str> {
     response
@@ -106,18 +164,9 @@ pub(super) fn check_status(response: &reqwest::Response) -> Result<(), SearchErr
     if response.status() != StatusCode::TOO_MANY_REQUESTS {
         return Err(SearchError::ProviderUnavailable);
     }
-    let retry_after_s = response
-        .headers()
-        .get(header::RETRY_AFTER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| {
-            value.parse().ok().or_else(|| {
-                let retry = httpdate::parse_http_date(value).ok()?;
-                let delay = retry.duration_since(SystemTime::now()).unwrap_or_default();
-                Some(delay.as_secs().saturating_add(1).min(u32::MAX as u64) as u32)
-            })
-        });
-    Err(SearchError::RateLimited { retry_after_s })
+    Err(SearchError::RateLimited {
+        retry_after_s: rate_limit::retry_after(response.headers()),
+    })
 }
 
 #[cfg(test)]

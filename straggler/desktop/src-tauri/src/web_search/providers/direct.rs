@@ -1,6 +1,6 @@
-use super::{keenable, parallel};
+use super::{engine_http::EngineHttp, keenable, parallel};
 use crate::{
-    web_search::{provider::SearchProvider, types::*},
+    web_search::{provider::SearchProvider, rate_limit::DEFAULT_COOLDOWN, types::*},
     Result as AppResult,
 };
 use async_trait::async_trait;
@@ -15,14 +15,16 @@ use std::{
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MCP_TIMEOUT: Duration = Duration::from_secs(8);
-const DEFAULT_COOLDOWN: Duration = Duration::from_secs(60);
 
-type EngineLookup =
-    for<'a> fn(&'a Client, &'a SearchRequest) -> BoxFuture<'a, Result<Vec<SearchHit>, SearchError>>;
+type EngineLookup = for<'a> fn(
+    &'a EngineHttp,
+    &'a SearchRequest,
+) -> BoxFuture<'a, Result<Vec<SearchHit>, SearchError>>;
 
 struct DirectEngine {
     info: EngineInfo,
     timeout: Duration,
+    max_requests_per_minute: usize,
     lookup: EngineLookup,
 }
 
@@ -35,6 +37,7 @@ const ENGINES: &[DirectEngine] = &[
             name: "Keenable",
         },
         timeout: TIMEOUT,
+        max_requests_per_minute: 10,
         lookup: |client, request| Box::pin(keenable::search(client, request)),
     },
     DirectEngine {
@@ -43,6 +46,8 @@ const ENGINES: &[DirectEngine] = &[
             name: "Parallel",
         },
         timeout: MCP_TIMEOUT,
+        // A lookup can use three POSTs, including its handshake.
+        max_requests_per_minute: 24,
         lookup: |client, request| Box::pin(parallel::search(client, request)),
     },
 ];
@@ -84,7 +89,7 @@ pub fn info() -> ProviderInfo {
 }
 
 pub struct Direct {
-    client: Client,
+    clients: HashMap<SearchEngine, EngineHttp>,
     cooldowns: Mutex<HashMap<SearchEngine, Instant>>,
 }
 
@@ -92,13 +97,22 @@ impl Direct {
     pub fn new() -> AppResult<Self> {
         let client = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
             .connect_timeout(Duration::from_secs(3))
             .timeout(TIMEOUT)
             .user_agent("Straggler desktop")
             .build()
             .map_err(|_| "Cannot prepare the direct search client.")?;
         Ok(Self {
-            client,
+            clients: ENGINES
+                .iter()
+                .map(|engine| {
+                    (
+                        engine.info.id,
+                        EngineHttp::new(client.clone(), engine.max_requests_per_minute),
+                    )
+                })
+                .collect(),
             cooldowns: Mutex::default(),
         })
     }
@@ -140,7 +154,11 @@ impl Direct {
         if timeout.is_zero() {
             return Err(SearchOutcome::BudgetExpired);
         }
-        let lookup = (adapter.lookup)(&self.client, request);
+        let client = self
+            .clients
+            .get(&engine)
+            .ok_or(SearchOutcome::Unavailable)?;
+        let lookup = (adapter.lookup)(client, request);
         let response = tokio::time::timeout(timeout, lookup)
             .await
             .unwrap_or(Err(SearchError::Timeout));

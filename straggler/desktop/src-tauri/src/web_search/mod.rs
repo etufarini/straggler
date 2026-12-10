@@ -14,6 +14,7 @@ pub mod citations;
 #[cfg(test)]
 mod contract_tests;
 pub mod fetch_local;
+mod rate_limit;
 pub mod registry;
 pub mod tools;
 

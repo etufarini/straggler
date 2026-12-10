@@ -1,6 +1,5 @@
-use super::engine_http::{add_hit, check_status, network_error, public_result_url, read_body};
+use super::engine_http::{add_hit, check_status, public_result_url, read_body, EngineHttp};
 use crate::web_search::types::*;
-use reqwest::Client;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use url::Url;
@@ -8,31 +7,55 @@ use url::Url;
 const ENDPOINT: &str = "https://api.keenable.ai/v1/search/public";
 
 pub(super) async fn search(
-    client: &Client,
+    client: &EngineHttp,
     request: &SearchRequest,
 ) -> Result<Vec<SearchHit>, SearchError> {
     search_at(client, ENDPOINT, request).await
 }
 
 async fn search_at(
-    client: &Client,
+    client: &EngineHttp,
     endpoint: &str,
     request: &SearchRequest,
 ) -> Result<Vec<SearchHit>, SearchError> {
-    let response = client
+    let post = client
         .post(endpoint)
         .header("X-Keenable-Title", "Straggler")
         .json(&json!({
             "query": request.query.trim(),
             "max_results": request.max_results,
-        }))
-        .send()
-        .await
-        .map_err(network_error)?;
-    check_status(&response)?;
+        }));
+    let response = client.send(post).await?;
+    match check_status(&response) {
+        Ok(()) => {}
+        Err(SearchError::RateLimited {
+            retry_after_s: None,
+        }) => {
+            // Keenable documents a duration in the error body as well as Retry-After.
+            let detail = read_body(response, "application/json")
+                .await
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+            return Err(SearchError::RateLimited {
+                retry_after_s: detail.as_ref().and_then(retry_delay),
+            });
+        }
+        Err(error) => return Err(error),
+    }
     let body = read_body(response, "application/json").await?;
     let data = serde_json::from_slice(&body).map_err(|_| SearchError::InvalidResponse)?;
     results(&data, request.max_results as usize)
+}
+
+fn retry_delay(detail: &Value) -> Option<u32> {
+    let seconds = detail["retry_after_seconds"]
+        .as_u64()
+        .and_then(|seconds| u32::try_from(seconds).ok());
+    if detail["code"] == "public_rate_limit_hourly" {
+        Some(seconds.filter(|seconds| *seconds > 0).unwrap_or(3600))
+    } else {
+        seconds
+    }
 }
 
 fn results(data: &Value, limit: usize) -> Result<Vec<SearchHit>, SearchError> {
@@ -73,6 +96,7 @@ fn results(data: &Value, limit: usize) -> Result<Vec<SearchHit>, SearchError> {
 mod tests {
     use super::super::engine_http::read_fixture_request;
     use super::*;
+    use reqwest::Client;
     use std::{io::Write, net::TcpListener, time::Duration};
 
     #[tokio::test]
@@ -101,7 +125,7 @@ mod tests {
             .build()
             .unwrap();
         let result = search_at(
-            &client,
+            &EngineHttp::new(client, 10),
             &endpoint,
             &SearchRequest {
                 query: " public example ".into(),
@@ -117,6 +141,21 @@ mod tests {
                 retry_after_s: Some(120)
             }
         );
+    }
+
+    #[test]
+    fn uses_hourly_cooldown_when_the_duration_is_missing() {
+        assert_eq!(
+            retry_delay(&json!({"code": "public_rate_limit_hourly", "retry_after_seconds": 200})),
+            Some(200)
+        );
+        assert_eq!(
+            retry_delay(
+                &json!({"code": "public_rate_limit_hourly", "retry_after_seconds": "invalid"})
+            ),
+            Some(3600)
+        );
+        assert_eq!(retry_delay(&json!({"retry_after_seconds": -1})), None);
     }
 
     #[test]

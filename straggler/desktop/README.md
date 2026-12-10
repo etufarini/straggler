@@ -298,6 +298,11 @@ uses the Streamable HTTP MCP transport in `providers/mcp_http.rs`. Adapters use
 fixed endpoints and tool names, with size and time limits. Access blocks,
 cooldowns, no matches and unexpected replies have separate activity states.
 Saved conversations keep retired engine IDs for attribution.
+The Direct HTTP adapters share the same request spacing policy with independent
+rolling windows for Keenable (10 HTTP requests per minute) and Parallel (24).
+These are local limits. A Parallel lookup needs room for its three POSTs before
+it starts, and each dispatched POST counts against the window. Waiting for
+request spacing is cancellable and spends the engine's existing deadline.
 Direct search and Tavily share the native public-page reader and turn-level
 citation budget. The native search turn adds the local calendar date to the
 model request.
