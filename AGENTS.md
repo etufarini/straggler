@@ -135,12 +135,25 @@ the affected scenario, evidence, and impact. Record worthwhile follow-ups.
 Later reviews focus on changes and affected paths. Reopen resolved findings only
 on new evidence that meets the same threshold.
 
-Before merging, resolve blockers and both new and pre-existing failures. Require
-all configured checks to pass for the exact PR head and current base, and obtain
-required approvals. End review when these conditions are met. After merging,
-verify checks on `main` and summarize failures and fixes in the PR. Preserve run
-history under normal retention. Justify costly jobs or tools with a concrete
-uncovered risk and a maintenance-cost rationale.
+Before merging, require the applicable checks to pass for the exact PR head
+integrated with the current base, and obtain required approvals. Use the CI scope
+and check whether the diff affects additional behavior or crosses platform,
+security, storage, IPC, or packaging boundaries. Run the broader checks before
+merging when the impact is unclear. Every failure in the applicable checks
+blocks the merge. Record a failure outside that scope with evidence that it is
+pre-existing on the base and unrelated to the change. End review when these
+conditions are met. Review and resolve failures from scheduled checks on
+`main`. When CI itself changes, verify the new workflow on `main`. Summarize
+failures and fixes in the PR and preserve run history under normal retention.
+
+Keep the required path within the budgets in the desktop development guide.
+When adding or expanding a required check, document the uncovered regression,
+why a cheaper check cannot detect it, and the effect on merge wait and runner
+minutes. Replace equivalent coverage or move lower-priority cases to the
+scheduled suite to stay within budget. Require explicit approval for increasing
+a budget. Compare timings over ten comparable successful runs and track runner
+queue time separately. Use the full suite on release candidates and run any
+additional platform or packaging checks required by the affected boundary.
 
 Keep required checks executable locally. Do not use GitHub Actions for private
 repositories. Report conflicting workflows and obtain approval for specific

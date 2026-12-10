@@ -29,7 +29,7 @@ printf '%s\n' "$*" >> "$TEST_TOOL_LOG"
     for suite, forbidden, expected_command in (
         ('frontend', 'cargo', None),
         ('browser', 'cargo', 'run test:e2e'),
-        ('browser-smoke', 'cargo', 'run test:e2e -- --grep @smoke|@platform'),
+        ('browser-smoke', 'cargo', 'run test:e2e -- --grep @smoke'),
         ('browser-platform', 'cargo', 'run test:e2e -- --grep @platform'),
         ('runtime', 'npm', None),
     ):
