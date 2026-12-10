@@ -2,6 +2,8 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::memory;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
@@ -137,6 +139,15 @@ pub fn inspect_port(port: u16) -> Result<Port> {
             Vec::new()
         },
     })
+}
+
+pub(crate) fn require_available_port(port: u16) -> Result<()> {
+    if inspect_port(port)?.occupied {
+        return Err(format!(
+            "Port {port}: IN USE. Stop its listener or choose another port."
+        ));
+    }
+    Ok(())
 }
 
 pub fn stop_listeners(port: u16, targets: &[Listener], signal: i32) -> Result<()> {

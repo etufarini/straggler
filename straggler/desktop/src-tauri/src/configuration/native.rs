@@ -398,18 +398,12 @@ impl NativeConfiguration {
             }
         }
         args.extend(speculative_arguments);
-        let inspected = platform::inspect_port(
+        platform::require_available_port(
             settings
                 .port
                 .parse::<u16>()
                 .map_err(|error| error.to_string())?,
         )?;
-        if inspected.occupied {
-            return Err(format!(
-                "Port {}: IN USE. Stop its listener or choose another port.",
-                settings.port
-            ));
-        }
         Ok((server, args))
     }
 

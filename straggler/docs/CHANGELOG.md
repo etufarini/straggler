@@ -1,5 +1,8 @@
 # Changelog
 
+Review changes by Straggler version, including backend pins, compatibility, and
+published targets. **Unreleased** records changes awaiting a desktop release.
+
 ## Unreleased
 
 - Updated the bundled llama.cpp build to `b12977` (upstream v1.1.1), which adds
@@ -60,8 +63,10 @@ an external compatible backend. Models and GPU drivers are supplied separately.
 Download the packages and `SHA256SUMS` from
 [Straggler 1.0.0](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.0.0).
 The macOS package is ad hoc signed, without Developer ID signing or notarization.
-The release tag is `straggler-v1.0.0`; the historical Mir.cpp `v1.0.0` tag remains
-at its original commit.
+The release tag is `straggler-v1.0.0` at commit
+`58329a1f0ce35d388c76e8a87208ba481f27fe4f`. The historical Mir.cpp `v1.0.0` tag
+remains at its original commit. See [Mir.cpp compatibility](reference.md#earlier-mircpp-installations)
+for existing settings and data.
 
 ### Chat, files and projects
 
@@ -74,8 +79,8 @@ at its original commit.
   editable summary dividers and unchanged conversation exports.
 - Temporary chats and Ctrl/⌘+Shift+N, memory-only messages and attachments, explicit
   conversion through **Save chat**, and confirmation before leaving or closing.
-  Temporary backends disable RAM prompt caching and logging; slot erase and process
-  teardown clear the session before normal use resumes.
+  Temporary backends disable RAM prompt caching and logging. Straggler attempts
+  slot erasure and stops the private process before normal use resumes.
 - Optional cloud Chat Completions services with system-keychain credentials,
   explicit verification and first-send consent, declared capabilities and preserved
   local/temporary workflows. Web search is optional.

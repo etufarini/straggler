@@ -9,7 +9,7 @@ export interface WebSource {
   domain: string;
   published_at?: string | null;
 }
-export interface SearchEngineInfo {
+interface SearchEngineInfo {
   id: string;
   name: string;
 }

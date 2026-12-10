@@ -1,0 +1,212 @@
+# Models and llama.cpp backends
+
+Use this page to find a GGUF, select a backend, or set up GPU acceleration.
+Straggler discovers the devices and options advertised by the selected llama.cpp
+build. See [settings and accepted values](reference.md#model-settings) for
+templates, context size, memory, Engram tables, and draft models.
+
+## Choose a model
+
+The **Models** panel has one searchable list, grouped by destination. Search filters
+only models and services already loaded. The current model says **In use**; the
+note below explains the selected model’s destination or memory estimate.
+**Download models…** opens Hugging Face in a secondary view; **Back to models**
+returns focus to that action. Downloads remain visible in either view. Opening
+Models focuses **Search models**, and Escape closes the panel.
+
+## Model files and folders
+
+In **Model files**, the models folder precedes the optional Hugging Face token. **Create models folder** creates `models/` beneath Tauri’s app data
+directory for bundle identifier `io.github.etufarini.straggler`. The UI shows the
+resolved path before creation. This is separate from conversation storage. The
+Linux path is `${XDG_DATA_HOME:-$HOME/.local/share}/io.github.etufarini.straggler/models`;
+on macOS it is `~/Library/Application Support/io.github.etufarini.straggler/models`.
+**Choose existing folder** uses the system
+picker on macOS and Linux. Use the picker's hidden-file control or path entry to
+find hidden folders. Cancellation preserves the current folder. Flatpak uses
+FileChooser over D-Bus without an external helper fallback. A missing portal
+produces an error.
+
+Discovery searches the selected folder and two nested directory levels. Existing
+root-level GGUF files still work. Split models appear once, using the first part.
+A model with per-layer embedding metadata and one missing numbered part is
+marked in the list so you can select an [alternative Engram table](reference.md#alternative-engram-table)
+if that part held only the table. Empty folders are valid.
+
+## Hugging Face
+
+A token is optional. In **Settings → Model files**, save or remove a read token
+in the operating system keychain: Secret Service on Linux, Keychain on macOS.
+It is never saved in settings, browser storage or the download journal. If the
+keychain is unavailable or locked, public access remains available and the UI
+reports the problem. Flatpak must permit access to its system Secret Service.
+
+Open **Models**, then select **Download models…** and explicitly search for GGUF repositories, paste
+`publisher/repository`, or paste an HTTPS Hugging Face repository/file link. Open
+a result, choose a file version and optionally an mmproj file documented by its
+publisher. Downloading a projector makes the file available locally. Image
+input still requires a compatible model and a backend that reports vision.
+**Repository revision** allows a branch, tag or commit; downloads pin the resolved
+commit. File-size memory estimates are approximate: context, cache and device
+placement affect actual use. Unknown RAM does not block downloads.
+
+Review the publisher’s model card and license. Gated repositories may require
+license acceptance or approval in your browser plus an authorized read token.
+Use **Copy repository link**, complete access there, then retry. Straggler does
+not accept licenses or create an account on your behalf.
+
+Files go to `models-folder/publisher/repository/file.gguf`. Space is checked before
+transfer. **Pause** keeps `.gguf.part` and its identity sidecar; **Resume** uses
+HTTP Range, or restarts safely if the server ignores Range. Restarting Straggler
+restores paused downloads without contacting the Hub. Resume is explicit.
+**Cancel** removes only matching partial files. Existing unrelated files remain.
+SHA-256 must be reported by the Hub and match every part before final files are
+published. Split models download and verify as a group, then appear under
+**On this computer**. Closing the app pauses active transfers. Failed writes,
+interrupted transfers and checksum failures are reported with retry controls.
+
+Opening settings, switching tabs, startup and local model discovery do not
+contact Hugging Face. Search, opening/retrying a repository, download and resume
+are the network actions. No inference service is contacted by these controls.
+
+### Use image input with a local model
+
+Use a GGUF and compatible image projector, often called an `mmproj` file, whose
+pairing is documented by the model publisher. Straggler looks for the projector
+beside the model. A compatible build that advertises `--mmproj` can receive the
+discovered path at launch when you have granted access to the file. Explicit
+`LLAMA_ARG_MMPROJ`, `LLAMA_ARG_MMPROJ_URL`, or `LLAMA_ARG_MMPROJ_AUTO` settings take
+precedence over Straggler's automatic pairing.
+
+A model with an associated projector can show **Vision · restart to enable**.
+Launch or restart the local server and look for **Vision** by the model. Then
+[attach an image](files-and-projects.md#add-documents-to-a-conversation).
+
+## CPU and GPU support
+
+Straggler manages the backend process; llama.cpp discovers devices and performs
+inference. The 1.1.0 packages include llama.cpp `b12774`, source commit
+`171527522610996f5f0acf12334e185156ca8f44`.
+
+| Package | Included backend | GPU setup |
+| --- | --- | --- |
+| macOS Apple Silicon | CPU and Metal | Metal support is included; select from the devices advertised by the backend. |
+| Ubuntu x86-64 | CPU-only | Select an existing external CUDA or Vulkan build for compatible hardware and drivers. |
+
+In **Model settings → Speed**, **CPU only** disables GPU layers.
+**Auto** lets llama.cpp choose from its available devices. Device availability,
+model compatibility and performance depend on the selected backend, model and
+hardware. Automated application and packaging checks verify contracts, resources
+and backend identity without model weights; they do not establish real inference
+or GPU performance on every computer.
+
+## Choose a Linux GPU backend
+
+For GPU acceleration on Linux, we recommend compiling llama.cpp for the hardware
+and drivers on that computer:
+
+- **CUDA:** use a supported NVIDIA GPU, compatible NVIDIA driver and CUDA Toolkit,
+  and a host compiler supported by that Toolkit. Follow the
+  [NVIDIA Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
+  and [llama.cpp CUDA instructions](https://github.com/ggml-org/llama.cpp/blob/b12248/docs/build.md#cuda).
+  Choose versions that support your GPU; the newest Toolkit is not necessarily
+  appropriate for older hardware.
+- **Vulkan:** use a GPU and driver supported by llama.cpp's Vulkan backend. Follow
+  the [llama.cpp Vulkan instructions](https://github.com/ggml-org/llama.cpp/blob/b12248/docs/build.md#vulkan)
+  for the SDK or system development packages. On Ubuntu these include
+  `libvulkan-dev`, `glslc` and `spirv-headers`. Install `vulkan-tools` for
+  `vulkaninfo` and check that it reports the intended GPU before compiling.
+  A software Vulkan device does not provide GPU acceleration.
+
+These are optional backend development steps. They do not require rebuilding
+Straggler. The installed app does not install drivers, SDKs or compilers.
+
+## Compile an external llama.cpp backend
+
+Install Git, CMake and a C/C++ build toolchain, plus the prerequisites for the
+chosen backend. The [upstream build guide](https://github.com/ggml-org/llama.cpp/blob/b12248/docs/build.md)
+is the reference for platform dependencies. The examples below retain the
+`b12248` backend used by Straggler 1.0.0, with separate directories for each backend.
+For the backend used by packages built from the current source, see
+[Building packages](packaging-and-releases.md#building-packages).
+Choose one example.
+
+For CUDA, after installing a compatible driver, Toolkit and compiler:
+
+```bash
+git clone --branch b12248 --depth 1 https://github.com/ggml-org/llama.cpp.git llama.cpp-cuda
+cmake -S llama.cpp-cuda -B llama.cpp-cuda/build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON
+cmake --build llama.cpp-cuda/build --config Release --target llama-server
+```
+
+For Vulkan, after installing its build dependencies and verifying `vulkaninfo`:
+
+```bash
+git clone --branch b12248 --depth 1 https://github.com/ggml-org/llama.cpp.git llama.cpp-vulkan
+cmake -S llama.cpp-vulkan -B llama.cpp-vulkan/build -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON
+cmake --build llama.cpp-vulkan/build --config Release --target llama-server
+```
+
+Keep the build directory and its libraries together. Do not copy only
+`llama-server` into another directory. You can inspect the resulting backend
+without a model by running, for the chosen build:
+
+```bash
+./llama.cpp-cuda/build/bin/llama-server --version
+./llama.cpp-cuda/build/bin/llama-server --list-devices
+```
+
+Replace `llama.cpp-cuda` with `llama.cpp-vulkan` for the Vulkan example. These
+commands inspect llama.cpp; start and stop chat servers from Straggler.
+
+Later llama.cpp releases can be selected as external builds. Follow the build
+instructions for that release and review its advertised capabilities; this
+example does not establish compatibility with every later version or model.
+
+## Select the backend in Straggler
+
+1. Stop the current server, then open **Settings → llama.cpp**.
+2. Select **Choose external build** and browse to `llama.cpp-cuda` or
+   `llama.cpp-vulkan`, then accept with **Use this folder**. Choose the root
+   folder containing `build/bin/llama-server`, rather than the executable itself.
+   A packaged external build containing `bin/llama-server` is also accepted.
+3. Review the backend details. In **Model settings**, choose from its advertised
+   devices and options, then select **Apply changes**.
+4. Return to chat and select **Launch server**. Read the server log if startup
+   fails or the expected device is unavailable.
+
+To use CPU inference with the selected backend, choose **CPU only** in Model
+settings and apply the change. To restore the package's original backend, stop
+the server and select **Use bundled version** in **Settings → llama.cpp**, confirm
+with **Use bundled version**, then review Model settings before restarting. The
+bundled Ubuntu backend is CPU-only.
+
+Choose the backend folder without saving until you select **Use this folder**.
+**Cancel** keeps the previous path. You can show hidden folders or enter a path
+in the browser. The folder must contain an executable `build/bin/llama-server`
+or `bin/llama-server`. When both are present, the source build takes precedence.
+
+## Check the backend version and release date
+
+Open **Settings → llama.cpp** to identify the selected backend. The included
+backend shows its version, build number, and release date from packaged metadata.
+Its updates arrive with the app.
+External version/build/commit come from `llama-server --version`, including its
+stderr output. Opening **Settings → llama.cpp** checks the public GitHub API for
+the corresponding upstream release. Its publication date is shown only when the
+release tag resolves to the commit reported by the binary, including abbreviated
+commit hashes and annotated tags. Build-number tags are checked first; stable
+semantic versions also check their version tag. This is the upstream release
+date, not the date a local binary was compiled.
+
+Release lookups run separately from configuration and server controls, with an
+eight-second deadline. Results are cached in memory for five minutes for each
+version/build/commit. The lookup sends only candidate upstream tags; no local
+paths, models or conversations are sent. It never downloads or changes a backend.
+Builds without a usable commit, missing releases and commit mismatches show why
+the date cannot be verified. Network errors and API rate limits show a **Retry
+lookup** action. Backend startup and chat remain available without this lookup.
+
+External builds can advertise different devices and options. Straggler discovers
+those capabilities rather than assuming that every build supports the same
+settings.

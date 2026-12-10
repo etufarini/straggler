@@ -10,10 +10,23 @@ pub enum IssueKind {
     Backend,
 }
 
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MemoryStop {
+    Limit,
+    #[serde(rename = "kernel-oom")]
+    ScopeOom,
+    Pressure,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct ServerIssue {
     pub kind: IssueKind,
     pub details: String,
+    #[cfg(target_os = "linux")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_stop: Option<MemoryStop>,
 }
 
 #[derive(Default)]
@@ -53,6 +66,27 @@ impl Diagnostics {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    pub fn memory_stop(&mut self, reason: MemoryStop) {
+        let details = match reason {
+            MemoryStop::Limit => {
+                "Linux recorded a local memory limit failure and an OOM kill in the server scope."
+            }
+            MemoryStop::ScopeOom => {
+                "systemd reported that the server scope was stopped under memory pressure."
+            }
+            MemoryStop::Pressure => {
+                "Straggler signaled llama.cpp to free memory under sustained system pressure."
+            }
+        };
+        self.issue = Some(ServerIssue {
+            kind: IssueKind::Memory,
+            details: details.into(),
+            memory_stop: Some(reason),
+        });
+        self.failed.cancel();
+    }
+
     pub fn request_succeeded(&mut self) {
         self.memory_error = None;
     }
@@ -72,6 +106,8 @@ impl Diagnostics {
                     IssueKind::Backend
                 },
                 details: detail.chars().take(16384).collect(),
+                #[cfg(target_os = "linux")]
+                memory_stop: None,
             });
         }
         self.failed.cancel();

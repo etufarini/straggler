@@ -1,0 +1,303 @@
+# Files and projects
+
+Choose how to give a model access to documents and files in Straggler. Attach
+files to keep copies in one chat, add project files to share them across chats,
+or link a folder to work with originals under explicit permissions.
+
+[Attach files](#add-documents-to-a-conversation) ·
+[Manage projects](#create-and-organize-projects) ·
+[Search files for context](#search-attachments-and-project-files) ·
+[Use linked-folder tools](#read-edit-and-run-code-in-a-linked-folder)
+
+## Add documents to a conversation
+
+Open the assistant panel beside chat and select **Add files** under **Attachments**,
+or drop files onto the native app window. If the panel is collapsed, use **Expand
+assistant panel** to open it. Straggler extracts text, labels it with the
+filename, and keeps attachments in insertion order. The available context
+determines whether text goes in full or as
+[searched passages](#search-attachments-and-project-files). Original source
+files remain untouched.
+
+Straggler stores a copy of each attachment and its extracted text. **Download**
+works even after the source file has moved. **Remove** deletes the stored copy and
+text; deleting a conversation removes its attachments too. A failed read remains
+visible for removal without becoming a saved attachment.
+
+Dragging files into the window highlights the composer with **Drop to attach**, as
+well as the existing right-panel dropzone. The composer remains visible when that
+panel is collapsed. **Attach · 2** shows the number of attached files in the chat;
+failed or still-reading uploads are not counted as attached. See [supported files and extraction limits](reference.md#supported-files-and-extraction-limits).
+
+## Create and organize projects
+
+Projects group conversations around shared instructions and documents. For
+example, a project can keep the same reference documents available to several
+chats without adding them to each conversation separately.
+
+1. Select **Projects → New** or **All projects → New project**.
+2. Give the project a name. Names are required, unique ignoring case and limited
+   to 80 characters; an optional description allows 200 characters.
+3. Open the project to add instructions and files, then start a chat there.
+
+Star a project to pin it in the sidebar. **All projects** supports search, sorting
+and **Active**/**Archived** tabs. Sidebar **New chat** always starts outside projects.
+
+### Shared instructions
+
+Straggler sends the project's instructions first, followed by either the applied
+Settings prompt (**Default**) or the chat's custom prompt (**This chat**). An
+empty custom prompt leaves only the shared instructions. With empty project
+instructions, the chat uses its own prompt or the Settings default.
+
+Open **System prompt** in a project chat to edit the chat's prompt, preview the
+**Effective system prompt**, or open **Project instructions** to edit the shared
+text. Moving a chat between projects switches the shared instructions and
+included files. Removing a chat from a project leaves it with its own prompt
+or the Settings default.
+
+### Shared files and context limits
+
+Add files from the project view. Turn off a file's **Include** switch to leave it
+stored without adding it to requests. While the files fit the allowance, Straggler sends them in full
+after the effective system prompt, in stable order. Above the allowance, it
+[searches the selected files](#search-attachments-and-project-files) and sends
+matching passages.
+
+The context window is the token budget shared by instructions, files, conversation
+and replies. A token is a unit of text counted by the backend. Adding documents
+uses part of this budget before the model can answer.
+
+| Indicator | What it measures and what happens at the limit |
+| --- | --- |
+| Chat context counter | Estimates the next prompt and shows room for a reply as soon as the model is ready, including before the first send. The assembled request is checked again before sending. |
+| Project meter | Shows the cost of the shared instructions, Settings prompt and included files for a new chat. It reserves 25% of the context for conversation and replies and warns at 75% of the remaining budget. Above 100%, Straggler searches files if the prompts fit, or blocks sending if they exceed the available space. Existing chats are checked with their own effective prompt. |
+
+The chat counter uses the running server's `n_ctx` or the capacity advertised by
+the selected cloud model. It counts the instructions, retained chat history and
+summary, included files, and the current draft. Where available, the local backend
+applies the chat template and counts the tokens. Approximate counts are marked with
+**≈**. Image tokens are estimated. Selected file excerpts and web search results
+can add tokens on send. Cloud estimates are calculated locally.
+
+The context ring turns amber at 75% or when little room remains for the planned
+reply. Open **Context** for the remaining space and the available actions.
+**Will summarize on send** appears when automatic compaction is enabled and the
+draft is eligible. A red ring and **Free up space** mean the draft needs an action
+before it can be sent. The line above the message box offers **Summarize and send**
+when available, or actions such as shortening the draft or reviewing files.
+
+The reply-space suggestion uses one eighth of the active context window, up to
+2,048 tokens. A shorter **Longest reply** setting reduces the target. The
+suggestion warns when an ordinary send may leave room for a shorter reply.
+After compaction on send, Straggler can use a shorter reply budget if the full
+target doesn’t fit. It reserves at least 128 tokens, or the reply target if that
+is smaller. With the local setting of `0` for prompt-only evaluation, no room for
+a reply is required.
+
+If capacity is unknown, the popover still shows the token count and sending
+remains possible. The backend can still reject the request. Straggler never
+silently truncates content. To make room, exclude or remove files, or apply a
+larger supported context and restart the server. A larger context may require more
+memory.
+
+### Change, archive or delete a project
+
+Changes to instructions or included files during generation apply to the next
+request. The current request keeps its original snapshot. Moving or removing the
+generating chat, or archiving or deleting its project, waits until the response
+finishes or stops. You can still manage other chats.
+
+Archived projects are read-only until restored. Moving or removing chats, removing
+project files, archiving and restoring offer a brief **Undo** action. Confirmed
+project deletion is permanent. The deletion dialog lets you choose whether to
+delete chats too; by default, chats remain outside the project with their own
+prompts restored.
+
+JSON conversation exports include the effective prompt. To keep an entire project
+and its files, use a [data backup](server-and-data.md#back-up-your-data).
+
+## Search attachments and project files
+
+Small text attachments stay in the context in full. If instructions, included
+project files, and chat attachments exceed the file allowance (75% of a known
+context window), Straggler switches to Search mode. It keeps the instructions
+whole, uses your message to search the files, and includes the highest-ranked
+passages that fit.
+
+Project files and chat attachments share the remaining space equally when both
+are present. Actual request token counts can reduce the number of passages
+further. If messages or instructions still exceed the context, Straggler reports
+an error.
+
+The **Attachments** panel marks text files **In context** or **Searched**.
+Responses show **Searched attachments** and cite passages as `[A1]`, `[A2]`, and
+so on. Project citations use `[P1]`, `[P2]`, and so on. Open a source to read the
+saved passage and, while the file remains attached, its full text.
+
+Straggler appends retrieved excerpts to the outgoing user message only. Saved
+messages and version 1 JSON exports retain the original text. Attachment indexes
+live in memory, and temporary-chat cleanup clears their cache. Sidebar chat
+search also checks extracted attachment text. Images follow the selected model's
+vision capabilities and are excluded from text search.
+
+## Read, edit and run code in a linked folder
+
+In a regular chat, use a model that supports tools and advertises at least
+65,536 tokens per request. For local models, this is the running llama.cpp
+slot context. For API models, Straggler uses the provider’s declared context.
+Open **Tools** in the message bar
+and select **Link folder…**. **Read files** enables listing, finding, searching
+and reading. The folder and its permissions are remembered for this chat.
+Turn off **Read files** to pause access, or select **Unlink folder** to forget
+the folder and discard pending changes. If the folder moved or its system
+permission expired, use **Change folder…** to link it again.
+
+With less than 64K context, or when the model's context is unknown, the folder
+stays linked and messages are sent without file tools or folder instructions.
+For local models, increase the active context in **Model settings**. For API
+models, refresh the provider's model list or choose a model with a larger
+declared context. You can also attach the file directly.
+A `q8_0` K/V cache is recommended for file-tool work.
+
+### Review and apply file changes
+
+**Edit files** starts off in a new chat. Choose **Ask first** to review changes
+before applying them. **Automatic** immediately applies editing and moving
+inside the linked folder and still asks before deleting. Set a policy for each
+action under **Edit permissions**. The heading shows **Custom** when the
+combination differs from both presets. Actions set to **Off** are hidden
+from the model. Changes to ordinary hidden files and directories always
+require approval. Save settings using the controls in **Tools**.
+
+When editing is enabled, Straggler asks the active model to identify the file
+writes explicitly requested in your latest message. Planning uses an additional
+request to the active model. After each confirmed write, Straggler sends an update
+when context allows. The update reports applied changes, proposals awaiting review
+and outstanding paths from the plan. If the answer ends early or reaches its token
+limit, Straggler can make one recovery attempt for remaining targets when there is
+room in context. Each tool call uses the selected edit permissions.
+
+If the model reaches its response token limit, you can still review proposals it
+already completed. Straggler lists outstanding paths and available errors in the
+chat. Expand **File activity** for available rejection and conflict details and
+to see which limit ended the tool work.
+
+To edit, send a request such as “Find `pippo` in `notes.txt` and replace it with
+`pluto`.” Say “every occurrence” for repeated text, or provide surrounding text
+to identify one occurrence. Each message allows one file change per path.
+Include all replacements for the same file in that message so the model can
+group them into one edit. The model can still read the file to verify an
+applied change. Edits that require approval must fit a 24 KiB preview, counting
+before-and-after text together. For large changes, review smaller parts
+across multiple messages. Select **Apply** or **Discard** before sending
+another message, which expires pending changes. **Apply all** follows the
+proposal order and stops at the first error. The preview
+includes folders Straggler will create. Move and rename never overwrite the
+destination. Deletion moves a file or empty folder to Straggler’s private
+recovery store on macOS and the system Trash on Linux. The item and its recovery
+location must be on the same filesystem. If an external edit prevents safe recovery during
+**Apply**, Straggler shows the sibling path that retains the displaced version.
+
+### Read file activity
+
+**File activity** in the assistant reply shows the current action and its
+relative path when available. Expand it to see the sequence of calls, the
+line ranges returned by reads, and each outcome. A proposed change appears as
+**Awaiting approval** when its preview is ready. Select **Review** to jump to
+that preview. After **Stop**, a write whose result has yet to be verified shows
+**Outcome unconfirmed** until the file change history confirms publication.
+The activity list stays in memory for the chat's most recent reply.
+
+### Review folder instructions
+
+When the root of the linked folder contains an `AGENTS.md`, **Use AGENTS.md**
+lets you review and approve its instructions. Straggler includes up to the
+first 8 KiB and asks for fresh approval if the file changes. These instructions
+cannot change app permissions and remain subject to Straggler’s rules.
+
+### Undo changes and recover deleted files
+
+Use **Undo** on an applied change, **Undo all** for one response, or
+**Restore files to before this message** to also undo later messages in reverse
+order. Straggler checks the affected paths before restoring them and reports
+conflicts caused by external changes. Undo history is stored with the chat and
+requires access to the same linked folder after restart. Straggler retains up
+to 16 MiB of recent file change history per chat. Deleting the chat removes
+its snapshots.
+
+On macOS, **Settings → File recovery** lists items independently of the chat.
+Choose **Restore** and select the original folder. Straggler keeps the item if
+the original location is occupied or the folder has changed. **Delete
+permanently** asks for confirmation for that item. The store holds up to 256
+items and 64 MiB of payloads. If it fills up, restore or clear items before
+deleting more. Older macOS deletions recorded in system Trash still use the
+original Undo behavior when macOS allows access.
+
+### Run a calculation on a linked file
+
+Turn on **Run code** to run small calculations
+or analyze one linked text file. For example, ask “Count the rows in `sales.csv`.”
+The selected model generates a WebAssembly text program (WAT).
+Expand the execution entry in the chat to see the program and its input file.
+This permission can be enabled independently of **Edit files**.
+Run code allows three attempts per reply, including invalid calls and failed
+runs. Other permitted file tools can continue after that limit.
+
+Each program runs in fresh memory with limits on source size, memory,
+computation and output. It has no imports, shell, direct filesystem access,
+network access or environment variables. Straggler can copy one linked file
+into the program's memory. Its output goes back to the model. To save a
+result, enable **Edit files** as well and review the proposed
+file in the chat. Use a browser to verify HTML rendering or JavaScript behavior.
+Program activity is kept in memory for the current response.
+
+### Find and read linked files
+
+File tools skip links, special files and protected paths such as `.git`, `.env`,
+credential folders and private keys. The standard SSH key names `id_rsa`,
+`id_dsa`, `id_ecdsa`, `id_ed25519`, `id_ecdsa_sk` and `id_ed25519_sk` are
+protected with or without the `.pub` suffix. Ordinary hidden files such as
+`.github/workflows/ci.yml` can be read. Reading supports text files up to 1 MiB,
+including detected legacy encodings and UTF-16 with a byte order mark. Editing
+and overwriting require UTF-8 text.
+
+PDF, Word (`.docx`) and Excel (`.xlsx`) sources up to 10 MiB can be read as
+extracted text. Scanned PDFs need OCR first. Converted text is read-only and
+its line numbers refer to the extraction. Extraction limits include 10 MiB of
+text, 64 MiB of expanded Office archive data and one million cells per Excel
+sheet. Straggler reuses extracted text for up to four recently read documents
+per turn, with a combined 16 MiB limit. It extracts the text again if the file
+changes. Listing and finding can locate these documents. Literal text search
+uses UTF-8 files.
+
+File results are bounded by the available context. Each read reports which
+lines it returned, whether any were shortened and where to continue. Reaching
+the end of a requested range may leave other parts of the file unread. If the
+response reaches the tool limit before the whole file is read, chat reports
+the coverage. Narrow the folder or query when listing or search results are
+truncated. Straggler accesses linked files on demand and manages its own copies
+of attachments.
+
+The model can find files using root-relative globs with `*`, `**` and `?`.
+Literal text search can include nearby lines. Listing, finding and searching skip
+common generated directories such as `node_modules` and `build`, and apply
+simple patterns from the root `.gitignore`. Lines with negation (`!`), character
+classes (`[...]`) or escapes are skipped. Skipped negations cannot re-include a
+file. Skipped exclusion patterns can leave files visible in discovery.
+Files excluded from discovery can still be read by exact path when they pass
+the file access rules.
+
+### Linked folder sharing and privacy
+
+Before sharing linked file contents with an API provider, Straggler shows a
+notice for that provider. Earlier replies can also contain excerpts from the
+folder. A different provider or service address requires separate approval.
+Web search is unavailable in chats that use linked files. JSON exports and
+imports retain the linked-file marker and the provider IDs associated with it.
+Folder links, approval, and undo snapshots stay in local app storage. Link a
+folder separately when using an imported chat or a branch.
+
+See the [macOS recovery design](macos-file-trash-design.md) for storage and
+durability details. The [manual benchmark](../desktop/tests/fixtures/file-tools-benchmark/README.md)
+uses synthetic files to exercise the tool controls.

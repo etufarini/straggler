@@ -114,7 +114,12 @@ export interface ServerStatus {
   logs: string[];
   error: string | null;
   runningSettings?: Settings | null;
-  issue: { kind: 'memory' | 'backend'; details: string } | null;
+  issue: {
+    kind: 'memory' | 'backend';
+    details: string;
+    memoryStop?: 'limit' | 'kernel-oom' | 'pressure';
+  } | null;
+  memoryProtection?: { limitMib: number | null; monitoring: boolean };
 }
 export type MessageStatus =
   'complete' | 'streaming' | 'stopped' | 'interrupted' | 'error' | 'length';

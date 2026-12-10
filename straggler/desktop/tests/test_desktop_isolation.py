@@ -21,6 +21,9 @@ with tempfile.TemporaryDirectory(prefix='straggler-desktop-isolation-') as tempo
         shutil.copytree(desktop/'src-tauri'/name, native/name)
     # Rust selects the host service at compile time; the opposite module is absent.
     (native/'src/platform'/f'{other_platform}.rs').unlink()
+    other_modules = native/'src/platform'/other_platform
+    if other_modules.is_dir():
+        shutil.rmtree(other_modules)
     (work/'packaging').mkdir()
     shutil.copyfile(desktop/'packaging/llama-runtime.json', work/'packaging/llama-runtime.json')
     home = work/'home'

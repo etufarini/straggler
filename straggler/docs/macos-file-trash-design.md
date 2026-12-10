@@ -1,5 +1,9 @@
 # Recover deleted linked files in Straggler on macOS
 
+This design record explains the macOS recovery decision, from the original
+proposal to the implemented store and its validation. For the user procedure,
+see [Undo changes and recover deleted files](files-and-projects.md#undo-changes-and-recover-deleted-files).
+
 ## Proposal
 
 Store deleted items in Straggler's private application data on macOS. Move and
@@ -15,12 +19,13 @@ attributes during a move. Do not request Full Disk Access.
 
 ## Evidence and options
 
-The current implementation records changes in a per-chat journal. Its `Trash`
-adapter uses `Folder::transfer_verified` to move from the verified parent without
-clobbering the destination and checks the moved item's version. The macOS adapter
-opens the system Trash directly. [Folder operations](../desktop/src-tauri/src/file_tools/folder.rs)
+Before the private store was added, Straggler recorded changes in a per-chat
+journal. Its `Trash` adapter used `Folder::transfer_verified` to move from the
+verified parent without clobbering the destination and checked the moved item's
+version. The macOS adapter opened the system Trash directly.
+[Folder operations](../desktop/src-tauri/src/file_tools/folder.rs)
 · [Trash adapter](../desktop/src-tauri/src/file_tools/trash.rs)
-· [File tool guide](guide.md#read-edit-and-run-code-in-a-linked-folder)
+· [File tool guide](files-and-projects.md#read-edit-and-run-code-in-a-linked-folder)
 
 The closed Foundation draft in PR #94 passes an absolute file URL to
 `trashItemAtURL`. The source check runs before Foundation acts on the URL. The

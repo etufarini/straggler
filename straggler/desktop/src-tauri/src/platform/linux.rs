@@ -1,3 +1,6 @@
+pub(crate) mod memory;
+pub use memory::available_memory;
+
 use crate::{workspace::Listener, Result};
 use std::{
     collections::BTreeSet,
@@ -37,20 +40,6 @@ pub fn bundled_server(executable: &Path) -> Option<PathBuf> {
     ]
     .into_iter()
     .find(|path| path.is_file())
-}
-
-pub fn available_memory() -> Option<u64> {
-    fs::read_to_string("/proc/meminfo")
-        .ok()?
-        .lines()
-        .find_map(|line| {
-            line.strip_prefix("MemAvailable:")?
-                .split_whitespace()
-                .next()?
-                .parse::<u64>()
-                .ok()
-                .map(|kib| kib / 1024)
-        })
 }
 
 pub fn identity(pid: u32) -> Option<Listener> {

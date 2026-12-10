@@ -1,0 +1,68 @@
+# Troubleshooting
+
+Find the steps to recover from a local server, storage, or setup problem. Start
+with the symptom shown in the app and use **Technical details** or the server
+log when a fallback or restart needs more context.
+
+## Resolve an occupied port
+
+1. Open **Settings → Model settings → Server** and inspect the available listener details.
+2. Prefer another available port if the existing program needs to keep running.
+   Enter the new port and select **Check again**.
+3. If you intend to stop the unrelated program, select **Close programs using it**
+   and review the confirmation. This requests normal shutdown with SIGTERM.
+4. If it remains after that attempt, **Force quit…** requires a separate
+   confirmation before sending SIGKILL.
+
+Straggler rechecks process identity before signaling and never elevates
+process-control permissions. A listener it cannot identify still blocks launch.
+
+## Recover from storage errors
+
+Saving errors appear beside the composer. Keep the window open, check free space
+and write permissions for the [data directory](reference.md#storage-locations), then select
+**Retry saving** to write the current conversation. New chats and conversation
+switching wait while text is unsaved; Settings, logs and server controls remain
+accessible.
+
+If history could not be loaded, fix the storage problem and select **Retry
+loading**. Failed response edits keep the editor open and preserve the previously
+saved response. Preference errors are reported separately; the layout remains
+usable for the current session.
+
+## Recover from a backend failure
+
+An explicit fatal backend failure sets **Needs restart**. Confirmed memory
+exhaustion shows **Not enough memory**. To recover:
+
+1. Read **Technical details** and the server log.
+2. Stop the server.
+3. Review context size, choose **Low memory** prompt processing, or select a
+   smaller supported model as appropriate to the error.
+4. Apply the settings and launch the server again.
+
+Straggler does not change settings automatically. A healthy HTTP endpoint does
+not clear a fatal failure; a new server run does. Generic compute errors are not
+labelled memory exhaustion without supporting evidence, and recoverable allocation
+warnings alone do not block chat.
+
+## Other common problems
+
+| Symptom | What to check |
+| --- | --- |
+| No GGUF models found | Select a readable models folder containing supported GGUF files, then refresh models. Subfolders are searched; an empty folder is valid but offers no model to load. |
+| Backend unavailable | In source development, select an existing external build. For a package missing its included backend, reinstall the package or choose an external build. |
+| Unsupported option or device | Read the server log and review explicit settings against the selected backend's advertised capabilities. Different builds may support different options. |
+| Reasoning unavailable | Check the running template's advertised capabilities. Separate reasoning is shown only if the server returns it. |
+| Context full | Exclude or remove files, or apply a larger supported context and restart. See [context limits](files-and-projects.md#shared-files-and-context-limits). Content is never dropped automatically to fit. |
+| Native services unavailable | Open the native app. A plain browser preview cannot access the desktop services or run local chat. |
+| Source build fails | Check Node/Rust versions, Tauri prerequisites, dependency downloads and free disk space. Follow [Local development](../desktop/README.md#setup-and-commands) for setup. |
+
+## Linux startup waits for memory headroom
+
+Free memory used by other applications or choose a model and settings that
+need less memory. Check the **Memory** panel for the kernel limit and pressure
+monitoring status. If the server stops under sustained pressure, any partial
+reply remains available under the usual chat rules. See
+[Linux memory protection](architecture.md#linux-memory-protection) for how
+the launch check, kernel limit, and pressure monitor interact.

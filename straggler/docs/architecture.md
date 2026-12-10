@@ -1,0 +1,113 @@
+# Architecture and runtime behavior
+
+This page explains how the desktop interface, Rust runtime, and llama.cpp backend
+work together. Use it when changing a component or investigating a behavior
+that crosses the frontend, native app, and backend.
+
+## Desktop layers and module ownership
+
+The visible repository root is limited to `README.md`, `AGENTS.md`, `LICENSE`
+and `straggler/`. Desktop code lives in `straggler/desktop/`, the development test
+runner in `straggler/tests/run.sh`, and documentation in `straggler/docs/`.
+Hidden repository and development configuration remains at the root where needed.
+
+```text
+React features → typed desktop service → Tauri commands → Rust configuration and storage
+                                                       → native OS services
+                                                       → supervised llama-server and HTTP/SSE
+```
+
+Rust owns configuration, profile compatibility, GGUF metadata discovery, ports,
+process identity, shutdown, chat streaming, history and project storage. Linux
+uses procfs/pidfd; macOS uses libproc. The app does not invoke shell/Python helpers
+or system inspection commands. Bundled resources are resolved relative to the
+native executable or resource directory, independently of the working directory.
+Keep Linux builds independent of macOS files and Homebrew.
+
+Model discovery reads bounded GGUF headers and pairs image projectors within
+each directory. Launch checks the selected files again. The native
+`LLAMA_ARG_SHARD` override governs both launch and the Engram control shown in
+Settings. A profile stores only the selected Engram path.
+
+Frontend modules separate app composition, features, shared controls and domain
+logic. All Tauri IPC passes through `src/services/desktop.ts`. Native defaults in
+`src-tauri/src/configuration/defaults.json` are also imported by development fixtures.
+`AssistantPresence` owns the lifecycle of the 2D orb and forwards document and
+native window visibility to `OrbRenderer`. Static SVG and CSS layers animate
+transforms and opacity, honor reduced motion, and settle after 14 seconds in the
+ready state. State and size changes received while hidden apply when visible.
+
+| Responsibility | Owning modules and flow |
+| --- | --- |
+| UI and edited state | `src/app/useWorkspace.ts` composes feature hooks; `src/domain/` owns pure rules. Edited settings, saved settings and active server settings remain separate. |
+| Native interface | `src/services/desktop.ts` owns IPC commands, channels, dialogs and development fixture dispatch; `src-tauri/src/main.rs` registers commands and delegates to the runtime. Fixture modules are excluded from production transport. |
+| Configuration and server | Rust `configuration/` validates and serializes profiles, environment controls and backend capabilities; `workspace.rs` coordinates settings; `server.rs` supervises loopback processes through `platform/`. |
+| Requests and persistence | `chat.rs`, `stream.rs` and `tokens.rs` handle requests, cancellation and SSE. `history.rs`, `projects.rs`, `temporary.rs` and frontend storage queues preserve save ordering, recovery and partial responses. |
+| Linked folder activity | `chat/file_tools.rs` emits display metadata from `file_tools/activity.rs` through the chat channel. The runtime derives previews from its review queue when generation settles. The final Tauri response carries an authoritative operation snapshot. `useFileTools.ts` keeps the latest reply's previews and timeline in memory. An interrupted write without a change ID can match its target in the native journal when no other operation already owns that entry. |
+| Optional remote services | Rust `cloud/`, `web_search/` and `huggingface/` own provider requests. `credentials.rs` owns native keychain access and shared password operations; each service retains its account names, validation and error messages. |
+| Development and distribution | `straggler/tests/run.sh` selects checks; `tests/` and `src-tauri/tests/` supply isolated fixtures. `packaging/` prepares the pinned backend and native packages; these utilities are not application runtime dependencies. |
+
+React and TipTap/ProseMirror own rendering and editing; the Markdown/math/highlighting
+packages own message presentation. Tauri supplies the native bridge. Rust delegates
+HTTP to reqwest, asynchronous work to Tokio, search indexing to Tantivy, document
+and image extraction to format libraries, and credentials to platform keychain stores.
+These dependencies have active callers; optional features, dynamic CSS classes,
+legacy readers and explicit diagnostics must not be removed solely because they
+are absent from a static application import graph.
+
+## Temporary backend lifecycle
+
+If a server is running, starting a temporary session restarts it with the
+advertised `--slots --cache-ram 0 --log-disable` options. Straggler refuses the
+mode with external builds that lack these capabilities. Temporary requests use
+`cache_prompt: false` and an explicitly discovered slot.
+
+On exit, Straggler attempts to erase that slot and stops the owned process,
+releasing its RAM. The process stop clears the cache even when the backend
+does not confirm slot erasure. The normal server restarts unless the app is
+closing. Straggler keeps raw private backend output and HTTP error bodies out
+of its logs. For the pinned backend, `cache_prompt: false` alone leaves the
+global RAM prompt cache active. Disabling cache RAM and ending the process
+clear that additional storage.
+
+## Conversation context and compaction
+
+The active local or cloud model summarizes older turns in bounded blocks. Recent
+exchanges usually have roughly 25% of known capacity reserved for them. With
+unknown capacity, the latest four messages are normally kept. If that reserve
+would keep every message after the current summary, **Summarize more messages**
+can include older turns while keeping the latest answered exchange and any
+messages after it in full. Each update includes the previous summary. Original
+messages, files and project instructions stay saved. Files retain their own
+context/search settings. Reasoning is not summarized. No web search or tools run during compaction.
+Local compaction turns off reasoning when the server supports the control. If a
+local request reaches a generation or context limit, Straggler can retry up to
+twice with a smaller block and, where space allows, a larger output budget. Only
+completed blocks contribute to the saved summary.
+
+See [Compact a long chat](chat.md#compact-a-long-chat) for the controls and
+behavior when a draft or summary reaches the available capacity.
+
+## Linux memory protection
+
+Straggler checks current memory headroom before launching the local server. On a
+system with a compatible systemd user manager and cgroups v2, it places the
+server in its own scope within the same systemd slice and verifies its memory
+and swap limits before loading the model. If the original unit has its own
+memory controls, the server stays in that unit and inherits them. Straggler
+checks the selected port again immediately before releasing the process to load
+the model. The memory ceiling leaves headroom for the desktop and applies for
+the lifetime of that server. A launch is deferred when the available memory
+falls below the amount needed to keep that headroom.
+
+The **Memory** panel shows the verified kernel limit and whether Straggler can
+monitor system pressure. Where a verified kernel limit is unavailable, the
+local server can still launch with pressure monitoring if the OS reports memory
+headroom. Under sustained system pressure, Straggler asks its own server to
+stop to free memory and keeps any partial reply under the usual chat rules.
+The app reports a scope limit failure when Linux confirms it with local memory
+events. A retained systemd OOM result also covers kills outside the scope's own
+limit, including actions by systemd-oomd.
+The remaining headroom is shared with other applications. A sudden surge in
+another process can exhaust it before Straggler can react. The limit covers
+memory charged to the cgroup, with separate accounting for dedicated GPU memory.

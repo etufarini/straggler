@@ -5,7 +5,6 @@ use super::{
 use crate::web_search::types::*;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use url::Url;
 
 const ENDPOINT: &str = "https://mcp.parallel.ai/mcp?tools=web_search";
 
@@ -59,20 +58,12 @@ fn results(mut result: Value, limit: usize) -> Result<Vec<SearchHit>, SearchErro
     let mut hits = Vec::new();
     let mut seen = HashSet::new();
     for item in items {
-        let Some(url) = item["url"]
-            .as_str()
-            .and_then(|url| Url::parse(url).ok())
-            .and_then(public_result_url)
-        else {
+        let Some(url) = public_result_url(item) else {
             continue;
         };
-        let title = item["title"]
-            .as_str()
-            .filter(|title| !title.trim().is_empty())
-            .unwrap_or_else(|| url.host_str().unwrap_or_default());
         let snippet = join_excerpts(&item["excerpts"]);
         let index = hits.len();
-        add_hit(&mut hits, &mut seen, Some(url.clone()), title, &snippet);
+        add_hit(&mut hits, &mut seen, item, url, &snippet);
         if let Some(hit) = hits.get_mut(index) {
             hit.published_at = item["publish_date"]
                 .as_str()

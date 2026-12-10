@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+use crate::{diagnostics::MemoryStop, platform::memory};
 use crate::{workspace::configuration_paths, Result, Runtime, Server, Status};
 use std::{
     collections::VecDeque,
@@ -42,25 +44,47 @@ impl Runtime {
         if self.native.is_closing() {
             return Err("Straggler is closing.".into());
         }
-        let mut child = self
-            .native
-            .store
-            .environment
-            .command(&executable)
-            .args(&arguments)
-            .process_group(0)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+        let run = Uuid::new_v4();
+        let command = || {
+            let mut command = self.native.store.environment.command(&executable);
+            command
+                .args(&arguments)
+                .process_group(0)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            command
+        };
+        #[cfg(target_os = "linux")]
+        let (mut child, memory_scope) = memory::spawn(
+            run,
+            settings
+                .port
+                .parse::<u16>()
+                .map_err(|error| error.to_string())?,
+            command,
+        )?;
+        #[cfg(not(target_os = "linux"))]
+        let mut child = command()
             .spawn()
             .map_err(|error| format!("Cannot start llama.cpp: {error}"))?;
-        let run = Uuid::new_v4();
+        #[cfg(target_os = "linux")]
+        let mut pressure = memory::Pressure::default();
+        #[cfg(target_os = "linux")]
+        let memory_protection = memory::Protection {
+            limit_mib: memory_scope.as_ref().and_then(memory::Scope::limit_mib),
+            monitoring: pressure.sample(Instant::now()).0,
+        };
         let stdout = child.stdout.take().ok_or("Server output is unavailable.")?;
         let stderr = child.stderr.take().ok_or("Server log is unavailable.")?;
         let url = format!("http://127.0.0.1:{}", settings.port);
         let resume_model = model.clone();
         *state = Server {
             child: Some(child),
+            #[cfg(target_os = "linux")]
+            memory_scope,
+            #[cfg(target_os = "linux")]
+            memory_protection: Some(memory_protection),
             settings: Some(settings),
             run,
             phase: "loading".into(),
@@ -72,6 +96,13 @@ impl Runtime {
             temporary,
             jinja: arguments.iter().any(|argument| argument == "--jinja"),
         };
+        #[cfg(target_os = "linux")]
+        if watch_memory(&self.server, run, pressure).is_err() {
+            state.memory_protection = Some(memory::Protection {
+                monitoring: false,
+                ..memory_protection
+            });
+        }
         drop(state);
         if let Some(chat) = self.temporary.lock().map_err(|e| e.to_string())?.as_mut() {
             chat.slot = None;
@@ -130,6 +161,8 @@ impl Runtime {
             error: state.error.clone(),
             running_settings: state.settings.clone(),
             issue: state.diagnostics.issue.clone(),
+            #[cfg(target_os = "linux")]
+            memory_protection: state.memory_protection,
         })
     }
 
@@ -155,22 +188,27 @@ impl Runtime {
             state.phase = "stopping".into();
             child
         };
-        // An unreaped owned child keeps this PID reserved. Its separate process
-        // group belongs to this supervised server alone.
-        let signal = unsafe { libc::kill(-(child.id() as i32), libc::SIGTERM) };
-        let signal_error = std::io::Error::last_os_error();
+        let signal = signal_child(&child);
         let deadline = Instant::now() + Duration::from_secs(5);
         let result = loop {
             match child.try_wait() {
                 Ok(Some(_)) => break Ok(()),
                 Err(e) => break Err(format!("Cannot inspect server shutdown: {e}")),
-                Ok(None) if signal != 0 => break Err(format!("Cannot stop the server: {signal_error}")),
-                Ok(None) if Instant::now() >= deadline => break Err("The server has not stopped after SIGTERM. It is still supervised; retry Stop server. No force signal was sent.".into()),
-                _ => thread::sleep(Duration::from_millis(50)),
+                Ok(None) => {
+                    if let Err(error) = &signal {
+                        break Err(format!("Cannot stop the server: {error}"));
+                    }
+                    if Instant::now() >= deadline {
+                        break Err("The server has not stopped after SIGTERM. It is still supervised; retry Stop server. No force signal was sent.".into());
+                    }
+                    thread::sleep(Duration::from_millis(50));
+                }
             }
         };
         let mut state = self.server.lock().map_err(|e| e.to_string())?;
         if result.is_ok() {
+            #[cfg(target_os = "linux")]
+            clear_memory_protection(&mut state);
             state.phase = "stopped".into();
             state.settings = None;
             state.url = None;
@@ -182,9 +220,124 @@ impl Runtime {
     }
 }
 
+fn signal_child(child: &std::process::Child) -> std::io::Result<()> {
+    // An unreaped owned child keeps this PID reserved. Its separate process
+    // group belongs to this supervised server alone.
+    if unsafe { libc::kill(-(child.id() as i32), libc::SIGTERM) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn clear_memory_protection(state: &mut Server) {
+    state.memory_scope = None;
+    state.memory_protection = None;
+}
+
+#[cfg(target_os = "linux")]
+fn watch_memory(
+    server: &Arc<Mutex<Server>>,
+    run: Uuid,
+    mut pressure: memory::Pressure,
+) -> std::io::Result<()> {
+    let owner = Arc::downgrade(server);
+    thread::Builder::new().spawn(move || {
+        let mut signaled = false;
+        let stopped_scope = loop {
+            let (monitoring, stop) = pressure.sample(Instant::now());
+            {
+                let Some(server) = owner.upgrade() else {
+                    return;
+                };
+                let Ok(mut state) = server.lock() else { return };
+                if !memory_tick(&mut state, run, monitoring, stop, &mut signaled) {
+                    if state.run != run {
+                        return;
+                    }
+                    let scope = state.memory_scope.take();
+                    if state.phase != "error" || memory_limit_recorded(&state) {
+                        return;
+                    }
+                    break scope;
+                }
+            }
+            thread::sleep(memory::SAMPLE_INTERVAL);
+        };
+        // Query systemd away from the server lock. A new run can already be
+        // starting while the previous scope publishes its final result.
+        if stopped_scope.is_none_or(|scope| scope.ended_with_oom() != Some(true)) {
+            return;
+        }
+        let Some(server) = owner.upgrade() else {
+            return;
+        };
+        let Ok(mut state) = server.lock() else { return };
+        if state.run == run && !memory_limit_recorded(&state) {
+            state.diagnostics.memory_stop(MemoryStop::ScopeOom);
+        }
+    })?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn memory_limit_recorded(state: &Server) -> bool {
+    state
+        .diagnostics
+        .issue
+        .as_ref()
+        .is_some_and(|issue| matches!(issue.memory_stop, Some(MemoryStop::Limit)))
+}
+
+#[cfg(target_os = "linux")]
+fn memory_tick(
+    state: &mut Server,
+    run: Uuid,
+    monitoring: bool,
+    stop: bool,
+    signaled: &mut bool,
+) -> bool {
+    if state.run != run {
+        return false;
+    }
+    if state.phase == "stopping" {
+        return true;
+    }
+    if refresh_child(state).is_err() {
+        return true;
+    }
+    let Some(child) = state.child.as_ref() else {
+        return false;
+    };
+    state.memory_protection = Some(memory::Protection {
+        limit_mib: state
+            .memory_scope
+            .as_ref()
+            .and_then(memory::Scope::limit_mib),
+        monitoring,
+    });
+    if stop && !*signaled && signal_child(child).is_ok() {
+        state.diagnostics.memory_stop(MemoryStop::Pressure);
+        *signaled = true;
+    }
+    true
+}
+
 fn refresh_child(state: &mut Server) -> Result<()> {
     if let Some(child) = &mut state.child {
         if let Some(exit) = child.try_wait().map_err(|e| e.to_string())? {
+            #[cfg(target_os = "linux")]
+            {
+                if !exit.success()
+                    && state
+                        .memory_scope
+                        .as_mut()
+                        .is_some_and(memory::Scope::reached_oom_limit)
+                {
+                    state.diagnostics.memory_stop(MemoryStop::Limit);
+                }
+                state.memory_protection = None;
+            }
             state.child = None;
             state.settings = None;
             state.url = None;
@@ -227,4 +380,57 @@ fn read_log(server: Arc<Mutex<Server>>, run: Uuid, pipe: impl std::io::Read + Se
             state.logs.push_back(line);
         }
     });
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::{os::unix::process::ExitStatusExt, process::Command};
+
+    #[test]
+    fn memory_pressure_only_stops_the_matching_run_and_notifies_its_stream() {
+        let run = Uuid::new_v4();
+        let child = Command::new("sleep")
+            .arg("30")
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let mut state = Server {
+            child: Some(child),
+            memory_scope: None,
+            memory_protection: None,
+            settings: None,
+            run,
+            phase: "ready".into(),
+            model: None,
+            url: None,
+            logs: VecDeque::new(),
+            error: None,
+            diagnostics: crate::diagnostics::Diagnostics::default(),
+            temporary: false,
+            jinja: false,
+        };
+        let mut signaled = false;
+        assert!(!memory_tick(
+            &mut state,
+            Uuid::new_v4(),
+            true,
+            true,
+            &mut signaled
+        ));
+        assert!(!state.diagnostics.failed.is_cancelled());
+        assert!(memory_tick(&mut state, run, true, false, &mut signaled));
+        assert!(!signaled);
+        assert!(memory_tick(&mut state, run, true, true, &mut signaled));
+        assert!(signaled);
+        assert!(state.diagnostics.failed.is_cancelled());
+        assert!(matches!(
+            state.diagnostics.issue.unwrap().memory_stop,
+            Some(MemoryStop::Pressure)
+        ));
+        assert_eq!(
+            state.child.unwrap().wait().unwrap().signal(),
+            Some(libc::SIGTERM)
+        );
+    }
 }

@@ -1,0 +1,126 @@
+# Packaging and releases
+
+Prepare native packages with the validated llama.cpp build and check a release
+candidate before publication. For published packages and user installation, see
+[Download](../../README.md#download).
+
+## Building packages
+
+Run the commands below from `straggler/desktop`, after `npm ci` and the host
+platform setup. Build on the matching target operating system and architecture.
+Plain `npm run bundle` builds the Tauri app without preparing the pinned backend;
+use the packaging tools to produce a package containing that backend.
+
+Use llama.cpp's semantic releases as candidates when a new model or a relevant
+fix warrants a backend update. Use a later numbered build when it contains a
+needed fix ahead of the next semantic release. Verify the `llama-server` flags and
+HTTP contracts that Straggler uses on each update, and ship the validated pin with
+the next Straggler package.
+
+`packaging/llama-runtime.json` pins the precompiled `b12977` build from the same
+commit as [llama.cpp v1.1.1](https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.1),
+which adds Qwen4-35B-A3B support. The manifest records the exact source commit,
+each archive's SHA-256 digest, the version reported by `llama-server --version`, the
+build number and the GitHub `published_at` of the pinned `bNNNN` release. To refresh
+metadata while deliberately updating a pin, run
+`python3 packaging/backend.py --refresh-release-metadata --version VERSION`
+from the desktop directory with the selected version in place of `VERSION`.
+Review the changed JSON. Preparation verifies
+archives, copies only required executables/libraries, and includes both licenses
+and provenance. It rejects unsafe archive paths and unknown external dependencies.
+A failed preparation preserves the previous result. `prepare` and `bundle` accept
+`--archive /path/to/archive.tar.gz` for an existing official archive, still verified
+against the pinned digest. Without `--archive`, preparation downloads the pinned
+upstream archive. Model weights are never bundled or downloaded by these commands.
+
+### macOS
+
+Build on the matching Mac architecture with Xcode command line tools.
+
+```bash
+python3 packaging/macos.py bundle --target aarch64-apple-darwin
+```
+
+The packager also accepts `x86_64-apple-darwin` on Intel. The default creates the
+GUI and a DMG with an Applications shortcut. Output is under
+`packaging/generated/build/<target>/release/bundle/macos/`. Libraries, helper and
+app are signed and checked; the DMG copies the signed app without rebuilding it.
+The default ad hoc signature is suitable for local checks and is the signature
+used by the published 1.0.0 package. For Developer ID distribution, use
+`--signing-identity "Developer ID Application: YOUR IDENTITY"`, then notarize and
+staple the candidate using Apple's tooling before publishing. The packager does
+not notarize, upload or publish. See
+[Tauri signing guidance](https://v2.tauri.app/distribute/sign/macos/).
+
+#### Run macOS package diagnostics
+
+`prepare` verifies and stages the backend without compiling. To stage only the
+backend, replace `bundle` with `prepare` in the platform's command. With `bundle`,
+`--probe` builds a separate sandbox diagnostic under `generated/build-probe/`,
+with no chat window. It checks backend version/help and writes an isolated report.
+Its `--select-model` runtime option performs an optional CPU loading check through
+the native picker; no model is downloaded. Loading diagnostics are separate from
+normal development and do not establish inference performance. Sandboxed variants
+are development diagnostics, separate from the published desktop packages.
+
+The package workflow also builds the Store GUI with `--app-store`,
+`--store-check`, and `--debug` on the matching runner. The Store variant
+supports persistent model-folder permissions. The automated test exercises
+the signed GUI, bundled backend discovery, isolated storage, and attachment
+persistence through `tests/package-smoke.mjs` without model weights. A check
+of live picker grants requires a signed build and manual interaction. See the
+[workflow](../../.github/workflows/backend-packaging.yml) for the commands and
+evidence.
+
+> TODO: Record the Store distribution status once it is confirmed.
+
+### Ubuntu
+
+Build on Ubuntu 24.04+ with the matching architecture, Tauri prerequisites,
+`patchelf` and `dpkg-deb`:
+
+```bash
+python3 packaging/ubuntu.py bundle --target x86_64-unknown-linux-gnu
+```
+
+The packager also accepts `aarch64-unknown-linux-gnu` on ARM64. Packages are under
+`packaging/generated/build-ubuntu/<target>/release/bundle/deb/`. From that
+directory, substitute the name of the built DEB in
+`sudo apt install ./<package>.deb` and open Straggler from the application menu.
+The native executable is `/usr/bin/straggler-desktop`; private backend files live
+under `/usr/lib/straggler/backend/`, and licenses/provenance under
+`/usr/share/doc/straggler/`. There is no public launcher command or direct-model CLI.
+
+The packager patches backend library lookup to `$ORIGIN`, extracts the actual
+DEB into temporary storage, compares its backend/resources, verifies dynamic
+loaders and checks the GUI's embedded assets and backend version/help. No model
+is loaded. Runtime dependencies include glibc 2.39+, WebKitGTK 4.1, GTK 3,
+libstdc++, OpenMP and OpenSSL 3; older distributions are not claimed compatible.
+
+## Release candidates and approval
+
+The optional packaging workflow builds macOS GUI packages and sandbox
+diagnostics, exercises a signed sandboxed Store GUI, and builds Ubuntu DEBs.
+It uses native ARM64 and x64 runners and retains packages and test evidence as
+Actions artifacts. To trigger it, replace `YOUR_BRANCH` with the branch name.
+
+```bash
+gh workflow run backend-packaging.yml --ref YOUR_BRANCH
+```
+
+Normal push checks do not download the backend. Candidate artifacts are for
+review; building one or merging `main` does not publish a release. Before release,
+verify installation and replacement, native dialogs, permissions, dependency
+notices and signing/notarization on each supported platform. No GPU workload or
+hardware inventory is a release gate.
+
+Use semantic versions. The exact version, full candidate SHA and release notes
+require explicit approval before tagging or publishing. Record the source commit,
+successful check and packaging runs, backend pin, published targets, signing status
+and unverified boundaries in the release notes. Keep `SHA256SUMS` beside the
+versioned packages. Never replace a published binary with different bytes under
+the same filename, move a published tag or delete a remote branch without approval.
+Keep successful and failed check runs under normal GitHub retention.
+
+See the [changelog](CHANGELOG.md) for release history and
+[Mir.cpp compatibility](reference.md#earlier-mircpp-installations) for existing data.
