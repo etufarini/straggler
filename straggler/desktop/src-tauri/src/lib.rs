@@ -56,10 +56,17 @@ pub struct Status {
     pub error: Option<String>,
     pub running_settings: Option<Settings>,
     pub issue: Option<diagnostics::ServerIssue>,
+    #[cfg(target_os = "linux")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) memory_protection: Option<platform::memory::Protection>,
 }
 
 struct Server {
     child: Option<Child>,
+    #[cfg(target_os = "linux")]
+    memory_scope: Option<platform::memory::Scope>,
+    #[cfg(target_os = "linux")]
+    memory_protection: Option<platform::memory::Protection>,
     settings: Option<Settings>,
     run: Uuid,
     phase: String,
@@ -212,6 +219,10 @@ impl Runtime {
             temporary: Mutex::new(None),
             server: Arc::new(Mutex::new(Server {
                 child: None,
+                #[cfg(target_os = "linux")]
+                memory_scope: None,
+                #[cfg(target_os = "linux")]
+                memory_protection: None,
                 settings: None,
                 run: Uuid::new_v4(),
                 phase: "stopped".into(),

@@ -1270,6 +1270,24 @@ loading**. Failed response edits keep the editor open and preserve the previousl
 saved response. Preference errors are reported separately; the layout remains
 usable for the current session.
 
+### Linux memory protection
+
+Straggler checks current memory headroom before launching the local server. On a
+system with a compatible systemd user manager and cgroups v2, it places the
+server in its own scope and verifies its memory and swap limits before loading
+the model. The memory ceiling leaves headroom for the desktop and applies for
+the lifetime of that server. A launch is deferred when the available memory
+falls below the amount needed to keep that headroom.
+
+The **Memory** panel shows the verified kernel limit and whether Straggler can
+monitor system pressure. Where a verified kernel limit is unavailable, the
+local server can still launch with pressure monitoring if the OS reports memory
+headroom. Under sustained system pressure, Straggler asks its own server to
+stop to free memory and keeps any partial reply under the usual chat rules.
+The remaining headroom is shared with other applications. A sudden surge in
+another process can exhaust it before Straggler can react. The limit covers
+memory charged to the cgroup, with separate accounting for dedicated GPU memory.
+
 ### Recover from a backend failure
 
 An explicit fatal backend failure sets **Needs restart**. Confirmed memory

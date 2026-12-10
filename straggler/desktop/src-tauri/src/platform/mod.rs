@@ -2,6 +2,8 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::memory;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(all(target_os = "linux", feature = "desktop"))]

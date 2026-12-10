@@ -40,3 +40,23 @@ test('model settings show the active window separately from a pending context ch
   ).toBeVisible();
   await expect(active).toBeVisible();
 });
+
+test('Linux memory protection shows the enforced limit and system monitoring', async ({ page }) => {
+  await page.goto('/?scenario=linux-memory-protection');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  await page.locator('.local-badge').click();
+  const memory = page.getByRole('region', { name: 'Memory', exact: true });
+  await expect(memory).toContainText('Kernel limit: 3,072 MiB');
+  await expect(memory).toContainText('System pressure monitored');
+});
+
+test('a confirmed Linux limit failure offers settings for recovery', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('straggler-fixture-linux-memory-oom', 'true'),
+  );
+  await page.goto('/?scenario=linux-memory-protection');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  await expect(page.getByText('Server reached its memory limit', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Review settings', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Context size', exact: true })).toBeFocused();
+});

@@ -17,12 +17,27 @@ export default function ServerFeedback({ controller }: { controller: WorkspaceCo
     title = memory ? 'Not enough memory' : 'The inference backend cannot continue';
     description = 'Stop the server and review its settings before restarting.';
   }
+  if (server.issue?.memoryStop === 'limit') {
+    title = 'Server reached its memory limit';
+    description = 'Review context size and prompt processing before starting again.';
+  } else if (server.issue?.memoryStop === 'pressure') {
+    title = stopped ? 'Server stopped to free system memory' : 'System memory is low';
+    description = stopped
+      ? 'Free some memory or use a smaller model before starting again.'
+      : 'Straggler asked the server to stop. If it is still running, use Stop server.';
+  }
   return (
     <div className="workspace-feedback">
       <Feedback
         title={title}
         severity={stopped && server.issue ? 'warning' : 'error'}
-        details={server.issue ? undefined : server.error || undefined}
+        details={
+          server.issue?.memoryStop
+            ? server.issue.details
+            : server.issue
+              ? undefined
+              : server.error || undefined
+        }
         actions={
           <>
             {active ? (

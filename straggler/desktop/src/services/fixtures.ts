@@ -76,6 +76,7 @@ export const scenarios = [
   'interrupted',
   'oom',
   'oom-startup',
+  'linux-memory-protection',
   'oom-and-save-error',
   'backend-error',
   'history-error',
@@ -163,7 +164,13 @@ export function createFixture(scenario: Scenario) {
   );
 
   const cloud = createCloudFixture(scenario, () => {
-    status = { ...status, phase: 'stopped', url: null, runningSettings: undefined };
+    status = {
+      ...status,
+      phase: 'stopped',
+      url: null,
+      runningSettings: undefined,
+      memoryProtection: undefined,
+    };
   });
 
   if (scenario === 'cloud-error')
@@ -671,6 +678,23 @@ export function createFixture(scenario: Scenario) {
           runningSettings: structuredClone(settings),
         };
         if (scenario === 'oom-startup' && !memoryFailureSeen) failMemory();
+        if (scenario === 'linux-memory-protection') {
+          if (localStorage.getItem('straggler-fixture-linux-memory-oom')) {
+            status = {
+              ...status,
+              phase: 'error',
+              url: null,
+              runningSettings: undefined,
+              issue: {
+                kind: 'memory',
+                memoryStop: 'limit',
+                details: 'The Linux kernel stopped llama.cpp after it reached its memory limit.',
+              },
+            };
+          } else {
+            status.memoryProtection = { limitMib: 3072, monitoring: true };
+          }
+        }
         return;
       case 'stop_server':
         status = { ...status, phase: 'stopped', url: null, runningSettings: undefined };

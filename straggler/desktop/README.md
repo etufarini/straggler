@@ -110,6 +110,17 @@ report in `test-results/browser/`. Automatic retries are disabled. The Linux
 browser job uses two workers and the macOS platform suite uses one. Set
 `STRAGGLER_TEST_WORKERS=1` or `2` to choose either locally.
 
+The Linux runtime suite exercises the launch gate and pressure policy without a
+systemd user manager. On a Linux host with cgroups v2 and a systemd user manager
+with PIDFD support, the following optional test verifies the kernel's actual
+limit and systemd's retained OOM result using a disposable 48 MiB scope:
+
+```bash
+cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
+  --no-default-features --lib real_scope_caps_memory_before_exec_and_reports_oom \
+  -- --ignored
+```
+
 Keep shared behavior at its cheapest effective level. Composer/top-bar checks use
 representative layouts and measured density boundaries instead of multiplying
 viewport, feature and chat-state combinations. Functional accessibility, contrast,
