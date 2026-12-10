@@ -12,10 +12,11 @@ NATIVE = DESKTOP + "src-tauri/"
 E2E = DESKTOP + "tests/e2e/"
 LINUX = "ubuntu-24.04"
 MACOS = "macos-15"
-FULL = {"frontend", "browser", "linux-runtime", "linux-native",
-        "macos-runtime", "macos-native", "macos-browser"}
-SHARED_NATIVE = FULL - {"browser"}
+NATIVE_GUI = {"linux-native", "macos-native"}
+NATIVE_AND_RUNTIME = NATIVE_GUI | {"linux-runtime", "macos-runtime"}
 PLATFORM_BROWSER = {"linux-platform", "macos-browser"}
+SHARED_NATIVE = NATIVE_AND_RUNTIME | PLATFORM_BROWSER | {"frontend"}
+FULL = SHARED_NATIVE | {"browser"}
 
 
 def git(*args):
@@ -46,10 +47,12 @@ def has_platform_test(revision, path):
 
 
 def checks_for(path):
-    if path in ("README.md", DESKTOP + "README.md") or (
+    if path in ("README.md", "AGENTS.md", DESKTOP + "README.md") or (
         path.startswith("straggler/docs/") and path.endswith(".md")
-    ) or path.startswith("straggler/docs/screenshots/"):
+    ) or path.startswith(("straggler/docs/screenshots/", DESKTOP + "tests/fixtures/file-tools-benchmark/")):
         return set()
+    if path == ".github/workflows/check.yml" or path.startswith("straggler/tests/"):
+        return FULL
     if path.startswith(NATIVE):
         relative = path.removeprefix(NATIVE)
         if relative == "src/platform/linux.rs" or relative.startswith("src/platform/linux/"):
@@ -61,27 +64,34 @@ def checks_for(path):
         # These runtime tests and modules do not exercise a native window.
         if relative.startswith("tests/") and relative.endswith(".rs"):
             return {"linux-runtime", "macos-runtime"}
-        if relative in ("src/generation.rs", "src/web_search/rate_limit.rs"):
+        if relative == "src/web_search/rate_limit.rs":
+            return {"linux-runtime"}
+        if relative == "src/generation.rs":
             return {"linux-runtime", "frontend"}
         return SHARED_NATIVE
     if path == DESKTOP + "playwright.config.ts" or path.startswith(E2E):
         return {"frontend", "browser", "macos-browser"}
     if path.startswith(DESKTOP):
         relative = path.removeprefix(DESKTOP)
+        if relative in ("tests/native-smoke.mjs", "tests/native-cloud.mjs", "tests/test_desktop_isolation.py"):
+            return NATIVE_GUI
+        if relative in ("tests/fixtures/server.py", "tests/fixtures/huggingface.py"):
+            return NATIVE_AND_RUNTIME
         if re.fullmatch(r"tests/[^/]+\.test\.ts", relative):
             return {"frontend"}
         if relative.startswith("src/"):
             if relative in ("src/main.tsx", "src/domain/types.ts", "src/domain/storageQueue.ts") or (
                 relative.startswith(("src/app/", "src/services/"))
             ):
-                return SHARED_NATIVE | PLATFORM_BROWSER
-            if relative.endswith((".ts", ".tsx")):
+                return SHARED_NATIVE
+            if relative.endswith((".ts", ".tsx", ".js")):
                 # Renderer logic can affect focus, keyboard navigation or IME.
                 return {"frontend"} | PLATFORM_BROWSER
             if relative.endswith((".css", ".svg", ".png", ".webp")):
                 return {"frontend"}
-    # Workflow, dependency, packaging, native fixture and unrecognized paths.
-    return FULL
+    # Keep both platforms for unclassified changes. The full browser suite is
+    # reserved for changes to verification or shared Playwright inputs.
+    return SHARED_NATIVE
 
 
 def scope_for(base, head):
@@ -89,7 +99,7 @@ def scope_for(base, head):
     specs = set()
     for status, path in changed_paths(base, head):
         if status not in ("A", "M", "D"):
-            checks.update(FULL)
+            checks.update(SHARED_NATIVE | checks_for(path))
             continue
         spec = re.fullmatch(re.escape(E2E) + r"([a-zA-Z0-9_-]+)\.spec\.ts", path)
         if spec:

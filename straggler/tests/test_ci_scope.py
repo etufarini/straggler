@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
         "frontend": "full", "extra_grep": "", "desktop": [mac_browser],
     }
     assert with_paths(native + "src/web_search/rate_limit.rs") == {
-        "frontend": "smoke", "extra_grep": "", "desktop": [{**linux, "native": False}],
+        "frontend": "none", "extra_grep": "", "desktop": [{**linux, "native": False}],
     }
     assert with_paths(native + "src/platform/linux/memory.rs", "README.md") == {
         "frontend": "none", "extra_grep": "", "desktop": [linux],
@@ -83,12 +83,21 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
     assert with_paths(native + "src/platform/macos.rs") == {
         "frontend": "none", "extra_grep": "", "desktop": [{**macos, "browser": False}],
     }
-    assert with_paths(desktop + "src/services/desktop.ts") == {
+    shared = {
         "frontend": "smoke", "extra_grep": "@platform", "desktop": [linux, macos],
     }
+    assert with_paths(desktop + "src/services/desktop.ts") == shared
+    assert with_paths(desktop + "package-lock.json") == shared
+    assert with_paths("unknown\npath|@smoke") == shared
+    assert with_paths(desktop + "tests/fixtures/server.py") == {
+        "frontend": "none", "extra_grep": "", "desktop": [linux, {**macos, "browser": False}],
+    }
+    assert with_paths(desktop + "tests/native-smoke.mjs") == {
+        "frontend": "none", "extra_grep": "",
+        "desktop": [{**linux, "runtime": False}, {**macos, "runtime": False, "browser": False}],
+    }
     full = {"frontend": "full", "extra_grep": "", "desktop": [linux, macos]}
-    assert with_paths(desktop + "package-lock.json") == full
-    assert with_paths("unknown\npath|@smoke") == full
+    assert with_paths(".github/workflows/check.yml") == full
     assert select("--suite", "all") == full
     assert select("--suite", "native-linux")["desktop"] == [linux]
     assert select("--suite", "native-macos")["desktop"] == [macos]

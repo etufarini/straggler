@@ -158,8 +158,9 @@ tracked screenshots. It selects further suites from the diff with the PR base.
 | Shared Playwright setup | Frontend, full Linux WebKit and macOS platform cases |
 | Isolated Rust logic or Rust tests | Runtime on Linux. Rust test changes also run the macOS runtime suite |
 | Linux-only or macOS-only native modules | Runtime and native checks on the affected platform |
-| Shared native and IPC paths | Frontend and smoke, runtime and native on both platforms, and macOS platform cases |
-| Workflow, dependencies, packaging or unclassified paths | Full checks on both platforms |
+| Native fixtures | Both native platforms. Backend fixtures used by Rust tests also run the runtime suites |
+| Shared native and IPC paths, dependencies, packaging or unclassified paths | Frontend and smoke, runtime and native on both platforms, and platform browser cases |
+| CI workflow and runner changes | Full checks on both platforms |
 
 Preview the scope of committed changes from the repository root with
 `python3 -I straggler/tests/ci_scope.py --base origin/main`. Run the listed
