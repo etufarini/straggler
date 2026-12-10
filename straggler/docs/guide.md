@@ -1189,8 +1189,12 @@ when a fallback succeeds. Numbered citations resolve to sources in the message. 
 response's sources also appear in the right panel. Links open in the default
 browser. Saved chats contain normalized sources and search activity.
 
-For Tavily, **Refresh usage** retrieves monthly usage. Straggler also refreshes
-usage after saving a key and after Tavily searches, subject to rate limits.
+Tavily Search and Extract share a local request limit and pause together if
+Tavily rate limits them or reports that credits are exhausted. Cached results
+remain available during the pause. **Refresh usage** has a separate limit and
+keeps the previous total if Tavily declines the request. Key verification also
+retrieves usage. Straggler counts reported credits locally and attempts an
+automatic refresh at most once every two minutes after turns that used credits.
 
 ### llama.cpp
 

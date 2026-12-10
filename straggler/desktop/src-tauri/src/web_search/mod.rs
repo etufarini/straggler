@@ -19,9 +19,11 @@ pub mod registry;
 pub mod tools;
 
 use crate::{huggingface::credentials::TokenStore, preferences::UiPreferences, Result};
+use budget::RequestGroup;
 use provider::SearchProvider;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use types::*;
 
 #[derive(Clone, Debug, Serialize)]
@@ -70,13 +72,6 @@ impl WebSearchService {
     }
     pub fn clear_cache(&self) -> Result<()> {
         self.budget.lock().map_err(|e| e.to_string())?.clear_cache();
-        Ok(())
-    }
-    pub fn charge(&self, provider: &ProviderId, units: u32) -> Result<()> {
-        self.budget
-            .lock()
-            .map_err(|e| e.to_string())?
-            .charge(provider, units);
         Ok(())
     }
     pub async fn configured_provider(&self, id: &ProviderId) -> Result<Arc<dyn SearchProvider>> {
@@ -162,7 +157,7 @@ impl WebSearchService {
         };
         if refresh && saved {
             match self.configured_provider(&tavily).await {
-                Ok(provider) => match self.refresh_quota(provider.as_ref(), &tavily).await {
+                Ok(provider) => match self.refresh_quota(provider.as_ref(), &tavily, false).await {
                     Ok(quota) => status.quota = quota,
                     Err(error) => status.error_kind = Some(error.kind().into()),
                 },
@@ -178,40 +173,56 @@ impl WebSearchService {
     ) -> Result<SearchStatus> {
         let id = &registry::tavily_provider();
         let _operation = self.operation.lock().await;
-        if let Some(key) = &key {
+        let quota = if let Some(key) = &key {
             if key.is_empty() || key.len() > 4096 || key.chars().any(char::is_whitespace) {
                 return Err("Enter a valid web search API key.".into());
             }
-            if !self
-                .budget
-                .lock()
-                .map_err(|e| e.to_string())?
-                .allow_quota_read(id)
-            {
-                return Err("rate_limited".into());
-            }
-            self.provider_override
+            let provider = self
+                .provider_override
                 .clone()
                 .map(Ok)
-                .unwrap_or_else(|| registry::create(id, Some(key.clone())))?
-                .verify()
-                .await
-                .map_err(|error| {
-                    if let SearchError::RateLimited { retry_after_s } = &error {
-                        if let Ok(mut budget) = self.budget.lock() {
-                            budget.rate_limited(id.clone(), *retry_after_s);
-                        }
-                    }
-                    error.kind().to_owned()
-                })?;
-        }
+                .unwrap_or_else(|| registry::create(id, Some(key.clone())))?;
+            self.budget
+                .lock()
+                .map_err(|e| e.to_string())?
+                .reserve_usage_read(id, false)
+                .map_err(|error| error.kind().to_owned())?;
+            let verification = if provider.capabilities().quota {
+                provider.quota().await
+            } else {
+                provider.verify().await.map(|()| None)
+            };
+            if let Err(error) = &verification {
+                self.record_error(id, RequestGroup::Usage, error)
+                    .map_err(|error| error.kind().to_owned())?;
+            }
+            verification.map_err(|error| error.kind().to_owned())?
+        } else {
+            None
+        };
         let store = self.keys(id);
         tokio::task::spawn_blocking(move || store.write(key.as_deref()))
             .await
             .map_err(|_| "The system keychain task failed.")??;
-        self.budget.lock().map_err(|e| e.to_string())?.clear(id);
-        // No quota request here: verification just used the quota endpoint.
+        {
+            let mut budget = self.budget.lock().map_err(|e| e.to_string())?;
+            budget.clear_credentials(id);
+            budget.set_quota(id.clone(), quota);
+        }
         Ok(self.status(preferences, false).await)
+    }
+
+    fn record_error(
+        &self,
+        id: &ProviderId,
+        group: RequestGroup,
+        error: &SearchError,
+    ) -> std::result::Result<(), SearchError> {
+        self.budget
+            .lock()
+            .map_err(|_| SearchError::ProviderUnavailable)?
+            .record_error(id, group, error);
+        Ok(())
     }
     pub async fn search(
         &self,
@@ -249,29 +260,22 @@ impl WebSearchService {
         {
             return Ok((response, true));
         }
-        if let Some(seconds) = self
-            .budget
-            .lock()
-            .map_err(|_| SearchError::ProviderUnavailable)?
-            .retry_after(&id)
-        {
-            return Err(SearchError::RateLimited {
-                retry_after_s: Some(seconds),
-            });
+        let direct = id == registry::default_provider();
+        if !direct {
+            self.budget
+                .lock()
+                .map_err(|_| SearchError::ProviderUnavailable)?
+                .reserve_content_request(&id)?;
         }
         let response = match provider.search(&request).await {
             Ok(response) => response,
-            Err(SearchError::RateLimited { retry_after_s }) => {
+            Err(error) => {
                 // Direct search tracks cooldowns by engine so one engine cannot pause its alternatives.
-                if id != registry::default_provider() {
-                    self.budget
-                        .lock()
-                        .map_err(|_| SearchError::ProviderUnavailable)?
-                        .rate_limited(id, retry_after_s);
+                if !direct {
+                    self.record_error(&id, RequestGroup::Content, &error)?;
                 }
-                return Err(SearchError::RateLimited { retry_after_s });
+                return Err(error);
             }
-            Err(error) => return Err(error),
         };
         // A Direct search with no sources should be retried after an engine recovers.
         if response.attempts.is_empty() || !response.hits.is_empty() {
@@ -291,20 +295,50 @@ impl WebSearchService {
     ) -> std::result::Result<PageContent, SearchError> {
         // An injected provider supplies its own page fixtures, including integration tests.
         if self.provider_override.is_some() {
-            return provider.fetch(url).await;
+            return self.fetch_from_provider(provider, url).await;
         }
         match fetch_local::fetch(url, budget).await {
             Ok(page) => Ok(page),
             Err(error @ SearchError::InvalidRequest(_)) => Err(error),
-            Err(_) if allow_extract && provider.capabilities().fetch => provider.fetch(url).await,
+            Err(_) if allow_extract && provider.capabilities().fetch => {
+                self.fetch_from_provider(provider, url).await
+            }
             Err(error) => Err(error),
         }
     }
 
-    pub async fn refresh_quota(
+    async fn fetch_from_provider(
+        &self,
+        provider: &dyn SearchProvider,
+        url: &url::Url,
+    ) -> std::result::Result<PageContent, SearchError> {
+        validate_url(url)?;
+        let _operation = self.operation.lock().await;
+        let id = provider.id();
+        self.budget
+            .lock()
+            .map_err(|_| SearchError::ProviderUnavailable)?
+            .reserve_content_request(&id)?;
+        match provider.fetch(url).await {
+            Ok(page) => {
+                self.budget
+                    .lock()
+                    .map_err(|_| SearchError::ProviderUnavailable)?
+                    .charge(&id, page.cost_units.unwrap_or(0));
+                Ok(page)
+            }
+            Err(error) => {
+                self.record_error(&id, RequestGroup::Content, &error)?;
+                Err(error)
+            }
+        }
+    }
+
+    async fn refresh_quota(
         &self,
         provider: &dyn SearchProvider,
         id: &ProviderId,
+        automatic: bool,
     ) -> std::result::Result<Option<QuotaStatus>, SearchError> {
         if !provider.capabilities().quota {
             return Ok(None);
@@ -315,16 +349,42 @@ impl WebSearchService {
                 .budget
                 .lock()
                 .map_err(|_| SearchError::ProviderUnavailable)?;
-            if !budget.allow_quota_read(id) {
+            if !budget.reserve_usage_read(id, automatic)? {
                 return Ok(budget.quota(id));
             }
         }
-        let quota = provider.quota().await?;
+        let quota = match provider.quota().await {
+            Ok(quota) => quota,
+            Err(error) => {
+                self.record_error(id, RequestGroup::Usage, &error)?;
+                return Err(error);
+            }
+        };
         self.budget
             .lock()
             .map_err(|_| SearchError::ProviderUnavailable)?
             .set_quota(id.clone(), quota.clone());
         Ok(quota)
+    }
+
+    pub(crate) async fn quota_after_turn(
+        &self,
+        provider: &dyn SearchProvider,
+        id: &ProviderId,
+        used_credits: bool,
+    ) -> Option<QuotaStatus> {
+        if used_credits {
+            // Usage is advisory. A slow endpoint should not delay completing an answer.
+            if let Ok(Ok(quota)) = tokio::time::timeout(
+                Duration::from_secs(2),
+                self.refresh_quota(provider, id, true),
+            )
+            .await
+            {
+                return quota;
+            }
+        }
+        self.budget.lock().ok()?.quota(id)
     }
 }
 
@@ -334,6 +394,7 @@ pub mod turn;
 mod service_tests {
     use super::*;
     use providers::mock::MockProvider;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[tokio::test]
     async fn direct_search_is_available_without_a_key_and_legacy_tavily_keys_keep_their_selection()
@@ -488,23 +549,72 @@ mod service_tests {
             "The system keychain is locked."
         );
     }
-    struct LimitedProvider(ProviderId, std::sync::atomic::AtomicUsize);
+    struct LimitedProvider {
+        id: ProviderId,
+        searches: AtomicUsize,
+        extracts: AtomicUsize,
+        usage_reads: AtomicUsize,
+        search_error: Option<SearchError>,
+        extract_error: Option<SearchError>,
+        usage_error: Option<SearchError>,
+    }
+
+    impl LimitedProvider {
+        fn new(id: ProviderId) -> Self {
+            Self {
+                id,
+                searches: AtomicUsize::new(0),
+                extracts: AtomicUsize::new(0),
+                usage_reads: AtomicUsize::new(0),
+                search_error: None,
+                extract_error: None,
+                usage_error: None,
+            }
+        }
+    }
+
     #[async_trait::async_trait]
     impl SearchProvider for LimitedProvider {
         fn id(&self) -> ProviderId {
-            self.0.clone()
+            self.id.clone()
         }
         fn capabilities(&self) -> Capabilities {
-            Capabilities::default()
+            Capabilities {
+                fetch: true,
+                quota: true,
+                ..Capabilities::default()
+            }
         }
         async fn search(
             &self,
-            _: &SearchRequest,
+            request: &SearchRequest,
         ) -> std::result::Result<SearchResponse, SearchError> {
-            self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            Err(SearchError::RateLimited {
-                retry_after_s: Some(60),
-            })
+            self.searches.fetch_add(1, Ordering::SeqCst);
+            if let Some(error) = &self.search_error {
+                return Err(error.clone());
+            }
+            let mut response = MockProvider::default().search(request).await?;
+            response.provider = self.id();
+            response.cost_units = Some(1);
+            Ok(response)
+        }
+        async fn fetch(&self, url: &url::Url) -> std::result::Result<PageContent, SearchError> {
+            self.extracts.fetch_add(1, Ordering::SeqCst);
+            if let Some(error) = &self.extract_error {
+                return Err(error.clone());
+            }
+            MockProvider::default().fetch(url).await
+        }
+        async fn quota(&self) -> std::result::Result<Option<QuotaStatus>, SearchError> {
+            self.usage_reads.fetch_add(1, Ordering::SeqCst);
+            if let Some(error) = &self.usage_error {
+                return Err(error.clone());
+            }
+            Ok(Some(QuotaStatus {
+                used: 5,
+                limit: Some(1000),
+                resets_on: None,
+            }))
         }
         async fn verify(&self) -> std::result::Result<(), SearchError> {
             Ok(())
@@ -512,10 +622,12 @@ mod service_tests {
     }
     #[tokio::test]
     async fn retry_after_prevents_another_remote_request() {
-        let provider = LimitedProvider(
-            registry::tavily_provider(),
-            std::sync::atomic::AtomicUsize::new(0),
-        );
+        let provider = LimitedProvider {
+            search_error: Some(SearchError::RateLimited {
+                retry_after_s: Some(60),
+            }),
+            ..LimitedProvider::new(registry::tavily_provider())
+        };
         let service = WebSearchService::default();
         let request = SearchRequest {
             query: "retry".into(),
@@ -529,14 +641,143 @@ mod service_tests {
             service.search(&provider, &request).await,
             Err(SearchError::RateLimited { .. })
         ));
-        assert_eq!(provider.1.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(matches!(
+            service
+                .fetch_from_provider(&provider, &"https://example.org/source".parse().unwrap())
+                .await,
+            Err(SearchError::RateLimited { .. })
+        ));
+        assert_eq!(provider.searches.load(Ordering::SeqCst), 1);
+        assert_eq!(provider.extracts.load(Ordering::SeqCst), 0);
     }
+
+    #[tokio::test]
+    async fn extract_limits_stop_new_searches_and_preserve_cached_results_and_usage() {
+        let id = registry::tavily_provider();
+        let provider = Arc::new(LimitedProvider {
+            extract_error: Some(SearchError::RateLimited {
+                retry_after_s: Some(120),
+            }),
+            ..LimitedProvider::new(id.clone())
+        });
+        let service = WebSearchService::with_provider(provider.clone());
+        let request = SearchRequest {
+            query: "first query".into(),
+            ..Default::default()
+        };
+        assert!(!service.search(provider.as_ref(), &request).await.unwrap().1);
+        let url = "https://example.org/source".parse().unwrap();
+        for _ in 0..2 {
+            assert!(matches!(
+                service.read_page(provider.as_ref(), &url, 1000, true).await,
+                Err(SearchError::RateLimited { .. })
+            ));
+        }
+        let (cached, from_cache) = service.search(provider.as_ref(), &request).await.unwrap();
+        assert!(from_cache);
+        assert_eq!(cached.cost_units, Some(0));
+        assert!(matches!(
+            service
+                .search(
+                    provider.as_ref(),
+                    &SearchRequest {
+                        query: "another query".into(),
+                        ..request
+                    },
+                )
+                .await,
+            Err(SearchError::RateLimited { .. })
+        ));
+        let status = service.status(&UiPreferences::default(), true).await;
+        assert_eq!(status.error_kind, None);
+        assert_eq!(status.quota.unwrap().used, 5);
+        assert_eq!(provider.searches.load(Ordering::SeqCst), 1);
+        assert_eq!(provider.extracts.load(Ordering::SeqCst), 1);
+        assert_eq!(provider.usage_reads.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn usage_cooldown_keeps_the_snapshot_and_blocks_verification_but_not_search() {
+        let id = registry::tavily_provider();
+        let provider = Arc::new(LimitedProvider {
+            usage_error: Some(SearchError::RateLimited {
+                retry_after_s: Some(90),
+            }),
+            ..LimitedProvider::new(id.clone())
+        });
+        let keys = Arc::new(registry::MemoryKeyStore(Mutex::new(Some(
+            "fixture-key".into(),
+        ))));
+        let service = WebSearchService::with_provider_and_keys(provider.clone(), keys.clone());
+        let preferences = UiPreferences::default();
+        let previous = service
+            .refresh_quota(&LimitedProvider::new(id.clone()), &id, false)
+            .await
+            .unwrap();
+        for _ in 0..2 {
+            let status = service.status(&preferences, true).await;
+            assert_eq!(status.error_kind.as_deref(), Some("rate_limited"));
+            assert_eq!(status.quota, previous);
+        }
+        assert_eq!(
+            service
+                .save_key(&preferences, Some("different-fixture-key".into()))
+                .await
+                .unwrap_err(),
+            "rate_limited"
+        );
+        assert_eq!(keys.read().unwrap().as_deref(), Some("fixture-key"));
+        assert!(service
+            .search(
+                provider.as_ref(),
+                &SearchRequest {
+                    query: "usage-independent".into(),
+                    ..Default::default()
+                }
+            )
+            .await
+            .is_ok());
+        assert_eq!(
+            service
+                .quota_after_turn(provider.as_ref(), &id, true)
+                .await
+                .unwrap()
+                .used,
+            6
+        );
+        assert_eq!(provider.usage_reads.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn verification_reuses_the_usage_snapshot_and_automatic_refresh_is_throttled() {
+        let id = registry::tavily_provider();
+        let provider = Arc::new(LimitedProvider::new(id.clone()));
+        let keys = Arc::new(registry::MemoryKeyStore::default());
+        let service = WebSearchService::with_provider_and_keys(provider.clone(), keys);
+        let saved = service
+            .save_key(&UiPreferences::default(), Some("fixture-key".into()))
+            .await
+            .unwrap();
+        assert_eq!(saved.quota.unwrap().used, 5);
+        assert_eq!(
+            service
+                .quota_after_turn(provider.as_ref(), &id, true)
+                .await
+                .unwrap()
+                .used,
+            5
+        );
+        assert_eq!(provider.usage_reads.load(Ordering::SeqCst), 1);
+    }
+
     #[tokio::test]
     async fn direct_engine_rate_limits_leave_other_engines_available_for_the_next_lookup() {
-        let provider = LimitedProvider(
-            registry::default_provider(),
-            std::sync::atomic::AtomicUsize::new(0),
-        );
+        let provider = LimitedProvider {
+            search_error: Some(SearchError::RateLimited {
+                retry_after_s: Some(60),
+            }),
+            ..LimitedProvider::new(registry::default_provider())
+        };
         let service = WebSearchService::default();
         let request = SearchRequest {
             query: "retry".into(),
@@ -548,6 +789,6 @@ mod service_tests {
                 Err(SearchError::RateLimited { .. })
             ));
         }
-        assert_eq!(provider.1.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(provider.searches.load(Ordering::SeqCst), 2);
     }
 }

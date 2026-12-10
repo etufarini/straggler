@@ -337,6 +337,12 @@ Search requests pin `search_depth: basic`, `auto_parameters: false` and opt out 
 provider-generated answers and raw pages. Usage and favicon metadata require
 explicit opt-in. Usage reports account plan totals and does not document a renewal
 date. Search units are normalized before leaving the adapter.
+The native service counts up to 30 Tavily Search and Extract requests per
+rolling minute and pauses both endpoints on a provider rate limit or for five
+minutes after a quota-exhausted response. The Usage window is separate and
+includes key verification. Automatic Usage reads are spaced by at least two
+minutes and have a two-second deadline. Cached searches and locally counted
+credits remain available during pauses.
 
 `tests/fixtures/server.py` advertises `--jinja`. With `TEST_TOOLS`, it exposes both
 `supports_tools` and `supports_tool_calls` and streams fragmented OpenAI tool calls;

@@ -1,4 +1,4 @@
-use super::types::*;
+use super::{rate_limit, types::*};
 use std::{
     collections::{HashMap, VecDeque},
     time::{Duration, Instant},
@@ -6,6 +6,21 @@ use std::{
 
 const CACHE_TTL: Duration = Duration::from_secs(15 * 60);
 const DIRECT_NETWORK_TIME: Duration = Duration::from_secs(20);
+const CONTENT_WINDOW: Duration = Duration::from_secs(60);
+const USAGE_WINDOW: Duration = Duration::from_secs(10 * 60);
+const AUTO_USAGE_INTERVAL: Duration = Duration::from_secs(2 * 60);
+const EXHAUSTED_COOLDOWN: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum RequestGroup {
+    Content,
+    Usage,
+}
+
+struct Cooldown {
+    until: Instant,
+    error: SearchError,
+}
 
 pub(super) fn normalized_query(query: &str) -> String {
     query
@@ -18,8 +33,9 @@ pub(super) fn normalized_query(query: &str) -> String {
 pub struct Budget {
     cache: HashMap<(ProviderId, SearchRequest), (Instant, SearchResponse)>,
     quotas: HashMap<ProviderId, QuotaStatus>,
+    content_requests: HashMap<ProviderId, VecDeque<Instant>>,
     quota_reads: HashMap<ProviderId, VecDeque<Instant>>,
-    cooldowns: HashMap<ProviderId, Instant>,
+    cooldowns: HashMap<(ProviderId, RequestGroup), Cooldown>,
 }
 impl Budget {
     fn key(provider: &ProviderId, request: &SearchRequest) -> (ProviderId, SearchRequest) {
@@ -57,20 +73,48 @@ impl Budget {
             (Instant::now(), response),
         );
     }
-    pub fn retry_after(&mut self, provider: &ProviderId) -> Option<u32> {
-        let until = *self.cooldowns.get(provider)?;
-        let remaining = until.saturating_duration_since(Instant::now());
+    pub(super) fn check_cooldown(
+        &mut self,
+        provider: &ProviderId,
+        group: RequestGroup,
+    ) -> Result<(), SearchError> {
+        let key = (provider.clone(), group);
+        let Some(cooldown) = self.cooldowns.get(&key) else {
+            return Ok(());
+        };
+        let remaining = cooldown.until.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            self.cooldowns.remove(provider);
-            return None;
+            self.cooldowns.remove(&key);
+            return Ok(());
         }
-        Some(remaining.as_secs().saturating_add(1).min(u32::MAX as u64) as u32)
+        Err(match cooldown.error {
+            SearchError::RateLimited { .. } => SearchError::RateLimited {
+                retry_after_s: Some(rate_limit::whole_seconds(remaining)),
+            },
+            _ => cooldown.error.clone(),
+        })
     }
-    pub fn rate_limited(&mut self, provider: ProviderId, seconds: Option<u32>) {
-        if let Some(until) =
-            Instant::now().checked_add(Duration::from_secs(seconds.unwrap_or(60) as u64))
-        {
-            self.cooldowns.insert(provider, until);
+    pub(super) fn record_error(
+        &mut self,
+        provider: &ProviderId,
+        group: RequestGroup,
+        error: &SearchError,
+    ) {
+        let delay = match error {
+            SearchError::RateLimited { retry_after_s } => retry_after_s
+                .map(|seconds| Duration::from_secs(u64::from(seconds)))
+                .unwrap_or(rate_limit::DEFAULT_COOLDOWN),
+            SearchError::QuotaExhausted if group == RequestGroup::Content => EXHAUSTED_COOLDOWN,
+            _ => return,
+        };
+        if let Some(until) = Instant::now().checked_add(delay) {
+            self.cooldowns.insert(
+                (provider.clone(), group),
+                Cooldown {
+                    until,
+                    error: error.clone(),
+                },
+            );
         }
     }
     pub fn charge(&mut self, provider: &ProviderId, units: u32) {
@@ -81,10 +125,18 @@ impl Budget {
     pub fn clear_cache(&mut self) {
         self.cache.clear();
     }
-    pub fn clear(&mut self, provider: &ProviderId) {
+    pub(super) fn clear_credentials(&mut self, provider: &ProviderId) {
         self.cache.retain(|(id, _), _| id != provider);
         self.quotas.remove(provider);
-        self.cooldowns.remove(provider);
+        // A replacement key can belong to the same organization and share HTTP limits.
+        let content = (provider.clone(), RequestGroup::Content);
+        if self
+            .cooldowns
+            .get(&content)
+            .is_some_and(|cooldown| cooldown.error == SearchError::QuotaExhausted)
+        {
+            self.cooldowns.remove(&content);
+        }
     }
     pub fn quota(&self, provider: &ProviderId) -> Option<QuotaStatus> {
         self.quotas.get(provider).cloned()
@@ -95,15 +147,50 @@ impl Budget {
             self.quotas.insert(provider, quota);
         }
     }
-    pub fn allow_quota_read(&mut self, provider: &ProviderId) -> bool {
+
+    pub(super) fn reserve_content_request(
+        &mut self,
+        provider: &ProviderId,
+    ) -> Result<(), SearchError> {
+        self.check_cooldown(provider, RequestGroup::Content)?;
+        let now = Instant::now();
+        let requests = self.content_requests.entry(provider.clone()).or_default();
+        requests.retain(|start| now.duration_since(*start) < CONTENT_WINDOW);
+        // Leave headroom for traffic from other clients on the account.
+        if requests.len() >= 30 {
+            return Err(SearchError::RateLimited {
+                retry_after_s: Some(rate_limit::whole_seconds(
+                    requests[0] + CONTENT_WINDOW - now,
+                )),
+            });
+        }
+        requests.push_back(now);
+        Ok(())
+    }
+
+    pub(super) fn reserve_usage_read(
+        &mut self,
+        provider: &ProviderId,
+        automatic: bool,
+    ) -> Result<bool, SearchError> {
+        self.check_cooldown(provider, RequestGroup::Usage)?;
         let now = Instant::now();
         let reads = self.quota_reads.entry(provider.clone()).or_default();
-        reads.retain(|time| now.duration_since(*time) < Duration::from_secs(600));
+        reads.retain(|time| now.duration_since(*time) < USAGE_WINDOW);
+        if automatic
+            && reads
+                .back()
+                .is_some_and(|last| now.duration_since(*last) < AUTO_USAGE_INTERVAL)
+        {
+            return Ok(false);
+        }
         if reads.len() >= 10 {
-            return false;
+            return Err(SearchError::RateLimited {
+                retry_after_s: Some(rate_limit::whole_seconds(reads[0] + USAGE_WINDOW - now)),
+            });
         }
         reads.push_back(now);
-        true
+        Ok(true)
     }
 }
 pub struct TurnBudget {
@@ -205,15 +292,57 @@ mod tests {
             .is_none());
         budget.cache.values_mut().next().unwrap().0 = Instant::now() - CACHE_TTL;
         assert!(budget.cached(&id, &same).is_none());
-        budget.rate_limited(id.clone(), Some(60));
-        assert!(budget.retry_after(&id).is_some_and(|seconds| seconds <= 61));
+        let content = RequestGroup::Content;
+        budget.record_error(
+            &id,
+            content,
+            &SearchError::RateLimited {
+                retry_after_s: Some(60),
+            },
+        );
+        assert!(matches!(
+            budget.check_cooldown(&id, content),
+            Err(SearchError::RateLimited {
+                retry_after_s: Some(1..=60)
+            })
+        ));
         budget
             .cooldowns
-            .insert(id.clone(), Instant::now() - Duration::from_secs(1));
-        assert!(budget.retry_after(&id).is_none());
-        for _ in 0..10 {
-            assert!(budget.allow_quota_read(&id));
+            .get_mut(&(id.clone(), content))
+            .unwrap()
+            .until = Instant::now() - Duration::from_secs(1);
+        assert!(budget.check_cooldown(&id, content).is_ok());
+        assert!(budget.reserve_usage_read(&id, true).unwrap());
+        assert!(!budget.reserve_usage_read(&id, true).unwrap());
+        for _ in 1..10 {
+            assert!(budget.reserve_usage_read(&id, false).unwrap());
         }
-        assert!(!budget.allow_quota_read(&id));
+        assert!(matches!(
+            budget.reserve_usage_read(&id, false),
+            Err(SearchError::RateLimited { .. })
+        ));
+    }
+
+    #[test]
+    fn content_windows_and_exhaustion_are_independent_of_usage() {
+        let id = ProviderId("test".into());
+        let mut budget = Budget::default();
+        for _ in 0..30 {
+            assert!(budget.reserve_content_request(&id).is_ok());
+        }
+        assert!(matches!(
+            budget.reserve_content_request(&id),
+            Err(SearchError::RateLimited { .. })
+        ));
+        assert!(budget.reserve_usage_read(&id, false).unwrap());
+        budget.content_requests.get_mut(&id).unwrap().clear();
+        budget.record_error(&id, RequestGroup::Content, &SearchError::QuotaExhausted);
+        assert_eq!(
+            budget.reserve_content_request(&id),
+            Err(SearchError::QuotaExhausted)
+        );
+        assert!(budget.reserve_usage_read(&id, false).unwrap());
+        budget.clear_credentials(&id);
+        assert!(budget.reserve_content_request(&id).is_ok());
     }
 }

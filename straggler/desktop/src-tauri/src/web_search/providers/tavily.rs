@@ -68,17 +68,12 @@ impl Tavily {
     }
     async fn read(response: Response) -> std::result::Result<Value, SearchError> {
         let status = response.status().as_u16();
-        let retry = response
-            .headers()
-            .get("retry-after")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse().ok());
         match status {
             200..=299 => {}
             401 => return Err(SearchError::InvalidCredentials),
             429 => {
                 return Err(SearchError::RateLimited {
-                    retry_after_s: retry,
+                    retry_after_s: crate::web_search::rate_limit::retry_after(response.headers()),
                 })
             }
             432 | 433 => return Err(SearchError::QuotaExhausted),
