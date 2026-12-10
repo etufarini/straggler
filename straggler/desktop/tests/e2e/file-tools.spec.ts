@@ -133,6 +133,47 @@ test('Apply all moves the reviewed proposals into file history in order', async 
   await expect(applied.locator('code')).toHaveText(['example.txt', 'second.txt']);
 });
 
+test('individual review keeps a proposal after an early error and retires it after a conflict', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=file-tools');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
+  await tools.click();
+  await menu.getByRole('button', { name: 'Link folder…' }).click();
+  await tools.click();
+  await menu.getByRole('switch', { name: 'Edit files', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('textbox', { name: 'Message', exact: true })
+    .fill('Replace pippo with pluto in both files');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+
+  const errorKey = 'straggler-fixture-file-review-error';
+  const applyFirst = page.getByRole('button', { name: 'Apply change to example.txt', exact: true });
+  const applySecond = page.getByRole('button', { name: 'Apply change to second.txt', exact: true });
+  const applied = page.getByRole('region', { name: 'Applied file changes' });
+  await page.evaluate((key) => localStorage.setItem(key, 'busy'), errorKey);
+  await applyFirst.click();
+  await expect(
+    page.getByText('Wait for the current response to finish or stop it first.'),
+  ).toBeVisible();
+  await expect(applyFirst).toBeEnabled();
+  await expect(applied).toHaveCount(0);
+
+  await page.evaluate((key) => localStorage.removeItem(key), errorKey);
+  await applyFirst.click();
+  await expect(applyFirst).toHaveCount(0);
+  await expect(applied.locator('code')).toHaveText(['example.txt']);
+
+  await page.evaluate((key) => localStorage.setItem(key, 'conflict'), errorKey);
+  await applySecond.click();
+  await expect(page.getByText('The file changed after the proposal was prepared.')).toBeVisible();
+  await expect(applySecond).toHaveCount(0);
+  await expect(applied.locator('code')).toHaveText(['example.txt']);
+});
+
 test('a verified recovery report replaces the streamed claim and keeps the file proposal', async ({
   page,
 }) => {

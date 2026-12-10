@@ -33,6 +33,7 @@ import type {
   AgentsPreview,
   FileChangeLog,
   FilePreferences,
+  FileReviewReport,
   FileSettings,
   FileToolConnection,
   FileUndoChoice,
@@ -374,12 +375,9 @@ export const fileToolService = {
   disconnect: (chatId: string, grantId?: string) =>
     invoke('file_tools_disconnect', { chatId, grantId }),
   review: (chatId: string, grantId: string, proposalId: string, apply: boolean) =>
-    invoke('file_tools_review', { chatId, grantId, proposalId, apply }),
+    invoke<FileReviewReport>('file_tools_review', { chatId, grantId, proposalId, apply }),
   reviewAll: (chatId: string, grantId: string) =>
-    invoke<{ removed: string[]; error: string | null }>('file_tools_review_all', {
-      chatId,
-      grantId,
-    }),
+    invoke<FileReviewReport>('file_tools_review_all', { chatId, grantId }),
   changes: (chatId: string, grantId?: string) =>
     invoke<FileChangeLog>('file_tools_changes', { chatId, grantId }),
   undo: (chatId: string, grantId: string, choice: FileUndoChoice) =>

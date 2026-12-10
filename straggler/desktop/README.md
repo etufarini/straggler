@@ -122,6 +122,21 @@ cross-filesystem guard is tested with a mismatched
 device identifier. See the [recovery design](../docs/macos-file-trash-design.md)
 for the checks that require a signed sandbox and a picker grant.
 
+### macOS Keychain diagnostic
+
+Run this optional check from the repository root with an unlocked macOS login
+Keychain:
+
+```bash
+cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
+  --no-default-features --lib live_login_keychain_round_trip -- --ignored
+```
+
+It uses the native non-Store credential functions to save a disposable entry,
+look up its status, read it through a fresh handle, and remove it. The account
+name is generated for each run. See the [release checks](../docs/packaging-and-releases.md#verify-macos-permissions-on-a-release-candidate)
+for the installed app and locked or denied access scenarios.
+
 To exercise the same flows with an existing Chromium installation, run from the
 repository root:
 

@@ -515,7 +515,7 @@ impl Runtime {
         grant_id: Uuid,
         proposal_id: Uuid,
         apply: bool,
-    ) -> Result<()> {
+    ) -> Result<ReviewReport> {
         let _active = self.idle_file_tools()?;
         let _history = self
             .history
@@ -535,14 +535,27 @@ impl Runtime {
             .position(|p| p.preview.id == proposal_id)
             .ok_or("This file change is no longer available.")?;
         let pending = grant.proposals.remove(i);
-        if apply {
-            let message = grant
+        // Once removed, the renderer must retire the preview even if the write fails.
+        let error = if apply {
+            grant
                 .proposal_message
-                .ok_or("This change has no saved message.")?;
-            self.file_tool_store(chat)
-                .apply_unlocked(&grant.folder, &pending, message, None)?;
-        }
-        Ok(())
+                .ok_or_else(|| "This change has no saved message.".to_owned())
+                .and_then(|message| {
+                    self.file_tool_store(chat).apply_unlocked(
+                        &grant.folder,
+                        &pending,
+                        message,
+                        None,
+                    )
+                })
+                .err()
+        } else {
+            None
+        };
+        Ok(ReviewReport {
+            removed: vec![proposal_id],
+            error,
+        })
     }
 
     pub fn review_all_file_tool_edits(&self, chat: Uuid, grant_id: Uuid) -> Result<ReviewReport> {

@@ -191,8 +191,10 @@ group them into one edit. The model can still read the file to verify an
 applied change. Edits that require approval must fit a 24 KiB preview, counting
 before-and-after text together. For large changes, review smaller parts
 across multiple messages. Select **Apply** or **Discard** before sending
-another message, which expires pending changes. **Apply all** follows the
-proposal order and stops at the first error. The preview
+another message, which expires pending changes. If a review cannot start, the
+preview stays open so you can resolve the error and retry. If the file changed
+after the proposal was prepared, request a fresh edit. **Apply all** follows
+the proposal order and stops at the first error. The preview
 includes folders Straggler will create. Move and rename never overwrite the
 destination. Deletion moves a file or empty folder to Straggler’s private
 recovery store on macOS and the system Trash on Linux. The item and its recovery

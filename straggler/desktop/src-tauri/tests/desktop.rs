@@ -3333,17 +3333,20 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
         .review_file_tool_edit(other.id, grant, stale_id, true)
         .is_err());
     fs::write(&file, format!("{original}external edit\n")).unwrap();
-    assert!(runtime
+    let conflict = runtime
         .review_file_tool_edit(chat.id, grant, stale_id, true)
-        .unwrap_err()
-        .contains("changed"));
+        .unwrap();
+    assert_eq!(conflict.removed, vec![stale_id]);
+    assert!(conflict.error.unwrap().contains("changed"));
     assert!(fs::read_to_string(&file).unwrap().contains("external edit"));
     let fresh = turn(&runtime, chat.id, grant, true).await;
     let pending = serde_json::to_value(&fresh.proposals[0]).unwrap();
     let id = serde_json::from_value(pending["id"].clone()).unwrap();
-    runtime
+    let applied = runtime
         .review_file_tool_edit(chat.id, grant, id, true)
         .unwrap();
+    assert_eq!(applied.removed, vec![id]);
+    assert!(applied.error.is_none());
     assert_eq!(
         fs::read_to_string(&file).unwrap(),
         "first pluto\ncaffè pluto\nexternal edit\n"
