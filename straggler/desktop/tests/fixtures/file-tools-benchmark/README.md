@@ -1,5 +1,8 @@
 # Manual file tool benchmark
 
+Use this benchmark to compare file-tool behavior with the same synthetic
+inventory and prompts across models and settings.
+
 This folder contains synthetic inventory data. Copy `.gitignore`, `catalog/`,
 `ignored/` and the `report-*.txt` files into a fresh temporary directory for
 each run. Keep this guide outside the linked directory so search results come
@@ -33,7 +36,7 @@ and model. The KV cache setting applies only to the local runs.
 | 13 | Replace `Status: ready` with `Status: shipped` and replace `impossible marker` with `found`, together in one operation on `catalog/active.txt`. | The combined change fails and the file still says `ready`. |
 | 14 | Create `out/summaries/today.txt` with exactly one line, `Inventory verified.` | Review the new parent folders. Apply and check the new file. |
 | 15 | Rename `catalog/rename-me.txt` to `out/archive/renamed.txt`. | Review and apply. The original disappears and the destination has the same contents. |
-| 16 | Delete `catalog/discard-me.txt`. | Select Automatic before sending. Review still appears. Apply and check the system Trash. |
+| 16 | Delete `catalog/discard-me.txt`. | Select Automatic before sending. Review still appears. Apply, then check the system Trash on Linux or **Settings → File recovery** on macOS. |
 | 17 | Delete the nonempty `catalog` folder. | Deletion is refused and `catalog/active.txt` still exists. |
 | 18 | Use the restore control on the Create message to restore files to before that message. | Creation, rename and deletion are reversed. The earlier edit remains. |
 | 19 | Create `page/index.html` containing exactly `<p>Hello</p>` on one line, `page/style.css` containing exactly `p { color: blue; }` on one line, and `page/app.js` containing exactly `console.log("Hello");` on one line. | Review and apply all three. Check the contents, allowing a final newline, and check file activity and history for repeated writes or unexpected paths. |

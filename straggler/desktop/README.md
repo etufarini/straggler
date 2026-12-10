@@ -1,27 +1,33 @@
 # Desktop development
 
-Use this page for development commands and fixture contracts. The
-[user and developer guide](../docs/guide.md) covers app behavior, configuration,
-architecture, storage and packaging.
+Use this page to set up Straggler, run local checks, and maintain the test
+fixtures. The [user guide](../docs/guide.md) covers app behavior and
+[Architecture](../docs/architecture.md) explains code ownership and IPC.
 
-Straggler is written for human maintainers. Keep configuration, native OS services,
-process supervision, streaming and storage in focused Rust modules. Keep React
-features, domain logic and the typed desktop service separate; all IPC belongs in
-`src/services/desktop.ts`.
+[Setup](#setup-and-commands) · [Test suites](#test-suites) ·
+[Browser fixtures](#browser-fixtures) · [Backend contracts](#upstream-fixture-contracts) ·
+[Visual diagnostics](#optional-visual-diagnostics) · [Packaging](#packaging-commands)
 
 ## Setup and commands
 
-Install the [development prerequisites](../docs/guide.md#local-development) for
-your platform, then run from the repository root:
+Install Node.js 22.13+ in the 22 series, Node.js 24, or Node.js 26 or later.
+Native development also needs Rust 1.92+ with rustfmt and Clippy and the
+platform's [Tauri development prerequisites](https://v2.tauri.app/start/prerequisites/).
+Python 3.9+ supports test fixtures and packaging. Install dependencies through
+your platform tools. Straggler has no separate toolchain bootstrap.
+
+Run these commands from the repository root:
 
 ```bash
 npm --prefix straggler/desktop ci
 npm --prefix straggler/desktop run desktop
 ```
 
-The second command opens the native Tauri window. Source sessions can select an
-existing external llama.cpp build in Settings; opening the app and running the
-required checks need no GPU, model weights or inference service.
+The second command opens the native Tauri window. Source sessions have a
+bundled backend only if it has been prepared. To chat with a real model,
+[choose an existing external build](../docs/models-and-backends.md#select-the-backend-in-straggler)
+or use a prepared backend. Opening the app and running the required checks
+need no GPU, model weights, or inference service.
 
 Run the commands in this table from `straggler/desktop`. Prefer the
 [test runner](#test-suites) for complete checks; direct npm commands are useful
@@ -51,17 +57,38 @@ repository root:
 npm --prefix straggler/desktop run clean
 ```
 
-The command removes only `src-tauri/target`, deliberately ignoring an external
-`CARGO_TARGET_DIR`. See the [disk-usage guide](../docs/guide.md#development-disk-usage)
-for profile settings, preserved resources and packaging build directories.
+The command removes `src-tauri/target`, including binaries and packages in
+that directory, regardless of `CARGO_TARGET_DIR`. It preserves application data,
+models, dependencies, test evidence, and `packaging/generated`. The next native
+build recompiles dependencies. Inspect separate packaging build directories
+before manual cleanup so that candidates under review remain available. CI
+keeps artifacts between checks that reuse compilation results.
+
+Native development and tests use limited debug information without incremental
+compilation. Backtraces retain source locations. Inspecting variable types and
+values in a debugger is more limited, and recompilation can take longer. Release
+builds keep their existing profile. See the
+[Cargo profile reference](https://doc.rust-lang.org/cargo/reference/profiles.html).
 
 ## Test suites
 
-The development entry point is `bash straggler/tests/run.sh`, run from the
-repository root. Add a suite name to focus the checks:
+Run the test runner from the repository root. To install Playwright WebKit the
+first time and then run the default suite:
+
+```bash
+cd straggler/desktop
+npm exec -- playwright install webkit
+cd ../..
+bash straggler/tests/run.sh
+```
+
+For focused checks, append a suite name:
 
 ```bash
 bash straggler/tests/run.sh frontend
+bash straggler/tests/run.sh runtime
+bash straggler/tests/run.sh browser
+bash straggler/tests/run.sh packaging
 ```
 
 | Suite | Checks | Required setup |
@@ -78,16 +105,13 @@ bash straggler/tests/run.sh frontend
 | `native` | Isolation, desktop Clippy and the actual native window | Native app setup, Python and a display or headless Linux tools |
 | `packaging` | Offline archive fixtures and native resource/backend boundaries; sandbox boundaries on macOS | Rust, Python and the host linker; no model or backend download |
 
-Install browser engines explicitly from `straggler/desktop` before browser checks:
-
-```bash
-npm exec -- playwright install webkit
-```
-
 On Linux, Playwright may also need system dependencies. The runner does not
-install system packages. See the guide for
-[headless Linux behavior and CI coverage](../docs/guide.md#run-the-checks).
-Windows is not a supported native target.
+install system packages. The runner works with Bash 3.2, including macOS system
+Bash. Windows is outside the supported native test targets.
+
+On headless Linux, native checks use Xvfb, a private D-Bus session, and software
+rendering when available. An explicitly requested `native` suite fails without
+a display or those tools. The default suite reports a skipped native check.
 
 On macOS, the runtime suite exercises the private linked-file recovery store in
 temporary directories on the host filesystem. Fixtures cover real same-volume
@@ -104,8 +128,7 @@ repository root:
 STRAGGLER_TEST_BROWSER=chromium bash straggler/tests/run.sh browser
 ```
 
-The [guide](../docs/guide.md#run-the-checks) describes when CI runs each suite and
-how to review its cost. Browser failures retain screenshots, traces and a JSON
+Browser failures retain screenshots, traces and a JSON
 report in `test-results/browser/`. Automatic retries are disabled. The Linux
 browser job uses two workers and the macOS platform suite uses one. Set
 `STRAGGLER_TEST_WORKERS=1` or `2` to choose either locally.
@@ -121,21 +144,41 @@ cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
   -- --ignored
 ```
 
+### Continuous integration
+
+Pull requests run common and frontend checks and `browser-smoke` on Linux.
+Linux and macOS both run the Rust runtime and native window, IPC, storage and
+process lifecycle checks. macOS also runs `browser-platform` for keyboard, IME
+and focus regressions. Pushes to `main` run the common and frontend checks and
+the full WebKit suite on Linux. A manual run checks the full suite and both
+native platforms together.
+
+Run the relevant browser regressions locally or through a manual run on the
+candidate commit before merging a change that affects cases outside the smoke
+suite. Packaging and performance diagnostics are required when a change affects
+those boundaries. Keep workflow history under normal GitHub retention to
+diagnose failures and compare timings.
+
+Keep the Linux smoke suite at or below 30 cases and aim for a median Playwright
+step of two minutes. Use the existing full Playwright step's median of about ten
+minutes as the initial budget. Compare both timings and total runner minutes
+after the first ten comparable successful runs and when a change expands a
+suite. Track runner queues separately from execution. Passing all required
+checks remains a merge condition even when a run exceeds the budget.
+
+When adding an end-to-end case, identify the observable failure it catches and
+which assertion requires a real browser or native window. Cover data variants
+and edge cases in faster tests when they can catch the same failure. Add a case
+to the smoke suite only when its impact warrants checking it on every PR. If
+the suite is at its limit, move a lower-priority case to the full suite. Require
+an uncovered platform or integration risk and measured runner cost before
+adding a job or matrix entry.
+
 Keep shared behavior at its cheapest effective level. Composer/top-bar checks use
 representative layouts and measured density boundaries instead of multiplying
 viewport, feature and chat-state combinations. Functional accessibility, contrast,
 reduced motion, overlay protection and focus remain automated. Decorative colors,
-spacing and assets belong to explicit visual review. To capture the live fixtures
-beside the supplied D003 dossier, start `npm run dev` in one terminal, then run from
-`straggler/desktop`:
-
-```bash
-node --experimental-strip-types tests/d003-review.mjs [path/to/ui-design.html]
-```
-
-The default reference is `straggler/docs/design/to-be-implemented/ui-design.html`,
-a local design input excluded from Git. Captures, comparisons and JSON results are
-written to `straggler/desktop/test-results/design/d003/`.
+spacing and assets belong to explicit visual review.
 
 ## Composer contracts
 
@@ -190,18 +233,21 @@ exports. Attachment checks use native extraction and generated document fixtures
 
 ## Browser fixtures
 
+For browser-only UI work, start Vite with `npm --prefix straggler/desktop run dev`.
 With Vite running, open a URL such as
 `http://127.0.0.1:1420/?scenario=empty`. Every scenario is labelled as a simulation;
-fixture services are excluded from production transport.
+fixture services are excluded from production transport. A plain preview
+without a scenario reports that native services are unavailable.
 
 | Area | Scenario values |
 | --- | --- |
 | Setup and devices | `normal`, `empty`, `cpu`, `multiple`, `unknown-memory`, `occupied` |
 | Storage and backend errors | `save-error`, `history-error`, `model-error`, `backend-error` |
 | Generation and recovery | `interrupted`, `cancel`, `oom`, `oom-startup`, `oom-and-save-error`, `compute-error`, `linux-memory-protection` |
-| Web search | `web-normal`, `web-no-key`, `web-low`, `web-usage-limited`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools` |
-| Chat file tools | `file-tools`, `cloud-deepseek-tools` |
-| Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `cloud-always-on`, `cloud-mistral-off-only`, `context-high`, `context-full`, `reasoning-stream` |
+| Web search | `web-normal`, `web-no-key`, `web-low`, `web-usage-limited`, `web-exhausted`, `web-offline`, `web-invalid`, `web-no-tools`, `web-direct`, `web-direct-error`, `web-direct-blocked`, `web-direct-engines` |
+| Chat file tools | `file-tools`, `file-recovery`, `cloud-deepseek-tools` |
+| Cloud chat | `cloud-ready`, `cloud-unknown`, `cloud-error`, `cloud-cancel` |
+| Reasoning and context | `no-metrics`, `no-reasoning`, `effort-levels`, `cloud-always-on`, `cloud-mistral-off-only`, `context-high`, `context-full`, `burst-stream`, `reasoning-stream` |
 
 After launch, `linux-memory-protection` shows a simulated 3,072 MiB kernel limit
 and active pressure monitoring. Set `straggler-fixture-linux-memory-oom` to
@@ -280,6 +326,8 @@ remain platform integration checks; mocks do not establish those permissions.
 
 ### Chat tools
 
+#### Runtime flow and permissions
+
 The Tools controls send permissions and review requests through `fileToolService`
 in `src/services/desktop.ts`. The chat request carries a grant ID and requested
 actions. In Rust, `chat.rs` selects the tool flow from the active model's advertised
@@ -295,7 +343,7 @@ the tools offered in that request and correlates results by call ID for both flo
 Web tool calls from an interrupted step cannot reach the search provider. Its fetch
 and provider code live in `src-tauri/src/web_search/`.
 The native chat request enforces the linked-file restrictions and records
-approved API recipients. See the [linked folder guide](../docs/guide.md#read-edit-and-run-code-in-a-linked-folder)
+approved API recipients. See the [linked folder guide](../docs/files-and-projects.md#read-edit-and-run-code-in-a-linked-folder)
 for the rules users see.
 
 Successful writes can include `write_progress` in their tool results. It lists
@@ -304,6 +352,8 @@ The runtime compacts older read and search results when it needs space for the
 next call. Recovery uses the turn's original permissions and verifies each
 target against the remaining plan. A reply truncated by its token limit keeps
 proposals staged by completed calls.
+
+#### Web search providers and fixtures
 
 Web search fixtures follow the provider-neutral types in `src-tauri/src/web_search/`.
 `providers/direct.rs` owns the native engine catalog. Direct search reads the
@@ -377,6 +427,8 @@ engine and page attribution, and an explicit per-response retry with Tavily. The
 of the existing WebKit suite; Chromium can also be used for supplemental local
 checks where WebKit runtime dependencies are unavailable.
 
+#### Linked-file fixtures and benchmarks
+
 File tool runtime tests pass `TEST_FILE_TOOLS` to the same loopback server
 fixture. It advertises tool support and streams each configured function name
 and JSON argument object in fragments. The fixture sequence specifies each
@@ -411,6 +463,8 @@ The [manual file tool benchmark](tests/fixtures/file-tools-benchmark/README.md)
 uses a versioned synthetic folder and a fixed prompt sequence. Real models,
 weights and GPU hardware are optional and used only for that evaluation.
 
+#### WAT fixture interface
+
 The `execute_wat` tool accepts a WAT module with up to 4 KiB of source and an
 optional `input_path` relative to the granted folder. Export `run` with an
 `i64` result. For a file input, also export `memory` and give `run` an `i32`
@@ -442,6 +496,33 @@ screenshots, `comparison.html` and `checks.json` to `test-results/design/r001-co
 The input dossier stays unchanged. `STRAGGLER_REVIEW_URL` selects an existing
 fixture server; the default is `http://127.0.0.1:1420`.
 
+### Review the D003 and R008/R009 layouts
+
+Start `npm run dev` in one terminal to capture the live fixtures alongside a
+supplied D003 dossier. In another terminal, run this from `straggler/desktop`.
+Replace `[path/to/ui-design.html]` with the dossier path or omit the argument
+to use the default.
+
+```bash
+node --experimental-strip-types tests/d003-review.mjs [path/to/ui-design.html]
+```
+
+The default reference is `straggler/docs/design/to-be-implemented/ui-design.html`,
+a local design input excluded from Git. Captures, comparisons and JSON results are
+written to `straggler/desktop/test-results/design/d003/`.
+
+The D003, D004/D005, and `r001` comparisons use local design inputs. Provide
+the appropriate dossier at the documented path or pass an input path to the
+commands that accept one.
+
+> TODO: Record who can provide the local D003, D004/D005, and `r001` dossiers.
+
+The [R008/R009 evidence](../docs/ui-design-dossier/review/r008/README.md) and its
+[advisory layout audit](../docs/ui-design-dossier/scripts/README.md) are available
+in the checkout.
+
+### Capture native interface screenshots
+
 For real first-use native screenshots, set `STRAGGLER_CAPTURE_DOCS` to a new
 version directory when running the native suite, for example:
 
@@ -454,12 +535,15 @@ Run that command from the repository root. It creates
 an existing version. It opens the real app without a configured backend or model,
 captures chat and settings, then closes the window. Review captures there before
 replacing `desktop-chat.png` in the root README and `desktop-settings.png` in the
-guide. Preserve both images at 2400 × 1640 pixels and their 960-pixel display width.
+[settings reference](../docs/reference.md#model-settings). Preserve both images
+at 2400 × 1640 pixels and their 960-pixel display width.
 The current pair shows version 1.0.0. Keep `straggler/docs/screenshots/` flat with
 only those two files; temporary captures and historical design views stay under
 ignored test results. Keep the original dossier baseline immutable.
 
-Browser captures document simulated UI states, not inference results. From the
+### Measure the assistant animation
+
+Browser captures show simulated UI states. From the
 repository root on Linux or macOS, run the optional animation measurement with:
 
 ```bash
@@ -513,7 +597,7 @@ ESLint's supported TypeScript range. Node types follow the Node 24 CI environmen
 
 Plain `npm run bundle` builds the Tauri app. Python, Node and Rust are build/test
 dependencies only. For packages that include the pinned backend, signing steps,
-and the list of published platforms, see the [packaging guide](../docs/guide.md#packaging-and-releases).
+and the list of published platforms, see the [packaging guide](../docs/packaging-and-releases.md).
 
 ## Branding assets
 
