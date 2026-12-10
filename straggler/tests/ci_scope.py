@@ -1,0 +1,163 @@
+"""Select the required developer suites for a Git change."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+
+
+DESKTOP = "straggler/desktop/"
+NATIVE = DESKTOP + "src-tauri/"
+E2E = DESKTOP + "tests/e2e/"
+LINUX = "ubuntu-24.04"
+MACOS = "macos-15"
+FULL = {"frontend", "browser", "linux-runtime", "linux-native",
+        "macos-runtime", "macos-native", "macos-browser"}
+SHARED_NATIVE = FULL - {"browser"}
+PLATFORM_BROWSER = {"linux-platform", "macos-browser"}
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def commit(ref):
+    return git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode().strip()
+
+
+def changed_paths(base, head):
+    # Treat a rename as a deletion and an addition so both paths set scope.
+    fields = git("diff", "--name-status", "-z", "--no-renames", base, head, "--").split(b"\0")[:-1]
+    if len(fields) % 2:
+        raise ValueError("Git returned an incomplete change record.")
+    entries = iter(fields)
+    return [(status.decode(), os.fsdecode(path)) for status, path in zip(entries, entries)]
+
+
+def has_platform_test(revision, path):
+    result = subprocess.run(
+        ["git", "--literal-pathspecs", "grep", "-qF", "-e", "@platform", revision, "--", path],
+        check=False,
+    )
+    if result.returncode not in (0, 1):
+        result.check_returncode()
+    return result.returncode == 0
+
+
+def checks_for(path):
+    if path in ("README.md", DESKTOP + "README.md") or (
+        path.startswith("straggler/docs/") and path.endswith(".md")
+    ) or path.startswith("straggler/docs/screenshots/"):
+        return set()
+    if path.startswith(NATIVE):
+        relative = path.removeprefix(NATIVE)
+        if relative == "src/platform/linux.rs" or relative.startswith("src/platform/linux/"):
+            return {"linux-runtime", "linux-native"}
+        if relative in ("src/platform/macos.rs", "src/model_access/macos.rs") or relative.startswith(
+            "src/platform/macos/"
+        ):
+            return {"macos-runtime", "macos-native"}
+        # These runtime tests and modules do not exercise a native window.
+        if relative.startswith("tests/") and relative.endswith(".rs"):
+            return {"linux-runtime", "macos-runtime"}
+        if relative in ("src/generation.rs", "src/web_search/rate_limit.rs"):
+            return {"linux-runtime", "frontend"}
+        return SHARED_NATIVE
+    if path == DESKTOP + "playwright.config.ts" or path.startswith(E2E):
+        return {"frontend", "browser", "macos-browser"}
+    if path.startswith(DESKTOP):
+        relative = path.removeprefix(DESKTOP)
+        if re.fullmatch(r"tests/[^/]+\.test\.ts", relative):
+            return {"frontend"}
+        if relative.startswith("src/"):
+            if relative in ("src/main.tsx", "src/domain/types.ts", "src/domain/storageQueue.ts") or (
+                relative.startswith(("src/app/", "src/services/"))
+            ):
+                return SHARED_NATIVE | PLATFORM_BROWSER
+            if relative.endswith((".ts", ".tsx")):
+                # Renderer logic can affect focus, keyboard navigation or IME.
+                return {"frontend"} | PLATFORM_BROWSER
+            if relative.endswith((".css", ".svg", ".png", ".webp")):
+                return {"frontend"}
+    # Workflow, dependency, packaging, native fixture and unrecognized paths.
+    return FULL
+
+
+def scope_for(base, head):
+    checks = set()
+    specs = set()
+    for status, path in changed_paths(base, head):
+        if status not in ("A", "M", "D"):
+            checks.update(FULL)
+            continue
+        spec = re.fullmatch(re.escape(E2E) + r"([a-zA-Z0-9_-]+)\.spec\.ts", path)
+        if spec:
+            checks.add("frontend")
+            if status != "D":
+                specs.add(spec[1])
+            if (status != "A" and has_platform_test(base, path)) or (
+                status != "D" and has_platform_test(head, path)
+            ):
+                checks.update(PLATFORM_BROWSER)
+        else:
+            checks.update(checks_for(path))
+    return checks, specs
+
+
+def plan_for(checks, specs):
+    frontend = "none"
+    extra_grep = ""
+    if "browser" in checks:
+        frontend = "full"
+    elif "frontend" in checks:
+        frontend = "smoke"
+        patterns = [f"(^| ){name}\\.spec\\.ts( |$)" for name in sorted(specs)]
+        if "linux-platform" in checks:
+            patterns.append("@platform")
+        extra_grep = "|".join(patterns)
+    desktop = []
+    for platform, os_name in (("linux", LINUX), ("macos", MACOS)):
+        runtime = f"{platform}-runtime" in checks
+        native = f"{platform}-native" in checks
+        browser = platform == "macos" and "macos-browser" in checks
+        if runtime or native or browser:
+            desktop.append({"os": os_name, "runtime": runtime, "native": native, "browser": browser})
+    return {"frontend": frontend, "extra_grep": extra_grep, "desktop": desktop}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base")
+    parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--merge-commit", help="Verify and inspect GitHub's PR test merge commit.")
+    parser.add_argument("--suite", choices=["all", "browser", "native-linux", "native-macos"])
+    args = parser.parse_args()
+    if args.suite:
+        if args.base or args.merge_commit:
+            parser.error("--suite cannot be combined with --base or --merge-commit")
+        checks = {
+            "all": FULL,
+            "browser": {"frontend", "browser"},
+            "native-linux": {"linux-runtime", "linux-native"},
+            "native-macos": {"macos-runtime", "macos-native", "macos-browser"},
+        }[args.suite]
+        plan = plan_for(checks, set())
+    else:
+        if not args.base:
+            parser.error("--base is required when selecting suites by changes")
+        base, head = commit(args.base), commit(args.head)
+        if args.merge_commit:
+            merge = commit(args.merge_commit)
+            parents = git("show", "-s", "--format=%P", merge).decode().split()
+            if merge != commit("HEAD") or parents != [base, head]:
+                parser.error("The checked out test merge commit does not match the PR base and head.")
+            head = merge
+        else:
+            base = git("merge-base", base, head).decode().strip()
+        plan = plan_for(*scope_for(base, head))
+    print(json.dumps(plan))
+
+
+if __name__ == "__main__":
+    main()

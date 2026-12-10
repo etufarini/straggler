@@ -4,13 +4,14 @@ set -euo pipefail
 desktop="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../desktop" && pwd)"
 runner="$desktop/../tests/run.sh"
 suite=${1:-all}
+smoke_grep='@smoke'
 if (( $# > 1 )); then
     printf 'Expected at most one suite.\n' >&2
     exit 1
 fi
 case "$suite" in
-    common|frontend|runtime|browser|browser-smoke|browser-platform|desktop|isolation|native|packaging|all) ;;
-    *) printf 'Usage: bash straggler/tests/run.sh [common|frontend|runtime|browser|browser-smoke|browser-platform|desktop|isolation|native|packaging|all]\n' >&2; exit 1 ;;
+    common|frontend|runtime|browser|browser-smoke|browser-platform|browser-budget|desktop|isolation|native|packaging|all) ;;
+    *) printf 'Usage: bash straggler/tests/run.sh [common|frontend|runtime|browser|browser-smoke|browser-platform|browser-budget|desktop|isolation|native|packaging|all]\n' >&2; exit 1 ;;
 esac
 cd -- "$desktop"
 
@@ -39,6 +40,7 @@ if [[ "$suite" == common || "$suite" == all ]]; then
     fi
     archive_checks
     python3 -I tests/test_runner.py
+    python3 -I "$desktop/../tests/test_ci_scope.py"
 fi
 if [[ "$suite" == packaging ]]; then
     require_tools cargo python3
@@ -73,11 +75,27 @@ case "$suite" in
         ;;
     browser-smoke)
         require_tools npm
-        npm run test:e2e -- --grep '@smoke|@platform'
+        if [[ -n ${STRAGGLER_TEST_EXTRA_BROWSER_GREP:-} ]]; then
+            smoke_grep="$smoke_grep|$STRAGGLER_TEST_EXTRA_BROWSER_GREP"
+        fi
+        npm run test:e2e -- --grep "$smoke_grep"
         ;;
     browser-platform)
         require_tools npm
         npm run test:e2e -- --grep @platform
+        ;;
+    browser-budget)
+        require_tools npm node
+        npm run --silent test:e2e -- --list --reporter json --grep "$smoke_grep" |
+            node -e '
+                const report = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                const countTests = (suite) =>
+                    (suite.specs ?? []).reduce((count, spec) => count + spec.tests.length, 0) +
+                    (suite.suites ?? []).reduce((count, child) => count + countTests(child), 0);
+                const count = countTests(report);
+                console.log("Browser smoke budget", count, "/ 30 tests");
+                if (count === 0 || count > 30) process.exitCode = 1;
+            '
         ;;
 esac
 if [[ "$suite" == isolation ]]; then

@@ -1,33 +1,79 @@
 name: Straggler checks
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  schedule:
+    - cron: '37 2 * * *'
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Suite to run
+        type: choice
+        default: all
+        options: [all, browser, native-linux, native-macos]
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}
+  group: checks-${{ github.event_name }}-${{ github.ref }}-${{ inputs.suite }}
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Check shared fixtures and select suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.scope.outputs.frontend }}
+      extra_grep: ${{ steps.scope.outputs.extra_grep }}
+      desktop: ${{ steps.scope.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A pull request checkout needs both parents of GitHub's test merge commit.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select verification scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SUITE: ${{ inputs.suite || 'all' }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            plan=$(python3 -I straggler/tests/ci_scope.py \
+              --base "$BASE_SHA" --head "$HEAD_SHA" --merge-commit "$GITHUB_SHA")
+          else
+            plan=$(python3 -I straggler/tests/ci_scope.py --suite "$SUITE")
+          fi
+          jq -r '"frontend=\(.frontend)", "extra_grep=\(.extra_grep)", "desktop=\(.desktop | tojson)"' \
+            <<< "$plan" >> "$GITHUB_OUTPUT"
+          printf 'Selected verification scope\n\n`%s`\n' "$plan" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check tracked documentation screenshots
+        run: |
+          diff -u --label "README screenshots" --label "Tracked screenshots" \
+            <(printf '%s\n' straggler/docs/screenshots/desktop-{chat,settings}.png) \
+            <(git ls-files -- straggler/docs/screenshots/)
+      - name: Shared checks
+        run: |
+          command -v shellcheck
+          bash straggler/tests/run.sh common
+
   frontend:
-    name: Frontend without native build tools
+    name: Frontend and Linux WebKit
+    needs: plan
+    if: needs.plan.outputs.frontend != 'none'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Check tracked documentation screenshots
-        shell: bash
-        run: |
-          diff -u --label "README screenshots" --label "Tracked screenshots" \
-            <(printf '%s\n' straggler/docs/screenshots/desktop-{chat,settings}.png) \
-            <(git ls-files -- straggler/docs/screenshots/)
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -36,6 +82,10 @@ jobs:
       - name: Frontend dependencies
         working-directory: straggler/desktop
         run: npm ci --no-audit --no-fund
+      - name: Frontend checks and smoke test budget
+        run: |
+          bash straggler/tests/run.sh frontend
+          bash straggler/tests/run.sh browser-budget
       - name: Use the Ubuntu distribution archive
         if: runner.os == 'Linux'
         # Regional runner mirrors can exhaust the job limit before tests.
@@ -45,22 +95,17 @@ jobs:
           if [[ -f /etc/apt/apt-mirrors.txt ]]; then
             sudo sed -i -E "$rewrite" /etc/apt/apt-mirrors.txt
           fi
-      - name: Check tools
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
-      - name: Shared checks
-        run: bash straggler/tests/run.sh common
-      - name: Frontend checks
-        run: bash straggler/tests/run.sh frontend
       - name: Browser dependencies
         working-directory: straggler/desktop
         run: npx playwright install --with-deps webkit
-      - name: Essential browser interactions
-        if: github.event_name == 'pull_request'
+      - name: Essential and affected browser interactions
+        if: needs.plan.outputs.frontend == 'smoke'
         env:
           STRAGGLER_TEST_WORKERS: "2"
+          STRAGGLER_TEST_EXTRA_BROWSER_GREP: ${{ needs.plan.outputs.extra_grep }}
         run: bash straggler/tests/run.sh browser-smoke
       - name: Full browser regression suite
-        if: github.event_name != 'pull_request'
+        if: needs.plan.outputs.frontend == 'full'
         env:
           STRAGGLER_TEST_WORKERS: "2"
         run: bash straggler/tests/run.sh browser
@@ -71,14 +116,15 @@ jobs:
           name: browser-failures-linux
           path: straggler/desktop/test-results/browser/
           if-no-files-found: warn
-  check:
-    name: Runtime and native GUI on ${{ matrix.os }}
-    # Pull requests and manual runs cover both native platforms before merging.
-    if: github.event_name != 'push'
+
+  desktop:
+    name: Desktop checks on ${{ matrix.os }}
+    needs: plan
+    if: needs.plan.outputs.desktop != '[]'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        include: ${{ fromJSON(needs.plan.outputs.desktop) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -86,12 +132,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
+        if: matrix.native || matrix.browser
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: straggler/desktop/package-lock.json
       - name: Use the Ubuntu distribution archive
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.native
         # Regional runner mirrors can exhaust the job limit before tests.
         run: |
           rewrite='s@https?://([a-z0-9.-]+\.)?(ec2|azure)\.archive\.ubuntu\.com/ubuntu@https://archive.ubuntu.com/ubuntu@g'
@@ -100,39 +147,74 @@ jobs:
             sudo sed -i -E "$rewrite" /etc/apt/apt-mirrors.txt
           fi
       - name: Install Linux native dependencies
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.native
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev xvfb dbus-daemon
       - name: Rust tools
+        if: matrix.runtime
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
       - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        if: matrix.runtime
         with:
           workspaces: straggler/desktop/src-tauri -> target
       - name: Desktop dependencies
+        if: matrix.native || matrix.browser
         working-directory: straggler/desktop
         run: npm ci --no-audit --no-fund
       - name: Rust runtime without GUI or inference
+        if: matrix.runtime
         run: bash straggler/tests/run.sh runtime
       - name: Native window and process lifecycle
+        if: matrix.native
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
           WEBKIT_DISABLE_COMPOSITING_MODE: "1"
         # The runner supplies Xvfb and a private D-Bus session on headless Linux.
         run: bash straggler/tests/run.sh native
       - name: macOS browser dependencies
-        if: runner.os == 'macOS'
+        if: matrix.browser
         working-directory: straggler/desktop
         run: npx playwright install webkit
       - name: macOS keyboard and focus regressions
-        if: runner.os == 'macOS'
+        if: matrix.browser
         run: bash straggler/tests/run.sh browser-platform
       - name: Retain native and platform evidence
-        if: always()
+        if: always() && (matrix.native || matrix.browser)
         uses: actions/upload-artifact@v7
         with:
           name: desktop-checks-${{ matrix.os }}
           path: straggler/desktop/test-results/
           if-no-files-found: warn
+
+  required:
+    name: Straggler merge checks
+    if: always() && github.event_name == 'pull_request'
+    needs: [plan, frontend, desktop]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Verify that all selected suites passed
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          DESKTOP_RESULT: ${{ needs.desktop.result }}
+          FRONTEND_SCOPE: ${{ needs.plan.outputs.frontend }}
+          DESKTOP_SCOPE: ${{ needs.plan.outputs.desktop }}
+        run: |
+          printf 'Plan: %s\nFrontend: %s (%s)\nDesktop: %s (%s)\n' \
+            "$PLAN_RESULT" "$FRONTEND_SCOPE" "$FRONTEND_RESULT" "$DESKTOP_SCOPE" "$DESKTOP_RESULT"
+          [[ "$PLAN_RESULT" == success ]]
+          case "$FRONTEND_SCOPE" in
+            none) [[ "$FRONTEND_RESULT" == skipped ]] ;;
+            smoke|full) [[ "$FRONTEND_RESULT" == success ]] ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$DESKTOP_SCOPE" == '[]' ]]; then
+            [[ "$DESKTOP_RESULT" == skipped ]]
+          else
+            [[ -n "$DESKTOP_SCOPE" && "$DESKTOP_RESULT" == success ]]
+          fi

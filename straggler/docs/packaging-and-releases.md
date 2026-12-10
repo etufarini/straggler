@@ -108,11 +108,12 @@ Actions artifacts. To trigger it, replace `YOUR_BRANCH` with the branch name.
 gh workflow run backend-packaging.yml --ref YOUR_BRANCH
 ```
 
-Normal push checks do not download the backend. Candidate artifacts are for
-review; building one or merging `main` does not publish a release. Before release,
-verify installation and replacement, native dialogs, permissions, dependency
-notices and signing/notarization on each supported platform. No GPU workload or
-hardware inventory is a release gate.
+The [development checks](../desktop/README.md#continuous-integration) use test
+fixtures. Before release, run the full checks on the candidate and verify
+installation and replacement, native dialogs, permissions, dependency notices,
+and signing/notarization on each supported platform. Candidate artifacts are for
+review and publication requires separate approval. No GPU workload or hardware
+inventory is a release gate.
 
 Use semantic versions. The exact version, full candidate SHA and release notes
 require explicit approval before tagging or publishing. Record the source commit,

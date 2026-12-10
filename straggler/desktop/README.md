@@ -94,12 +94,13 @@ bash straggler/tests/run.sh packaging
 | Suite | Checks | Required setup |
 | --- | --- | --- |
 | `all` (default) | Common, frontend, runtime, browser and native checks | Combined prerequisites below; native checks may be skipped on headless Linux |
-| `common` | Runner boundaries, Bash syntax/ShellCheck and offline archive fixtures | Bash 3.2+, Python; ShellCheck is optional locally |
+| `common` | Runner and CI scope boundaries, Bash syntax/ShellCheck and offline archive fixtures | Bash 3.2+, Git, Python. ShellCheck is optional locally |
 | `frontend` | Formatting, lint, types, production assets and unit contracts | Node/npm and `npm ci` |
 | `runtime` | Rust formatting, Clippy, runtime tests and macOS sandbox boundaries | Rust with rustfmt/Clippy, Python and the host linker; no npm or native GUI libraries |
 | `browser` | Shared renderer interactions with WebKit | Node/npm, `npm ci`, Playwright WebKit and its system dependencies |
-| `browser-smoke` | Essential renderer interactions tagged `@smoke` plus `@platform` cases | Same setup as `browser` |
+| `browser-smoke` | Essential renderer interactions tagged `@smoke`, plus cases matching an optional `STRAGGLER_TEST_EXTRA_BROWSER_GREP` pattern | Same setup as `browser` |
 | `browser-platform` | Keyboard, IME and focus regressions tagged `@platform` | Same setup as `browser` |
+| `browser-budget` | Verify that WebKit discovers at most 30 baseline smoke cases | Node/npm and `npm ci` |
 | `desktop` | Frontend, runtime and browser suites | Combined prerequisites for those three suites |
 | `isolation` | Compile the native desktop with only shared and host-platform inputs | Rust, Python and the host Tauri development dependencies |
 | `native` | Isolation, desktop Clippy and the actual native window | Native app setup, Python and a display or headless Linux tools |
@@ -146,25 +147,35 @@ cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
 
 ### Continuous integration
 
-Pull requests run common and frontend checks and `browser-smoke` on Linux.
-Linux and macOS both run the Rust runtime and native window, IPC, storage and
-process lifecycle checks. macOS also runs `browser-platform` for keyboard, IME
-and focus regressions. Pushes to `main` run the common and frontend checks and
-the full WebKit suite on Linux. A manual run checks the full suite and both
-native platforms together.
+The `Straggler merge checks` status requires every selected suite to pass on
+GitHub's test merge commit. The workflow always checks the shared fixtures and
+tracked screenshots. It selects further suites from the diff with the PR base.
 
-Run the relevant browser regressions locally or through a manual run on the
-candidate commit before merging a change that affects cases outside the smoke
-suite. Packaging and performance diagnostics are required when a change affects
-those boundaries. Keep workflow history under normal GitHub retention to
-diagnose failures and compare timings.
+| Change | Additional suites |
+| --- | --- |
+| Documentation and documentation screenshots | Shared checks only |
+| Renderer, frontend tests or changed browser specs | Frontend and Linux WebKit smoke. Changed browser specs also run in full. Renderer logic and changed specs tagged `@platform` also run the platform cases on Linux and macOS |
+| Shared Playwright setup | Frontend, full Linux WebKit and macOS platform cases |
+| Isolated Rust logic or Rust tests | Runtime on Linux. Rust test changes also run the macOS runtime suite |
+| Linux-only or macOS-only native modules | Runtime and native checks on the affected platform |
+| Shared native and IPC paths | Frontend and smoke, runtime and native on both platforms, and macOS platform cases |
+| Workflow, dependencies, packaging or unclassified paths | Full checks on both platforms |
 
-Keep the Linux smoke suite at or below 30 cases and aim for a median Playwright
-step of two minutes. Use the existing full Playwright step's median of about ten
-minutes as the initial budget. Compare both timings and total runner minutes
-after the first ten comparable successful runs and when a change expands a
-suite. Track runner queues separately from execution. Passing all required
-checks remains a merge condition even when a run exceeds the budget.
+Preview the scope of committed changes from the repository root with
+`python3 -I straggler/tests/ci_scope.py --base origin/main`. Run the listed
+suites locally or use the workflow's manual `all`, `browser`, `native-linux`, or
+`native-macos` selection when the change affects more than the diff identifies.
+Run packaging and performance diagnostics when the affected boundary requires
+them. The full check runs nightly on `main` and populates the default branch's
+Rust cache. Use `all` on the release candidate itself before publication.
+
+CI enforces a maximum of 30 baseline smoke cases. Aim for a median of two
+minutes for the baseline Playwright step and three minutes of execution for
+frontend-only PRs without extra suites. For the other PR scopes, use the first
+ten comparable successful runs to set the baseline for elapsed time and total
+runner minutes. Compare the same scope when a change expands a suite and report
+runner queues separately. Passing all required checks remains a merge condition
+when a run exceeds a timing target.
 
 When adding an end-to-end case, identify the observable failure it catches and
 which assertion requires a real browser or native window. Cover data variants
