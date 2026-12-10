@@ -141,6 +141,15 @@ pub fn inspect_port(port: u16) -> Result<Port> {
     })
 }
 
+pub(crate) fn require_available_port(port: u16) -> Result<()> {
+    if inspect_port(port)?.occupied {
+        return Err(format!(
+            "Port {port}: IN USE. Stop its listener or choose another port."
+        ));
+    }
+    Ok(())
+}
+
 pub fn stop_listeners(port: u16, targets: &[Listener], signal: i32) -> Result<()> {
     if !matches!(signal, libc::SIGTERM | libc::SIGKILL) || targets.is_empty() {
         return Err("Invalid process shutdown request.".into());

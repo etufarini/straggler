@@ -1,4 +1,4 @@
-use crate::Result;
+use crate::{platform::require_available_port, Result};
 use serde::Serialize;
 use std::{
     fs::{self, File},
@@ -120,6 +120,7 @@ impl Pressure {
 enum SetupError {
     Unavailable,
     LowMemory,
+    Launch(String),
 }
 
 fn budget(available: u64, reserve: u64) -> std::result::Result<u64, SetupError> {
@@ -148,6 +149,27 @@ fn read_limit(path: &Path) -> io::Result<Option<u64>> {
         return Ok(None);
     }
     limit.trim().parse().map(Some).map_err(io::Error::other)
+}
+
+fn scope_parent(original: &Path) -> Option<(&Path, &str)> {
+    let parent = original.parent()?;
+    let slice = parent.file_name()?.to_str()?;
+    if !slice.ends_with(".slice") {
+        return None;
+    }
+    // A sibling keeps the same slice limits but loses the original unit's own
+    // memory controls. Keep the child in that unit when it has any configured.
+    for (control, default) in [
+        ("memory.max", None),
+        ("memory.high", None),
+        ("memory.min", Some(0)),
+        ("memory.low", Some(0)),
+    ] {
+        if read_limit(&original.join(control)).ok()? != default {
+            return None;
+        }
+    }
+    Some((parent, slice))
 }
 
 fn cgroup_budget(path: &Path, mut budget: u64, reserve: u64) -> io::Result<u64> {
@@ -224,7 +246,7 @@ impl Scope {
     pub fn ended_with_oom(&self) -> Option<bool> {
         // The cgroup files can disappear before the child is reaped. The bus
         // connection holds a reference so systemd retains the unit's result
-        // until we read it. Its OOM result can also indicate system-wide OOM.
+        // until we read it. Its result also covers system-wide OOM and systemd-oomd.
         let response = self
             .connection
             .call_method(
@@ -294,8 +316,12 @@ fn make_scope(
     limit: u64,
     reserve: u64,
 ) -> std::result::Result<Scope, SetupError> {
+    let original = process_cgroup(pid).ok_or(SetupError::Unavailable)?;
+    let (parent, slice) = scope_parent(&original).ok_or(SetupError::Unavailable)?;
+    let expected = parent.join(&name);
     let properties = vec![
         ("PIDFDs", Value::from(vec![Fd::from(pidfd.as_fd())])),
+        ("Slice", Value::from(slice)),
         ("MemoryMax", Value::from(limit)),
         ("MemorySwapMax", Value::from(0u64)),
         ("OOMPolicy", Value::from("kill")),
@@ -313,23 +339,17 @@ fn make_scope(
     // StartTransientUnit queues a job. Verify the child's actual membership
     // and kernel settings before allowing exec, even after a successful reply.
     let deadline = Instant::now() + REQUEST_TIMEOUT;
-    let path = loop {
-        if let Some(path) = fs::read_to_string(format!("/proc/{pid}/cgroup"))
-            .ok()
-            .as_deref()
-            .and_then(cgroup_path)
-            .filter(|path| path.file_name().is_some_and(|file| file == name.as_str()))
-        {
-            break path;
+    loop {
+        if process_cgroup(pid).as_ref() == Some(&expected) {
+            break;
         }
         if Instant::now() >= deadline {
             return Err(SetupError::Unavailable);
         }
         thread::sleep(Duration::from_millis(10));
-    };
+    }
     let available = system_memory().ok_or(SetupError::Unavailable)?.available;
     let host_budget = limit.min(budget(available, reserve)?);
-    let parent = path.parent().ok_or(SetupError::Unavailable)?;
     let adjusted =
         cgroup_budget(parent, host_budget, reserve).map_err(|_| SetupError::Unavailable)?;
     if adjusted == 0 {
@@ -344,10 +364,10 @@ fn make_scope(
         .map_err(|_| SetupError::Unavailable)?;
     }
     let mut events =
-        File::open(path.join("memory.events.local")).map_err(|_| SetupError::Unavailable)?;
+        File::open(expected.join("memory.events.local")).map_err(|_| SetupError::Unavailable)?;
     let initial = MemoryEvents::read(&mut events).ok_or(SetupError::Unavailable)?;
     let scope = Scope {
-        path,
+        path: expected,
         limit: adjusted,
         events,
         initial,
@@ -360,25 +380,36 @@ fn make_scope(
     Ok(scope)
 }
 
-pub(crate) fn spawn(run: Uuid, command: impl Fn() -> Command) -> Result<(Child, Option<Scope>)> {
+fn process_cgroup(pid: u32) -> Option<PathBuf> {
+    cgroup_path(&fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?)
+}
+
+pub(crate) fn spawn(
+    run: Uuid,
+    port: u16,
+    command: impl Fn() -> Command,
+) -> Result<(Child, Option<Scope>)> {
     let error = |error| format!("Cannot start llama.cpp: {error}");
     if let Some(memory) = system_memory() {
         let limit = budget(memory.available, memory.reserve).map_err(|_| LOW_MEMORY)?;
         match gated_spawn(command(), move |pid, pidfd| {
             let connection = user_manager().map_err(|_| SetupError::Unavailable)?;
-            make_scope(
+            let scope = make_scope(
                 connection,
                 format!("straggler-{run}.scope"),
                 pid,
                 pidfd,
                 limit,
                 memory.reserve,
-            )
+            )?;
+            require_available_port(port).map_err(SetupError::Launch)?;
+            Ok(scope)
         })
         .map_err(error)?
         {
             Ok((child, scope)) => return Ok((child, Some(scope))),
             Err(SetupError::LowMemory) => return Err(LOW_MEMORY.into()),
+            Err(SetupError::Launch(reason)) => return Err(reason),
             Err(SetupError::Unavailable) => {}
         }
         // Scope setup can take time. Recheck live headroom before the fallback.
@@ -395,6 +426,7 @@ pub(crate) fn spawn(run: Uuid, command: impl Fn() -> Command) -> Result<(Child, 
             }
         }
     }
+    require_available_port(port)?;
     command().spawn().map(|child| (child, None)).map_err(error)
 }
 
@@ -446,7 +478,12 @@ fn gated_spawn<T: Send + 'static>(
         (Ok(child), Ok(scope)) => Ok(Ok((child, scope))),
         (Err(error), Err(setup)) if error.raw_os_error() == Some(libc::ECANCELED) => Ok(Err(setup)),
         (Err(error), _) => Err(error),
-        (Ok(_), Err(_)) => unreachable!("exec requires a successful memory setup"),
+        (Ok(mut child), Err(setup)) => {
+            // Losing the child before exec also closes Rust's error pipe.
+            // Reap it before returning the setup failure to the supervisor.
+            child.wait()?;
+            Ok(Err(setup))
+        }
     }
 }
 
@@ -523,7 +560,7 @@ fn receive_pidfd(socket: RawFd) -> io::Result<(u32, OwnedFd)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{os::unix::process::ExitStatusExt, sync::mpsc};
+    use std::{net::TcpListener, os::unix::process::ExitStatusExt, sync::mpsc};
 
     #[test]
     fn memory_budget_keeps_the_reserve_and_rejects_exhausted_headroom() {
@@ -575,6 +612,48 @@ mod tests {
     }
 
     #[test]
+    fn a_new_scope_preserves_the_slice_and_leaves_unit_memory_controls_in_place() {
+        let fixture = tempfile::tempdir().unwrap();
+        let slice = fixture.path().join("session.slice");
+        let original = slice.join("app.service");
+        fs::create_dir_all(&original).unwrap();
+        for (control, value) in [
+            ("memory.max", "max"),
+            ("memory.high", "max"),
+            ("memory.min", "0"),
+            ("memory.low", "0"),
+        ] {
+            fs::write(original.join(control), value).unwrap();
+        }
+        assert_eq!(
+            scope_parent(&original),
+            Some((slice.as_path(), "session.slice"))
+        );
+        assert!(scope_parent(&original.join("nested")).is_none());
+
+        for (control, default) in [
+            ("memory.max", "max"),
+            ("memory.high", "max"),
+            ("memory.low", "0"),
+        ] {
+            let file = original.join(control);
+            fs::write(&file, "536870912").unwrap();
+            assert!(scope_parent(&original).is_none());
+            fs::write(file, default).unwrap();
+        }
+        fs::remove_file(original.join("memory.max")).unwrap();
+        assert!(scope_parent(&original).is_none());
+    }
+
+    #[test]
+    fn only_a_local_oom_with_an_oom_kill_supports_the_limit_diagnosis() {
+        let initial = MemoryEvents { oom: 2, killed: 1 };
+        assert!(!MemoryEvents { oom: 2, killed: 2 }.shows_local_oom(&initial));
+        assert!(!MemoryEvents { oom: 3, killed: 1 }.shows_local_oom(&initial));
+        assert!(MemoryEvents { oom: 3, killed: 2 }.shows_local_oom(&initial));
+    }
+
+    #[test]
     fn gate_holds_exec_until_setup_and_reaps_rejected_children() {
         let fixture = tempfile::tempdir().unwrap();
         let marker = fixture.path().join("alive");
@@ -611,6 +690,28 @@ mod tests {
         assert_eq!(child.id(), pid);
         assert!(child.wait().unwrap().success());
         assert!(marker.exists());
+    }
+
+    #[test]
+    fn gate_reaps_a_child_that_exits_before_sending_its_pidfd() {
+        let mut command = Command::new("true");
+        // Simulate a child lost before exec without signaling any process.
+        unsafe { command.pre_exec(|| libc::_exit(1)) };
+        let outcome = gated_spawn(command, |_, _| Ok(())).unwrap();
+        assert!(matches!(outcome, Err(SetupError::Unavailable)));
+    }
+
+    #[test]
+    fn an_occupied_port_rejects_the_gated_child_before_exec() {
+        let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let outcome = gated_spawn(Command::new("true"), move |_, _| {
+            let result = require_available_port(port).map_err(SetupError::Launch);
+            drop(listener);
+            result
+        })
+        .unwrap();
+        assert!(matches!(outcome, Err(SetupError::Launch(reason)) if reason.contains("IN USE")));
     }
 
     #[test]

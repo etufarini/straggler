@@ -15,7 +15,8 @@ pub enum IssueKind {
 #[serde(rename_all = "kebab-case")]
 pub enum MemoryStop {
     Limit,
-    KernelOom,
+    #[serde(rename = "kernel-oom")]
+    ScopeOom,
     Pressure,
 }
 
@@ -71,7 +72,7 @@ impl Diagnostics {
             MemoryStop::Limit => {
                 "Linux recorded a local memory limit failure and an OOM kill in the server scope."
             }
-            MemoryStop::KernelOom => {
+            MemoryStop::ScopeOom => {
                 "systemd reported that the server scope was stopped under memory pressure."
             }
             MemoryStop::Pressure => {

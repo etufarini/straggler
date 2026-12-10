@@ -56,7 +56,14 @@ impl Runtime {
             command
         };
         #[cfg(target_os = "linux")]
-        let (mut child, memory_scope) = memory::spawn(run, command)?;
+        let (mut child, memory_scope) = memory::spawn(
+            run,
+            settings
+                .port
+                .parse::<u16>()
+                .map_err(|error| error.to_string())?,
+            command,
+        )?;
         #[cfg(not(target_os = "linux"))]
         let mut child = command()
             .spawn()
@@ -249,7 +256,7 @@ fn watch_memory(
                         return;
                     }
                     let scope = state.memory_scope.take();
-                    if state.phase != "error" || memory_stop_recorded(&state) {
+                    if state.phase != "error" || memory_limit_recorded(&state) {
                         return;
                     }
                     break scope;
@@ -266,20 +273,20 @@ fn watch_memory(
             return;
         };
         let Ok(mut state) = server.lock() else { return };
-        if state.run == run && !memory_stop_recorded(&state) {
-            state.diagnostics.memory_stop(MemoryStop::KernelOom);
+        if state.run == run && !memory_limit_recorded(&state) {
+            state.diagnostics.memory_stop(MemoryStop::ScopeOom);
         }
     })?;
     Ok(())
 }
 
 #[cfg(target_os = "linux")]
-fn memory_stop_recorded(state: &Server) -> bool {
+fn memory_limit_recorded(state: &Server) -> bool {
     state
         .diagnostics
         .issue
         .as_ref()
-        .is_some_and(|issue| issue.memory_stop.is_some())
+        .is_some_and(|issue| matches!(issue.memory_stop, Some(MemoryStop::Limit)))
 }
 
 #[cfg(target_os = "linux")]
