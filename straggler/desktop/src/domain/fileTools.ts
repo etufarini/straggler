@@ -53,6 +53,11 @@ export interface FileChangeLog {
   discarded: boolean;
 }
 
+export interface FileReviewReport {
+  removed: string[];
+  error: string | null;
+}
+
 export interface FileUndoError {
   path: string;
   message: string;

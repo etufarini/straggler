@@ -72,7 +72,29 @@ of live picker grants requires a signed build and manual interaction. See the
 [workflow](../../.github/workflows/backend-packaging.yml) for the commands and
 evidence.
 
-> TODO: Record the Store distribution status once it is confirmed.
+The [published 1.1.0 Mac package](https://github.com/etufarini/straggler/releases/tag/straggler-v1.1.0)
+is an ad hoc signed DMG for Apple Silicon. Store Check builds are validation
+artifacts. A Mac App Store release requires its own signed package and approval.
+
+#### Verify macOS permissions on a release candidate
+
+- Install the DMG in an isolated macOS account. On the minimum supported macOS
+  version (13.5), open the app and confirm that it can read its bundled backend
+  metadata. Use a disposable credential to exercise saving, reopening the app,
+  and removing the credential. Check the behavior when the account's Keychain
+  is locked or access is denied.
+- In a signed Store Check build, choose a disposable external model folder
+  through the native picker. Quit and reopen the same test session, and confirm
+  that the folder is still readable. An empty folder is sufficient.
+- In that build, archive a disposable linked file, unlink the folder, and quit
+  and reopen. Cancel the restore picker and confirm the item remains available.
+  Select the original folder with **Restore** and confirm the original bytes.
+  See the [recovery design](macos-file-trash-design.md#validation-before-rollout)
+  for collision and failure cases.
+
+Record the build, macOS version and tested variant with the candidate evidence.
+See the [desktop development guide](../desktop/README.md#macos-keychain-diagnostic)
+for the optional login Keychain check that runs without a package.
 
 ### Ubuntu
 

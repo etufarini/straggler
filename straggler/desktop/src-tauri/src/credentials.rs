@@ -184,4 +184,33 @@ mod tests {
         );
         assert_eq!(entry.get_password().unwrap(), "previous secret");
     }
+
+    #[cfg(all(target_os = "macos", not(feature = "app-store")))]
+    #[test]
+    #[ignore = "requires an unlocked macOS login keychain and writes a disposable credential"]
+    fn live_login_keychain_round_trip() {
+        struct DeleteOnDrop(Entry);
+        impl Drop for DeleteOnDrop {
+            fn drop(&mut self) {
+                let _ = write_password(&self.0, None, "Could not remove the test credential");
+            }
+        }
+
+        let account = format!("straggler-validation-{}", uuid::Uuid::new_v4());
+        let value = uuid::Uuid::new_v4().to_string();
+        assert_eq!(status(&account).unwrap(), CredentialStatus::Missing);
+        let cleanup = DeleteOnDrop(entry(&account).unwrap());
+        write_password(
+            &cleanup.0,
+            Some(&value),
+            "Could not save the test credential",
+        )
+        .unwrap();
+        assert_eq!(status(&account).unwrap(), CredentialStatus::Saved);
+        let reopened = entry(&account).unwrap();
+        let saved = read_password(&reopened, "Could not read the test credential").unwrap();
+        assert!(saved.as_deref() == Some(value.as_str()));
+        write_password(&reopened, None, "Could not remove the test credential").unwrap();
+        assert_eq!(status(&account).unwrap(), CredentialStatus::Missing);
+    }
 }

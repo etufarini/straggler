@@ -620,7 +620,7 @@ async fn file_tools_review(
     proposal_id: Uuid,
     apply: bool,
     state: State<'_, Application>,
-) -> Result<()> {
+) -> Result<straggler_desktop::file_tools::ReviewReport> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
         runtime.review_file_tool_edit(chat_id, grant_id, proposal_id, apply)

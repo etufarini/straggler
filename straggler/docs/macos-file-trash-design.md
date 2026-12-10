@@ -93,6 +93,12 @@ draft's Finder and sandbox behavior remain unverified. [PR #94](https://github.c
 
 ## Native store validation
 
+The signed Store Check build in [PR #97](https://github.com/etufarini/straggler/pull/97)
+used a native picker grant and disposable files. An archived file survived chat
+deletion and restart. Restore rejected a different folder, preserved an occupied
+destination, and recovered the original bytes with a fresh picker grant.
+Cancelling permanent removal kept the archived item.
+
 The native store runs on macOS. Each operation has a
 private directory keyed by its UUID, with a record and a payload outside the
 conversation directory. The store accepts up to 256 operations and 64 MiB of

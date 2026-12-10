@@ -307,17 +307,20 @@ export default function useFileTools(
         if (!grantId || !turn?.activity) return;
         const isDelete =
           turn.activity.proposals.find((proposal) => proposal.id === id)?.kind === 'delete';
-        let status: FileOperation['status'] = 'failed';
-        let notice: string | undefined;
-        try {
-          await fileToolService.review(chatId, grantId, id, apply);
-          status = apply ? 'applied' : 'discarded';
-          notice = apply ? (isDelete ? 'Item removed.' : 'File saved.') : 'File change discarded.';
-        } finally {
-          // A native review consumes its proposal, including when a conflict is detected.
-          finishReview(turn.messageId, new Map([[id, status]]), notice);
-          if (apply) await refreshChanges();
-        }
+        const result = await fileToolService.review(chatId, grantId, id, apply);
+        const status = result.error ? 'failed' : apply ? 'applied' : 'discarded';
+        const notice = apply
+          ? isDelete
+            ? 'Item removed.'
+            : 'File saved.'
+          : 'File change discarded.';
+        finishReview(
+          turn.messageId,
+          new Map(result.removed.map((removed) => [removed, status])),
+          result.error ? undefined : notice,
+        );
+        if (apply) await refreshChanges();
+        if (result.error) throw new Error(result.error);
       }),
     reviewAll: () =>
       perform(async () => {

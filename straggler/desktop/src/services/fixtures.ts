@@ -442,7 +442,17 @@ export function createFixture(scenario: Scenario) {
           : grant.proposals.filter(({ id }) => id === args.proposalId);
         if (!reviewAll && proposals.length === 0)
           throw new Error('This change is no longer available.');
-        if ((reviewAll || args.apply === true) && proposals.length > 0) {
+        const reviewError = reviewAll
+          ? null
+          : localStorage.getItem('straggler-fixture-file-review-error');
+        if (reviewError === 'busy')
+          throw new Error('Wait for the current response to finish or stop it first.');
+        const apply = reviewAll || args.apply === true;
+        const error =
+          apply && reviewError === 'conflict'
+            ? 'The file changed after the proposal was prepared.'
+            : null;
+        if (apply && !error && proposals.length > 0) {
           const messageId = grant.messageId;
           if (!messageId) throw new Error('These changes have no saved message.');
           const changes = (fileChanges[chatId] ??= []);
@@ -453,7 +463,7 @@ export function createFixture(scenario: Scenario) {
         }
         const removed = proposals.map(({ id }) => id);
         grant.proposals = grant.proposals.filter(({ id }) => !removed.includes(id));
-        return reviewAll ? { removed, error: null } : null;
+        return { removed, error };
       }
       case 'file_tools_changes':
         return {
