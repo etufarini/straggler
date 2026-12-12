@@ -241,6 +241,11 @@ used for future messages. Chats already at the destination stay there.
 is busy or read-only, wait, restore its project or choose the available subset.
 Review the titles and count before confirming permanent deletion.
 
+Drag a chat or a checked row onto a pinned project, or open **All projects**
+and drag from the sidebar onto an active project card. Review the destination
+before confirming. Esc cancels the drag. **Move to project** also works with
+the keyboard and when pinned projects are hidden.
+
 ### Reopen or delete a conversation
 
 Select a conversation in the sidebar to reopen it. To delete it, open its menu,

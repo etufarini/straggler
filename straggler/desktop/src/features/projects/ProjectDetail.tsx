@@ -270,6 +270,7 @@ export default function ProjectDetail({
                   ) : (
                     <>
                       <button
+                        onPointerDown={(event) => selection.drag(event, chat)}
                         data-control-id={`button-open-${controlSlug(chat.title)}`}
                         disabled={
                           (controller.generating || !!controller.storageError) &&

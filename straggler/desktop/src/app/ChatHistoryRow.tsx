@@ -121,6 +121,7 @@ export default function ChatHistoryRow({
       ) : (
         <button
           ref={button}
+          onPointerDown={(event) => selection.drag(event, value)}
           disabled={navigationDisabled && value.id !== chat.id}
           onClick={(event) => selection.open(event, value.id, () => controller.openChat(value))}
           title={value.title}

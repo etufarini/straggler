@@ -217,6 +217,7 @@ export default function ProjectsPage({
                   return (
                     <li
                       className={`project-card${project.archived ? ' is-archived' : ''}`}
+                      data-chat-destination={project.archived ? undefined : project.id}
                       key={project.id}
                     >
                       {selection.active ? (

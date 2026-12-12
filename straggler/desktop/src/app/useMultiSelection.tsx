@@ -1,5 +1,6 @@
+import { beginChatDrag } from './chatDrag';
 import { useRef } from 'react';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 import { ListChecks } from 'lucide-react';
 import type { WorkspaceController } from './useWorkspace';
 import type { Conversation } from '../domain/types';
@@ -84,10 +85,24 @@ export function useMultiSelection(
       deleteButton.current?.click();
     }
   }
+  function drag(event: PointerEvent, value: Conversation) {
+    if (active && !selection.ids.has(value.id)) return;
+    beginChatDrag(
+      event,
+      controller,
+      active ? selected.filter((item): item is Conversation => 'title' in item) : [value],
+    );
+  }
   function checkbox(value: Item, children: ReactNode) {
     const name = 'title' in value ? value.title : value.name;
     return (
-      <label className="selection-row" title={name}>
+      <label
+        className="selection-row"
+        title={name}
+        onPointerDown={(event) => {
+          if ('title' in value) drag(event, value);
+        }}
+      >
         <input
           type="checkbox"
           aria-label={`Select ${name}`}
@@ -151,6 +166,7 @@ export function useMultiSelection(
     deleteButton,
     trigger,
     checkbox,
+    drag,
     open,
     keyDown,
     start,

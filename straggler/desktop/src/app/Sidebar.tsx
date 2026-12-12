@@ -192,6 +192,7 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
               <div key={project.id} className={`sidebar-project-row ${selected ? 'selected' : ''}`}>
                 <button
                   type="button"
+                  data-chat-destination={project.id}
                   title={project.name}
                   aria-current={selected ? 'page' : undefined}
                   data-control-id={`button-project-${controlSlug(project.name)}`}

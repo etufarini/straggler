@@ -1407,3 +1407,22 @@ test('multi-select in project detail stars chats and keeps selection on failure'
   await expect(control(page, 'button-undo')).toBeVisible();
   expect((await readHistory(page)).filter((chat) => chat.starred)).toHaveLength(2);
 });
+
+test('drag selected chats to a project card, confirm and undo', async ({ page }) => {
+  await seed(page);
+  await control(page, 'button-all-projects').click();
+  await page.getByRole('button', { name: 'Select chats' }).click();
+  await page.getByLabel('Select all 3 chats').check();
+  const row = page.locator('.selection-row').filter({ hasText: 'Existing research chat' });
+  const target = control(page, 'button-open-project-home-server-setup');
+  await row.dragTo(target);
+  const review = page.getByRole('alertdialog');
+  await expect(review).toContainText('Move 3 chats to “Home server setup”?');
+  expect((await readHistory(page)).some((chat) => chat.projectId === ids.server)).toBe(false);
+  await review.getByRole('button', { name: 'Move 3 chats' }).click();
+  await control(page, 'button-undo').click();
+  await expect(page.getByText('Undone.')).toBeVisible();
+  expect((await readHistory(page)).filter((chat) => chat.projectId === ids.research)).toHaveLength(
+    2,
+  );
+});

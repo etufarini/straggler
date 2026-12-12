@@ -5670,3 +5670,25 @@ body {
     padding-top: 0;
   }
 }
+
+.chat-drag-badge {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-accent-text);
+  border-radius: var(--ui-radius);
+  color: var(--ui-text-1);
+  padding: 5px 10px;
+  font-size: var(--ui-fs-meta);
+}
+.chat-drop-target {
+  outline: 2px solid var(--ui-accent-text);
+  outline-offset: -2px;
+}
+.conversation-row,
+.project-chat-list,
+.selection-row {
+  user-select: none;
+  -webkit-user-select: none;
+}
