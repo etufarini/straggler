@@ -3546,9 +3546,9 @@ input:focus-visible {
   position: fixed;
   z-index: 100;
   margin: 0;
-  list-style: none;
+  display: flex;
+  flex-direction: column;
   max-height: 288px;
-  overflow: auto;
   padding: 5px;
   border-radius: var(--ui-radius-lg);
   box-sizing: border-box;
@@ -3571,10 +3571,57 @@ input:focus-visible {
   scrollbar-color: var(--gnd-line-strong) transparent;
 }
 
+.ss-list > ul {
+  position: relative;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.filter-input {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  color: var(--ui-subtle);
+}
+.ss-list .filter-input {
+  margin: 4px 4px 8px;
+}
+.filter-input > svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+}
+.filter-input input {
+  width: 100%;
+  padding-inline: 34px;
+}
+.filter-input button {
+  position: absolute;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.filter-input button:hover {
+  color: var(--ui-text-1);
+}
+.ss-empty {
+  padding: 8px 10px;
+  color: var(--ui-muted);
+}
 .ss-list.is-up {
   transform: translateY(-100%);
 }
 .ss-option {
+  overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: 1fr 16px;
   align-items: center;

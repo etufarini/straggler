@@ -116,3 +116,37 @@ test('storage failure preserves edits and deleting a preset requires confirmatio
   await page.getByRole('button', { name: 'Delete preset', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Keep', exact: true })).toHaveCount(0);
 });
+
+test('eight presets enable search and Escape dismisses only the list', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'straggler-fixture-presets',
+      JSON.stringify(
+        Array.from({ length: 8 }, (_, index) => ({
+          id: String(index),
+          name: 'Example ' + index,
+          prompt: 'Text ' + index,
+          description: '',
+        })),
+      ),
+    ),
+  );
+  await page.goto('/?scenario=normal');
+  await page.getByRole('button', { name: 'System prompt', exact: true }).click();
+  const prompt = page.getByRole('dialog', { name: 'System prompt', exact: true });
+  await prompt.getByRole('radio', { name: 'This chat Custom text' }).check();
+  const preset = prompt.getByRole('combobox', { name: 'Preset', exact: true });
+  await preset.click();
+  const search = prompt.getByPlaceholder('Search presets…');
+  await search.fill('7 ex');
+  await expect(prompt.getByRole('option')).toHaveText(['Example 7']);
+  await search.press('Escape');
+  await expect(preset).toBeFocused();
+  await expect(preset).toHaveText('None');
+  await preset.click();
+  await search.fill('7');
+  await prompt.getByRole('option', { name: 'Example 7' }).click();
+  await expect(prompt.getByRole('textbox', { name: 'System prompt instructions' })).toHaveValue(
+    'Text 7',
+  );
+});

@@ -78,6 +78,7 @@ function SystemPromptEditor({
           <span>Preset</span>
           <Select
             aria-label="Preset"
+            searchPlaceholder="Search presets"
             value={selectedPreset}
             disabled={!ready || readOnly}
             options={[

@@ -44,7 +44,9 @@ reports the problem. Flatpak must permit access to its system Secret Service.
 Open **Models**, then select **Download models…** and explicitly search for GGUF repositories, paste
 `publisher/repository`, or paste an HTTPS Hugging Face repository/file link. Open
 a result, choose a file version and optionally an mmproj file documented by its
-publisher. Downloading a projector makes the file available locally. Image
+publisher. **Filter GGUF files** searches the open revision locally. Filtering
+keeps the selected file even when it falls outside the results. Check the
+selection before downloading. Downloading a projector makes the file available locally. Image
 input still requires a compatible model and a backend that reports vision.
 **Repository revision** allows a branch, tag or commit; downloads pin the resolved
 commit. File-size memory estimates are approximate: context, cache and device

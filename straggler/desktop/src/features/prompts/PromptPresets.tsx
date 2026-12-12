@@ -253,6 +253,7 @@ export function InsertPreset({
     <div className="insert-preset">
       <Select
         aria-label="Insert preset"
+        searchPlaceholder="Search presets"
         value=""
         disabled={disabled || !ready || !presets.length}
         options={[

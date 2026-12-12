@@ -36,6 +36,16 @@ test('Hub network actions are explicit; pause, resume and verified completion up
   await expect(
     page.getByText('Estimate from the file size and detected memory;', { exact: false }),
   ).toBeVisible();
+  const filter = page.getByRole('textbox', { name: 'Filter GGUF files' });
+  await filter.fill('GGUF SPLIT');
+  const versions = page.getByRole('group', { name: 'Model version' });
+  await expect(versions.getByRole('radio')).toHaveCount(1);
+  await expect(versions.getByRole('radio')).not.toBeChecked();
+  await expect(page.getByText('Selected for download: model.gguf')).toBeVisible();
+  await filter.fill('not-found');
+  await expect(versions.getByRole('status')).toHaveText('No matches found');
+  await page.getByRole('button', { name: 'Clear filter' }).click();
+  await expect(versions.getByRole('radio').first()).toBeChecked();
   const projector = page.getByRole('combobox', {
     name: 'Vision projector (optional)',
     exact: true,

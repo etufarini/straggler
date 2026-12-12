@@ -75,6 +75,7 @@ export default function SavedConfigurations({
           <span>Configuration</span>
           <Select
             aria-label="Configuration"
+            searchPlaceholder="Search configurations"
             value={profile}
             onChange={setProfile}
             options={[

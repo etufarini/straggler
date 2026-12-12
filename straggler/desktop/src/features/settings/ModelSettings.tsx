@@ -33,6 +33,8 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
         <Select
           id="model-file"
           aria-label="Model"
+          searchPlaceholder="Search models"
+          alwaysSearch
           aria-invalid={fieldError('model') ? true : undefined}
           aria-describedby={fieldError('model') ? 'model-error' : undefined}
           value={draft.model}
