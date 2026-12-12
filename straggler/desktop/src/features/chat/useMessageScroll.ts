@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { KeyboardEvent, PointerEvent, WheelEvent } from 'react';
+import type { FocusEvent, KeyboardEvent, PointerEvent, TouchEvent, WheelEvent } from 'react';
 
 const bottomTolerance = 1;
 
@@ -11,53 +11,59 @@ function measure(list: HTMLDivElement) {
   return { top, bottom, scrollHeight, clientHeight, clientWidth };
 }
 
+function canScrollUp(list: HTMLDivElement, target: EventTarget) {
+  if (list.scrollTop <= 0 || !(target instanceof Element) || !list.contains(target)) return false;
+
+  for (
+    let element: Element | null = target;
+    element && element !== list;
+    element = element.parentElement
+  ) {
+    if (element.scrollHeight <= element.clientHeight) continue;
+    const { overflowY, overscrollBehaviorY } = getComputedStyle(element);
+    if (
+      ['auto', 'scroll', 'overlay'].includes(overflowY) &&
+      (element.scrollTop > 0 || overscrollBehaviorY === 'contain' || overscrollBehaviorY === 'none')
+    )
+      return false;
+  }
+  return true;
+}
+
 export default function useMessageScroll() {
   const listRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
   const mode = useRef<'following' | 'paused' | 'reasoning'>('following');
   const lastPosition = useRef<ReturnType<typeof measure> | null>(null);
   const frame = useRef<number | null>(null);
+  const lastTouch = useRef<{ x: number; y: number } | null>(null);
   const [canJump, setCanJump] = useState(false);
 
-  const readPosition = useCallback((list: HTMLDivElement) => {
-    const previous = lastPosition.current;
-    const current = measure(list);
-    lastPosition.current = current;
-    const atBottom = current.bottom - current.top <= bottomTolerance;
-    // A reflow can clamp the offset or move it through browser scroll anchoring.
-    if (
-      previous &&
-      current.scrollHeight === previous.scrollHeight &&
-      current.clientHeight === previous.clientHeight &&
-      current.clientWidth === previous.clientWidth
-    ) {
-      if (current.top < previous.top && !atBottom) mode.current = 'paused';
-      if (current.top > previous.top && atBottom) mode.current = 'following';
+  const updateScroll = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    let position = measure(list);
+    if (mode.current === 'following' && position.bottom - position.top > bottomTolerance) {
+      list.scrollTo({ top: position.bottom, behavior: 'instant' });
+      position = measure(list);
     }
-
-    setCanJump(mode.current !== 'following' && !atBottom);
-    return current;
+    lastPosition.current = position;
+    setCanJump(mode.current !== 'following' && position.bottom - position.top > bottomTolerance);
   }, []);
 
   const scheduleScroll = useCallback(() => {
     if (!listRef.current || frame.current !== null) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = null;
-      const list = listRef.current;
-      if (!list) return;
-      // Input can move the viewport before its scroll event is delivered.
-      const { top, bottom } = readPosition(list);
-      if (mode.current === 'following' && bottom - top > bottomTolerance) {
-        list.scrollTo({ top: bottom, behavior: 'instant' });
-        lastPosition.current = measure(list);
-      }
+      updateScroll();
     });
-  }, [readPosition]);
+  }, [updateScroll]);
 
   const observeLayout = useCallback(() => {
     const list = listRef.current;
     if (!list) return;
-    const observer = new ResizeObserver(scheduleScroll);
+    // Follow content growth in the same rendering cycle, before the next paint.
+    const observer = new ResizeObserver(updateScroll);
     // The viewport can change while the messages retain the same height, and vice versa.
     observer.observe(list);
     if (columnRef.current) observer.observe(columnRef.current, { box: 'border-box' });
@@ -68,7 +74,7 @@ export default function useMessageScroll() {
       frame.current = null;
       lastPosition.current = null;
     };
-  }, [scheduleScroll]);
+  }, [scheduleScroll, updateScroll]);
 
   const pause = useCallback(() => {
     mode.current = 'paused';
@@ -82,8 +88,34 @@ export default function useMessageScroll() {
     scheduleScroll();
   }, [scheduleScroll]);
 
+  function handleScroll(list: HTMLDivElement) {
+    const previous = lastPosition.current;
+    const current = measure(list);
+    lastPosition.current = current;
+    const atBottom = current.bottom - current.top <= bottomTolerance;
+    if (mode.current === 'following') {
+      // A transient reflow can clamp the offset and restore the old dimensions
+      // before the scroll event. Only reader actions can pause following.
+      if (!atBottom) scheduleScroll();
+      return;
+    }
+
+    // Returning to the bottom resumes following. A shrinking scroll range alone
+    // can also put a reader at the bottom, so check that the offset moved down.
+    if (
+      atBottom &&
+      previous &&
+      current.top > previous.top &&
+      current.scrollHeight === previous.scrollHeight &&
+      current.clientHeight === previous.clientHeight &&
+      current.clientWidth === previous.clientWidth
+    ) {
+      mode.current = 'following';
+    }
+    setCanJump(!atBottom);
+  }
+
   function handleWheel(event: WheelEvent<HTMLDivElement>) {
-    const list = event.currentTarget;
     if (
       mode.current === 'paused' ||
       event.defaultPrevented ||
@@ -91,43 +123,64 @@ export default function useMessageScroll() {
       event.shiftKey ||
       event.deltaY >= 0 ||
       Math.abs(event.deltaY) < Math.abs(event.deltaX) ||
-      list.scrollTop <= 0 ||
-      !(event.target instanceof Element) ||
-      !list.contains(event.target)
+      !canScrollUp(event.currentTarget, event.target)
     )
       return;
-
-    for (
-      let element: Element | null = event.target;
-      element && element !== list;
-      element = element.parentElement
-    ) {
-      if (element.scrollHeight <= element.clientHeight) continue;
-      const { overflowY, overscrollBehaviorY } = getComputedStyle(element);
-      if (
-        ['auto', 'scroll', 'overlay'].includes(overflowY) &&
-        (element.scrollTop > 0 ||
-          overscrollBehaviorY === 'contain' ||
-          overscrollBehaviorY === 'none')
-      )
-        return;
-    }
 
     // Pause before the default scroll so a concurrent layout change cannot overwrite it.
     pause();
   }
 
+  function handleTouchStart(event: TouchEvent<HTMLDivElement>) {
+    const touch = event.touches.length === 1 ? event.touches[0] : null;
+    lastTouch.current = touch && { x: touch.clientX, y: touch.clientY };
+  }
+
+  function handleTouchMove(event: TouchEvent<HTMLDivElement>) {
+    const previous = lastTouch.current;
+    handleTouchStart(event);
+    const current = lastTouch.current;
+    if (mode.current === 'paused' || event.defaultPrevented || !previous || !current) return;
+    const vertical = current.y - previous.y;
+    if (
+      vertical > 0 &&
+      vertical >= Math.abs(current.x - previous.x) &&
+      canScrollUp(event.currentTarget, event.target)
+    ) {
+      pause();
+    }
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const list = event.currentTarget;
-    if (event.target !== list || event.defaultPrevented || list.scrollTop <= 0) return;
+    const target = event.target;
+    if (event.defaultPrevented || !(target instanceof HTMLElement)) return;
+    if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
     const { key, altKey, ctrlKey, metaKey, shiftKey } = event;
-    if (!['ArrowUp', 'PageUp', 'Home'].includes(key) && !(shiftKey && key === ' ')) return;
+    const pageUp = ['ArrowUp', 'PageUp', 'Home'].includes(key);
+    const scrollOnSpace = target === list && shiftKey && key === ' ';
+    if ((!pageUp && !scrollOnSpace) || !canScrollUp(list, target)) return;
 
     pause();
-    if (key === 'Home' && !altKey && !ctrlKey && !metaKey && !shiftKey) {
+    if (target === list && key === 'Home' && !altKey && !ctrlKey && !metaKey && !shiftKey) {
       // Some WebKit ports leave a focused overflow container in place on Home.
       event.preventDefault();
       list.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }
+
+  function handleFocus(event: FocusEvent<HTMLDivElement>) {
+    const list = event.currentTarget;
+    const target = event.target;
+    if (target === list || !list.contains(target)) return;
+
+    // Keyboard focus can reveal an earlier control before the scroll event arrives.
+    const previous = lastPosition.current;
+    if (
+      (previous && measure(list).top < previous.top) ||
+      target.getBoundingClientRect().top < list.getBoundingClientRect().top
+    ) {
+      pause();
     }
   }
 
@@ -163,10 +216,13 @@ export default function useMessageScroll() {
     pause,
     followLatest,
     canJump,
-    handleScroll: readPosition,
+    handleScroll,
     handleWheel,
     handleKeyDown,
+    handleFocus,
     handlePointerDown,
+    handleTouchStart,
+    handleTouchMove,
     toggleLiveReasoning,
   };
 }

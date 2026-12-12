@@ -65,7 +65,10 @@ export default function ChatPanel({
     handleScroll,
     handleWheel,
     handleKeyDown,
+    handleFocus,
     handlePointerDown,
+    handleTouchStart,
+    handleTouchMove,
     toggleLiveReasoning,
   } = controller.messageScroll;
   const hasMessages = controller.chat.messages.length > 0;
@@ -150,11 +153,12 @@ export default function ChatPanel({
     controller.conversations.find((value) => value.id === branchOrigin.conversationId);
   const branchDivider = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!branchOrigin) return;
     const divider = branchDivider.current;
-    divider?.focus({ preventScroll: true });
-    divider?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }, [chat.id, branchOrigin?.messageId]);
+    if (!divider) return;
+    pause();
+    divider.focus({ preventScroll: true });
+    divider.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [chat.id, branchOrigin?.messageId, pause]);
   const divider = branchOrigin ? (
     <aside className="branch-divider" aria-label="Branch origin" tabIndex={-1} ref={branchDivider}>
       <GitBranch size={15} aria-hidden="true" />
@@ -256,7 +260,10 @@ export default function ChatPanel({
         onScroll={(event) => handleScroll(event.currentTarget)}
         onWheel={handleWheel}
         onKeyDown={handleKeyDown}
+        onFocus={handleFocus}
         onPointerDown={handlePointerDown}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
       >
         {!hasMessages ? (
           <div className="welcome">
