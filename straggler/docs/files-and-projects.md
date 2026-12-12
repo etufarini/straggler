@@ -34,6 +34,13 @@ failed or still-reading uploads are not counted as attached. See [supported file
 Use **Tags…** to add comma-separated tags. Search **All projects** with
 `#work` to find projects whose tags contain “work”.
 
+Choose **Export project…** and **Save ZIP** to export an unencrypted archive.
+It includes instructions, tags, all stored project text (including excluded
+files), chat records with reasoning, and original chat attachments. Straggler
+keeps only extracted text for project documents. External originals, linked folders,
+permissions and unsaved drafts are excluded. Protect the ZIP as private data.
+The ZIP is for offline use. **Import JSON** accepts chat JSON, not project ZIPs.
+
 Use **Duplicate…** in an active project’s menu to create an independent, unstarred
 project with its instructions, stored project text (including excluded files),
 and all saved chats with their attachments. A missing attachment stops the copy.

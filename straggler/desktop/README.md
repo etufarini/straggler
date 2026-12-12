@@ -171,8 +171,13 @@ Together they took 48 seconds (0.8 worker minutes) on one local WebKit worker
 while another suite ran. This is a local observation. CI timing and
 queue comparisons require ten comparable runs. The existing native window test
 reuses two saved conversations for a list, group star and undo round trip.
-Those three local IPC calls verify command registration and serialization that
+The same fixtures exercise JSON batch reads and creation, independent chat
+and project copies, and ZIP export. These local IPC calls verify command registration and serialization that
 the browser fixture cannot exercise. They add no build or window launch.
+The changed project spec also checks drag targets, transfer confirmation,
+copy menus and tag filters. These depend on browser focus, event routing
+and state updates. They add no baseline smoke cases. Four local cases take
+roughly 15 seconds on one worker, about 0.25 worker minutes. No CI budget changes.
 
 ### Continuous integration
 

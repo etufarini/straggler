@@ -1451,6 +1451,14 @@ test('duplicate a project with its chats and duplicate one chat inside the copy'
   await seed(page);
   await control(page, 'button-all-projects').click();
   await control(page, 'button-options-for-project-thesis-research').click();
+  await control(page, 'button-export-project').click();
+  await expect(page.getByRole('alertdialog')).toContainText('unencrypted ZIP');
+  await page.getByRole('button', { name: 'Save ZIP' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-project-export'))).toBe(
+    ids.research,
+  );
+  await control(page, 'button-options-for-project-thesis-research').click();
   await control(page, 'button-duplicate-project').click();
   await page.getByRole('button', { name: 'Duplicate project', exact: true }).click();
   await control(page, 'button-open-project-thesis-research-copy').click();

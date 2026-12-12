@@ -181,6 +181,12 @@ export function createProjectFixture(
         });
       return structuredClone(result);
     }
+    if (command === 'project_export') {
+      const project = find(args.id);
+      if (projectBusy(project.id)) throw new Error('Available when the response ends.');
+      localStorage.setItem('straggler-fixture-project-export', project.id);
+      return;
+    }
     if (command === 'project_duplicate') {
       const project = structuredClone(find(args.id));
       assertProjectWritable(project);

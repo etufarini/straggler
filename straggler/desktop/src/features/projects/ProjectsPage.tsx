@@ -20,6 +20,19 @@ export function projectActions(controller: WorkspaceController, project: Project
       controller.generating && controller.chat.projectId === project.id
         ? 'Available when the response ends.'
         : undefined,
+    onExport: () =>
+      controller.setConfirmation({
+        title: 'Export project?',
+        actionLabel: 'Save ZIP',
+        text:
+          'The unencrypted ZIP includes saved instructions, project text, chats with reasoning, and attachments from “' +
+          project.name +
+          '”. It may contain private data. Linked folders are excluded.',
+        action: async () => {
+          if (await projects.exportProject(project))
+            projects.setNotice({ message: 'Project exported.' });
+        },
+      }),
     onTags: () => setProjectDialog({ kind: 'tags', id: project.id }),
     onDuplicate: () =>
       controller.setConfirmation({

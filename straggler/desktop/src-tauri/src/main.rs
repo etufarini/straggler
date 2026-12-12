@@ -1120,6 +1120,14 @@ async fn project_file_text(
 }
 
 #[tauri::command]
+async fn project_export(id: Uuid, path: PathBuf, state: State<'_, Application>) -> Result<()> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.export_project(id, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn project_duplicate(
     id: Uuid,
     state: State<'_, Application>,
@@ -1417,6 +1425,7 @@ fn main() {
             projects_list,
             project_save,
             project_duplicate,
+            project_export,
             project_search,
             attachment_search,
             project_file_text,

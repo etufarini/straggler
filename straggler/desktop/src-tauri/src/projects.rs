@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 mod batch;
 mod creation;
+mod export;
 pub use batch::BatchRequest;
 
 const UNDO_DURATION: Duration = Duration::from_secs(8);

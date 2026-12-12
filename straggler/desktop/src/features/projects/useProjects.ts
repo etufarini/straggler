@@ -255,6 +255,7 @@ export function useProjects(
     load,
     flush: () => flushStorage(queue, pendingWork.current),
     update,
+    exportProject: (project: Project) => run(() => projectService.exportProject(project)),
     duplicate: (id: string) =>
       run(async () => {
         const result = await projectService.duplicate(id);

@@ -137,6 +137,7 @@ export type DesktopCommand =
   | 'project_file_text'
   | 'project_save'
   | 'project_duplicate'
+  | 'project_export'
   | 'project_file_add'
   | 'project_file_remove'
   | 'project_move_chat'
@@ -347,6 +348,16 @@ export async function estimatePromptTokens(
 }
 
 export const projectService = {
+  async exportProject(project: Project) {
+    const path = await chooseSavePath({
+      title: 'Export project',
+      defaultPath: exportFileName(project.name).slice(0, -5) + '.zip',
+      filters: [{ name: 'Project ZIP', extensions: ['zip'] }],
+    });
+    if (!path) return false;
+    await invoke('project_export', { id: project.id, path });
+    return true;
+  },
   list: () => invoke<Project[]>('projects_list'),
   search: (projectId: string, query: string, budget: number) =>
     invoke<ProjectPassage[]>('project_search', { projectId, query, budget }),

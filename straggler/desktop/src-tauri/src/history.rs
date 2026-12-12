@@ -347,8 +347,7 @@ impl History {
 
     pub(crate) fn copy_chat(&self, source: &History, id: Uuid, chat: &Conversation) -> Result<()> {
         self.create_with_attachments(chat, |attachment, target| {
-            let bytes = fs::read(source.original_path(id, attachment))
-                .map_err(|error| format!("Cannot copy {}: {error}", attachment.name))?;
+            let bytes = source.read_original(id, attachment)?;
             crate::files::write_atomic(target, &bytes)
         })
     }
@@ -418,6 +417,23 @@ impl History {
         }
         validate(&conversation)?;
         Ok(conversation)
+    }
+
+    pub(crate) fn read_original(&self, id: Uuid, attachment: &Attachment) -> Result<Vec<u8>> {
+        let path = self.original_path(id, attachment);
+        let folder = path.parent().ok_or("Missing attachment directory.")?;
+        if path.is_symlink()
+            || folder.is_symlink()
+            || self.directory.join(id.to_string()).is_symlink()
+            || !path.is_file()
+        {
+            return Err("Missing or invalid attachment file.".into());
+        }
+        let bytes = fs::read(path).map_err(|e| format!("Cannot read stored attachment: {e}"))?;
+        if bytes.len() as u64 != attachment.size {
+            return Err("Stored attachment size has changed.".into());
+        }
+        Ok(bytes)
     }
 
     pub(crate) fn original_path(&self, conversation: Uuid, attachment: &Attachment) -> PathBuf {
