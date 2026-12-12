@@ -311,6 +311,7 @@ export default function ProjectDetail({
                         }
                         onRemove={() => void controller.moveChat(chat, null).catch(() => {})}
                         onDelete={() => controller.requestDeleteChat(chat)}
+                        onDuplicate={() => void controller.duplicateChat(chat)}
                         onExport={(kind) => void controller.exportChat(chat, kind)}
                       />
                     </>

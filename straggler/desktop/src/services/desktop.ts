@@ -124,6 +124,7 @@ export type DesktopCommand =
   | 'read_conversation_import'
   | 'history_create'
   | 'history_branch'
+  | 'history_duplicate'
   | 'write_export'
   | 'history_list'
   | 'history_search_text'

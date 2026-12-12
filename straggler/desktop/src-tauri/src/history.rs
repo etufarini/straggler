@@ -305,29 +305,50 @@ impl History {
             branch.summary = None;
         }
         branch.messages.truncate(response + 1);
-        branch.id = Uuid::new_v4();
-        let suffix = " (branch)";
-        let title: String = branch
-            .title
-            .trim()
-            .chars()
-            .take(80 - suffix.len())
-            .collect();
-        branch.title = format!("{}{suffix}", title.trim_end());
-        branch.title_customized = Some(true);
-        branch.starred = None;
+        Self::assign_copy_identity(&mut branch, " (branch)");
         branch.branched_from = Some(BranchOrigin {
             conversation_id: id,
             message_id,
         });
-        branch.created_at = timestamp_millis();
-        branch.updated_at = branch.created_at;
-        self.create_with_attachments(&branch, |attachment, target| {
+        self.copy_chat(id, &branch)?;
+        Ok(branch)
+    }
+
+    pub(crate) fn duplicate(&self, id: Uuid) -> Result<Conversation> {
+        let _guard = self.writer.lock().map_err(|e| e.to_string())?;
+        self.recover()?;
+        let mut copy = self.read_one(id)?;
+        self.ensure_writable(&copy)?;
+        Self::assign_copy_identity(&mut copy, " (copy)");
+        copy.branched_from = None;
+        self.copy_chat(id, &copy)?;
+        Ok(copy)
+    }
+
+    fn assign_copy_identity(chat: &mut Conversation, suffix: &str) {
+        let original = chat.id;
+        chat.id = Uuid::new_v4();
+        let title: String = chat.title.trim().chars().take(80 - suffix.len()).collect();
+        chat.title = format!("{}{suffix}", title.trim_end());
+        chat.title_customized = Some(true);
+        chat.starred = None;
+        chat.created_at = timestamp_millis();
+        chat.updated_at = chat.created_at;
+        for message in &mut chat.messages {
+            for source in message.attachment_sources.iter_mut().flatten() {
+                if source.conversation_id == Some(original) {
+                    source.conversation_id = Some(chat.id);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn copy_chat(&self, id: Uuid, chat: &Conversation) -> Result<()> {
+        self.create_with_attachments(chat, |attachment, target| {
             let bytes = fs::read(self.original_path(id, attachment))
                 .map_err(|error| format!("Cannot copy {}: {error}", attachment.name))?;
             crate::files::write_atomic(target, &bytes)
-        })?;
-        Ok(branch)
+        })
     }
 
     // The caller holds the history writer lock and has checked project access.
@@ -873,6 +894,15 @@ mod tests {
         chat = history.add_attachment(chat.id, &file).unwrap();
         let old = history.original_path(chat.id, &chat.attachments[0]);
 
+        let copy = history.duplicate(chat.id).unwrap();
+        assert_eq!(copy.messages.len(), chat.messages.len());
+        assert!(copy.title.ends_with(" (copy)"));
+        assert_eq!(copy.project_id, chat.project_id);
+        assert!(copy.branched_from.is_none());
+        let copied = history.original_path(copy.id, &copy.attachments[0]);
+        assert_ne!(old, copied);
+        assert_eq!(fs::read_to_string(copied).unwrap(), "Original attachment");
+        history.delete(copy.id).unwrap();
         let branch = history.branch(chat.id, response).unwrap();
         assert_eq!(branch.title.chars().count(), 80);
         assert!(branch.title.ends_with(" (branch)"));
@@ -886,6 +916,7 @@ mod tests {
         let new = history.original_path(branch.id, &branch.attachments[0]);
         assert_ne!(old, new);
         fs::remove_file(&old).unwrap();
+        assert!(history.duplicate(chat.id).is_err());
         assert!(history.branch(chat.id, response).is_err());
         assert_eq!(history.list().unwrap().len(), 2);
         history.delete(chat.id).unwrap();

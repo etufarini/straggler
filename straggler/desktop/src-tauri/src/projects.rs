@@ -979,6 +979,13 @@ impl Runtime {
         self.history.branch(id, message_id)
     }
 
+    pub fn duplicate_conversation(&self, id: Uuid) -> Result<Conversation> {
+        self.ensure_persistent(id)?;
+        let active = self.active.lock().map_err(|error| error.to_string())?;
+        ensure_chat_idle(id, active.conversation_id)?;
+        self.history.duplicate(id)
+    }
+
     pub fn delete_conversation(&self, id: Uuid) -> Result<()> {
         let active = self.active.lock().map_err(|error| error.to_string())?;
         ensure_chat_idle(id, active.conversation_id)?;

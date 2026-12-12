@@ -922,6 +922,21 @@ export function createFixture(scenario: Scenario) {
         persistHistory();
         return;
       }
+      case 'history_duplicate': {
+        const source = history.find((chat) => chat.id === args.id);
+        if (!source) throw new Error('Chat is unavailable.');
+        projectFixture.assertChatWritable(source);
+        const copy = structuredClone(source);
+        copy.id = crypto.randomUUID();
+        copy.title = Array.from(copy.title.trim()).slice(0, 73).join('').trimEnd() + ' (copy)';
+        copy.titleCustomized = true;
+        copy.createdAt = copy.updatedAt = Date.now();
+        delete copy.starred;
+        delete copy.branchedFrom;
+        history.push(copy);
+        persistHistory();
+        return copy;
+      }
       case 'history_branch': {
         const source = history.find((chat) => chat.id === args.id);
         if (!source) throw new Error('Chat is unavailable.');

@@ -1021,6 +1021,14 @@ async fn history_branch(
 }
 
 #[tauri::command]
+async fn history_duplicate(id: Uuid, state: State<'_, Application>) -> Result<Conversation> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.duplicate_conversation(id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn history_delete(id: Uuid, state: State<'_, Application>) -> Result<()> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || runtime.delete_conversation(id))
@@ -1361,6 +1369,7 @@ fn main() {
             history_delete,
             history_create,
             history_branch,
+            history_duplicate,
             history_search_text,
             tokenize_text,
             prompt_tokens,

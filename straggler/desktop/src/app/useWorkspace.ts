@@ -767,6 +767,18 @@ export function useWorkspace() {
     openProject,
     openProjects,
     openChat,
+    async duplicateChat(value: Conversation) {
+      try {
+        if (value.id === chatRef.current.id) await save(chatRef.current);
+        const copy = await serializeStorage(storageQueue, () =>
+          invoke<Conversation>('history_duplicate', { id: value.id }),
+        );
+        conversation.acceptStoredConversation(copy);
+        projects.setNotice({ message: 'Chat duplicated.' });
+      } catch (failure) {
+        setError(errorDetail(failure).message);
+      }
+    },
     moveChat,
     selection,
     setSelection,

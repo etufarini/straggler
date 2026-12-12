@@ -1,4 +1,5 @@
 import {
+  Copy,
   ListChecks,
   Download,
   FolderInput,
@@ -27,6 +28,7 @@ export default function ConversationMenu({
   onStar,
   onRename,
   onDelete,
+  onDuplicate,
   onExport,
   onMove,
   onRemove,
@@ -43,6 +45,7 @@ export default function ConversationMenu({
   onStar: () => void;
   onRename: () => void;
   onDelete: () => void;
+  onDuplicate: () => void;
   onExport: (kind: ConversationExportKind) => void;
   onMove: () => void;
   onRemove: () => void;
@@ -99,6 +102,14 @@ export default function ConversationMenu({
           onSelect: () => onExport('markdown'),
         },
       ],
+    },
+    {
+      label: 'Duplicate',
+      icon: <Copy size={15} />,
+      controlId: 'button-duplicate-chat',
+      disabled: !!mutationReason,
+      disabledReason: mutationReason,
+      onSelect: onDuplicate,
     },
     {
       label: conversation.projectId ? 'Move to another project…' : 'Move to project…',
