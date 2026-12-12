@@ -4,6 +4,7 @@ import type { Conversation } from './types';
 
 // This is the validated native result, never unchecked file JSON.
 export interface ImportedConversation {
+  tags?: string[];
   localFiles?: boolean;
   localFileProviders?: string[];
   title: string | null;
@@ -26,6 +27,7 @@ export function materializeImport(imported: ImportedConversation, updatedAt: num
     .join('');
   return {
     ...newConversation(),
+    ...(imported.tags?.length ? { tags: imported.tags } : {}),
     title: imported.title?.trim() || derivedTitle || 'Imported chat',
     createdAt: Number.isFinite(createdAt) && createdAt >= 0 ? createdAt : updatedAt,
     updatedAt,

@@ -254,6 +254,10 @@ permanently removes the conversation and its stored attachments from this device
 original source files remain untouched. Export or back up anything you want to keep
 before confirming.
 
+Choose **Tags…** to edit up to 20 comma-separated tags per chat or project.
+Search by tag in the sidebar, a project’s chat list or **All projects**. Type
+`#work` to search only tags. Clear the field and save to remove all tags.
+
 Choose **Duplicate** in a saved chat’s menu to create an unstarred copy in the
 same project, including messages, reasoning, summary and independent attachments.
 The original stays open. Folder permissions are session-specific and are not copied.

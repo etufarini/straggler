@@ -28,6 +28,7 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
     'Rename',
     'Select',
     'Export',
+    'Tags…',
     'Duplicate',
     'Move to project…',
     'Summarize earlier messages',

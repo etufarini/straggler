@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { version } from '../../package.json';
 import ChatHistoryRow from './ChatHistoryRow';
 import { searchChatMessages } from '../services/desktop';
-import { titleMatch } from '../domain/chatSearch';
+import { tagMatch, titleMatch } from '../domain/chatSearch';
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -87,7 +87,7 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
   }, []);
   const needle = query.trim();
   useEffect(() => {
-    if (!searching || !needle || !controller.historyReady) return;
+    if (!searching || !needle || needle.startsWith('#') || !controller.historyReady) return;
     let disposed = false;
     const timer = setTimeout(() => {
       void searchChatMessages(needle).then(
@@ -106,9 +106,14 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
   }, [searching, needle, conversations, controller.historyReady]);
   const currentResult =
     bodyResult?.query === needle && bodyResult.conversations === conversations ? bodyResult : null;
-  const searchingMessages = !!needle && controller.historyReady && !currentResult;
+  const searchingMessages =
+    !!needle && !needle.startsWith('#') && controller.historyReady && !currentResult;
   const filtered = conversations.filter(
-    (value) => !needle || titleMatch(value.title, query) || currentResult?.ids?.has(value.id),
+    (value) =>
+      !needle ||
+      tagMatch(value.tags, needle) ||
+      (!needle.startsWith('#') &&
+        (titleMatch(value.title, query) || currentResult?.ids?.has(value.id))),
   );
   const groups =
     searching && query.trim()

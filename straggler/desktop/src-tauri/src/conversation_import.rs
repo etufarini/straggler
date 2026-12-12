@@ -6,6 +6,8 @@ use std::{fs, path::Path};
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportedConversation {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local_files: Option<bool>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -76,7 +78,14 @@ fn parse_value(root: &Value) -> Result<ImportedConversation> {
         Some(Value::Bool(value)) => Some(*value),
         _ => return Err("The localFiles field must be true or false.".into()),
     };
+    let tags = match conversation.get("tags") {
+        Some(value) => serde_json::from_value::<Vec<String>>(value.clone())
+            .map_err(|_| "Expected an array of chat tags.")?,
+        None => Vec::new(),
+    };
+    crate::history::validate_tags(&tags)?;
     let mut imported = ImportedConversation {
+        tags,
         local_files: if local_file_providers.is_empty() {
             local_files
         } else {
@@ -199,6 +208,10 @@ mod tests {
             read_many(vec![path.clone(), path.clone()]).unwrap().len(),
             4
         );
+        bundle["conversations"][1]["conversation"]["tags"] = json!(["Test", "test"]);
+        fs::write(&path, bundle.to_string()).unwrap();
+        assert!(read_many(vec![path.clone()]).is_err());
+        bundle["conversations"][1]["conversation"]["tags"] = json!(["Test"]);
         bundle["conversations"][1]["conversation"]["messages"] = json!([{"role":"invalid"}]);
         fs::write(&path, bundle.to_string()).unwrap();
         assert!(read_many(vec![path]).is_err());

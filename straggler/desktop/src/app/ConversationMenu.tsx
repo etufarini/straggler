@@ -1,4 +1,5 @@
 import {
+  Tag,
   Copy,
   ListChecks,
   Download,
@@ -28,6 +29,7 @@ export default function ConversationMenu({
   onStar,
   onRename,
   onDelete,
+  onTags,
   onDuplicate,
   onExport,
   onMove,
@@ -45,6 +47,7 @@ export default function ConversationMenu({
   onStar: () => void;
   onRename: () => void;
   onDelete: () => void;
+  onTags: () => void;
   onDuplicate: () => void;
   onExport: (kind: ConversationExportKind) => void;
   onMove: () => void;
@@ -102,6 +105,14 @@ export default function ConversationMenu({
           onSelect: () => onExport('markdown'),
         },
       ],
+    },
+    {
+      label: 'Tags…',
+      icon: <Tag size={15} />,
+      controlId: 'button-tags-chat',
+      disabled: !!metadataReason,
+      disabledReason: metadataReason,
+      onSelect: onTags,
     },
     {
       label: 'Duplicate',

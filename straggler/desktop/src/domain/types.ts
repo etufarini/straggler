@@ -168,6 +168,7 @@ export interface Conversation {
   summary?: ChatSummary;
   id: string;
   title: string;
+  tags?: string[];
   starred?: boolean;
   titleCustomized?: boolean;
   branchedFrom?: { conversationId: string; messageId: string };

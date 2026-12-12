@@ -3114,6 +3114,10 @@ input:focus-visible {
   white-space: nowrap;
 }
 .project-chat-list small {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   flex-shrink: 0;
   font-size: var(--ui-fs-meta);
   color: var(--ui-subtle);
@@ -5691,4 +5695,14 @@ body {
 .selection-row {
   user-select: none;
   -webkit-user-select: none;
+}
+
+.item-tags {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-fs-badge);
+  color: var(--ui-subtle);
 }

@@ -47,6 +47,8 @@ pub struct Project {
     pub id: Uuid,
     pub name: String,
     pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     pub instructions: String,
     pub starred: bool,
     pub archived: bool,
@@ -710,6 +712,7 @@ fn same_file(a: &ProjectFile, b: &ProjectFile) -> bool {
 
 fn same_content(a: &Project, b: &Project) -> bool {
     a.name == b.name
+        && a.tags == b.tags
         && a.description == b.description
         && a.instructions == b.instructions
         && a.starred == b.starred
@@ -784,6 +787,7 @@ fn read_project(directory: &Path, id: Uuid) -> Result<Project> {
 }
 
 fn validate(project: &Project) -> Result<()> {
+    crate::history::validate_tags(&project.tags)?;
     if project.name.trim().is_empty() {
         return Err("Enter a name for the project.".into());
     }
@@ -1041,6 +1045,7 @@ mod tests {
                 local_file_providers: Vec::new(),
                 id: Uuid::new_v4(),
                 title: "A conversation".into(),
+                tags: Vec::new(),
                 starred: None,
                 title_customized: None,
                 branched_from: None,
@@ -1069,6 +1074,7 @@ mod tests {
             name: name.into(),
             description: String::new(),
             instructions: String::new(),
+            tags: Vec::new(),
             starred: false,
             archived: false,
             created_at: 0,

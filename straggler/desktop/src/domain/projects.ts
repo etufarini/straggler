@@ -12,6 +12,7 @@ export interface Project {
   name: string;
   description: string;
   instructions: string;
+  tags?: string[];
   starred: boolean;
   archived: boolean;
   createdAt: number;

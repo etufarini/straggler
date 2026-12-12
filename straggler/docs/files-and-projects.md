@@ -31,6 +31,9 @@ failed or still-reading uploads are not counted as attached. See [supported file
 
 ## Create and organize projects
 
+Use **Tags…** to add comma-separated tags. Search **All projects** with
+`#work` to find projects whose tags contain “work”.
+
 Use **Duplicate…** in an active project’s menu to create an independent, unstarred
 project with its instructions, stored project text (including excluded files),
 and all saved chats with their attachments. A missing attachment stops the copy.

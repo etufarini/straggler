@@ -615,6 +615,7 @@ mod tests {
             name: "Research".into(),
             description: String::new(),
             instructions: String::new(),
+            tags: Vec::new(),
             starred: false,
             archived: false,
             created_at: 1,

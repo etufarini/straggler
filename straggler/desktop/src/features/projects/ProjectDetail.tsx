@@ -4,7 +4,7 @@ import RichComposer, { FormattingToggle, composerHint } from '../chat/composer/R
 import type { ComposerContext } from '../chat/composer/commands';
 import useComposerDensity from '../chat/useComposerDensity';
 import Select from '../../components/Select';
-import { searchText } from '../../domain/chatSearch';
+import { tagMatch, searchText } from '../../domain/chatSearch';
 import { countLabel } from '../../domain/text';
 import usePagePrimaryAction from '../../app/usePagePrimaryAction';
 import { useEffect, useRef, useState } from 'react';
@@ -56,7 +56,9 @@ export default function ProjectDetail({
     .filter(
       (chat) =>
         chat.projectId === project.id &&
-        searchText(chat.title).includes(searchText(chatQuery.trim())),
+        (tagMatch(chat.tags, chatQuery) ||
+          (!chatQuery.trim().startsWith('#') &&
+            searchText(chat.title).includes(searchText(chatQuery.trim())))),
     )
     .sort(
       chatSort === 'name'
@@ -281,7 +283,10 @@ export default function ProjectDetail({
                         }
                       >
                         <span>{chat.title}</span>
-                        <small>{relativeTime(chat.updatedAt)}</small>
+                        <small>
+                          {chat.tags?.length ? '#' + chat.tags.join(' #') + ' · ' : ''}
+                          {relativeTime(chat.updatedAt)}
+                        </small>
                       </button>
                       <ConversationMenu
                         onSelect={() => selection.start([chat.id])}
@@ -311,6 +316,9 @@ export default function ProjectDetail({
                         }
                         onRemove={() => void controller.moveChat(chat, null).catch(() => {})}
                         onDelete={() => controller.requestDeleteChat(chat)}
+                        onTags={() =>
+                          controller.setProjectDialog({ kind: 'tags', conversationId: chat.id })
+                        }
                         onDuplicate={() => void controller.duplicateChat(chat)}
                         onExport={(kind) => void controller.exportChat(chat, kind)}
                       />

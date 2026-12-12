@@ -34,7 +34,7 @@ type Panel = 'models' | 'settings' | 'logs' | null;
 type LaunchFocus = { opener: Element | null; chatId: string };
 
 export interface ProjectDialog {
-  kind: 'create' | 'edit' | 'move' | 'instructions' | 'archive' | 'delete';
+  kind: 'tags' | 'create' | 'edit' | 'move' | 'instructions' | 'archive' | 'delete';
   id?: string;
   conversationId?: string;
 }

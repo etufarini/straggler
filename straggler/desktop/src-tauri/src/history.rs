@@ -54,6 +54,8 @@ pub struct Message {
 pub struct Conversation {
     pub id: Uuid,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starred: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -553,7 +555,28 @@ impl History {
     }
 }
 
+pub(crate) fn validate_tags(tags: &[String]) -> Result<()> {
+    let mut seen = std::collections::HashSet::new();
+    if tags.len() > 20
+        || tags.iter().any(|tag| {
+            tag.trim() != tag
+                || tag.is_empty()
+                || tag.starts_with('#')
+                || tag.contains(',')
+                || tag.chars().any(char::is_control)
+                || tag.chars().count() > 40
+                || !seen.insert(tag.to_lowercase())
+        })
+    {
+        return Err(
+            "Use up to 20 distinct tags of 1–40 characters without commas or a leading #.".into(),
+        );
+    }
+    Ok(())
+}
+
 pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
+    validate_tags(&conversation.tags)?;
     validate_file_providers(&conversation.local_file_providers)?;
     if !conversation.local_files && !conversation.local_file_providers.is_empty() {
         return Err("File providers require a linked-files privacy marker.".into());
@@ -689,6 +712,7 @@ mod tests {
             local_file_providers: Vec::new(),
             id: Uuid::new_v4(),
             title: "A local chat".into(),
+            tags: Vec::new(),
             starred: None,
             title_customized: None,
             branched_from: None,
@@ -866,6 +890,7 @@ mod tests {
             description: String::new(),
             instructions: String::new(),
             archived: false,
+            tags: Vec::new(),
             starred: false,
             created_at: 1,
             updated_at: 1,

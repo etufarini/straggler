@@ -1464,3 +1464,28 @@ test('duplicate a project with its chats and duplicate one chat inside the copy'
   await openResearch(page);
   await expect(page.locator('.project-chat-list li')).toHaveCount(2);
 });
+
+test('edit and search tags on chats and projects', async ({ page }) => {
+  await seed(page);
+  async function tag() {
+    await page.getByRole('menuitem', { name: 'Tags…' }).click();
+    const input = page.getByRole('textbox', { name: 'Tags', exact: true });
+    await input.fill('Café, café');
+    await expect(page.getByRole('button', { name: 'Save tags' })).toBeDisabled();
+    await input.fill('Café, Work');
+    await page.getByRole('button', { name: 'Save tags' }).click();
+    await expect(input).toHaveCount(0);
+  }
+  await page.getByRole('button', { name: 'Options for A chat with its own prompt' }).click();
+  await tag();
+  await page.getByRole('button', { name: 'Search chats' }).click();
+  await page.getByRole('textbox', { name: 'Search chats' }).fill('#cafe');
+  await expect(page.locator('#sidebar')).toContainText('1 chat');
+  await expect(page.locator('#sidebar')).toContainText('#Café');
+  await control(page, 'button-all-projects').click();
+  await control(page, 'button-options-for-project-thesis-research').click();
+  await tag();
+  await control(page, 'input-search-projects').fill('#work');
+  await expect(control(page, 'button-open-project-thesis-research')).toBeVisible();
+  await expect(control(page, 'button-open-project-home-server-setup')).toHaveCount(0);
+});

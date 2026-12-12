@@ -356,6 +356,10 @@ When present, `localFiles` and `localFileProviders` carry the linked-file marker
 and IDs of providers that may have received those contents. Import does not
 grant a provider permission to receive files.
 
+Optional `tags` contains up to 20 distinct labels of 1–40 characters. A
+`straggler/chats` version 1 bundle holds a nonempty `conversations` array of
+individual exports. See [chat transfer](chat.md#export-or-import-a-conversation).
+
 ## Profile compatibility
 
 Profiles are literal `key=value` data and are never executed. Only the model field

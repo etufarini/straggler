@@ -147,6 +147,7 @@ export default function ChatHistoryRow({
                 value.title
               )}
             </span>
+            {!!value.tags?.length && <span className="item-tags">#{value.tags.join('  #')}</span>}
             {messageMatch && !match && (
               <span className="project-row-project">Match in chat text</span>
             )}
@@ -180,6 +181,7 @@ export default function ChatHistoryRow({
           }}
           onCompact={() => void controller.compact(value)}
           compactReason={controller.compactReason(value)}
+          onTags={() => controller.setProjectDialog({ kind: 'tags', conversationId: value.id })}
           onDuplicate={() => void controller.duplicateChat(value)}
           onExport={(kind) => void controller.exportChat(value, kind)}
           onMove={() => controller.setProjectDialog({ kind: 'move', conversationId: value.id })}

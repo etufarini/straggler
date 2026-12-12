@@ -1108,7 +1108,7 @@ export function useConversation(
 
   async function updateChatMetadata(
     value: Conversation,
-    patch: Partial<Pick<Conversation, 'title' | 'starred'>>,
+    patch: Partial<Pick<Conversation, 'title' | 'tags' | 'starred'>>,
   ) {
     if (
       patch.title !== undefined &&

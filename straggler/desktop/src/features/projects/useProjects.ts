@@ -114,7 +114,9 @@ export function useProjects(
   function update(
     id: string,
     patch:
-      | Partial<Pick<Project, 'name' | 'description' | 'instructions' | 'starred' | 'archived'>>
+      | Partial<
+          Pick<Project, 'name' | 'description' | 'instructions' | 'tags' | 'starred' | 'archived'>
+        >
       | ((project: Project) => Project),
   ) {
     return mutation(() => {

@@ -5,6 +5,7 @@ import usePagePrimaryAction from '../../app/usePagePrimaryAction';
 import { Folder, Plus, Search, Star } from 'lucide-react';
 import { useState } from 'react';
 import type { WorkspaceController } from '../../app/useWorkspace';
+import { tagMatch } from '../../domain/chatSearch';
 import ProjectMenu from './ProjectMenu';
 import type { Project } from '../../domain/projects';
 import { projectUpdatedAt } from '../../domain/projects';
@@ -19,6 +20,7 @@ export function projectActions(controller: WorkspaceController, project: Project
       controller.generating && controller.chat.projectId === project.id
         ? 'Available when the response ends.'
         : undefined,
+    onTags: () => setProjectDialog({ kind: 'tags', id: project.id }),
     onDuplicate: () =>
       controller.setConfirmation({
         title: 'Duplicate project?',
@@ -81,7 +83,11 @@ export default function ProjectsPage({
     .filter(
       (project) =>
         project.archived === (tab === 'archived') &&
-        `${project.name} ${project.description}`.toLowerCase().includes(query.trim().toLowerCase()),
+        (tagMatch(project.tags, query) ||
+          (!query.trim().startsWith('#') &&
+            `${project.name} ${project.description}`
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()))),
     )
     .sort(
       sort === 'name'
@@ -273,6 +279,9 @@ export default function ProjectsPage({
                       >
                         {project.description || 'No description'}
                       </p>
+                      {!!project.tags?.length && (
+                        <span className="item-tags">#{project.tags.join('  #')}</span>
+                      )}
                       <p className="project-meta" id={`project-meta-${project.id}`}>
                         <span>
                           {countLabel(

@@ -121,6 +121,7 @@ export function conversationRecord(
     includesReasoning,
     conversation: {
       title: conversation.title,
+      ...(conversation.tags?.length ? { tags: conversation.tags } : {}),
       createdAt: new Date(conversation.createdAt).toISOString(),
       model: conversation.model,
       ...(conversation.localFiles ? { localFiles: true } : {}),
