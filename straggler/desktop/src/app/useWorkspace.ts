@@ -13,9 +13,17 @@ import { useHuggingFace } from '../features/huggingface/useHuggingFace';
 import { containTabFocus } from '../components/focus';
 import type { Conversation } from '../domain/types';
 import { newConversation } from '../domain/types';
+import { conversationRecord } from '../domain/conversationExport';
 import { serializeStorage } from '../domain/storageQueue';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { applySettings, invoke, isTauri, getCurrentWindow, listen } from '../services/desktop';
+import {
+  saveConversationExport,
+  applySettings,
+  invoke,
+  isTauri,
+  getCurrentWindow,
+  listen,
+} from '../services/desktop';
 import { equalSettings, emptyServer, serverActive, settingsForModel } from '../domain/types';
 import { errorDetail, settingsFailure as describeSettingsFailure } from '../domain/errors';
 import type { SettingsFailure } from '../domain/errors';
@@ -280,7 +288,22 @@ export function useWorkspace() {
       leaveTemporary(importChat);
       return;
     }
-    const value = await performImport();
+    const value = await performImport((chats) =>
+      setConfirmation({
+        title: 'Import ' + chats.length + ' chats?',
+        actionLabel: 'Import chats',
+        text: 'New chats will be added outside projects. Review imported instructions before sending messages.',
+        action: async () => {
+          const added = await serializeStorage(storageQueue, () =>
+            invoke<Conversation[]>('history_import_many', { chats }),
+          );
+          setConversations((current) =>
+            [...added, ...current].sort((a, b) => b.updatedAt - a.updatedAt),
+          );
+          projects.setNotice({ message: 'Imported ' + added.length + ' chats.' });
+        },
+      }),
+    );
     if (value) {
       setView('chat');
       setPanel(null);
@@ -767,6 +790,35 @@ export function useWorkspace() {
     openProject,
     openProjects,
     openChat,
+    exportChats(chats: Conversation[]) {
+      setConfirmation({
+        title: 'Export ' + chats.length + ' chats?',
+        actionLabel: 'Export JSON',
+        text: 'Includes messages and effective instructions, which may contain private data. Omits attachments, project membership and reasoning.',
+        action: async () => {
+          const exportedAt = new Date().toISOString();
+          const contents = JSON.stringify({
+            format: 'straggler/chats',
+            version: 1,
+            conversations: chats.map((chat) =>
+              conversationRecord(
+                chat,
+                false,
+                exportedAt,
+                config?.settings,
+                projects.current.current.find((project) => project.id === chat.projectId),
+              ),
+            ),
+          });
+          if (new TextEncoder().encode(contents).length > 64 * 1024 * 1024)
+            throw new Error('Select fewer chats to stay within the 64 MiB import limit.');
+          if (await saveConversationExport('Chats', 'json', contents)) {
+            setSelection(null);
+            projects.setNotice({ message: 'Exported ' + chats.length + ' chats.' });
+          }
+        },
+      });
+    },
     async duplicateChat(value: Conversation) {
       try {
         if (value.id === chatRef.current.id) await save(chatRef.current);

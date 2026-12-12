@@ -1426,3 +1426,21 @@ test('drag selected chats to a project card, confirm and undo', async ({ page })
     2,
   );
 });
+
+test('transfer all saved chats in one JSON bundle', async ({ page }) => {
+  await seed(page);
+  await control(page, 'button-a-chat-with-its-own-prompt').click({ modifiers: ['Control'] });
+  await page.getByLabel('Select all 3 chats').check();
+  await page.getByLabel('Export selected chats').click();
+  await page.getByRole('button', { name: 'Export JSON', exact: true }).click();
+  const bundle = await page.evaluate(() => {
+    localStorage.setItem('straggler-fixture-import-path', 'bundle');
+    return localStorage.getItem('straggler-fixture-export')!;
+  });
+  expect(JSON.parse(bundle).conversations).toHaveLength(3);
+  expect(bundle).not.toContain('Earlier reasoning');
+  await page.getByRole('button', { name: 'Import JSON', exact: true }).click();
+  await page.getByRole('button', { name: 'Import chats', exact: true }).click();
+  await page.getByRole('button', { name: 'Search chats' }).click();
+  await expect(page.locator('#sidebar')).toContainText('6 chats');
+});

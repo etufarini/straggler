@@ -1,4 +1,5 @@
 import {
+  Download,
   Archive,
   ArchiveRestore,
   FolderInput,
@@ -145,6 +146,25 @@ export default function SelectionActions({ controller, selection }: Props) {
         </button>
       ) : (
         <>
+          <button
+            disabled={
+              !selected.length ||
+              working ||
+              editingBusy ||
+              controller.importBusy ||
+              (generating && selected.some((value) => value.id === chat.id))
+            }
+            title="Export selected chats"
+            aria-label="Export selected chats"
+            onClick={() =>
+              controller.exportChats(
+                selected.filter((item): item is Conversation => 'title' in item),
+              )
+            }
+          >
+            <Download size={16} />
+            {!sidebar && 'Export'}
+          </button>
           <button
             disabled={disabled}
             title="Move to project"

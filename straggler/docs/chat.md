@@ -279,6 +279,13 @@ Save temporary chats before exporting them.
 
 Use a [full data backup](server-and-data.md#back-up-your-data) to preserve stored files and records.
 
+For all saved chats, clear sidebar search, choose **Select chats**, check
+**Select all**, then **Export selected chats**. The single JSON bundle uses
+`straggler/chats` version 1 with a `conversations` array of standard JSON exports
+without reasoning, attachments or project membership. A search limits the selection.
+**Import JSON** accepts a bundle or several files at once (64 MiB total).
+Review the count before adding multiple chats. Invalid input cancels the group.
+
 To import a chat, select **Import JSON** beside the sidebar's conversation list
 and choose the exported `.json` file. Each import creates a new conversation
 outside projects and preserves existing history. The effective prompt from the

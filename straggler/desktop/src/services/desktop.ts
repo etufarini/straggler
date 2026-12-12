@@ -121,7 +121,8 @@ export type DesktopCommand =
   | 'attachment_add'
   | 'attachment_remove'
   | 'attachment_download'
-  | 'read_conversation_import'
+  | 'read_conversation_imports'
+  | 'history_import_many'
   | 'history_create'
   | 'history_branch'
   | 'history_duplicate'
@@ -264,11 +265,14 @@ export async function saveConversationExport(
   return true;
 }
 
-export async function chooseConversationImport(): Promise<string | null> {
-  if (fixture) return (await fixture).chooseImportPath();
+export async function chooseConversationImport(): Promise<string[] | null> {
+  if (fixture) {
+    const path = await (await fixture).chooseImportPath();
+    return path ? [path] : null;
+  }
   return nativeOpen({
-    title: 'Import JSON chat',
-    multiple: false,
+    title: 'Import JSON chats',
+    multiple: true,
     directory: false,
     filters: [{ name: 'JSON chat', extensions: ['json'] }],
   });

@@ -17,6 +17,7 @@ use std::{
 use uuid::Uuid;
 
 mod batch;
+mod creation;
 pub use batch::BatchRequest;
 
 const UNDO_DURATION: Duration = Duration::from_secs(8);
@@ -867,6 +868,14 @@ pub(crate) fn recover(projects: &Path, history: &Path) -> Result<()> {
     {
         let entry = entry.map_err(|error| error.to_string())?;
         let directory = entry.path();
+        let creation = directory.join("creation.json");
+        if creation.try_exists().map_err(|e| e.to_string())? {
+            let pending: creation::Creation =
+                serde_json::from_slice(&fs::read(creation).map_err(|e| e.to_string())?)
+                    .map_err(|e| format!("Invalid creation record: {e}"))?;
+            pending.finish(&directory, history)?;
+            continue;
+        }
         let record = directory.join("operation.json");
         if !record.try_exists().map_err(|e| e.to_string())? {
             fs::remove_dir_all(&directory)

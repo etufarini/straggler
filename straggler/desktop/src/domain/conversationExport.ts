@@ -69,6 +69,22 @@ export function serializeConversation(
   settings?: Settings,
   project?: Project,
 ): string {
+  return (
+    JSON.stringify(
+      conversationRecord(conversation, includesReasoning, exportedAt, settings, project),
+      null,
+      2,
+    ) + '\n'
+  );
+}
+
+export function conversationRecord(
+  conversation: Conversation,
+  includesReasoning: boolean,
+  exportedAt: string,
+  settings?: Settings,
+  project?: Project,
+) {
   const systemPrompt = resolveProjectSystemPrompt(conversation, settings, project);
   if (conversation.projectId && systemPromptError(systemPrompt))
     throw new Error(
@@ -98,26 +114,20 @@ export function serializeConversation(
     if (firstUser) firstUser.content = `${placeholders}\n\n${firstUser.content}`;
     else messages.push({ role: 'user', content: placeholders });
   }
-  return (
-    JSON.stringify(
-      {
-        format: 'mir.cpp/conversation',
-        version: 1,
-        exportedAt,
-        includesReasoning,
-        conversation: {
-          title: conversation.title,
-          createdAt: new Date(conversation.createdAt).toISOString(),
-          model: conversation.model,
-          ...(conversation.localFiles ? { localFiles: true } : {}),
-          ...(conversation.localFileProviders?.length
-            ? { localFileProviders: conversation.localFileProviders }
-            : {}),
-          messages,
-        },
-      },
-      null,
-      2,
-    ) + '\n'
-  );
+  return {
+    format: 'mir.cpp/conversation',
+    version: 1,
+    exportedAt,
+    includesReasoning,
+    conversation: {
+      title: conversation.title,
+      createdAt: new Date(conversation.createdAt).toISOString(),
+      model: conversation.model,
+      ...(conversation.localFiles ? { localFiles: true } : {}),
+      ...(conversation.localFileProviders?.length
+        ? { localFileProviders: conversation.localFileProviders }
+        : {}),
+      messages,
+    },
+  };
 }

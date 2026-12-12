@@ -992,6 +992,30 @@ async fn read_conversation_import(
 }
 
 #[tauri::command]
+async fn read_conversation_imports(
+    paths: Vec<PathBuf>,
+) -> Result<Vec<straggler_desktop::conversation_import::ImportedConversation>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        straggler_desktop::conversation_import::read_many(paths)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn history_import_many(
+    chats: Vec<Conversation>,
+    state: State<'_, Application>,
+) -> Result<Vec<Conversation>> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.projects.import_chats(&runtime.history, chats)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn history_create(conversation: Conversation, state: State<'_, Application>) -> Result<()> {
     let runtime = runtime(&state)?;
     runtime.ensure_persistent(conversation.id)?;
@@ -1368,6 +1392,8 @@ fn main() {
             history_save,
             history_delete,
             history_create,
+            history_import_many,
+            read_conversation_imports,
             history_branch,
             history_duplicate,
             history_search_text,

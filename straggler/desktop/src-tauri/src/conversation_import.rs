@@ -36,8 +36,11 @@ fn optional_string(value: &Value, key: &str) -> Result<Option<String>> {
 pub fn parse(contents: &str) -> Result<ImportedConversation> {
     let root: Value =
         serde_json::from_str(contents).map_err(|e| format!("The file is not valid JSON: {e}"))?;
+    parse_value(&root)
+}
+fn parse_value(root: &Value) -> Result<ImportedConversation> {
     let (conversation, values) = if let Some(messages) = root.as_array() {
-        (&root, messages)
+        (root, messages)
     } else {
         if root.get("format").and_then(Value::as_str) != Some("mir.cpp/conversation") {
             return Err(
@@ -140,10 +143,66 @@ pub fn read(path: &Path) -> Result<ImportedConversation> {
     parse(&contents)
 }
 
+pub fn read_many(paths: Vec<std::path::PathBuf>) -> Result<Vec<ImportedConversation>> {
+    use std::io::Read;
+    let mut remaining = 64 * 1024 * 1024;
+    let mut chats = Vec::new();
+    for path in paths {
+        let file = fs::File::open(path).map_err(|e| format!("Cannot open chat JSON: {e}"))?;
+        if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+            return Err("Choose regular JSON files.".into());
+        }
+        let mut bytes = Vec::new();
+        file.take(remaining + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("Cannot read chat JSON: {e}"))?;
+        remaining = remaining
+            .checked_sub(bytes.len() as u64)
+            .ok_or("Select up to 64 MiB of JSON at once.")?;
+        let root: Value =
+            serde_json::from_slice(&bytes).map_err(|e| format!("Invalid chat JSON: {e}"))?;
+        if root.get("format").and_then(Value::as_str) == Some("straggler/chats") {
+            if root["version"] != 1 {
+                return Err("Unsupported chat bundle version.".into());
+            }
+            let entries = root["conversations"]
+                .as_array()
+                .filter(|v| !v.is_empty())
+                .ok_or("Expected a non-empty chat bundle.")?;
+            for entry in entries {
+                chats.push(parse_value(entry)?);
+            }
+        } else {
+            chats.push(parse_value(&root)?);
+        }
+    }
+    if chats.is_empty() {
+        return Err("Select at least one chat.".into());
+    }
+    Ok(chats)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn reads_multiple_files_and_rejects_malformed_bundles() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("export.json");
+        let entry =
+            json!({"format":"mir.cpp/conversation","version":1,"conversation":{"messages":[]}});
+        let mut bundle =
+            json!({"format":"straggler/chats","version":1,"conversations":[entry,entry]});
+        fs::write(&path, bundle.to_string()).unwrap();
+        assert_eq!(
+            read_many(vec![path.clone(), path.clone()]).unwrap().len(),
+            4
+        );
+        bundle["conversations"][1]["conversation"]["messages"] = json!([{"role":"invalid"}]);
+        fs::write(&path, bundle.to_string()).unwrap();
+        assert!(read_many(vec![path]).is_err());
+    }
 
     #[test]
     fn mir_v1_preserves_metadata_system_text_and_assistant_reasoning() {
