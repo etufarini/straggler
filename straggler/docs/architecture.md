@@ -47,6 +47,13 @@ ready state. State and size changes received while hidden apply when visible.
 | Optional remote services | Rust `cloud/`, `web_search/` and `huggingface/` own provider requests. `credentials.rs` owns native keychain access and shared password operations; each service retains its account names, validation and error messages. |
 | Development and distribution | `straggler/tests/run.sh` selects checks; `tests/` and `src-tauri/tests/` supply isolated fixtures. `packaging/` prepares the pinned backend and native packages; these utilities are not application runtime dependencies. |
 
+The renderer keeps a single selection in memory, scoped to one list. The typed
+`project_batch` command sends IDs and timestamps. Under the shared writer lock,
+`projects/batch.rs` validates the selection and checks confirmed membership
+before deleting projects. It stages original records and removed directories
+before committing the group. Recovery accepts earlier single-project journals.
+Reversible operations use a session-local undo token for the changed fields.
+
 React and TipTap/ProseMirror own rendering and editing; the Markdown/math/highlighting
 packages own message presentation. Tauri supplies the native bridge. Rust delegates
 HTTP to reqwest, asynchronous work to Tokio, search indexing to Tantivy, document

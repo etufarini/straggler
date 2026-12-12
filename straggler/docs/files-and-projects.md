@@ -101,6 +101,19 @@ silently truncates content. To make room, exclude or remove files, or apply a
 larger supported context and restart the server. A larger context may require more
 memory.
 
+### Select several projects
+
+Open **All projects**, choose **Select** and check the cards to change. The
+[selection shortcuts](chat.md#select-several-chats) also work here. Changing the
+search or switching tabs clears the selection. Under **Active**, add or remove
+stars, archive or delete the selection. Under **Archived**, select projects to
+restore together. **Undo** applies to the whole change except for deletion.
+
+Review the project names, file and chat counts before deleting. Leave **Also
+delete** unchecked to keep all conversations. Checking it permanently removes
+the listed projects' chats and their stored attachments too. Original files
+on disk are unaffected.
+
 ### Change, archive or delete a project
 
 Changes to instructions or included files during generation apply to the next

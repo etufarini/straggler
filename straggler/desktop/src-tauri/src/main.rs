@@ -1151,6 +1151,17 @@ async fn project_move_chat(
 }
 
 #[tauri::command]
+async fn project_batch(
+    request: straggler_desktop::projects::BatchRequest,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::projects::ProjectMutation> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.apply_batch(request))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn project_delete(
     project_id: Uuid,
     delete_chats: bool,
@@ -1365,6 +1376,7 @@ fn main() {
             project_file_add,
             project_file_remove,
             project_move_chat,
+            project_batch,
             project_delete,
             project_undo,
             preferences_read,

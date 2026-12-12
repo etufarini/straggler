@@ -16,6 +16,8 @@ import type {
   ProjectMutation,
   ProjectConversationMutation,
   ProjectDeletion,
+  BatchRequest,
+  BatchResult,
   ProjectUndo,
 } from '../domain/projects';
 import { save as nativeSave, open as nativeOpen } from '@tauri-apps/plugin-dialog';
@@ -135,6 +137,7 @@ export type DesktopCommand =
   | 'project_file_add'
   | 'project_file_remove'
   | 'project_move_chat'
+  | 'project_batch'
   | 'project_delete'
   | 'project_undo';
 
@@ -355,6 +358,7 @@ export const projectService = {
     invoke<ProjectMutation>('project_file_remove', { projectId, fileId }),
   moveChat: (conversationId: string, projectId: string | null) =>
     invoke<ProjectConversationMutation>('project_move_chat', { conversationId, projectId }),
+  batch: (request: BatchRequest) => invoke<BatchResult>('project_batch', { request }),
   delete: (projectId: string, deleteChats: boolean) =>
     invoke<ProjectDeletion>('project_delete', { projectId, deleteChats }),
   undo: (token: string) => invoke<ProjectUndo>('project_undo', { token }),

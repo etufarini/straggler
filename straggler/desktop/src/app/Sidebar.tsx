@@ -1,3 +1,5 @@
+import { useMultiSelection } from './useMultiSelection';
+import SelectionActions from './SelectionActions';
 import { useEffect, useRef, useState } from 'react';
 import { version } from '../../package.json';
 import ChatHistoryRow from './ChatHistoryRow';
@@ -121,6 +123,12 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
           { key: 'starred', label: 'Starred', chats: filtered.filter((value) => value.starred) },
           { key: 'chats', label: 'Chats', chats: filtered.filter((value) => !value.starred) },
         ];
+  const selection = useMultiSelection(
+    controller,
+    'sidebar',
+    groups.flatMap((group) => group.chats),
+    searchingMessages,
+  );
   return (
     <aside id="sidebar" className={`sidebar ${preferences.sidebarCollapsed ? 'is-compact' : ''}`}>
       <div className="brand">
@@ -136,7 +144,10 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
             preferences.sidebarCollapsed ? 'button-expand-sidebar' : 'button-collapse-sidebar'
           }
           disabled={!preferencesReady}
-          onClick={() => changePreferences({ sidebarCollapsed: !preferences.sidebarCollapsed })}
+          onClick={() => {
+            selection.exit();
+            changePreferences({ sidebarCollapsed: !preferences.sidebarCollapsed });
+          }}
         >
           {preferences.sidebarCollapsed ? (
             <PanelLeftOpen size={18} />
@@ -226,23 +237,27 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
         >
           <Search size={13} />
         </button>
-        <button
-          type="button"
-          className="section-action"
-          aria-label="Import JSON"
-          title="Import a chat from a JSON export"
-          data-control-id="button-import-conversation"
-          disabled={!controller.native || controller.importBusy || editingBusy}
-          onClick={() => {
-            setPanel(null);
-            void controller.importChat();
-          }}
-        >
-          <Import size={13} />
-          <span>Import JSON</span>
-        </button>
+        {!preferences.sidebarCollapsed && selection.button}
+        {!selection.active && (
+          <button
+            type="button"
+            className="section-action"
+            aria-label="Import JSON"
+            title="Import a chat from a JSON export"
+            data-control-id="button-import-conversation"
+            disabled={!controller.native || controller.importBusy || editingBusy}
+            onClick={() => {
+              setPanel(null);
+              void controller.importChat();
+            }}
+          >
+            <Import size={13} />
+            <span>Import JSON</span>
+          </button>
+        )}
       </div>
-      <div className="conversation-list">
+      {selection.header}
+      <div className="conversation-list" onKeyDown={selection.keyDown}>
         {conversations.length === 0 && (
           <p className="history-empty">
             Your chats are saved
@@ -257,10 +272,14 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
               aria-label="Search chats"
               placeholder="Search chats…"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                selection.reset();
+                setQuery(event.target.value);
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
                   event.preventDefault();
+                  selection.reset();
                   setQuery('');
                   setSearching(false);
                   searchButton.current?.focus();
@@ -275,6 +294,7 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
               <button
                 className="text-button"
                 onClick={() => {
+                  selection.reset();
                   setQuery('');
                   searchInput.current?.focus();
                 }}
@@ -304,6 +324,7 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
                   <ChatHistoryRow
                     key={value.id}
                     controller={controller}
+                    selection={selection}
                     value={value}
                     query={query}
                     messageMatch={!!currentResult?.ids?.has(value.id)}
@@ -314,6 +335,7 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
             ),
         )}
       </div>
+      {selection.active && <SelectionActions controller={controller} selection={selection} />}
       <div className="sidebar-bottom">
         <button
           className={`nav-item ${panel === 'settings' ? 'selected' : ''}`}

@@ -58,6 +58,8 @@ for (const width of [960, 1440]) {
     ).not.toBe('none');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Select', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowRight');
     const exportMenu = page.getByRole('menu', { name: 'Export', exact: true });
     await expect(exportMenu).toBeInViewport({ ratio: 1 });

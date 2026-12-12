@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Project, ProjectMutation } from '../../domain/projects';
+import type { Project, ProjectMutation, ProjectUndo, BatchRequest } from '../../domain/projects';
 import type { ServerDetails, ServerStatus, Settings } from '../../domain/types';
 import { errorDetail } from '../../domain/errors';
 import { flushStorage, serializeStorage, trackStorageWork } from '../../domain/storageQueue';
@@ -33,7 +33,11 @@ export function useProjects(
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(0);
   const [pendingFiles, setPendingFiles] = useState<Record<string, AttachmentRow[]>>({});
-  const [notice, setNotice] = useState<{ message: string; undoToken?: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    message: string;
+    undoToken?: string;
+    batch?: boolean;
+  } | null>(null);
   const [measured, setMeasured] = useState<{
     key: string;
     values: Record<string, TokenEstimate>;
@@ -90,6 +94,15 @@ export function useProjects(
     } finally {
       setBusy((count) => count - 1);
     }
+  }
+  function acceptBatch(result: ProjectUndo) {
+    if (!result.projects?.length && !result.deletedProjectIds?.length) return;
+    const removed = new Set(result.deletedProjectIds);
+    const changed = new Map(result.projects?.map((project) => [project.id, project]));
+    current.current = current.current
+      .filter((project) => !removed.has(project.id))
+      .map((project) => changed.get(project.id) ?? project);
+    setProjects(current.current);
   }
   function mutation(operation: () => Promise<ProjectMutation>) {
     return run(async () => {
@@ -265,10 +278,17 @@ export function useProjects(
         setProjects(current.current);
         return result;
       }),
+    batch: (request: BatchRequest) =>
+      run(async () => {
+        const result = await projectService.batch(request);
+        acceptBatch(result);
+        return result;
+      }),
     undo: (token: string) =>
       run(async () => {
         const result = await projectService.undo(token);
         if (result.project) accept(result.project);
+        acceptBatch(result);
         return result;
       }),
   };

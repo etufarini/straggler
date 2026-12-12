@@ -2737,6 +2737,7 @@ input:focus-visible {
 .sidebar-projects + .section-label {
   margin-top: 22px;
 }
+.selection-row .project-row-text,
 :is(.conversation-row, .sidebar-project-row) > button:first-child .project-row-text {
   display: flex;
   flex-direction: column;
@@ -5461,4 +5462,161 @@ body {
 .file-recovery-items li > span {
   flex: 1 1 14rem;
   overflow-wrap: anywhere;
+}
+
+/* The selection count stays outside the scrolling history. */
+.selection-bar,
+.selection-header,
+.selection-header label,
+.selection-row,
+.selection-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.selection-bar,
+.selection-actions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.selection-bar,
+.selection-header,
+.selection-actions {
+  font-size: var(--ui-fs-meta);
+  color: var(--ui-text-1);
+}
+.selection-bar,
+.sidebar .selection-header,
+.sidebar .selection-actions {
+  background: var(--ui-raised);
+  padding: 6px 8px;
+  border-radius: var(--ui-radius-sm);
+  margin-block: 4px 8px;
+}
+.selection-header {
+  justify-content: space-between;
+}
+.selection-header label,
+.selection-row {
+  cursor: pointer;
+}
+.selection-header input,
+.selection-row input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ui-accent);
+}
+.selection-row {
+  width: 100%;
+  border-radius: var(--ui-radius-sm);
+  padding: 10px 12px;
+  font-size: var(--ui-fs-label);
+  color: var(--ui-text-1);
+}
+.selection-row > span,
+.selection-row > strong,
+.selection-row .project-row-text > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selection-row:hover,
+.selection-row:has(:checked),
+.project-card:has(.selection-row :checked) {
+  background: var(--ui-raised-2);
+}
+.project-card:has(.selection-row :checked) {
+  border-color: var(--ui-accent-text);
+}
+.project-card .selection-row {
+  padding: 0;
+  background: transparent;
+}
+.project-card .selection-row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.selection-actions {
+  gap: 2px;
+}
+.selection-actions button,
+.selection-header button {
+  padding: 7px;
+  font-size: var(--ui-fs-meta);
+  gap: 5px;
+}
+.selection-actions .selection-delete {
+  color: var(--ui-danger-text);
+}
+.selection-dialog {
+  color: var(--ui-text-1);
+  overflow-wrap: anywhere;
+}
+.selection-dialog:not([open]) {
+  display: none;
+}
+.selection-dialog::backdrop {
+  background: #0009;
+}
+.selection-dialog ul {
+  padding-inline-start: 20px;
+}
+.project-card .selection-row input {
+  position: relative;
+  z-index: 1;
+}
+.sidebar:not(.is-compact) > .section-label.has-action {
+  gap: 2px;
+  margin-inline: 8px;
+}
+.sidebar > .section-label .section-action {
+  white-space: nowrap;
+}
+.selection-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.sidebar .selection-actions button {
+  padding-inline: 5px;
+}
+.sidebar .selection-actions [role='status'],
+.sidebar .selection-actions [role='alert'] {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.sidebar:not(.is-compact) > .section-label {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+@media (max-width: 960px) {
+  .sidebar:not(.is-compact) > .section-label.has-action {
+    margin-inline: 0;
+  }
+  .sidebar:not(.is-compact) > .section-label .section-action {
+    padding-inline: 4px;
+    margin-right: -3px;
+  }
+  .sidebar:not(.is-compact) [data-control-id='button-import-conversation'] svg {
+    display: none;
+  }
+  .sidebar .selection-header {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+}
+@media (max-height: 740px) {
+  .sidebar:has(.selection-header) .sidebar-projects,
+  .sidebar:has(.selection-header) .version {
+    display: none;
+  }
+  .sidebar:has(.selection-header) .sidebar-bottom {
+    margin-top: 0;
+    padding-top: 0;
+  }
 }

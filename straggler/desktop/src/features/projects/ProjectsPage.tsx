@@ -1,3 +1,5 @@
+import { useMultiSelection } from '../../app/useMultiSelection';
+import SelectionActions from '../../app/SelectionActions';
 import { countLabel } from '../../domain/text';
 import usePagePrimaryAction from '../../app/usePagePrimaryAction';
 import { Folder, Plus, Search, Star } from 'lucide-react';
@@ -72,7 +74,9 @@ export default function ProjectsPage({
             projectUpdatedAt(b, controller.conversations) -
             projectUpdatedAt(a, controller.conversations),
     );
+  const selection = useMultiSelection(controller, 'projects', values);
   function changeTab(value: 'active' | 'archived') {
+    if (selection.active) controller.setSelection(null);
     setTab(value);
     document.querySelector<HTMLButtonElement>(`[data-control-id="tab-${value}-projects"]`)?.focus();
   }
@@ -150,9 +154,13 @@ export default function ProjectsPage({
                 placeholder="Search projects"
                 value={query}
                 data-control-id="input-search-projects"
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  selection.reset();
+                  setQuery(event.target.value);
+                }}
               />
             </label>
+            {selection.button}
             <label className="project-sort">
               <span>Sort</span>
               <Select
@@ -167,6 +175,12 @@ export default function ProjectsPage({
               />
             </label>
           </div>
+          {selection.active && (
+            <div className="selection-bar">
+              {selection.header}
+              <SelectionActions controller={controller} selection={selection} />
+            </div>
+          )}
           <div role="tabpanel" id="projects-tabpanel" aria-labelledby={`projects-tab-${tab}`}>
             {!values.length ? (
               <p className="project-no-results">
@@ -177,6 +191,7 @@ export default function ProjectsPage({
                       className="text-button"
                       data-control-id="button-clear-search"
                       onClick={() => {
+                        selection.reset();
                         setQuery('');
                         document
                           .querySelector<HTMLInputElement>(
@@ -195,7 +210,7 @@ export default function ProjectsPage({
                 )}
               </p>
             ) : (
-              <ul className="project-grid">
+              <ul className="project-grid" onKeyDown={selection.keyDown}>
                 {values.map((project) => {
                   const context = projects.context(project);
                   const actions = projectActions(controller, project);
@@ -204,31 +219,37 @@ export default function ProjectsPage({
                       className={`project-card${project.archived ? ' is-archived' : ''}`}
                       key={project.id}
                     >
-                      <div className="project-card-top">
-                        <button
-                          className="project-card-open"
-                          data-control-id={`button-open-project-${controlSlug(project.name)}`}
-                          onClick={() => openProject(project.id)}
-                          aria-describedby={`project-description-${project.id} project-meta-${project.id}`}
-                        >
-                          <span className="project-card-icon">
-                            <Folder size={16} />
-                          </span>
-                          <span>{project.name}</span>
-                        </button>
-                        {!project.archived && (
+                      {selection.active ? (
+                        selection.checkbox(project, <strong>{project.name}</strong>)
+                      ) : (
+                        <div className="project-card-top">
                           <button
-                            className="project-icon-button project-star"
-                            data-control-id={`button-star-${controlSlug(project.name)}`}
-                            aria-label={`Star ${project.name}`}
-                            aria-pressed={project.starred}
-                            onClick={actions.onStar}
+                            className="project-card-open"
+                            data-control-id={`button-open-project-${controlSlug(project.name)}`}
+                            onClick={(event) =>
+                              selection.open(event, project.id, () => openProject(project.id))
+                            }
+                            aria-describedby={`project-description-${project.id} project-meta-${project.id}`}
                           >
-                            <Star size={16} />
+                            <span className="project-card-icon">
+                              <Folder size={16} />
+                            </span>
+                            <span>{project.name}</span>
                           </button>
-                        )}
-                        <ProjectMenu {...actions} />
-                      </div>
+                          {!project.archived && (
+                            <button
+                              className="project-icon-button project-star"
+                              data-control-id={`button-star-${controlSlug(project.name)}`}
+                              aria-label={`Star ${project.name}`}
+                              aria-pressed={project.starred}
+                              onClick={actions.onStar}
+                            >
+                              <Star size={16} />
+                            </button>
+                          )}
+                          <ProjectMenu {...actions} />
+                        </div>
+                      )}
                       <p
                         className={`project-card-desc${project.description ? '' : ' is-empty'}`}
                         id={`project-description-${project.id}`}

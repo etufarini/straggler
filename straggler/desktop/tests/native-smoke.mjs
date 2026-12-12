@@ -643,6 +643,19 @@ try {
       ),
     );
     assert.deepEqual((await readdir(path.join(history, attachmentChatId))).sort(), attachmentFiles);
+    // Exercise the new command and the grouped reply over Tauri with real IDs.
+    const items = (await invokeNative('history_list', {}))
+      .filter(({ id }) => id === attachmentChatId || id === saved.id)
+      .map(({ id, updatedAt }) => ({ id, updatedAt }));
+    assert.equal(items.length, 2);
+    const starred = await invokeNative('project_batch', {
+      request: { items, action: { kind: 'starChats', starred: true } },
+    });
+    assert.equal(starred.conversations.length, 2);
+    assert.ok(starred.conversations.every((chat) => chat.starred));
+    const undone = await invokeNative('project_undo', { token: starred.undoToken });
+    assert.equal(undone.conversations.length, 2);
+    assert.ok(undone.conversations.every((chat) => !chat.starred));
     const exported = path.join(stage, 'export.json');
     await invokeNative('write_export', {
       path: exported,

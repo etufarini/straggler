@@ -160,6 +160,20 @@ cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
   -- --ignored
 ```
 
+The multi-selection cases in `tests/e2e/projects.spec.ts` exercise native checkbox
+events, filtered selection, focus in the deletion dialog and clickable project
+cards. Rust tests cover rollback, stale selections and grouped undo. Browser
+tests catch event routing and overlapping hit targets that storage tests cannot
+observe. A fourth case verifies that deleting projects keeps the unsent
+composer draft when preflight blocked the first message. The cases run with
+the changed spec and full suite, leaving the baseline smoke count unchanged.
+Together they took 48 seconds (0.8 worker minutes) on one local WebKit worker
+while another suite ran. This is a local observation. CI timing and
+queue comparisons require ten comparable runs. The existing native window test
+reuses two saved conversations for a list, group star and undo round trip.
+Those three local IPC calls verify command registration and serialization that
+the browser fixture cannot exercise. They add no build or window launch.
+
 ### Continuous integration
 
 The `Straggler merge checks` status requires every selected suite to pass on

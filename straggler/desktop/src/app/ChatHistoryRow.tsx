@@ -1,3 +1,4 @@
+import type { Selection } from './useMultiSelection';
 import { useEffect, useRef, useState } from 'react';
 import { GitBranch, MessageSquare, Star } from 'lucide-react';
 import type { Conversation } from '../domain/types';
@@ -8,12 +9,14 @@ import { controlSlug } from '../components/ActionMenu';
 import ConversationMenu from './ConversationMenu';
 
 export default function ChatHistoryRow({
+  selection,
   controller,
   value,
   query,
   messageMatch = false,
   navigationDisabled,
 }: {
+  selection: Selection;
   controller: WorkspaceController;
   value: Conversation;
   query: string;
@@ -64,6 +67,23 @@ export default function ChatHistoryRow({
       setSaving(false);
     }
   }
+  if (selection.active)
+    return (
+      <div className="conversation-row">
+        {selection.checkbox(
+          value,
+          <span className="project-row-text">
+            <span>{value.title}</span>
+            {project && (
+              <span className="project-row-project">
+                in {project.name}
+                {project.archived ? ' · archived' : ''}
+              </span>
+            )}
+          </span>,
+        )}
+      </div>
+    );
   return (
     <div className={`conversation-row ${selected ? 'selected' : ''}`}>
       {renaming ? (
@@ -102,7 +122,7 @@ export default function ChatHistoryRow({
         <button
           ref={button}
           disabled={navigationDisabled && value.id !== chat.id}
-          onClick={() => controller.openChat(value)}
+          onClick={(event) => selection.open(event, value.id, () => controller.openChat(value))}
           title={value.title}
           aria-current={selected ? 'page' : undefined}
           data-control-id={`button-${value.projectId ? 'chat-' : ''}${controlSlug(value.title)}`}
@@ -140,6 +160,7 @@ export default function ChatHistoryRow({
       )}
       {!renaming && (
         <ConversationMenu
+          onSelect={() => selection.start([value.id])}
           conversation={value}
           disabled={!controller.native}
           readOnly={!!project?.archived}

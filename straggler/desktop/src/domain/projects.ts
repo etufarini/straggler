@@ -42,7 +42,27 @@ export function projectUpdatedAt(project: Project, conversations: Conversation[]
   );
 }
 
-export interface ProjectUndo {
+export type Revision = Pick<Conversation, 'id' | 'updatedAt'>;
+
+export type BatchAction =
+  | { kind: 'starChats' | 'starProjects'; starred: boolean }
+  | { kind: 'move'; destination: string | null }
+  | { kind: 'archive'; archived: boolean }
+  | { kind: 'deleteChats' }
+  | { kind: 'deleteProjects'; members: Revision[]; deleteChats: boolean };
+
+export interface BatchRequest {
+  items: Revision[];
+  action: BatchAction;
+}
+
+export interface BatchResult extends ProjectDeletion {
+  projects: Project[];
+  deletedProjectIds: string[];
+  undoToken?: string;
+}
+
+export interface ProjectUndo extends Partial<BatchResult> {
   project?: Project;
   conversation?: Conversation;
 }

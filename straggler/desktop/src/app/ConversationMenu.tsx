@@ -1,4 +1,5 @@
 import {
+  ListChecks,
   Download,
   FolderInput,
   FolderOutput,
@@ -22,6 +23,7 @@ export default function ConversationMenu({
   actionBusyReason,
   metadataBusyReason,
   controlId,
+  onSelect,
   onStar,
   onRename,
   onDelete,
@@ -37,6 +39,7 @@ export default function ConversationMenu({
   actionBusyReason?: string;
   metadataBusyReason?: string;
   controlId?: string;
+  onSelect: () => void;
   onStar: () => void;
   onRename: () => void;
   onDelete: () => void;
@@ -68,6 +71,7 @@ export default function ConversationMenu({
       disabledReason: metadataReason,
       onSelect: onRename,
     },
+    { label: 'Select', icon: <ListChecks size={15} />, controlId: 'button-select-chat', onSelect },
     {
       label: 'Export',
       controlId: 'menu-export-chat',

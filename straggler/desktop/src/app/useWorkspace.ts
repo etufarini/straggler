@@ -1,3 +1,4 @@
+import type { BatchRequest, ProjectUndo } from '../domain/projects';
 import { chatDefaults } from '../domain/chatDefaults';
 import { useCloudModels } from '../features/cloud/useCloudModels';
 import type { CloudSelection } from '../domain/cloudModels';
@@ -31,6 +32,11 @@ export interface ProjectDialog {
 }
 
 export function useWorkspace() {
+  const [selection, setSelection] = useState<{
+    scope: string;
+    ids: Set<string>;
+    anchor?: string;
+  } | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [config, setConfig] = useState<Configuration | null>(null);
   const [server, setServer] = useState<ServerStatus>(emptyServer);
@@ -184,6 +190,7 @@ export function useWorkspace() {
       leaveTemporary(() => updatePanel(value));
       return;
     }
+    if (value) setSelection(null);
     if (value === 'models') modelPickerOpener.current = document.activeElement;
     updatePanel(value);
   }
@@ -281,6 +288,7 @@ export function useWorkspace() {
   }
 
   function openProject(id: string, files = false) {
+    setSelection(null);
     if (conversation.temporaryRef.current) {
       leaveTemporary(() => openProject(id, files));
       return;
@@ -291,6 +299,7 @@ export function useWorkspace() {
     setReviewFiles(files);
   }
   function openProjects() {
+    setSelection(null);
     if (conversation.temporaryRef.current) {
       leaveTemporary(openProjects);
       return;
@@ -299,6 +308,7 @@ export function useWorkspace() {
     setPanel(null);
   }
   function openChat(value: Conversation, preserveDraft = false) {
+    setSelection(null);
     if (conversation.temporaryRef.current && value.id !== conversation.temporaryRef.current) {
       leaveTemporary(() => openChat(value));
       return;
@@ -342,10 +352,55 @@ export function useWorkspace() {
       undoToken: result.undoToken,
     });
   }
+  function acceptBatch(result: ProjectUndo) {
+    const removed = new Set(result.deletedConversationIds);
+    const changed = new Map(result.conversations?.map((value) => [value.id, value]));
+    if (removed.size || changed.size) {
+      setConversations((values) =>
+        values
+          .filter((value) => !removed.has(value.id))
+          .map((value) => changed.get(value.id) ?? value)
+          .sort((a, b) => b.updatedAt - a.updatedAt),
+      );
+      const current = chatRef.current.id;
+      const updated = changed.get(current);
+      if (removed.has(current)) {
+        updateChat(newConversation());
+        setInput('');
+        setEditor(null);
+      } else if (updated) updateChat(updated);
+    }
+    if (result.deletedProjectIds?.length) {
+      setProjectDrafts((values) => {
+        const next = { ...values };
+        for (const id of result.deletedProjectIds ?? []) delete next[id];
+        return next;
+      });
+    }
+  }
+  // Keep the open chat stable until the batch result has replaced its snapshot.
+  // An existing response already locks its own chat. Native validation still
+  // allows operations on unrelated chats while that response streams.
+  function withStableChat(operation: () => Promise<void>) {
+    return generating ? operation() : conversation.runConversationMutation(operation, false);
+  }
+  function applyBatch(request: BatchRequest, message: string) {
+    return withStableChat(async () => {
+      const result = await projects.batch(request);
+      acceptBatch(result);
+      projects.setNotice({ message, undoToken: result.undoToken, batch: true });
+      setSelection(null);
+    });
+  }
   async function undoProjectAction(token: string) {
-    const result = await projects.undo(token);
-    if (result.conversation) conversation.acceptStoredConversation(result.conversation);
-    projects.setNotice({ message: 'Undone.' });
+    const undo = async () => {
+      const result = await projects.undo(token);
+      acceptBatch(result);
+      if (result.conversation) conversation.acceptStoredConversation(result.conversation);
+      projects.setNotice({ message: 'Undone.' });
+    };
+    if (projects.notice?.batch) await withStableChat(undo);
+    else await undo();
   }
   function requestDeleteChat(value: Conversation) {
     setConfirmation({
@@ -713,6 +768,9 @@ export function useWorkspace() {
     openProjects,
     openChat,
     moveChat,
+    selection,
+    setSelection,
+    applyBatch,
     undoProjectAction,
     requestDeleteChat,
     startProjectChat,

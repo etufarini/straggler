@@ -26,6 +26,7 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
   const labels = [
     'Star',
     'Rename',
+    'Select',
     'Export',
     'Move to project…',
     'Summarize earlier messages',
@@ -38,6 +39,8 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
   await expect(items.nth(0)).toBeFocused();
   await expect(exportMenu).toHaveCount(0);
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Select', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(exportItem).toBeFocused();
   await page.keyboard.press('ArrowRight');

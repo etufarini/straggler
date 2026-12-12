@@ -221,6 +221,26 @@ operation before branching.
 See [linked-folder permissions](files-and-projects.md#linked-folder-sharing-and-privacy)
 and [compaction](#compact-a-long-chat) for what carries over.
 
+### Select several chats
+
+Choose **Select chats** beside sidebar search, **Select** from a chat menu,
+or **Select** above a project's chat list. Click rows to toggle them without
+opening them. You can also Ctrl-click (⌘-click on macOS) to start with one
+item. Shift-click extends the selection through the displayed order.
+
+With focus in the list, Space toggles a checkbox, Ctrl/⌘+A selects all results,
+Delete opens a confirmation, and Esc exits selection or closes the open dialog.
+The count checkbox includes matches below the fold. It shows a partial mark
+when only some items are checked. Wait for message search to finish before
+selecting all. Changing the search clears the selection. Sorting keeps it.
+
+Use the action bar to star, remove stars, move to one active project, remove
+from projects, or delete. A move changes the instructions and included files
+used for future messages. Chats already at the destination stay there.
+**Undo** briefly reverses the group's changes except for deletion. If an item
+is busy or read-only, wait, restore its project or choose the available subset.
+Review the titles and count before confirming permanent deletion.
+
 ### Reopen or delete a conversation
 
 Select a conversation in the sidebar to reopen it. To delete it, open its menu,
