@@ -54,7 +54,10 @@ export default function Select({
   const hasEnabledOptions = allOptions.some((option) => !option.disabled);
   const options =
     searchable && query.trim()
-      ? allOptions.filter((option) => option.value !== '' && matchesFilter(option.label, query))
+      ? allOptions.filter(
+          (option) =>
+            option.value !== '' && matchesFilter((option.description ?? '') + option.label, query),
+        )
       : allOptions;
   const list = useRef<HTMLUListElement>(null);
   const [position, setPosition] = useState<Position | null>(null);

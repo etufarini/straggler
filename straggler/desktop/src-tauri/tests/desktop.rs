@@ -299,7 +299,7 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
     let metadata_key = b"qwen4exp.embedding_length_per_layer_input";
     let mut header = b"GGUF".to_vec();
     header.extend(3u32.to_le_bytes());
-    header.extend(0u64.to_le_bytes());
+    header.extend(2u64.to_le_bytes()); // Backbone tensors
     header.extend(2u64.to_le_bytes());
     let tokenizer_key = b"tokenizer.ggml.tokens";
     let token_count = 100_001u64;

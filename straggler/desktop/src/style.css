@@ -1412,6 +1412,10 @@ details.reasoning {
   font-size: var(--ui-fs-badge);
   margin-top: 4px;
 }
+.model-option .memory-badge {
+  display: flex;
+  margin-top: 4px;
+}
 .model-option > svg {
   color: #97b0e7;
 }

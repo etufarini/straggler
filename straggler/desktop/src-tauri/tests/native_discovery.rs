@@ -195,7 +195,7 @@ fn gguf(kind: &str, split: u16, big_endian: bool) -> Vec<u8> {
         }
     };
     number(3, 4, &mut data);
-    number(0, 8, &mut data);
+    number(2, 8, &mut data); // Model weights are present.
     number(2, 8, &mut data);
     for (key, value_type, value) in [
         ("general.type", 8, kind.as_bytes()),
@@ -227,6 +227,22 @@ fn model_discovery_uses_metadata_recurses_and_preserves_unknown_files() {
     fs::write(root.join("component.gguf"), gguf("mmproj", 0, false)).unwrap();
     fs::write(root.join("continuation.gguf"), gguf("model", 1, false)).unwrap();
     fs::write(root.join(".hidden/model.GGUF"), gguf("model", 0, true)).unwrap();
+    let nested = root.join("gemma/v1.3/Q4/weights");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join("draft-mtp.gguf"), gguf("model", 0, false)).unwrap();
+    let mut vocab = gguf("model", 0, false);
+    vocab[8..16].fill(0);
+    fs::write(nested.join("renamed.gguf"), vocab).unwrap();
+    for architecture in ["gemma4-assistant", "dflash", "future"] {
+        let mut data = gguf("model", 0, false);
+        data[16..24].copy_from_slice(&3_u64.to_le_bytes());
+        data.extend(20_u64.to_le_bytes());
+        data.extend(b"general.architecture");
+        data.extend(8_u32.to_le_bytes());
+        data.extend((architecture.len() as u64).to_le_bytes());
+        data.extend(architecture.as_bytes());
+        fs::write(nested.join(format!("{architecture}.gguf")), data).unwrap();
+    }
     fs::write(root.join("unknown.gguf"), b"Unknown metadata").unwrap();
     fs::write(root.join("._resource.gguf"), []).unwrap();
     std::os::unix::fs::symlink(root, root.join("directory-cycle")).unwrap();
@@ -238,6 +254,8 @@ fn model_discovery_uses_metadata_recurses_and_preserves_unknown_files() {
             .collect::<Vec<_>>(),
         [
             ".hidden/model.GGUF",
+            "gemma/v1.3/Q4/weights/draft-mtp.gguf",
+            "gemma/v1.3/Q4/weights/future.gguf",
             "misleading-mmproj-name.gguf",
             "unknown.gguf"
         ]

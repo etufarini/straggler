@@ -5,6 +5,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+// Bound wide trees separately from the cost of opening candidate headers.
+const MAX_ENTRIES: usize = 100_000;
+const MAX_CANDIDATES: usize = 4096;
 const MAX_METADATA_READS: usize = 500_000;
 
 struct Metadata {
@@ -88,7 +91,12 @@ impl Metadata {
             return Some(key == "split.no" && positive_integer);
         }
         if kind == 8 {
-            let value = self.string(key == "general.type")?;
+            let value = self.string(matches!(key, "general.type" | "general.architecture"))?;
+            // Only dedicated draft architectures are conclusive. A main model
+            // can include its own MTP layers or have "draft" in its filename.
+            if key == "general.architecture" {
+                return Some(matches!(value.as_str(), "gemma4-assistant" | "dflash"));
+            }
             if key == "general.type" && value == "mmproj" {
                 self.projector = true;
             }
@@ -141,6 +149,7 @@ struct Gguf {
     projector: bool,
     has_ple: bool,
     ple_only: bool,
+    no_tensors: bool,
 }
 
 fn inspect_gguf(file: File) -> Option<Gguf> {
@@ -182,6 +191,7 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
         projector: metadata.projector,
         has_ple: metadata.has_ple,
         ple_only,
+        no_tensors: tensors == 0,
     })
 }
 
@@ -198,24 +208,61 @@ pub(crate) fn default_model_path(models: &[Model]) -> String {
 }
 
 pub fn discover(root: &Path) -> Result<Vec<Model>> {
+    Ok(scan(root)?.models)
+}
+
+#[derive(Default)]
+pub(crate) struct Scan {
+    pub models: Vec<Model>,
+    pub warning: String,
+}
+
+pub(crate) fn scan(root: &Path) -> Result<Scan> {
+    scan_with_limits(root, MAX_ENTRIES, MAX_CANDIDATES)
+}
+
+fn scan_with_limits(
+    root: &Path,
+    mut entries_left: usize,
+    mut candidates_left: usize,
+) -> Result<Scan> {
     if root.as_os_str().is_empty() {
-        return Ok(Vec::new());
+        return Ok(Scan::default());
     }
     let mut models = Vec::new();
-    let mut pending = vec![(root.to_owned(), 0)];
-    while let Some((directory, depth)) = pending.pop() {
+    let mut pending = vec![root.to_owned()];
+    let mut skipped = 0;
+    let mut limited = false;
+    while let Some(directory) = pending.pop() {
         let first_model = models.len();
         let mut projectors = Vec::new();
-        let entries = fs::read_dir(&directory).map_err(|error| {
-            format!("Cannot read models folder {}: {error}", directory.display())
-        })?;
+        let entries = match fs::read_dir(&directory) {
+            Ok(entries) => entries,
+            Err(error) if directory == root => {
+                return Err(format!("Cannot read models folder: {error}"));
+            }
+            Err(_) => {
+                skipped += 1;
+                continue;
+            }
+        };
         'entries: for entry in entries {
-            let entry = entry.map_err(|error| error.to_string())?;
-            let kind = entry.file_type().map_err(|error| error.to_string())?;
+            if entries_left == 0 {
+                limited = true;
+                break;
+            }
+            entries_left -= 1;
+            let Ok(entry) = entry else {
+                skipped += 1;
+                continue;
+            };
+            // DirEntry::file_type does not follow directory symlinks.
+            let Ok(kind) = entry.file_type() else {
+                skipped += 1;
+                continue;
+            };
             if kind.is_dir() {
-                if depth < 2 {
-                    pending.push((entry.path(), depth + 1));
-                }
+                pending.push(entry.path());
                 continue;
             }
             let path = entry.path();
@@ -227,6 +274,11 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
             if !(gguf_extension || model_name.is_some()) || !path.is_file() {
                 continue;
             }
+            if candidates_left == 0 {
+                limited = true;
+                break;
+            }
+            candidates_left -= 1;
             // Read each candidate header once per directory. An inspection failure
             // retains a possible model but cannot identify a projector.
             let metadata = File::open(&path)
@@ -244,6 +296,11 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
                 continue;
             };
             let split = split_file_name(name);
+            // A standalone vocabulary has no weights. A split can deliberately
+            // store metadata alone in its first part.
+            if metadata.no_tensors && !split.is_some_and(|(_, _, total)| total > 1) {
+                continue;
+            }
             if split.is_some_and(|(_, part, _)| part != 1) {
                 continue;
             }
@@ -282,9 +339,24 @@ pub fn discover(root: &Path) -> Result<Vec<Model>> {
         for model in &mut models[first_model..] {
             model.projector = match_projector(Path::new(&model.path), &projectors);
         }
+        if limited {
+            break;
+        }
     }
     models.sort_by(|left, right| left.path.cmp(&right.path));
-    Ok(models)
+    let mut warnings = Vec::new();
+    if skipped > 0 {
+        warnings.push(format!("Model scan incomplete. Could not read {skipped} folder entries. Check folder permissions and refresh models."));
+    }
+    if limited {
+        warnings.push(
+            "Model scan incomplete. Scan limit reached. Choose a smaller models folder.".into(),
+        );
+    }
+    Ok(Scan {
+        models,
+        warning: warnings.join("\n"),
+    })
 }
 
 /// llama.cpp's split GGUF convention identifies a file group, not model capabilities.
@@ -349,4 +421,47 @@ fn match_projector(model: &Path, candidates: &[PathBuf]) -> Option<String> {
         return None;
     }
     candidate.to_str().map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn bounded_scan_keeps_results_and_warns_without_disclosing_paths() {
+        let work = tempfile::tempdir().unwrap();
+        let root = work.path();
+        for name in ["one.gguf", "two.gguf"] {
+            fs::write(root.join(name), b"unknown").unwrap();
+        }
+        for (entries, candidates) in [(1, 2), (2, 1)] {
+            let result = scan_with_limits(root, entries, candidates).unwrap();
+            assert_eq!(result.models.len(), 1);
+            assert!(result.warning.contains("limit reached"));
+            assert!(!result.warning.contains(root.to_str().unwrap()));
+        }
+        assert!(scan_with_limits(root, 2, 2).unwrap().warning.is_empty());
+        let missing = root.join("private-folder");
+        let error = scan(&missing).err().unwrap();
+        assert!(error.contains("Cannot read models folder"));
+        assert!(!error.contains("private-folder"));
+    }
+
+    #[test]
+    fn inaccessible_subfolder_does_not_hide_readable_siblings() {
+        let work = tempfile::tempdir().unwrap();
+        let root = work.path();
+        let denied = root.join("private-folder");
+        fs::create_dir(&denied).unwrap();
+        fs::write(root.join("available.gguf"), b"unknown").unwrap();
+        fs::set_permissions(&denied, fs::Permissions::from_mode(0o000)).unwrap();
+        let can_read = fs::read_dir(&denied).is_ok();
+        let result = scan(root).unwrap();
+        fs::set_permissions(&denied, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(result.models.len(), 1);
+        // A privileged test process can still read mode 000 directories.
+        assert_eq!(result.warning.is_empty(), can_read);
+        assert!(!result.warning.contains("private-folder"));
+    }
 }

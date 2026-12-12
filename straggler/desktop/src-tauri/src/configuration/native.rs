@@ -100,7 +100,16 @@ impl NativeConfiguration {
         Ok(())
     }
 
-    pub fn snapshot(&self, paths: &Paths, mut settings: Settings) -> Result<Configuration> {
+    pub fn snapshot(&self, paths: &Paths, settings: Settings) -> Result<Configuration> {
+        self.snapshot_with_scan(paths, settings, None)
+    }
+
+    pub(crate) fn snapshot_with_scan(
+        &self,
+        paths: &Paths,
+        mut settings: Settings,
+        scan: Option<models::Scan>,
+    ) -> Result<Configuration> {
         if self.is_closing() {
             return Err("Straggler is closing.".into());
         }
@@ -109,13 +118,19 @@ impl NativeConfiguration {
         if !access_warning.is_empty() {
             warning.push_str(&format!("\n{access_warning}"));
         }
-        let discovered_models = match models::discover(Path::new(&paths.models)) {
-            Ok(models) => models,
-            Err(error) => {
-                warning.push_str(&format!("\n{error}"));
-                Vec::new()
-            }
-        };
+        let discovered_models =
+            match scan.map_or_else(|| models::scan(Path::new(&paths.models)), Ok) {
+                Ok(scan) => {
+                    if !scan.warning.is_empty() {
+                        warning.push_str(&format!("\n{}", scan.warning));
+                    }
+                    scan.models
+                }
+                Err(error) => {
+                    warning.push_str(&format!("\n{error}"));
+                    Vec::new()
+                }
+            };
         if settings.model.is_empty() {
             settings.model = models::default_model_path(&discovered_models);
         }

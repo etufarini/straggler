@@ -8,7 +8,10 @@ templates, context size, memory, Engram tables, and draft models.
 ## Choose a model
 
 The **Models** panel has one searchable list, grouped by destination. Search filters
-only models and services already loaded. The current model says **In use**; the
+only models and services already loaded. Both here and in **Model settings**,
+local files show their relative folder below the filename. Search for words in
+any order, such as `q4 v1.3`, to match both the filename and folders.
+The current model says **In use**. The
 note below explains the selected model’s destination or memory estimate.
 **Download models…** opens Hugging Face in a secondary view; **Back to models**
 returns focus to that action. Downloads remain visible in either view. Opening
@@ -27,8 +30,19 @@ find hidden folders. Cancellation preserves the current folder. Flatpak uses
 FileChooser over D-Bus without an external helper fallback. A missing portal
 produces an error.
 
-Discovery searches the selected folder and two nested directory levels. Existing
-root-level GGUF files still work. Split models appear once, using the first part.
+Discovery searches the selected folder and its subfolders at any depth.
+It skips directory symlinks inside the tree. If a subfolder cannot be read,
+the **Models** panel warns you and keeps results from accessible folders.
+Each scan checks up to 100,000 directory entries and opens up to 4,096 GGUF
+candidates. If a limit is reached, choose a narrower folder and use **Refresh models**.
+
+The list omits standalone GGUFs with no tensors, such as tokenizer vocabularies,
+and identified projectors, adapters, Engram tables and dedicated draft models
+(`gemma4-assistant` and `dflash`). Models with integrated MTP remain available.
+Unrecognized metadata alone does not hide a file. The backend checks compatibility
+when loading the model.
+
+Split models appear once, using the first part.
 A model with per-layer embedding metadata and one missing numbered part is
 marked in the list so you can select an [alternative Engram table](reference.md#alternative-engram-table)
 if that part held only the table. Empty folders are valid.

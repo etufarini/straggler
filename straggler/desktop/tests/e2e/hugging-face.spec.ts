@@ -65,6 +65,21 @@ test('Hub network actions are explicit; pause, resume and verified completion up
   expect(
     await page.evaluate(() => (window as unknown as { hubActions: string[] }).hubActions),
   ).toEqual(['search', 'repository', 'download', 'resume']);
+  const terms = 'MODEL.GGUF publisher';
+  await page.getByRole('textbox', { name: 'Search models' }).fill(terms);
+  const local = page.locator('.model-option');
+  await expect(local).toHaveCount(1);
+  await expect(local.getByText('fixture-publisher/example-GGUF/', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Model settings');
+  await page.getByRole('combobox', { name: 'Model', exact: true }).click();
+  await page.getByPlaceholder('Search models…').fill(terms);
+  const option = page.getByRole('option');
+  await expect(option).toHaveAccessibleName('model.gguf');
+  await expect(option).toHaveAccessibleDescription('fixture-publisher/example-GGUF/');
+  await option.click();
+  await expect(page.getByRole('combobox', { name: 'Model', exact: true })).toHaveText('model.gguf');
 });
 
 test('optional token stays out of browser storage and gated access is retried explicitly', async ({

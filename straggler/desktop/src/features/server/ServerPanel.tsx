@@ -16,7 +16,8 @@ import {
   Search,
   ArrowLeft,
 } from 'lucide-react';
-import { fileName } from '../../domain/types';
+import { matchesFilter } from '../../domain/filter';
+import { fileName, modelFolder } from '../../domain/types';
 import { statusLabel } from '../../components/statusLabels';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import Feedback from '../../components/Feedback';
@@ -66,12 +67,9 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
     ? { kind: 'cloud', ...cloudSelection }
     : { kind: 'local', path: selected };
   const needle = query.trim().toLocaleLowerCase();
-  const matches = (name: string, provider: string) =>
-    `${name} ${provider}`.toLocaleLowerCase().includes(needle);
+  const matches = (name: string, provider: string) => matchesFilter(`${name} ${provider}`, needle);
   const localModels =
-    config?.models.filter((model) =>
-      matches(`${fileName(model.path)} ${model.label}`, 'On this computer llama.cpp'),
-    ) ?? [];
+    config?.models.filter((model) => matches(model.label, 'On this computer llama.cpp')) ?? [];
   const groups = controller.cloud.status.providers
     .filter((provider) => provider.saved)
     .map((provider) => ({
@@ -226,10 +224,8 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                           <HardDrive size={20} />
                           <span>
                             {fileName(model.path)}
-                            <small>
-                              {active && server.model === model.path ? 'In use · ' : ''}
-                              {model.label}
-                            </small>
+                            {modelFolder(model) && <small>{modelFolder(model)}</small>}
+                            {active && server.model === model.path && <small>In use</small>}
                             {model.missingShard && <small>Missing GGUF part</small>}
                             <MemoryBadge
                               bytes={model.sizeBytes}
