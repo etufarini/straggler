@@ -579,11 +579,14 @@ STRAGGLER_CAPTURE_DOCS=review-001 bash straggler/tests/run.sh native
 Run that command from the repository root. It creates
 `straggler/desktop/test-results/docs/review-001/` exclusively and refuses to overwrite
 an existing version. It opens the real app without a configured backend or model,
-captures chat and settings, then closes the window. Review captures there before
-replacing `desktop-chat.png` in the root README and `desktop-settings.png` in the
-[settings reference](../docs/reference.md#model-settings). Preserve both images
-at 2400 × 1640 pixels and their 960-pixel display width.
-The current pair shows version 1.0.0. Keep `straggler/docs/screenshots/` flat with
+captures chat and settings, then closes the window. Use the first-launch capture
+for `desktop-settings.png` in the [settings reference](../docs/reference.md#model-settings).
+
+For the root README’s `desktop-chat.png`, capture the **blue Ready orb** in the
+native window after the local test backend reports Ready and before the first
+message. The first-launch capture shows the faint offline orb. Identify the test
+backend in the caption. Review both images at 2400 × 1640 pixels and preserve
+their 960-pixel display width. Keep `straggler/docs/screenshots/` flat with
 only those two files; temporary captures and historical design views stay under
 ignored test results. Keep the original dossier baseline immutable.
 

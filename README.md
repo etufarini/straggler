@@ -72,7 +72,9 @@ compilation or tool installation.
 [Release notes](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.1.0) ·
 [Update or remove the app](straggler/docs/server-and-data.md#update-or-remove-the-app)
 
-[<img src="straggler/docs/screenshots/desktop-chat.png" alt="Straggler 1.0.0 chat before selecting a model" width="960">](straggler/docs/screenshots/desktop-chat.png)
+[<img src="straggler/docs/screenshots/desktop-chat.png" alt="Straggler 1.1.0 chat with the blue Ready orb and a local test backend" width="960">](straggler/docs/screenshots/desktop-chat.png)
+
+*The blue orb shows the Ready state with a local test backend. No inference was run.*
 
 ## Your first chat
 
