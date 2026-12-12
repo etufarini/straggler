@@ -136,6 +136,7 @@ export type DesktopCommand =
   | 'project_search'
   | 'project_file_text'
   | 'project_save'
+  | 'project_duplicate'
   | 'project_file_add'
   | 'project_file_remove'
   | 'project_move_chat'
@@ -351,6 +352,8 @@ export const projectService = {
     invoke<ProjectPassage[]>('project_search', { projectId, query, budget }),
   fileText: (projectId: string, fileId: string) =>
     invoke<string>('project_file_text', { projectId, fileId }),
+  duplicate: (id: string) =>
+    invoke<ProjectMutation & { conversations: Conversation[] }>('project_duplicate', { id }),
   save: (project: Project) => invoke<ProjectMutation>('project_save', { project }),
   addFile: (projectId: string, path: string, replaceFileId?: string) =>
     invoke<ProjectMutation>('project_file_add', {

@@ -873,7 +873,7 @@ pub(crate) fn recover(projects: &Path, history: &Path) -> Result<()> {
             let pending: creation::Creation =
                 serde_json::from_slice(&fs::read(creation).map_err(|e| e.to_string())?)
                     .map_err(|e| format!("Invalid creation record: {e}"))?;
-            pending.finish(&directory, history)?;
+            pending.finish(&directory, history, projects)?;
             continue;
         }
         let record = directory.join("operation.json");

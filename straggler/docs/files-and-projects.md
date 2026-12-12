@@ -31,6 +31,11 @@ failed or still-reading uploads are not counted as attached. See [supported file
 
 ## Create and organize projects
 
+Use **Duplicate…** in an active project’s menu to create an independent, unstarred
+project with its instructions, stored project text (including excluded files),
+and all saved chats with their attachments. A missing attachment stops the copy.
+Linked folder permissions, drafts and search indexes are not copied.
+
 Projects group conversations around shared instructions and documents. For
 example, a project can keep the same reference documents available to several
 chats without adding them to each conversation separately.

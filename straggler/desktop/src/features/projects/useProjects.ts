@@ -253,6 +253,12 @@ export function useProjects(
     load,
     flush: () => flushStorage(queue, pendingWork.current),
     update,
+    duplicate: (id: string) =>
+      run(async () => {
+        const result = await projectService.duplicate(id);
+        accept(result.project);
+        return result;
+      }),
     addFiles,
     replaceFile: (projectId: string, fileId: string) =>
       trackStorageWork(pendingWork.current, async () => {

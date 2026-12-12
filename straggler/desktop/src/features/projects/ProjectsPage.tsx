@@ -19,6 +19,22 @@ export function projectActions(controller: WorkspaceController, project: Project
       controller.generating && controller.chat.projectId === project.id
         ? 'Available when the response ends.'
         : undefined,
+    onDuplicate: () =>
+      controller.setConfirmation({
+        title: 'Duplicate project?',
+        actionLabel: 'Duplicate project',
+        text:
+          'Copy “' +
+          project.name +
+          '” with its saved instructions, project files, chats and attachments. Linked folder permissions stay with the original.',
+        action: async () => {
+          const result = await projects.duplicate(project.id);
+          controller.setConversations((current) =>
+            [...current, ...result.conversations].sort((a, b) => b.updatedAt - a.updatedAt),
+          );
+          projects.setNotice({ message: 'Created “' + result.project.name + '”.' });
+        },
+      }),
     onEdit: () => setProjectDialog({ kind: 'edit', id: project.id }),
     onArchive: () => setProjectDialog({ kind: 'archive', id: project.id }),
     onDelete: () => setProjectDialog({ kind: 'delete', id: project.id }),

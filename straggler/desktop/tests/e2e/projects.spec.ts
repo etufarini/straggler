@@ -1444,3 +1444,23 @@ test('transfer all saved chats in one JSON bundle', async ({ page }) => {
   await page.getByRole('button', { name: 'Search chats' }).click();
   await expect(page.locator('#sidebar')).toContainText('6 chats');
 });
+
+test('duplicate a project with its chats and duplicate one chat inside the copy', async ({
+  page,
+}) => {
+  await seed(page);
+  await control(page, 'button-all-projects').click();
+  await control(page, 'button-options-for-project-thesis-research').click();
+  await control(page, 'button-duplicate-project').click();
+  await page.getByRole('button', { name: 'Duplicate project', exact: true }).click();
+  await control(page, 'button-open-project-thesis-research-copy').click();
+  await expect(page.locator('.project-chat-list li')).toHaveCount(2);
+  await page
+    .locator('.project-chat-list')
+    .getByRole('button', { name: 'Options for Existing research chat' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
+  await expect(page.locator('.project-chat-list li')).toHaveCount(3);
+  await openResearch(page);
+  await expect(page.locator('.project-chat-list li')).toHaveCount(2);
+});

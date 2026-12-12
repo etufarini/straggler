@@ -310,7 +310,7 @@ impl History {
             conversation_id: id,
             message_id,
         });
-        self.copy_chat(id, &branch)?;
+        self.copy_chat(self, id, &branch)?;
         Ok(branch)
     }
 
@@ -321,7 +321,7 @@ impl History {
         self.ensure_writable(&copy)?;
         Self::assign_copy_identity(&mut copy, " (copy)");
         copy.branched_from = None;
-        self.copy_chat(id, &copy)?;
+        self.copy_chat(self, id, &copy)?;
         Ok(copy)
     }
 
@@ -343,9 +343,9 @@ impl History {
         }
     }
 
-    pub(crate) fn copy_chat(&self, id: Uuid, chat: &Conversation) -> Result<()> {
+    pub(crate) fn copy_chat(&self, source: &History, id: Uuid, chat: &Conversation) -> Result<()> {
         self.create_with_attachments(chat, |attachment, target| {
-            let bytes = fs::read(self.original_path(id, attachment))
+            let bytes = fs::read(source.original_path(id, attachment))
                 .map_err(|error| format!("Cannot copy {}: {error}", attachment.name))?;
             crate::files::write_atomic(target, &bytes)
         })

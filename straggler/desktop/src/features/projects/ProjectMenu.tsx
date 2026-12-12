@@ -1,10 +1,11 @@
-import { Archive, ArchiveRestore, Pencil, Star, Trash2 } from 'lucide-react';
+import { Copy, Archive, ArchiveRestore, Pencil, Star, Trash2 } from 'lucide-react';
 import ActionMenu, { controlSlug } from '../../components/ActionMenu';
 import type { ActionMenuItem } from '../../components/ActionMenu';
 import type { Project } from '../../domain/projects';
 
 export default function ProjectMenu({
   project,
+  onDuplicate,
   onEdit,
   onArchive,
   onDelete,
@@ -14,6 +15,7 @@ export default function ProjectMenu({
   controlId,
 }: {
   project: Project;
+  onDuplicate: () => void;
   onEdit: () => void;
   onArchive: () => void;
   onDelete: () => void;
@@ -46,6 +48,14 @@ export default function ProjectMenu({
           controlId: 'button-edit-project-details',
           icon: <Pencil size={15} />,
           onSelect: onEdit,
+        },
+        {
+          label: 'Duplicate…',
+          controlId: 'button-duplicate-project',
+          icon: <Copy size={15} />,
+          disabled: !!busyReason,
+          disabledReason: busyReason,
+          onSelect: onDuplicate,
         },
         {
           label: 'Archive',

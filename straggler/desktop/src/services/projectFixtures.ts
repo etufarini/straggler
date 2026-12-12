@@ -181,6 +181,36 @@ export function createProjectFixture(
         });
       return structuredClone(result);
     }
+    if (command === 'project_duplicate') {
+      const project = structuredClone(find(args.id));
+      assertProjectWritable(project);
+      if (projectBusy(project.id)) throw new Error('Available when the response ends.');
+      project.id = crypto.randomUUID();
+      project.starred = false;
+      project.createdAt = project.updatedAt = Date.now();
+      const original = project.name;
+      for (let index = 1; ; index++) {
+        const suffix = index === 1 ? ' (copy)' : ' (copy ' + index + ')';
+        project.name =
+          Array.from(original)
+            .slice(0, 80 - suffix.length)
+            .join('')
+            .trimEnd() + suffix;
+        if (!projectNameError(project.name, projects, project.id)) break;
+      }
+      const conversations = history
+        .filter((chat) => chat.projectId === args.id)
+        .map((chat) => ({
+          ...structuredClone(chat),
+          id: crypto.randomUUID(),
+          projectId: project.id,
+        }));
+      projects.push(project);
+      history.push(...conversations);
+      persist();
+      persistHistory();
+      return { project, conversations };
+    }
     if (command === 'project_save') {
       const next = structuredClone(args.project as Project);
       const previous = projects.find((value) => value.id === next.id);

@@ -1120,6 +1120,17 @@ async fn project_file_text(
 }
 
 #[tauri::command]
+async fn project_duplicate(
+    id: Uuid,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::projects::ProjectMutation> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.duplicate_project(id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn project_save(
     project: straggler_desktop::projects::Project,
     state: State<'_, Application>,
@@ -1405,6 +1416,7 @@ fn main() {
             read_conversation_import,
             projects_list,
             project_save,
+            project_duplicate,
             project_search,
             attachment_search,
             project_file_text,
