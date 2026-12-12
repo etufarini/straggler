@@ -129,7 +129,9 @@ export function useMultiSelection(
           onChange={() => start(all ? [] : values.map((value) => value.id))}
         />
         <span role="status">
-          {selected.length} of {values.length} selected
+          {selected.length
+            ? `${selected.length} of ${values.length} selected`
+            : `Select all (${values.length})`}
         </span>
       </label>
       <button className="text-button" onClick={exit}>

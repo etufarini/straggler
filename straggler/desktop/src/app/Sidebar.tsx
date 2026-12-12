@@ -10,6 +10,7 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
+  X,
   Settings2,
   Import,
   Folder,
@@ -256,17 +257,10 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
           </button>
         )}
       </div>
-      {selection.header}
-      <div className="conversation-list" onKeyDown={selection.keyDown}>
-        {conversations.length === 0 && (
-          <p className="history-empty">
-            Your chats are saved
-            <br />
-            on this device.
-          </p>
-        )}
-        {searching && (
-          <div className="chat-search">
+      {searching && (
+        <div className="chat-search">
+          <div className="chat-search-field">
+            <Search size={14} aria-hidden="true" />
             <input
               ref={searchInput}
               aria-label="Search chats"
@@ -286,23 +280,38 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
                 }
               }}
             />
-            <p role="status">
-              {filtered.length} {filtered.length === 1 ? 'chat' : 'chats'}
-              {searchingMessages && ' · Searching chat text…'}
-            </p>
+
             {query && (
               <button
-                className="text-button"
+                aria-label="Clear search"
+                title="Clear search"
                 onClick={() => {
                   selection.reset();
                   setQuery('');
                   searchInput.current?.focus();
                 }}
               >
-                Clear search
+                <X size={14} />
               </button>
             )}
           </div>
+          {(!selection.active || searchingMessages) && (
+            <p role="status">
+              {searchingMessages
+                ? 'Searching chat text…'
+                : filtered.length + (filtered.length === 1 ? ' chat' : ' chats')}
+            </p>
+          )}
+        </div>
+      )}
+      {selection.header}
+      <div className="conversation-list" onKeyDown={selection.keyDown}>
+        {conversations.length === 0 && (
+          <p className="history-empty">
+            Your chats are saved
+            <br />
+            on this device.
+          </p>
         )}
         {currentResult?.ids === null && (
           <p className="history-empty" role="alert">
