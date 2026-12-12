@@ -1,5 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
-import type { FocusEvent, KeyboardEvent, PointerEvent, TouchEvent, WheelEvent } from 'react';
+import type {
+  FocusEvent,
+  KeyboardEvent,
+  PointerEvent,
+  TouchEvent,
+  UIEvent,
+  WheelEvent,
+} from 'react';
 
 const bottomTolerance = 1;
 
@@ -8,7 +15,8 @@ function measure(list: HTMLDivElement) {
   const bottom = Math.max(0, scrollHeight - clientHeight);
   // WebKit can report an offset outside the scroll range during rubber-banding.
   const top = Math.min(bottom, Math.max(0, list.scrollTop));
-  return { top, bottom, scrollHeight, clientHeight, clientWidth };
+  const atBottom = bottom - top <= bottomTolerance;
+  return { top, bottom, atBottom, scrollHeight, clientHeight, clientWidth };
 }
 
 function canScrollUp(list: HTMLDivElement, target: EventTarget) {
@@ -30,7 +38,7 @@ function canScrollUp(list: HTMLDivElement, target: EventTarget) {
   return true;
 }
 
-export default function useMessageScroll() {
+export default function useMessageScroll(generating: boolean) {
   const listRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
   const mode = useRef<'following' | 'paused' | 'reasoning'>('following');
@@ -43,12 +51,12 @@ export default function useMessageScroll() {
     const list = listRef.current;
     if (!list) return;
     let position = measure(list);
-    if (mode.current === 'following' && position.bottom - position.top > bottomTolerance) {
+    if (mode.current === 'following' && !position.atBottom) {
       list.scrollTo({ top: position.bottom, behavior: 'instant' });
       position = measure(list);
     }
     lastPosition.current = position;
-    setCanJump(mode.current !== 'following' && position.bottom - position.top > bottomTolerance);
+    setCanJump(mode.current !== 'following' && !position.atBottom);
   }, []);
 
   const scheduleScroll = useCallback(() => {
@@ -88,31 +96,26 @@ export default function useMessageScroll() {
     scheduleScroll();
   }, [scheduleScroll]);
 
-  function handleScroll(list: HTMLDivElement) {
+  function handleScroll({ currentTarget: list }: UIEvent<HTMLDivElement>) {
     const previous = lastPosition.current;
     const current = measure(list);
     lastPosition.current = current;
-    const atBottom = current.bottom - current.top <= bottomTolerance;
-    if (mode.current === 'following') {
-      // A transient reflow can clamp the offset and restore the old dimensions
-      // before the scroll event. Only reader actions can pause following.
-      if (!atBottom) scheduleScroll();
-      return;
-    }
-
-    // Returning to the bottom resumes following. A shrinking scroll range alone
-    // can also put a reader at the bottom, so check that the offset moved down.
     if (
-      atBottom &&
       previous &&
-      current.top > previous.top &&
       current.scrollHeight === previous.scrollHeight &&
       current.clientHeight === previous.clientHeight &&
       current.clientWidth === previous.clientWidth
     ) {
-      mode.current = 'following';
+      // WebKit can reveal a control before it gets focus or a pointer event.
+      // During streaming, transient reflows can mimic that upward movement.
+      if (!generating && !current.atBottom && current.top < previous.top) mode.current = 'paused';
+      if (current.atBottom && current.top > previous.top) mode.current = 'following';
     }
-    setCanJump(!atBottom);
+    if (mode.current === 'following') {
+      if (!current.atBottom) scheduleScroll();
+      return;
+    }
+    setCanJump(!current.atBottom);
   }
 
   function handleWheel(event: WheelEvent<HTMLDivElement>) {
@@ -216,13 +219,15 @@ export default function useMessageScroll() {
     pause,
     followLatest,
     canJump,
-    handleScroll,
-    handleWheel,
-    handleKeyDown,
-    handleFocus,
-    handlePointerDown,
-    handleTouchStart,
-    handleTouchMove,
+    listEvents: {
+      onScroll: handleScroll,
+      onWheel: handleWheel,
+      onKeyDown: handleKeyDown,
+      onFocus: handleFocus,
+      onPointerDown: handlePointerDown,
+      onTouchStart: handleTouchStart,
+      onTouchMove: handleTouchMove,
+    },
     toggleLiveReasoning,
   };
 }

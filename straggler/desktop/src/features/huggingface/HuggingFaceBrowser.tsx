@@ -2,7 +2,7 @@ import MemoryBadge from '../../components/MemoryBadge';
 import { memoryEstimateNote } from '../../domain/memory';
 import { useEffect, useId, useState } from 'react';
 import FilterInput from '../../components/FilterInput';
-import { matchesFilter } from '../../domain/filter';
+import { textFilter } from '../../domain/filter';
 import Select from '../../components/Select';
 import Feedback from '../../components/Feedback';
 import { formatBytes } from '../../domain/huggingFace';
@@ -43,10 +43,9 @@ export default function HuggingFaceBrowser({
     setRevision(repository?.revision ?? 'main');
   }, [repository]);
   const selected = repository?.variants.find((variant) => variant.path === picked);
+  const matches = textFilter(filter);
   const variants =
-    repository?.variants.filter((variant) =>
-      matchesFilter(`${variant.label} ${variant.path}`, filter),
-    ) ?? [];
+    repository?.variants.filter(({ label, path }) => matches(`${label} ${path}`)) ?? [];
   const extra = repository?.variants.find(
     (variant) => variant.path === projector && projector !== picked,
   );

@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react';
-import type { InputHTMLAttributes } from 'react';
+import { useRef, type InputHTMLAttributes } from 'react';
 
 interface FilterProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
   value: string;
@@ -8,10 +8,12 @@ interface FilterProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onCha
 }
 
 export default function FilterInput({ value, onChange, placeholder, ...props }: FilterProps) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div className="filter-input">
       <Search size={16} aria-hidden="true" />
       <input
+        ref={input}
         aria-label={placeholder}
         {...props}
         placeholder={placeholder + '…'}
@@ -26,8 +28,8 @@ export default function FilterInput({ value, onChange, placeholder, ...props }: 
           aria-label="Clear filter"
           tabIndex={-1}
           onPointerDown={(event) => event.preventDefault()}
-          onClick={(event) => {
-            event.currentTarget.parentElement?.querySelector('input')?.focus();
+          onClick={() => {
+            input.current?.focus();
             onChange('');
           }}
         >

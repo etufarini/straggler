@@ -42,7 +42,9 @@ and identified projectors, adapters, Engram tables and dedicated draft models
 Unrecognized metadata alone does not hide a file. The backend checks compatibility
 when loading the model.
 
-Split models appear once, using the first part.
+Split models appear once, using the first part. Use the same extension spelling
+for every part, such as `.gguf` or `.GGUF`. Local discovery and the Hugging Face
+catalog preserve that spelling when looking up the remaining parts.
 A model with per-layer embedding metadata and one missing numbered part is
 marked in the list so you can select an [alternative Engram table](reference.md#alternative-engram-table)
 if that part held only the table. Empty folders are valid.

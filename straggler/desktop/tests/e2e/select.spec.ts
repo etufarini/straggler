@@ -148,6 +148,11 @@ test(
     await model.click();
     await expect(search).toHaveValue('');
     await search.press('ArrowUp');
+    await search.press('Tab');
+    await expect(search).toHaveCount(0);
+    await expect(model).toHaveText('example.gguf');
+    await model.click();
+    await search.press('ArrowUp');
     await search.press('Enter');
     await expect(model).toHaveText('Choose a model');
     await model.click();

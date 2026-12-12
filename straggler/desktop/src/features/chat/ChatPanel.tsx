@@ -62,13 +62,7 @@ export default function ChatPanel({
     pause,
     followLatest,
     canJump,
-    handleScroll,
-    handleWheel,
-    handleKeyDown,
-    handleFocus,
-    handlePointerDown,
-    handleTouchStart,
-    handleTouchMove,
+    listEvents,
     toggleLiveReasoning,
   } = controller.messageScroll;
   const hasMessages = controller.chat.messages.length > 0;
@@ -257,13 +251,7 @@ export default function ChatPanel({
         role={hasMessages ? 'region' : undefined}
         aria-label={hasMessages ? 'Conversation messages' : undefined}
         tabIndex={hasMessages ? 0 : undefined}
-        onScroll={(event) => handleScroll(event.currentTarget)}
-        onWheel={handleWheel}
-        onKeyDown={handleKeyDown}
-        onFocus={handleFocus}
-        onPointerDown={handlePointerDown}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
+        {...listEvents}
       >
         {!hasMessages ? (
           <div className="welcome">

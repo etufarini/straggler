@@ -267,7 +267,7 @@ export function useConversation(
   const streamFrame = useRef<number | null>(null);
   const rejectedDraft = useRef<{ chatId: string; userId: string } | null>(null);
   const mounted = useRef(true);
-  const messageScroll = useMessageScroll();
+  const messageScroll = useMessageScroll(generating);
   const composerInput = useRef<{ focus: () => void }>(null);
   const manualSummaryPlan = useMemo(
     () => (chat.summary && !generating ? compactionPlan(chat, contextSize, 'manual') : undefined),

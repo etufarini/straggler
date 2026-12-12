@@ -284,6 +284,26 @@ test('a transient viewport resize keeps following the answer without user scroll
   await expect(page.locator('.typing-indicator')).toHaveCount(0);
 });
 
+test('a completed answer lets the browser reveal earlier controls without a wheel event', async ({
+  page,
+}) => {
+  const { viewport, answer, advanceStream, scrollTop, distanceToBottom, afterPaint } =
+    await startReasoningStream(page, 2);
+  await expect(answer).toContainText('The opening answer fills the viewport.');
+  await advanceStream(4);
+  await expect(answer).toContainText('This is the last answer paragraph.');
+  await expect(page.locator('.typing-indicator')).toHaveCount(0);
+  await expect.poll(distanceToBottom).toBeLessThan(2);
+  await expect.poll(scrollTop).toBeGreaterThan(120);
+  await viewport
+    .locator('.message')
+    .first()
+    .evaluate((message) => message.scrollIntoView());
+  await afterPaint();
+  await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible();
+  expect(await distanceToBottom()).toBeGreaterThan(120);
+});
+
 test('a small upward scroll pauses following a live answer until returning to the bottom', async ({
   page,
 }) => {

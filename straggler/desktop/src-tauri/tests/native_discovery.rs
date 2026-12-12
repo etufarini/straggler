@@ -398,3 +398,16 @@ fn projector_pairing_requires_identified_components_and_an_unambiguous_prefix() 
     .unwrap();
     assert_projector(None);
 }
+
+#[test]
+fn uppercase_multipart_requires_all_parts_and_counts_their_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = "model-00001-of-00002.GGUF";
+    fs::write(dir.path().join(first), b"first").unwrap();
+    assert!(models::discover(dir.path()).unwrap().is_empty());
+    fs::write(dir.path().join("model-00002-of-00002.GGUF"), b"last").unwrap();
+    let found = models::discover(dir.path()).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].label, first);
+    assert_eq!(found[0].size_bytes, Some(9));
+}

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import FilterInput from './FilterInput';
-import { matchesFilter } from '../domain/filter';
+import { textFilter } from '../domain/filter';
 import { Check, ChevronDown } from 'lucide-react';
 
 interface SelectOption {
@@ -52,13 +52,12 @@ export default function Select({
     (alwaysSearch ||
       allOptions.filter((option) => option.value !== '' && !option.disabled).length >= 8);
   const hasEnabledOptions = allOptions.some((option) => !option.disabled);
-  const options =
-    searchable && query.trim()
-      ? allOptions.filter(
-          (option) =>
-            option.value !== '' && matchesFilter((option.description ?? '') + option.label, query),
-        )
-      : allOptions;
+  const matches = searchable && query.trim() ? textFilter(query) : null;
+  const options = matches
+    ? allOptions.filter(
+        ({ value, label, description = '' }) => value !== '' && matches(description + label),
+      )
+    : allOptions;
   const list = useRef<HTMLUListElement>(null);
   const [position, setPosition] = useState<Position | null>(null);
   const [active, setActive] = useState(-1);
@@ -67,14 +66,16 @@ export default function Select({
   const enabled = options
     .map((option, index) => (option.disabled ? -1 : index))
     .filter((i) => i >= 0);
-  const highlighted = enabled.includes(active) ? active : (enabled[0] ?? -1);
+  const first = enabled[0] ?? -1;
+  const last = enabled.at(-1) ?? -1;
+  const highlighted = enabled.includes(active) ? active : first;
   const open = position !== null;
 
   function nearest(index: number, direction: number) {
     for (let i = index; i >= 0 && i < options.length; i += direction) {
       if (!options[i].disabled) return i;
     }
-    return direction > 0 ? (enabled[enabled.length - 1] ?? -1) : (enabled[0] ?? -1);
+    return direction > 0 ? last : first;
   }
 
   function show(index = selected) {
@@ -100,7 +101,7 @@ export default function Select({
     const upward = below < needed && above > below;
     const maxHeight = Math.max(0, Math.min(needed, upward ? above : below));
     const width = Math.min(Math.max(bounds.width, 220), window.innerWidth - 16);
-    setActive(enabled.includes(index) ? index : enabled[0]);
+    setActive(enabled.includes(index) ? index : first);
     setPosition({
       left: Math.max(8, Math.min(bounds.left, window.innerWidth - width - 8)),
       top: upward ? aboveBottom : belowTop,
@@ -149,53 +150,36 @@ export default function Select({
 
   function keydown(event: KeyboardEvent<HTMLButtonElement | HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (event.currentTarget instanceof HTMLInputElement) {
-      // Keep cursor movement, spaces and editing shortcuts native to the input.
-      if (
-        !['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Enter', 'Escape', 'Tab'].includes(
-          event.key,
-        )
-      )
-        return;
-      if (event.key === 'Tab' || event.key === 'Escape') {
-        button.current?.focus({ preventScroll: true });
-        if (event.key === 'Tab') {
-          hide();
-          return;
-        }
-      }
-    }
-    if (event.key === 'Escape' && open) {
+    const { key, altKey } = event;
+    const editing = event.currentTarget instanceof HTMLInputElement;
+    if (key === 'Escape' && open) {
       event.preventDefault();
       event.stopPropagation();
+      if (editing) button.current?.focus({ preventScroll: true });
       hide();
       return;
     }
-    if (event.key === 'Tab') {
-      if (open) choose(highlighted);
+    if (key === 'Tab') {
+      // Leaving a filter must not load a highlighted profile or insert a preset.
+      if (editing) {
+        button.current?.focus({ preventScroll: true });
+        hide();
+      } else if (open) choose(highlighted);
       return;
     }
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (key === 'Enter' || (!editing && key === ' ')) {
       event.preventDefault();
       if (open) choose(highlighted);
       else show();
       return;
     }
-    if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(event.key)) {
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].includes(key)) {
       event.preventDefault();
-      if (event.altKey && event.key === 'ArrowUp' && open) {
-        choose(highlighted);
-        return;
-      }
-      if (event.key === 'Home' || event.key === 'End') {
-        const index = event.key === 'Home' ? enabled[0] : enabled[enabled.length - 1];
-        if (open) setActive(index ?? -1);
-        else show(index);
-      } else if (!open) {
-        show(event.key === 'ArrowUp' ? nearest(selected - 1, -1) : selected);
-      } else if (!event.altKey) {
-        const direction = event.key === 'ArrowUp' || event.key === 'PageUp' ? -1 : 1;
-        const distance = event.key.startsWith('Page') ? 10 : 1;
+      if (altKey && key === 'ArrowUp' && open) choose(highlighted);
+      else if (!open) show(key === 'ArrowUp' ? nearest(selected - 1, -1) : selected);
+      else if (!altKey) {
+        const direction = key.endsWith('Up') ? -1 : 1;
+        const distance = key.startsWith('Page') ? 10 : 1;
         const target = Math.max(
           0,
           Math.min(options.length - 1, highlighted + direction * distance),
@@ -204,12 +188,21 @@ export default function Select({
       }
       return;
     }
-    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    // Leave cursor movement, spaces and editing shortcuts to the input.
+    if (editing) return;
+    if (key === 'Home' || key === 'End') {
+      event.preventDefault();
+      const index = key === 'Home' ? first : last;
+      if (open) setActive(index);
+      else show(index);
+      return;
+    }
+    if (key.length === 1 && !event.ctrlKey && !event.metaKey && !altKey) {
       event.preventDefault();
       if (searchable) {
         show();
-        filter(event.key);
-      } else typeahead(event.key);
+        filter(key);
+      } else typeahead(key);
     }
   }
 
@@ -227,18 +220,15 @@ export default function Select({
         hide();
       }
     }
-    function close() {
-      hide();
-    }
     function wheel(event: WheelEvent) {
-      if (!popup.current?.contains(event.target as Node)) close();
+      if (!popup.current?.contains(event.target as Node)) hide();
     }
     document.addEventListener('pointerdown', outside);
-    window.addEventListener('resize', close);
+    window.addEventListener('resize', hide);
     window.addEventListener('wheel', wheel, { passive: true });
     return () => {
       document.removeEventListener('pointerdown', outside);
-      window.removeEventListener('resize', close);
+      window.removeEventListener('resize', hide);
       window.removeEventListener('wheel', wheel);
     };
   }, [open, props.disabled, hasEnabledOptions]);
@@ -310,7 +300,7 @@ export default function Select({
                 value={query}
                 onChange={filter}
                 onKeyDown={keydown}
-                onBlur={() => hide()}
+                onBlur={hide}
               />
             )}
             {options.length === 0 && (
@@ -340,9 +330,7 @@ export default function Select({
                   onPointerMove={() => {
                     if (!option.disabled) setActive(index);
                   }}
-                  onClick={() => {
-                    if (!option.disabled) choose(index);
-                  }}
+                  onClick={() => choose(index)}
                 >
                   <span>{option.label}</span>
                   {option.description && (

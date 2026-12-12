@@ -298,10 +298,9 @@ fn scan_with_limits(
             let split = split_file_name(name);
             // A standalone vocabulary has no weights. A split can deliberately
             // store metadata alone in its first part.
-            if metadata.no_tensors && !split.is_some_and(|(_, _, total)| total > 1) {
-                continue;
-            }
-            if split.is_some_and(|(_, part, _)| part != 1) {
+            if split.is_some_and(|(_, part, _)| part != 1)
+                || (metadata.no_tensors && !matches!(split, Some((_, _, 2..))))
+            {
                 continue;
             }
             let Some(value) = path.to_str() else {
@@ -310,8 +309,8 @@ fn scan_with_limits(
             let mut size_bytes = fs::metadata(&path).ok().map(|file| file.len());
             let mut missing_shard = false;
             if let Some((prefix, _, total)) = split {
-                for part in 2..=total {
-                    let shard = directory.join(format!("{prefix}-{part:05}-of-{total:05}.gguf"));
+                for part in split_part_names(name, prefix, total).skip(1) {
+                    let shard = directory.join(part);
                     if let Some(file) = fs::metadata(shard).ok().filter(|file| file.is_file()) {
                         size_bytes = size_bytes.and_then(|size| size.checked_add(file.len()));
                     } else if metadata.has_ple && !missing_shard {
@@ -361,7 +360,10 @@ fn scan_with_limits(
 
 /// llama.cpp's split GGUF convention identifies a file group, not model capabilities.
 pub fn split_file_name(name: &str) -> Option<(&str, u32, u32)> {
-    let stem = name.strip_suffix(".gguf")?;
+    let (stem, extension) = name.rsplit_once('.')?;
+    if !extension.eq_ignore_ascii_case("gguf") {
+        return None;
+    }
     let (first, total) = stem.rsplit_once("-of-")?;
     let (prefix, part) = first.rsplit_once('-')?;
     if prefix.is_empty() || part.len() != 5 || total.len() != 5 {
@@ -370,6 +372,17 @@ pub fn split_file_name(name: &str) -> Option<(&str, u32, u32)> {
     let part: u32 = part.parse().ok()?;
     let total: u32 = total.parse().ok()?;
     (part > 0 && part <= total).then_some((prefix, part, total))
+}
+
+// Only the part number changes. Case-sensitive filesystems and remote
+// repositories require the exact spelling of the original suffix.
+pub(crate) fn split_part_names<'a>(
+    name: &'a str,
+    prefix: &'a str,
+    total: u32,
+) -> impl Iterator<Item = String> + 'a {
+    let extension = name.rsplit('.').next().unwrap_or_default();
+    (1..=total).map(move |part| format!("{prefix}-{part:05}-of-{total:05}.{extension}"))
 }
 
 /// Pair adjacent projector components by filename prefix only; capability comes from /props.

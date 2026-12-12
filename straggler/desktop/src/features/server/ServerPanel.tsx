@@ -16,7 +16,7 @@ import {
   Search,
   ArrowLeft,
 } from 'lucide-react';
-import { matchesFilter } from '../../domain/filter';
+import { textFilter } from '../../domain/filter';
 import { fileName, modelFolder } from '../../domain/types';
 import { statusLabel } from '../../components/statusLabels';
 import type { WorkspaceController } from '../../app/useWorkspace';
@@ -67,14 +67,16 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
     ? { kind: 'cloud', ...cloudSelection }
     : { kind: 'local', path: selected };
   const needle = query.trim().toLocaleLowerCase();
-  const matches = (name: string, provider: string) => matchesFilter(`${name} ${provider}`, needle);
+  const matches = textFilter(needle);
   const localModels =
-    config?.models.filter((model) => matches(model.label, 'On this computer llama.cpp')) ?? [];
+    config?.models.filter((model) => matches(`${model.label} On this computer llama.cpp`)) ?? [];
   const groups = controller.cloud.status.providers
     .filter((provider) => provider.saved)
     .map((provider) => ({
       provider,
-      models: shownCloudModels(provider).filter((model) => matches(model.name, provider.name)),
+      models: shownCloudModels(provider).filter((model) =>
+        matches(`${model.name} ${provider.name}`),
+      ),
     }))
     .filter((group) => !needle || group.models.length > 0);
   const selectedProvider =

@@ -1,5 +1,8 @@
 use super::api::{valid_sha256, RemoteFile};
-use crate::{configuration::models::split_file_name, Result};
+use crate::{
+    configuration::models::{split_file_name, split_part_names},
+    Result,
+};
 use serde::Serialize;
 
 #[derive(Clone, Serialize)]
@@ -14,9 +17,8 @@ pub struct Variant {
 
 pub fn file_group<'a>(files: &'a [RemoteFile], selected: &str) -> Result<Vec<&'a RemoteFile>> {
     if let Some((prefix, _, total)) = split_file_name(selected) {
-        (1..=total)
-            .map(|part| {
-                let path = format!("{prefix}-{part:05}-of-{total:05}.gguf");
+        split_part_names(selected, prefix, total)
+            .map(|path| {
                 files
                     .iter()
                     .find(|file| file.path == path)
