@@ -739,7 +739,7 @@ code {
   width: 32px;
 }
 .sidebar
-  .conversation-row:is(:hover, :focus-within, :has([aria-expanded='true']))
+  .conversation-row:is(.selected, :hover, :focus-within, :has([aria-expanded='true']))
   > button:first-child {
   padding-right: 34px;
 }
@@ -2454,6 +2454,7 @@ input:focus-visible {
   padding: 8px 6px;
   opacity: 0;
 }
+:is(.conversation-row, .sidebar-project-row).selected .chat-menu-button,
 :is(.conversation-row, .sidebar-project-row):hover .chat-menu-button,
 :is(.conversation-row, .sidebar-project-row):focus-within .chat-menu-button,
 .chat-menu-button[aria-expanded='true'] {

@@ -123,41 +123,46 @@ test('disabled controls stay unavailable and no native select remains', async ({
   await expect(page.getByRole('listbox')).toHaveCount(0);
 });
 
-test(
-  'model search filters locally without changing the selection until confirmed',
-  { tag: '@platform' },
-  async ({ page }) => {
-    await page.setViewportSize({ width: 760, height: 560 });
-    const model = page.getByRole('combobox', { name: 'Model', exact: true });
-    const search = page.getByPlaceholder('Search models…');
-    await model.press('g');
-    await expect(search).toBeFocused();
-    await expect(search).toHaveValue('g');
-    await search.pressSequentially('guf EXAM');
-    await expect(page.getByRole('option')).toHaveText(['example.gguf']);
-    await search.fill('[no match]*');
-    await expect(page.getByText('No matches found')).toBeVisible();
-    await expect(search).not.toHaveAttribute('aria-activedescendant', /.+/);
-    await page.getByRole('button', { name: 'Clear filter' }).click();
-    await expect(search).toBeFocused();
-    await expect(page.getByRole('option')).toHaveCount(2);
-    await search.press('ArrowUp');
-    await search.press('Escape');
-    await expect(model).toBeFocused();
-    await expect(model).toHaveText('example.gguf');
-    await model.click();
-    await expect(search).toHaveValue('');
-    await search.press('ArrowUp');
-    await search.press('Tab');
-    await expect(search).toHaveCount(0);
-    await expect(model).toHaveText('example.gguf');
-    await model.click();
-    await search.press('ArrowUp');
-    await search.press('Enter');
-    await expect(model).toHaveText('Choose a model');
-    await model.click();
-    await search.fill('EXAM');
-    await search.press('Enter');
-    await expect(model).toHaveText('example.gguf');
-  },
-);
+test.describe('Compact model search', () => {
+  // A resize event dismisses open lists, so set the viewport before navigation.
+  test.use({ viewport: { width: 760, height: 560 } });
+
+  test(
+    'model search filters locally without changing the selection until confirmed',
+    { tag: '@platform' },
+    async ({ page }) => {
+      const model = page.getByRole('combobox', { name: 'Model', exact: true });
+      const search = page.getByPlaceholder('Search models…');
+      await model.press('g');
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue('g');
+      await search.pressSequentially('guf EXAM');
+      await expect(search).toHaveValue('gguf EXAM');
+      await expect(page.getByRole('option')).toHaveText(['example.gguf']);
+      await search.fill('[no match]*');
+      await expect(page.getByText('No matches found')).toBeVisible();
+      await expect(search).not.toHaveAttribute('aria-activedescendant', /.+/);
+      await page.getByRole('button', { name: 'Clear filter' }).click();
+      await expect(search).toBeFocused();
+      await expect(page.getByRole('option')).toHaveCount(2);
+      await search.press('ArrowUp');
+      await search.press('Escape');
+      await expect(model).toBeFocused();
+      await expect(model).toHaveText('example.gguf');
+      await model.click();
+      await expect(search).toHaveValue('');
+      await search.press('ArrowUp');
+      await search.press('Tab');
+      await expect(search).toHaveCount(0);
+      await expect(model).toHaveText('example.gguf');
+      await model.click();
+      await search.press('ArrowUp');
+      await search.press('Enter');
+      await expect(model).toHaveText('Choose a model');
+      await model.click();
+      await search.fill('EXAM');
+      await search.press('Enter');
+      await expect(model).toHaveText('example.gguf');
+    },
+  );
+});

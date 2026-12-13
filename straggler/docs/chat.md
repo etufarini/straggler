@@ -213,7 +213,8 @@ above a divider when other chats are present.
 Select **Search chats** under **New chat** or press Ctrl/⌘+K to search by chat title
 or message text. Search also includes extracted attachment text. Searching opens
 the chat list. Press Esc in the search field to return to the full history.
-Hover over a chat or focus it with the keyboard to reveal its options. Open its
+The selected chat shows its options. For other chats, hover over the row or
+focus it with the keyboard to reveal the options. Open the
 menu to **Rename**, **Star**, or **Unstar** it.
 
 Use **Branch in new chat** beside a reply to continue from that exchange in a
