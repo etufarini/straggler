@@ -536,3 +536,20 @@ fn catalogue_rejects_missing_parts_hashes_and_unsafe_paths_without_model_name_as
     assert!(store.write(Some("hf_secret\nheader")).is_err());
     assert!(store.read().unwrap().is_none());
 }
+
+#[test]
+fn uppercase_multipart_preserves_remote_paths_and_checks_every_hash() {
+    let mut files = [1, 2].map(|part| RemoteFile {
+        path: format!("nested/model-{part:05}-of-00002.GGUF"),
+        size: 2,
+        sha256: Some("a".repeat(64)),
+    });
+    let variants = catalog::variants(&files);
+    assert_eq!(variants.len(), 1);
+    assert_eq!(variants[0].path, files[0].path);
+    assert_eq!(variants[0].parts, 2);
+    assert_eq!(variants[0].size, 4);
+    assert!(variants[0].error.is_none());
+    files[1].sha256 = None;
+    assert!(catalog::variants(&files)[0].error.is_some());
+}

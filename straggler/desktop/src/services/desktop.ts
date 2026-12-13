@@ -16,6 +16,8 @@ import type {
   ProjectMutation,
   ProjectConversationMutation,
   ProjectDeletion,
+  BatchRequest,
+  BatchResult,
   ProjectUndo,
 } from '../domain/projects';
 import { save as nativeSave, open as nativeOpen } from '@tauri-apps/plugin-dialog';
@@ -119,9 +121,11 @@ export type DesktopCommand =
   | 'attachment_add'
   | 'attachment_remove'
   | 'attachment_download'
-  | 'read_conversation_import'
+  | 'read_conversation_imports'
+  | 'history_import_many'
   | 'history_create'
   | 'history_branch'
+  | 'history_duplicate'
   | 'write_export'
   | 'history_list'
   | 'history_search_text'
@@ -132,9 +136,12 @@ export type DesktopCommand =
   | 'project_search'
   | 'project_file_text'
   | 'project_save'
+  | 'project_duplicate'
+  | 'project_export'
   | 'project_file_add'
   | 'project_file_remove'
   | 'project_move_chat'
+  | 'project_batch'
   | 'project_delete'
   | 'project_undo';
 
@@ -260,11 +267,14 @@ export async function saveConversationExport(
   return true;
 }
 
-export async function chooseConversationImport(): Promise<string | null> {
-  if (fixture) return (await fixture).chooseImportPath();
+export async function chooseConversationImport(): Promise<string[] | null> {
+  if (fixture) {
+    const path = await (await fixture).chooseImportPath();
+    return path ? [path] : null;
+  }
   return nativeOpen({
-    title: 'Import JSON chat',
-    multiple: false,
+    title: 'Import JSON chats',
+    multiple: true,
     directory: false,
     filters: [{ name: 'JSON chat', extensions: ['json'] }],
   });
@@ -338,11 +348,23 @@ export async function estimatePromptTokens(
 }
 
 export const projectService = {
+  async exportProject(project: Project) {
+    const path = await chooseSavePath({
+      title: 'Export project',
+      defaultPath: exportFileName(project.name).slice(0, -5) + '.zip',
+      filters: [{ name: 'Project ZIP', extensions: ['zip'] }],
+    });
+    if (!path) return false;
+    await invoke('project_export', { id: project.id, path });
+    return true;
+  },
   list: () => invoke<Project[]>('projects_list'),
   search: (projectId: string, query: string, budget: number) =>
     invoke<ProjectPassage[]>('project_search', { projectId, query, budget }),
   fileText: (projectId: string, fileId: string) =>
     invoke<string>('project_file_text', { projectId, fileId }),
+  duplicate: (id: string) =>
+    invoke<ProjectMutation & { conversations: Conversation[] }>('project_duplicate', { id }),
   save: (project: Project) => invoke<ProjectMutation>('project_save', { project }),
   addFile: (projectId: string, path: string, replaceFileId?: string) =>
     invoke<ProjectMutation>('project_file_add', {
@@ -355,6 +377,7 @@ export const projectService = {
     invoke<ProjectMutation>('project_file_remove', { projectId, fileId }),
   moveChat: (conversationId: string, projectId: string | null) =>
     invoke<ProjectConversationMutation>('project_move_chat', { conversationId, projectId }),
+  batch: (request: BatchRequest) => invoke<BatchResult>('project_batch', { request }),
   delete: (projectId: string, deleteChats: boolean) =>
     invoke<ProjectDeletion>('project_delete', { projectId, deleteChats }),
   undo: (token: string) => invoke<ProjectUndo>('project_undo', { token }),

@@ -1,3 +1,4 @@
+import type { BatchRequest, ProjectUndo } from '../domain/projects';
 import { chatDefaults } from '../domain/chatDefaults';
 import { useCloudModels } from '../features/cloud/useCloudModels';
 import type { CloudSelection } from '../domain/cloudModels';
@@ -12,9 +13,18 @@ import { useHuggingFace } from '../features/huggingface/useHuggingFace';
 import { containTabFocus } from '../components/focus';
 import type { Conversation } from '../domain/types';
 import { newConversation } from '../domain/types';
+import { countLabel } from '../domain/text';
+import { conversationRecord } from '../domain/conversationExport';
 import { serializeStorage } from '../domain/storageQueue';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { applySettings, invoke, isTauri, getCurrentWindow, listen } from '../services/desktop';
+import {
+  saveConversationExport,
+  applySettings,
+  invoke,
+  isTauri,
+  getCurrentWindow,
+  listen,
+} from '../services/desktop';
 import { equalSettings, emptyServer, serverActive, settingsForModel } from '../domain/types';
 import { errorDetail, settingsFailure as describeSettingsFailure } from '../domain/errors';
 import type { SettingsFailure } from '../domain/errors';
@@ -25,12 +35,17 @@ type Panel = 'models' | 'settings' | 'logs' | null;
 type LaunchFocus = { opener: Element | null; chatId: string };
 
 export interface ProjectDialog {
-  kind: 'create' | 'edit' | 'move' | 'instructions' | 'archive' | 'delete';
+  kind: 'tags' | 'create' | 'edit' | 'move' | 'instructions' | 'archive' | 'delete';
   id?: string;
   conversationId?: string;
 }
 
 export function useWorkspace() {
+  const [selection, setSelection] = useState<{
+    scope: string;
+    ids: Set<string>;
+    anchor?: string;
+  } | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [config, setConfig] = useState<Configuration | null>(null);
   const [server, setServer] = useState<ServerStatus>(emptyServer);
@@ -184,6 +199,7 @@ export function useWorkspace() {
       leaveTemporary(() => updatePanel(value));
       return;
     }
+    if (value) setSelection(null);
     if (value === 'models') modelPickerOpener.current = document.activeElement;
     updatePanel(value);
   }
@@ -273,7 +289,22 @@ export function useWorkspace() {
       leaveTemporary(importChat);
       return;
     }
-    const value = await performImport();
+    const value = await performImport((chats) =>
+      setConfirmation({
+        title: 'Import ' + chats.length + ' chats?',
+        actionLabel: 'Import chats',
+        text: 'New chats will be added outside projects. Review imported instructions before sending messages.',
+        action: async () => {
+          const added = await serializeStorage(storageQueue, () =>
+            invoke<Conversation[]>('history_import_many', { chats }),
+          );
+          setConversations((current) =>
+            [...added, ...current].sort((a, b) => b.updatedAt - a.updatedAt),
+          );
+          projects.setNotice({ message: 'Imported ' + added.length + ' chats.' });
+        },
+      }),
+    );
     if (value) {
       setView('chat');
       setPanel(null);
@@ -281,6 +312,7 @@ export function useWorkspace() {
   }
 
   function openProject(id: string, files = false) {
+    setSelection(null);
     if (conversation.temporaryRef.current) {
       leaveTemporary(() => openProject(id, files));
       return;
@@ -291,6 +323,7 @@ export function useWorkspace() {
     setReviewFiles(files);
   }
   function openProjects() {
+    setSelection(null);
     if (conversation.temporaryRef.current) {
       leaveTemporary(openProjects);
       return;
@@ -299,6 +332,7 @@ export function useWorkspace() {
     setPanel(null);
   }
   function openChat(value: Conversation, preserveDraft = false) {
+    setSelection(null);
     if (conversation.temporaryRef.current && value.id !== conversation.temporaryRef.current) {
       leaveTemporary(() => openChat(value));
       return;
@@ -342,10 +376,55 @@ export function useWorkspace() {
       undoToken: result.undoToken,
     });
   }
+  function acceptBatch(result: ProjectUndo) {
+    const removed = new Set(result.deletedConversationIds);
+    const changed = new Map(result.conversations?.map((value) => [value.id, value]));
+    if (removed.size || changed.size) {
+      setConversations((values) =>
+        values
+          .filter((value) => !removed.has(value.id))
+          .map((value) => changed.get(value.id) ?? value)
+          .sort((a, b) => b.updatedAt - a.updatedAt),
+      );
+      const current = chatRef.current.id;
+      const updated = changed.get(current);
+      if (removed.has(current)) {
+        updateChat(newConversation());
+        setInput('');
+        setEditor(null);
+      } else if (updated) updateChat(updated);
+    }
+    if (result.deletedProjectIds?.length) {
+      setProjectDrafts((values) => {
+        const next = { ...values };
+        for (const id of result.deletedProjectIds ?? []) delete next[id];
+        return next;
+      });
+    }
+  }
+  // Keep the open chat stable until the batch result has replaced its snapshot.
+  // An existing response already locks its own chat. Native validation still
+  // allows operations on unrelated chats while that response streams.
+  function withStableChat(operation: () => Promise<void>) {
+    return generating ? operation() : conversation.runConversationMutation(operation, false);
+  }
+  function applyBatch(request: BatchRequest, message: string) {
+    return withStableChat(async () => {
+      const result = await projects.batch(request);
+      acceptBatch(result);
+      projects.setNotice({ message, undoToken: result.undoToken, batch: true });
+      setSelection(null);
+    });
+  }
   async function undoProjectAction(token: string) {
-    const result = await projects.undo(token);
-    if (result.conversation) conversation.acceptStoredConversation(result.conversation);
-    projects.setNotice({ message: 'Undone.' });
+    const undo = async () => {
+      const result = await projects.undo(token);
+      acceptBatch(result);
+      if (result.conversation) conversation.acceptStoredConversation(result.conversation);
+      projects.setNotice({ message: 'Undone.' });
+    };
+    if (projects.notice?.batch) await withStableChat(undo);
+    else await undo();
   }
   function requestDeleteChat(value: Conversation) {
     setConfirmation({
@@ -712,7 +791,62 @@ export function useWorkspace() {
     openProject,
     openProjects,
     openChat,
+    projectMembers(ids: Set<string>) {
+      const members = conversations.filter((value) => value.projectId && ids.has(value.projectId));
+      // A rejected first send can leave the open project chat only in memory.
+      if (
+        chat.projectId &&
+        ids.has(chat.projectId) &&
+        !members.some((value) => value.id === chat.id)
+      )
+        members.push(chat);
+      return members;
+    },
+    exportChats(chats: Conversation[]) {
+      setConfirmation({
+        title: `Export ${countLabel(chats.length, 'chat')}?`,
+        actionLabel: 'Export JSON',
+        text: 'Includes messages and effective instructions, which may contain private data. Omits attachments, project membership and reasoning.',
+        action: async () => {
+          const exportedAt = new Date().toISOString();
+          const contents = JSON.stringify({
+            format: 'straggler/chats',
+            version: 1,
+            conversations: chats.map((chat) =>
+              conversationRecord(
+                chat,
+                false,
+                exportedAt,
+                config?.settings,
+                projects.current.current.find((project) => project.id === chat.projectId),
+              ),
+            ),
+          });
+          if (new TextEncoder().encode(contents).length > 64 * 1024 * 1024)
+            throw new Error('Select fewer chats to stay within the 64 MiB import limit.');
+          if (await saveConversationExport('Chats', 'json', contents)) {
+            setSelection(null);
+            projects.setNotice({ message: `Exported ${countLabel(chats.length, 'chat')}.` });
+          }
+        },
+      });
+    },
+    async duplicateChat(value: Conversation) {
+      try {
+        if (value.id === chatRef.current.id) await save(chatRef.current);
+        const copy = await serializeStorage(storageQueue, () =>
+          invoke<Conversation>('history_duplicate', { id: value.id }),
+        );
+        conversation.acceptStoredConversation(copy);
+        projects.setNotice({ message: 'Chat duplicated.' });
+      } catch (failure) {
+        setError(errorDetail(failure).message);
+      }
+    },
     moveChat,
+    selection,
+    setSelection,
+    applyBatch,
     undoProjectAction,
     requestDeleteChat,
     startProjectChat,

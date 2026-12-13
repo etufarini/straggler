@@ -5,7 +5,7 @@ import {
   projectNameError,
   removeConversationFromProject,
 } from '../domain/projects';
-import type { Project, ProjectUndo } from '../domain/projects';
+import type { Project, ProjectUndo, BatchRequest, BatchResult } from '../domain/projects';
 import type { Conversation } from '../domain/types';
 import { documentTypes } from '../domain/attachments';
 
@@ -70,6 +70,153 @@ export function createProjectFixture(
     }
     if (localStorage.getItem('straggler-fixture-project-save-error'))
       throw new Error('Project storage is not writable.');
+    if (command === 'project_batch') {
+      const { items, action } = args.request as BatchRequest;
+      const ids = new Set(items.map((item) => item.id));
+      const result: BatchResult = {
+        projects: [],
+        conversations: [],
+        deletedProjectIds: [],
+        deletedConversationIds: [],
+      };
+      const changed = new Error('The selection changed. Review the items and try again.');
+      if (!ids.size || ids.size !== items.length) throw changed;
+      const chatById = (id: string) => {
+        const chat = history.find((value) => value.id === id);
+        if (!chat) throw changed;
+        assertChatWritable(chat);
+        return chat;
+      };
+      const inverse: (() => void)[] = [];
+      if (action.kind === 'deleteProjects') {
+        const members = history.filter((chat) => chat.projectId && ids.has(chat.projectId));
+        if (
+          members.length !== action.members.length ||
+          members.some(
+            (chat) =>
+              !action.members.some(
+                (value) => value.id === chat.id && value.updatedAt === chat.updatedAt,
+              ),
+          )
+        )
+          throw changed;
+        for (const item of items) {
+          const project = find(item.id);
+          assertProjectWritable(project);
+          if (projectBusy(item.id) || project.updatedAt !== item.updatedAt) throw changed;
+        }
+        for (const item of items) {
+          const deleted = (await invoke('project_delete', {
+            projectId: item.id,
+            deleteChats: action.deleteChats,
+          })) as BatchResult;
+          result.deletedProjectIds.push(item.id);
+          result.deletedConversationIds.push(...deleted.deletedConversationIds);
+          result.conversations.push(...deleted.conversations);
+        }
+      } else if (action.kind === 'starProjects' || action.kind === 'archive') {
+        const field = action.kind === 'archive' ? 'archived' : 'starred';
+        const value = action.kind === 'archive' ? action.archived : action.starred;
+        const selected = items.map((item) => find(item.id));
+        for (const project of selected) {
+          if (field === 'starred') assertProjectWritable(project);
+          else if (projectBusy(project.id)) throw changed;
+        }
+        for (const project of selected) {
+          if (project[field] === value) continue;
+          project[field] = value;
+          timestamp(project);
+          result.projects.push(project);
+          inverse.push(() => {
+            const current = find(project.id);
+            current[field] = !value;
+            timestamp(current);
+          });
+        }
+      } else {
+        const selected = items.map((item) => {
+          const chat = chatById(item.id);
+          if (action.kind !== 'starChats' && chat.updatedAt !== item.updatedAt) throw changed;
+          return chat;
+        });
+        if (action.kind === 'move' && action.destination)
+          assertProjectWritable(find(action.destination));
+        for (const chat of selected) {
+          if (action.kind === 'deleteChats') {
+            history.splice(history.indexOf(chat), 1);
+            result.deletedConversationIds.push(chat.id);
+            continue;
+          }
+          if (action.kind === 'move' && (chat.projectId ?? null) === action.destination) continue;
+          if (action.kind === 'starChats' && !!chat.starred === action.starred) continue;
+          const replace = (current: Conversation, target?: string | null, reverse = false) => {
+            const next =
+              action.kind === 'starChats'
+                ? { ...current, starred: reverse ? chat.starred : action.starred }
+                : target
+                  ? moveConversationToProject(current, find(target), Date.now())
+                  : removeConversationFromProject(current, Date.now());
+            history[history.indexOf(current)] = next;
+            return next;
+          };
+          result.conversations.push(
+            replace(chat, action.kind === 'move' ? action.destination : null),
+          );
+          inverse.push(() => {
+            replace(chatById(chat.id), chat.projectId, true);
+          });
+        }
+      }
+      persistHistory();
+      persist();
+      if (inverse.length)
+        result.undoToken = undo(() => {
+          inverse.forEach((reverse) => reverse());
+          persistHistory();
+          persist();
+          return structuredClone({
+            projects: result.projects.map((project) => find(project.id)),
+            conversations: result.conversations.map((chat) => chatById(chat.id)),
+          });
+        });
+      return structuredClone(result);
+    }
+    if (command === 'project_export') {
+      const project = find(args.id);
+      if (projectBusy(project.id)) throw new Error('Available when the response ends.');
+      localStorage.setItem('straggler-fixture-project-export', project.id);
+      return;
+    }
+    if (command === 'project_duplicate') {
+      const project = structuredClone(find(args.id));
+      assertProjectWritable(project);
+      if (projectBusy(project.id)) throw new Error('Available when the response ends.');
+      project.id = crypto.randomUUID();
+      project.starred = false;
+      project.createdAt = project.updatedAt = Date.now();
+      const original = project.name;
+      for (let index = 1; ; index++) {
+        const suffix = index === 1 ? ' (copy)' : ' (copy ' + index + ')';
+        project.name =
+          Array.from(original)
+            .slice(0, 80 - suffix.length)
+            .join('')
+            .trimEnd() + suffix;
+        if (!projectNameError(project.name, projects, project.id)) break;
+      }
+      const conversations = history
+        .filter((chat) => chat.projectId === args.id)
+        .map((chat) => ({
+          ...structuredClone(chat),
+          id: crypto.randomUUID(),
+          projectId: project.id,
+        }));
+      projects.push(project);
+      history.push(...conversations);
+      persist();
+      persistHistory();
+      return { project, conversations };
+    }
     if (command === 'project_save') {
       const next = structuredClone(args.project as Project);
       const previous = projects.find((value) => value.id === next.id);

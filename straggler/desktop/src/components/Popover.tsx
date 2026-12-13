@@ -86,6 +86,11 @@ export default function Popover({
           containFocus === 'all',
         );
       if (event.key === 'Escape') {
+        if (
+          event.target instanceof Element &&
+          event.target.matches('[role="combobox"][aria-expanded="true"]')
+        )
+          return;
         event.preventDefault();
         event.stopPropagation();
         setOpen(false);

@@ -206,8 +206,15 @@ with the response; open **Technical details** for the original diagnostic.
 
 ### Find or organize a conversation
 
-Select **Search chats** in the sidebar or press Ctrl/⌘+K to search by chat title
-or message text. Search also includes extracted attachment text. Open a chat's
+Use the **Projects** and **Chats** headings to collapse or expand each list.
+Both lists start expanded when you launch the app. Starred chats appear first,
+above a divider when other chats are present.
+
+Select **Search chats** under **New chat** or press Ctrl/⌘+K to search by chat title
+or message text. Search also includes extracted attachment text. Searching opens
+the chat list. Press Esc in the search field to return to the full history.
+The selected chat shows its options. For other chats, hover over the row or
+focus it with the keyboard to reveal the options. Open the
 menu to **Rename**, **Star**, or **Unstar** it.
 
 Use **Branch in new chat** beside a reply to continue from that exchange in a
@@ -221,6 +228,32 @@ operation before branching.
 See [linked-folder permissions](files-and-projects.md#linked-folder-sharing-and-privacy)
 and [compaction](#compact-a-long-chat) for what carries over.
 
+### Select several chats
+
+Open **Chat actions** (the three dots beside **Chats**) and choose **Select chats**.
+You can also choose **Select** from a chat menu
+or **Select** above a project's chat list. Click rows to toggle them without
+opening them. You can also Ctrl-click (⌘-click on macOS) to start with one
+item. Shift-click extends the selection through the displayed order.
+
+With focus in the list, Space toggles a checkbox, Ctrl/⌘+A selects all results,
+Delete opens a confirmation, and Esc exits selection or closes the open dialog.
+The count checkbox includes matches below the fold. It shows a partial mark
+when only some items are checked. Wait for message search to finish before
+selecting all. Changing the search clears the selection. Sorting keeps it.
+
+Use the action bar to star, remove stars, move to one active project, remove
+from projects, or delete. A move changes the instructions and included files
+used for future messages. Chats already at the destination stay there.
+**Undo** briefly reverses the group's changes except for deletion. If an item
+is busy or read-only, wait, restore its project or choose the available subset.
+Review the titles and count before confirming permanent deletion.
+
+Drag a chat or a checked row onto a pinned project, or open **All projects**
+and drag from the sidebar onto an active project card. Review the destination
+before confirming. Esc cancels the drag. **Move to project** also works with
+the keyboard and when pinned projects are hidden.
+
 ### Reopen or delete a conversation
 
 Select a conversation in the sidebar to reopen it. To delete it, open its menu,
@@ -228,6 +261,14 @@ choose **Delete**, then review the **Delete chat** confirmation. This
 permanently removes the conversation and its stored attachments from this device;
 original source files remain untouched. Export or back up anything you want to keep
 before confirming.
+
+Choose **Tags…** to edit up to 20 comma-separated tags per chat or project.
+Search by tag in the sidebar, a project’s chat list or **All projects**. Type
+`#work` to search only tags. Clear the field and save to remove all tags.
+
+Choose **Duplicate** in a saved chat’s menu to create an unstarred copy in the
+same project, including messages, reasoning, summary and independent attachments.
+The original stays open. Folder permissions are session-specific and are not copied.
 
 ### Export or import a conversation
 
@@ -250,7 +291,14 @@ Save temporary chats before exporting them.
 
 Use a [full data backup](server-and-data.md#back-up-your-data) to preserve stored files and records.
 
-To import a chat, select **Import JSON** beside the sidebar's conversation list
+For all saved chats, clear sidebar search, choose **Select chats**, check
+**Select all**, then **Export selected chats**. The single JSON bundle uses
+`straggler/chats` version 1 with a `conversations` array of standard JSON exports
+without reasoning, attachments or project membership. A search limits the selection.
+**Import JSON** accepts a bundle or several files at once (64 MiB total).
+Review the count before adding multiple chats. Invalid input cancels the group.
+
+To import a chat, open **Chat actions** in the sidebar, select **Import JSON**,
 and choose the exported `.json` file. Each import creates a new conversation
 outside projects and preserves existing history. The effective prompt from the
 export becomes the imported chat's custom prompt. If you move it back into the

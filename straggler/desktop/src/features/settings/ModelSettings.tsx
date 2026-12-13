@@ -6,7 +6,7 @@ import type { SettingsController } from './useSettings';
 import FieldError from '../../components/FieldError';
 import Select from '../../components/Select';
 import { Folder } from 'lucide-react';
-import { fileName } from '../../domain/types';
+import { fileName, modelFolder } from '../../domain/types';
 export default function ModelSettings({ controller }: { controller: SettingsController }) {
   const { config, draft, setSection, change, fieldError } = controller;
   const model = config.models.find((model) => model.path === draft.model);
@@ -33,8 +33,11 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
         <Select
           id="model-file"
           aria-label="Model"
+          searchPlaceholder="Search models"
+          alwaysSearch
           aria-invalid={fieldError('model') ? true : undefined}
           aria-describedby={fieldError('model') ? 'model-error' : undefined}
+          title={model?.label}
           value={draft.model}
           onChange={(value) => change('model', value)}
           options={[
@@ -44,7 +47,8 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
               : []),
             ...config.models.map((model) => ({
               value: model.path,
-              label: model.missingShard ? `${model.label} · missing GGUF part` : model.label,
+              label: fileName(model.path) + (model.missingShard ? ' · missing GGUF part' : ''),
+              description: modelFolder(model),
             })),
           ]}
         />

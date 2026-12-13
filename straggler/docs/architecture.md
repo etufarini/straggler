@@ -47,6 +47,27 @@ ready state. State and size changes received while hidden apply when visible.
 | Optional remote services | Rust `cloud/`, `web_search/` and `huggingface/` own provider requests. `credentials.rs` owns native keychain access and shared password operations; each service retains its account names, validation and error messages. |
 | Development and distribution | `straggler/tests/run.sh` selects checks; `tests/` and `src-tauri/tests/` supply isolated fixtures. `packaging/` prepares the pinned backend and native packages; these utilities are not application runtime dependencies. |
 
+The renderer keeps a single selection in memory, scoped to one list. The typed
+`project_batch` command sends IDs and timestamps. Under the shared writer lock,
+`projects/batch.rs` validates the selection and checks confirmed membership
+before deleting projects. It stages original records and removed directories
+before committing the group. Recovery accepts earlier single-project journals.
+Reversible operations use a session-local undo token for the changed fields.
+Single and batch project deletion revoke live folder grants only for chats
+that the transaction deleted.
+
+Under that same lock, `projects/creation.rs` stages JSON imports and project
+duplicates using fresh identifiers. Recovery removes unfinished staging before
+the creation marker exists. Once the marker is present, recovery finishes
+publishing the new records with exclusive renames. It never replaces existing
+records. This requires project and conversation storage on the same filesystem.
+`projects/export.rs` reads a saved snapshot and uses the platform atomic writer
+for ZIP output. It names entries with UUIDs and validated file extensions.
+Downloads, saved image requests, copies and ZIP exports use the same stored
+attachment reader in `history.rs`. It rejects symbolic links and reads at most
+one byte beyond the recorded size to detect a changed length.
+Search tags are optional metadata on both saved record types.
+
 React and TipTap/ProseMirror own rendering and editing; the Markdown/math/highlighting
 packages own message presentation. Tauri supplies the native bridge. Rust delegates
 HTTP to reqwest, asynchronous work to Tokio, search indexing to Tantivy, document

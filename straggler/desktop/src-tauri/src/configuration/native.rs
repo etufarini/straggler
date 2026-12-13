@@ -100,24 +100,33 @@ impl NativeConfiguration {
         Ok(())
     }
 
-    pub fn snapshot(&self, paths: &Paths, mut settings: Settings) -> Result<Configuration> {
+    pub fn snapshot(&self, paths: &Paths, settings: Settings) -> Result<Configuration> {
+        self.snapshot_with_scan(paths, settings, None)
+    }
+
+    pub(crate) fn snapshot_with_scan(
+        &self,
+        paths: &Paths,
+        mut settings: Settings,
+        scan: Option<models::Scan>,
+    ) -> Result<Configuration> {
         if self.is_closing() {
             return Err("Straggler is closing.".into());
         }
-        let mut warning = paths.warning.clone();
-        let access_warning = self.model_access.warning();
-        if !access_warning.is_empty() {
-            warning.push_str(&format!("\n{access_warning}"));
-        }
-        let discovered_models = match models::discover(Path::new(&paths.models)) {
-            Ok(models) => models,
-            Err(error) => {
-                warning.push_str(&format!("\n{error}"));
-                Vec::new()
-            }
+        let scan = match scan {
+            Some(scan) => scan,
+            None => models::scan(Path::new(&paths.models)).unwrap_or_else(|warning| models::Scan {
+                models: Vec::new(),
+                warning,
+            }),
         };
+        let mut warnings = vec![
+            paths.warning.clone(),
+            self.model_access.warning(),
+            scan.warning,
+        ];
         if settings.model.is_empty() {
-            settings.model = models::default_model_path(&discovered_models);
+            settings.model = models::default_model_path(&scan.models);
         }
         let server = self.server(paths);
         let metadata = server.as_ref().and_then(|server| server.metadata().ok());
@@ -178,9 +187,7 @@ impl NativeConfiguration {
         if self.is_closing() {
             return Err("Backend discovery cancelled.".into());
         }
-        if !discovery.warning.is_empty() {
-            warning.push_str(&format!("\n{}", discovery.warning));
-        }
+        warnings.push(discovery.warning.clone());
         let port = settings
             .port
             .parse::<u16>()
@@ -188,7 +195,7 @@ impl NativeConfiguration {
         let inspected = match platform::inspect_port(port) {
             Ok(inspected) => inspected,
             Err(error) => {
-                warning.push_str(&format!("\n{error}"));
+                warnings.push(error);
                 platform::Port {
                     occupied: true,
                     listeners: Vec::new(),
@@ -224,6 +231,7 @@ impl NativeConfiguration {
         } else {
             Value::Null
         };
+        warnings.retain(|message| !message.is_empty());
         Ok(Configuration {
             llama_dir: paths.llama.clone(),
             models_dir: paths.models.clone(),
@@ -239,10 +247,10 @@ impl NativeConfiguration {
             file_recovery_available: cfg!(target_os = "macos"),
             port,
             port_status,
-            warning: warning.trim().into(),
+            warning: warnings.join("\n").trim().into(),
             generation_preset: settings.generation_preset(),
             settings,
-            models: discovered_models,
+            models: scan.models,
             devices: discovery.devices.clone(),
             listeners: inspected.listeners,
             memory: json!({"availableRamMiB": platform::available_memory(), "unified": cfg!(all(target_os = "macos", target_arch = "aarch64")), "devices": capabilities::device_memory(&discovery.devices)}),

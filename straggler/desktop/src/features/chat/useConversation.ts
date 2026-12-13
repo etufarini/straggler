@@ -267,7 +267,7 @@ export function useConversation(
   const streamFrame = useRef<number | null>(null);
   const rejectedDraft = useRef<{ chatId: string; userId: string } | null>(null);
   const mounted = useRef(true);
-  const messageScroll = useMessageScroll();
+  const messageScroll = useMessageScroll(generating);
   const composerInput = useRef<{ focus: () => void }>(null);
   const manualSummaryPlan = useMemo(
     () => (chat.summary && !generating ? compactionPlan(chat, contextSize, 'manual') : undefined),
@@ -1108,7 +1108,7 @@ export function useConversation(
 
   async function updateChatMetadata(
     value: Conversation,
-    patch: Partial<Pick<Conversation, 'title' | 'starred'>>,
+    patch: Partial<Pick<Conversation, 'title' | 'tags' | 'starred'>>,
   ) {
     if (
       patch.title !== undefined &&
@@ -1186,24 +1186,32 @@ export function useConversation(
     }
   }
 
-  async function importChat() {
+  async function importChat(review: (values: Conversation[]) => void) {
     if (mutation.current || importBusy) return;
     let path: string | null = null;
     mutation.current = true;
     setImportBusy(true);
     try {
-      path = await chooseConversationImport();
-      if (!path) return;
+      const paths = await chooseConversationImport();
+      if (!paths?.length) return;
+      path = paths.length === 1 ? paths[0] : paths.length + ' files';
       setImportError(null);
-      const imported = await invoke<ImportedConversation>('read_conversation_import', { path });
+      const imported = await invoke<ImportedConversation[]>('read_conversation_imports', { paths });
+      const latest = conversations.reduce(
+        (latest, item) => Math.max(latest, item.updatedAt + 1),
+        Date.now(),
+      );
+      if (imported.length > 1) {
+        review(
+          imported.map((chat, index) => materializeImport(chat, latest + imported.length - index)),
+        );
+        return;
+      }
       // Validate before disturbing an active response or writing any conversation.
       await cancel();
       await sendPromise.current;
       await saveQueue.current;
-      const value = materializeImport(
-        imported,
-        conversations.reduce((latest, item) => Math.max(latest, item.updatedAt + 1), Date.now()),
-      );
+      const value = materializeImport(imported[0], latest);
       await save(value, true);
       setEditor(null);
       updateChat(value);

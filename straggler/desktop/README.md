@@ -160,6 +160,25 @@ cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
   -- --ignored
 ```
 
+The multi-selection cases in `tests/e2e/projects.spec.ts` exercise native checkbox
+events, filtered selection, focus in the deletion dialog and clickable project
+cards. Rust tests cover rollback, stale selections and grouped undo. Browser
+tests catch event routing and overlapping hit targets that storage tests cannot
+observe. A fourth case verifies that deleting projects keeps the unsent
+composer draft when preflight blocked the first message. The cases run with
+the changed spec and full suite, leaving the baseline smoke count unchanged.
+Together they took 48 seconds (0.8 worker minutes) on one local WebKit worker
+while another suite ran. This is a local observation. CI timing and
+queue comparisons require ten comparable runs. The existing native window test
+reuses two saved conversations for a list, group star and undo round trip.
+The same fixtures exercise JSON batch reads and creation, independent chat
+and project copies, and ZIP export. These local IPC calls verify command registration and serialization that
+the browser fixture cannot exercise. They add no build or window launch.
+The changed project spec also checks drag targets, transfer confirmation,
+copy menus and tag filters. These depend on browser focus, event routing
+and state updates. They add no baseline smoke cases. Four local cases take
+roughly 15 seconds on one worker, about 0.25 worker minutes. No CI budget changes.
+
 ### Continuous integration
 
 The `Straggler merge checks` status requires every selected suite to pass on
@@ -560,11 +579,14 @@ STRAGGLER_CAPTURE_DOCS=review-001 bash straggler/tests/run.sh native
 Run that command from the repository root. It creates
 `straggler/desktop/test-results/docs/review-001/` exclusively and refuses to overwrite
 an existing version. It opens the real app without a configured backend or model,
-captures chat and settings, then closes the window. Review captures there before
-replacing `desktop-chat.png` in the root README and `desktop-settings.png` in the
-[settings reference](../docs/reference.md#model-settings). Preserve both images
-at 2400 × 1640 pixels and their 960-pixel display width.
-The current pair shows version 1.0.0. Keep `straggler/docs/screenshots/` flat with
+captures chat and settings, then closes the window. Use the first-launch capture
+for `desktop-settings.png` in the [settings reference](../docs/reference.md#model-settings).
+
+For the root README’s `desktop-chat.png`, capture the **blue Ready orb** in the
+native window after the local test backend reports Ready and before the first
+message. The first-launch capture shows the faint offline orb. Identify the test
+backend in the caption. Review both images at 2400 × 1640 pixels and preserve
+their 960-pixel display width. Keep `straggler/docs/screenshots/` flat with
 only those two files; temporary captures and historical design views stay under
 ignored test results. Keep the original dossier baseline immutable.
 

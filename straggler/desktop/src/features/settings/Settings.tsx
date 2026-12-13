@@ -201,6 +201,7 @@ export default function Settings({
                     <Select
                       allowReselect
                       aria-label="Configuration"
+                      searchPlaceholder="Search configurations"
                       value={config.currentProfile || ''}
                       options={[
                         { value: '', label: 'Custom settings' },

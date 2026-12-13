@@ -62,10 +62,7 @@ export default function ChatPanel({
     pause,
     followLatest,
     canJump,
-    handleScroll,
-    handleWheel,
-    handleKeyDown,
-    handlePointerDown,
+    listEvents,
     toggleLiveReasoning,
   } = controller.messageScroll;
   const hasMessages = controller.chat.messages.length > 0;
@@ -150,11 +147,12 @@ export default function ChatPanel({
     controller.conversations.find((value) => value.id === branchOrigin.conversationId);
   const branchDivider = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!branchOrigin) return;
     const divider = branchDivider.current;
-    divider?.focus({ preventScroll: true });
-    divider?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }, [chat.id, branchOrigin?.messageId]);
+    if (!divider) return;
+    pause();
+    divider.focus({ preventScroll: true });
+    divider.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [chat.id, branchOrigin?.messageId, pause]);
   const divider = branchOrigin ? (
     <aside className="branch-divider" aria-label="Branch origin" tabIndex={-1} ref={branchDivider}>
       <GitBranch size={15} aria-hidden="true" />
@@ -253,10 +251,7 @@ export default function ChatPanel({
         role={hasMessages ? 'region' : undefined}
         aria-label={hasMessages ? 'Conversation messages' : undefined}
         tabIndex={hasMessages ? 0 : undefined}
-        onScroll={(event) => handleScroll(event.currentTarget)}
-        onWheel={handleWheel}
-        onKeyDown={handleKeyDown}
-        onPointerDown={handlePointerDown}
+        {...listEvents}
       >
         {!hasMessages ? (
           <div className="welcome">

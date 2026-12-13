@@ -35,6 +35,7 @@ function ProjectDialogContent({
   const { projects, setProjectDialog } = controller;
   const project = projects.projects.find((value) => value.id === dialog.id);
   const chat = controller.conversations.find((value) => value.id === dialog.conversationId);
+  const [tagText, setTagText] = useState((project ?? chat)?.tags?.join(', ') ?? '');
   const [name, setName] = useState(project?.name ?? '');
   const [description, setDescription] = useState(project?.description ?? '');
   const [instructions, setInstructions] = useState(project?.instructions ?? '');
@@ -48,15 +49,7 @@ function ProjectDialogContent({
   const close = () => {
     if (!busy) setProjectDialog(null);
   };
-  const members = controller.conversations.filter(
-    (value) => project && value.projectId === project.id,
-  );
-  if (
-    project &&
-    controller.chat.projectId === project.id &&
-    !members.some((value) => value.id === controller.chat.id)
-  )
-    members.push(controller.chat);
+  const members = project ? controller.projectMembers(new Set([project.id])) : [];
   async function perform(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -81,6 +74,66 @@ function ProjectDialogContent({
     </button>
   );
 
+  if (dialog.kind === 'tags') {
+    const tags = tagText
+      .split(',')
+      .map((tag) => tag.trim().replace(/^#/, '').trim())
+      .filter(Boolean);
+    const invalid =
+      tags.length > 20 ||
+      tags.some(
+        (tag) => Array.from(tag).length > 40 || tag.startsWith('#') || /\p{Cc}/u.test(tag),
+      ) ||
+      new Set(tags.map((tag) => tag.toLowerCase())).size !== tags.length;
+    return (
+      <ConfirmationFrame
+        busy={busy}
+        project
+        role="dialog"
+        title={project ? 'Project tags' : 'Chat tags'}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (invalid) return;
+            void perform(async () => {
+              if (project) await projects.update(project.id, { tags });
+              else if (chat) await controller.updateChatMetadata(chat, { tags });
+              else throw new Error('This item is no longer available.');
+            });
+          }}
+        >
+          <label className="setting-field">
+            <span>Tags</span>
+            <input
+              data-initial-focus
+              aria-label="Tags"
+              aria-invalid={invalid}
+              aria-describedby={id}
+              disabled={busy}
+              value={tagText}
+              onChange={(event) => setTagText(event.target.value)}
+              placeholder="Work, Planning"
+            />
+            <small id={id}>Separate tags with commas. Search with # followed by a tag.</small>
+          </label>
+          {invalid && (
+            <p role="alert">
+              Use up to 20 distinct tags of 1–40 characters without extra # prefixes or control
+              characters.
+            </p>
+          )}
+          {feedback}
+          <div className="panel-actions">
+            {cancel}
+            <button type="submit" className="primary-button" disabled={busy || invalid}>
+              Save tags
+            </button>
+          </div>
+        </form>
+      </ConfirmationFrame>
+    );
+  }
   if (dialog.kind === 'create' || dialog.kind === 'edit') {
     const create = dialog.kind === 'create';
     async function saveDetails() {

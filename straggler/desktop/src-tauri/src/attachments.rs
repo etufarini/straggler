@@ -699,6 +699,7 @@ pub(crate) mod tests {
             local_file_providers: Vec::new(),
             id: Uuid::new_v4(),
             title: "PDF attachments".into(),
+            tags: Vec::new(),
             starred: None,
             title_customized: None,
             branched_from: None,

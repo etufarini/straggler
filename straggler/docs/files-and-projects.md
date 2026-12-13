@@ -31,6 +31,21 @@ failed or still-reading uploads are not counted as attached. See [supported file
 
 ## Create and organize projects
 
+Use **Tags…** to add comma-separated tags. Search **All projects** with
+`#work` to find projects whose tags contain “work”.
+
+Choose **Export project…** and **Save ZIP** to export an unencrypted archive.
+It includes instructions, tags, all stored project text (including excluded
+files), chat records with reasoning, and original chat attachments. Straggler
+keeps only extracted text for project documents. External originals, linked folders,
+permissions and unsaved drafts are excluded. Protect the ZIP as private data.
+The ZIP is for offline use. **Import JSON** accepts chat JSON, not project ZIPs.
+
+Use **Duplicate…** in an active project’s menu to create an independent, unstarred
+project with its instructions, stored project text (including excluded files),
+and all saved chats with their attachments. A missing attachment stops the copy.
+Linked folder permissions, drafts and search indexes are not copied.
+
 Projects group conversations around shared instructions and documents. For
 example, a project can keep the same reference documents available to several
 chats without adding them to each conversation separately.
@@ -100,6 +115,19 @@ remains possible. The backend can still reject the request. Straggler never
 silently truncates content. To make room, exclude or remove files, or apply a
 larger supported context and restart the server. A larger context may require more
 memory.
+
+### Select several projects
+
+Open **All projects**, choose **Select** and check the cards to change. The
+[selection shortcuts](chat.md#select-several-chats) also work here. Changing the
+search or switching tabs clears the selection. Under **Active**, add or remove
+stars, archive or delete the selection. Under **Archived**, select projects to
+restore together. **Undo** applies to the whole change except for deletion.
+
+Review the project names, file and chat counts before deleting. Leave **Also
+delete** unchecked to keep all conversations. Checking it permanently removes
+the listed projects' chats and their stored attachments too. Original files
+on disk are unaffected.
 
 ### Change, archive or delete a project
 

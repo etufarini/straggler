@@ -1,5 +1,4 @@
 use crate::Result;
-#[cfg(not(all(feature = "app-store", target_os = "macos")))]
 use std::io::Write;
 use std::{
     path::Path,
@@ -14,14 +13,35 @@ pub(crate) fn timestamp_millis() -> u64 {
 }
 
 pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
-    if !path.is_absolute() {
-        return Err("Choose an absolute file path in the save dialog.".into());
-    }
-    write_platform_atomic(path, contents)
+    write_export(path, |file| {
+        file.write_all(contents)
+            .map_err(|e| format!("Cannot write the destination file: {e}"))
+    })
 }
 
 #[cfg(all(feature = "app-store", target_os = "macos"))]
-fn write_platform_atomic(path: &Path, contents: &[u8]) -> Result<()> {
+type ExportWriter = std::io::Cursor<Vec<u8>>;
+#[cfg(not(all(feature = "app-store", target_os = "macos")))]
+type ExportWriter = std::fs::File;
+
+pub(crate) fn write_export(
+    path: &Path,
+    write: impl FnOnce(&mut ExportWriter) -> Result<()>,
+) -> Result<()> {
+    if !path.is_absolute() {
+        return Err("Choose an absolute file path in the save dialog.".into());
+    }
+    write_platform_atomic(path, write)
+}
+
+#[cfg(all(feature = "app-store", target_os = "macos"))]
+fn write_platform_atomic(
+    path: &Path,
+    write: impl FnOnce(&mut ExportWriter) -> Result<()>,
+) -> Result<()> {
+    let mut buffer = ExportWriter::default();
+    write(&mut buffer)?;
+    let contents = buffer.get_ref();
     use objc2_foundation::{NSData, NSDataWritingOptions, NSString, NSURL};
     let path = path
         .to_str()
@@ -35,14 +55,18 @@ fn write_platform_atomic(path: &Path, contents: &[u8]) -> Result<()> {
 }
 
 #[cfg(not(all(feature = "app-store", target_os = "macos")))]
-fn write_platform_atomic(path: &Path, contents: &[u8]) -> Result<()> {
+fn write_platform_atomic(
+    path: &Path,
+    write: impl FnOnce(&mut ExportWriter) -> Result<()>,
+) -> Result<()> {
     let parent = path
         .parent()
         .ok_or("The destination has no parent directory.")?;
     let mut file = tempfile::NamedTempFile::new_in(parent)
         .map_err(|e| format!("Cannot create the destination file: {e}"))?;
-    file.write_all(contents)
-        .and_then(|()| file.as_file().sync_all())
+    write(file.as_file_mut())?;
+    file.as_file()
+        .sync_all()
         .map_err(|e| format!("Cannot write the destination file: {e}"))?;
     file.persist(path)
         .map_err(|e| format!("Cannot save the file. Previous data was kept: {e}"))?;

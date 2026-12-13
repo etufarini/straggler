@@ -460,17 +460,7 @@ impl Runtime {
                     .iter()
                     .find(|attachment| attachment.id == *id && attachment.image.is_some())
                     .ok_or("This image is no longer in the chat.")?;
-                use std::io::Read;
-                let file = std::fs::File::open(self.history.original_path(chat.id, attachment))
-                    .map_err(|error| format!("Cannot read the stored image: {error}"))?;
-                let mut bytes = Vec::new();
-                file.take(crate::attachments::MAX_FILE_BYTES + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(|error| error.to_string())?;
-                if bytes.len() as u64 > crate::attachments::MAX_FILE_BYTES {
-                    return Err("This image exceeds the attachment size limit.".into());
-                }
-                Ok(bytes)
+                self.history.read_original(chat.id, attachment)
             })
             .collect()
     }

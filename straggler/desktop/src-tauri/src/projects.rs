@@ -16,6 +16,11 @@ use std::{
 };
 use uuid::Uuid;
 
+mod batch;
+mod creation;
+mod export;
+pub use batch::BatchRequest;
+
 const UNDO_DURATION: Duration = Duration::from_secs(8);
 const GENERATION_BUSY: &str = "Available when the response ends.";
 
@@ -43,6 +48,8 @@ pub struct Project {
     pub id: Uuid,
     pub name: String,
     pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     pub instructions: String,
     pub starred: bool,
     pub archived: bool,
@@ -85,6 +92,10 @@ impl Serialize for ProjectView {
 #[serde(rename_all = "camelCase")]
 pub struct ProjectMutation {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub projects: Option<Vec<ProjectView>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleted_project_ids: Option<Vec<Uuid>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation: Option<Conversation>,
@@ -104,6 +115,7 @@ struct Undo {
 }
 
 enum UndoAction {
+    Batch(Vec<batch::Change>),
     Archive {
         project_id: Uuid,
         expected: bool,
@@ -562,100 +574,15 @@ impl Projects {
         let project = self.read(project_id)?;
         ensure_active(&project)?;
         ensure_project_idle(history, project_id, generating)?;
-        let members: Vec<Conversation> = history
-            .list_unlocked()?
-            .into_iter()
-            .filter(|chat| chat.project_id == Some(project_id))
-            .collect();
-        let transaction = self
-            .directory
-            .join(".transactions")
-            .join(Uuid::new_v4().to_string());
-        let backups = transaction.join("backups");
-        private_directory(&backups)?;
-        for chat in &members {
-            let bytes = fs::read(history.directory.join(format!("{}.json", chat.id)))
-                .map_err(|error| format!("Cannot back up chat: {error}"))?;
-            crate::files::write_atomic(&backups.join(format!("{}.json", chat.id)), &bytes)?;
-        }
-        let mut journal = DeleteJournal {
-            project_id,
-            conversations: members.iter().map(|chat| chat.id).collect(),
-            delete_chats,
-            committed: false,
-            rolled_back: false,
-        };
-        write_json(&transaction.join("operation.json"), &journal)?;
-        let result = (|| {
-            private_directory(&transaction.join("removed"))?;
-            for chat in &members {
-                if delete_chats {
-                    fs::rename(
-                        history.directory.join(format!("{}.json", chat.id)),
-                        transaction
-                            .join("removed")
-                            .join(format!("{}.json", chat.id)),
-                    )
-                    .map_err(|error| format!("Cannot stage chat deletion: {error}"))?;
-                    let attachments = history.directory.join(chat.id.to_string());
-                    if attachments.exists() {
-                        fs::rename(
-                            attachments,
-                            transaction.join("removed").join(chat.id.to_string()),
-                        )
-                        .map_err(|error| format!("Cannot stage chat attachments: {error}"))?;
-                    }
-                } else {
-                    let mut detached = chat.clone();
-                    change_membership(&mut detached, None);
-                    history.write(&detached, false)?;
-                }
-            }
-            fs::rename(
-                self.directory.join(project_id.to_string()),
-                transaction.join("project"),
-            )
-            .map_err(|error| format!("Cannot stage project deletion: {error}"))?;
-            journal.committed = true;
-            write_json(&transaction.join("operation.json"), &journal)
-        })();
-        if let Err(error) = result {
-            rollback(&transaction, &self.directory, &history.directory, &journal).map_err(
-                |rollback| {
-                    format!("{error} Recovery is required before storage can be used: {rollback}")
-                },
-            )?;
-            return Err(format!(
-                "Cannot delete project. Previous data was restored: {error}"
-            ));
-        }
-        let warning = cleanup(&transaction).err().map(|error| {
-            format!(
-                "Project deletion was saved, but temporary copies could not be removed: {error}"
-            )
-        });
+        let members = project_members(history, project_id)?;
+        let mut plan = batch::Plan::default();
+        plan.delete_projects(vec![project_id], members, delete_chats);
+        let result = plan.commit(self, history, cleanup)?;
         self.undo
             .lock()
             .map_err(|error| error.to_string())?
-            .retain(|_, undo| !undo.action.affects_project(project_id));
-        let conversations = if delete_chats {
-            Vec::new()
-        } else {
-            members
-                .iter()
-                .map(|chat| history.read_one(chat.id))
-                .collect::<Result<Vec<_>>>()?
-        };
-        Ok(ProjectMutation {
-            warning,
-            conversations: Some(conversations),
-            deleted_conversation_ids: Some(if delete_chats {
-                journal.conversations
-            } else {
-                Vec::new()
-            }),
-            ..Default::default()
-        })
+            .retain(|_, entry| !entry.action.affects_project(project_id));
+        Ok(result)
     }
 
     pub fn undo(
@@ -671,6 +598,13 @@ impl Projects {
             .get(&token)
             .ok_or("This action can no longer be undone.")?;
         let result = match &entry.action {
+            UndoAction::Batch(changes) => {
+                let mut plan = batch::Plan::default();
+                for change in changes {
+                    change.apply(self, history, generating, &mut plan)?;
+                }
+                plan.commit(self, history, |path| fs::remove_dir_all(path))?
+            }
             UndoAction::Archive {
                 project_id,
                 expected,
@@ -756,6 +690,7 @@ impl Projects {
 impl UndoAction {
     fn affects_project(&self, id: Uuid) -> bool {
         match self {
+            Self::Batch(changes) => changes.iter().any(|change| change.affects_project(id)),
             Self::Archive { project_id, .. } | Self::File { project_id, .. } => *project_id == id,
             Self::Move {
                 expected, previous, ..
@@ -774,6 +709,7 @@ fn same_file(a: &ProjectFile, b: &ProjectFile) -> bool {
 
 fn same_content(a: &Project, b: &Project) -> bool {
     a.name == b.name
+        && a.tags == b.tags
         && a.description == b.description
         && a.instructions == b.instructions
         && a.starred == b.starred
@@ -813,6 +749,12 @@ fn ensure_chat_idle(id: Uuid, generating: Option<Uuid>) -> Result<()> {
     Ok(())
 }
 
+fn project_members(history: &History, id: Uuid) -> Result<Vec<Conversation>> {
+    let mut chats = history.list_unlocked()?;
+    chats.retain(|chat| chat.project_id == Some(id));
+    Ok(chats)
+}
+
 fn ensure_project_idle(history: &History, id: Uuid, generating: Option<Uuid>) -> Result<()> {
     if let Some(chat) = generating {
         if history.read_one(chat)?.project_id == Some(id) {
@@ -848,6 +790,7 @@ fn read_project(directory: &Path, id: Uuid) -> Result<Project> {
 }
 
 fn validate(project: &Project) -> Result<()> {
+    crate::history::validate_tags(&project.tags)?;
     if project.name.trim().is_empty() {
         return Err("Enter a name for the project.".into());
     }
@@ -905,8 +848,13 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct DeleteJournal {
-    project_id: Uuid,
+struct MutationJournal {
+    // Older single-project transactions staged the directory as "project".
+    project_id: Option<Uuid>,
+    #[serde(default)]
+    removed_projects: Vec<Uuid>,
+    #[serde(default)]
+    updated_projects: Vec<Uuid>,
     conversations: Vec<Uuid>,
     delete_chats: bool,
     committed: bool,
@@ -927,13 +875,21 @@ pub(crate) fn recover(projects: &Path, history: &Path) -> Result<()> {
     {
         let entry = entry.map_err(|error| error.to_string())?;
         let directory = entry.path();
+        let creation = directory.join("creation.json");
+        if creation.try_exists().map_err(|e| e.to_string())? {
+            let pending: creation::Creation =
+                serde_json::from_slice(&fs::read(creation).map_err(|e| e.to_string())?)
+                    .map_err(|e| format!("Invalid creation record: {e}"))?;
+            pending.finish(&directory, history, projects)?;
+            continue;
+        }
         let record = directory.join("operation.json");
-        if !record.exists() {
+        if !record.try_exists().map_err(|e| e.to_string())? {
             fs::remove_dir_all(&directory)
                 .map_err(|error| format!("Cannot remove unused project staging: {error}"))?;
             continue;
         }
-        let journal: DeleteJournal =
+        let journal: MutationJournal =
             serde_json::from_slice(&fs::read(&record).map_err(|error| error.to_string())?)
                 .map_err(|error| {
                     format!("Cannot read project recovery record. Its data was kept: {error}")
@@ -952,19 +908,35 @@ fn rollback(
     transaction: &Path,
     projects: &Path,
     history: &Path,
-    journal: &DeleteJournal,
+    journal: &MutationJournal,
 ) -> Result<()> {
     let saved_project = transaction.join("project");
-    if saved_project.exists() {
-        fs::rename(saved_project, projects.join(journal.project_id.to_string()))
+    if let Some(id) = journal.project_id.filter(|_| saved_project.exists()) {
+        fs::rename(saved_project, projects.join(id.to_string()))
             .map_err(|error| format!("Cannot restore project: {error}"))?;
+    }
+    for id in &journal.removed_projects {
+        let saved = transaction.join(id.to_string());
+        if saved.try_exists().map_err(|e| e.to_string())? {
+            fs::rename(saved, projects.join(id.to_string()))
+                .map_err(|e| format!("Cannot restore project: {e}"))?;
+        }
+    }
+    for id in &journal.updated_projects {
+        let bytes = fs::read(
+            transaction
+                .join("backups")
+                .join(format!("project-{id}.json")),
+        )
+        .map_err(|e| format!("Cannot read project recovery copy: {e}"))?;
+        crate::files::write_atomic(&projects.join(id.to_string()).join("project.json"), &bytes)?;
     }
     for id in &journal.conversations {
         let bytes = fs::read(transaction.join("backups").join(format!("{id}.json")))
             .map_err(|error| format!("Cannot read chat recovery copy: {error}"))?;
         crate::files::write_atomic(&history.join(format!("{id}.json")), &bytes)?;
         let attachments = transaction.join("removed").join(id.to_string());
-        if attachments.exists() {
+        if attachments.try_exists().map_err(|e| e.to_string())? {
             fs::rename(attachments, history.join(id.to_string()))
                 .map_err(|error| format!("Cannot restore chat attachments: {error}"))?;
         }
@@ -1002,12 +974,25 @@ impl Runtime {
 
     pub fn delete_project(&self, project_id: Uuid, delete_chats: bool) -> Result<ProjectMutation> {
         let active = self.active.lock().map_err(|error| error.to_string())?;
-        self.projects.delete(
+        let result = self.projects.delete(
             &self.history,
             project_id,
             delete_chats,
             active.conversation_id,
-        )
+        )?;
+        Ok(self.revoke_deleted_chat_grants(result))
+    }
+
+    fn revoke_deleted_chat_grants(&self, mut result: ProjectMutation) -> ProjectMutation {
+        for id in result.deleted_conversation_ids.iter().flatten() {
+            if let Err(error) = self.forget_file_tools(*id) {
+                result.warning = Some(format!(
+                    "{} Deletion succeeded but linked folder cleanup failed: {error}",
+                    result.warning.as_deref().unwrap_or_default()
+                ));
+            }
+        }
+        result
     }
 
     pub fn undo_project(&self, token: Uuid) -> Result<ProjectMutation> {
@@ -1023,6 +1008,13 @@ impl Runtime {
         self.history.branch(id, message_id)
     }
 
+    pub fn duplicate_conversation(&self, id: Uuid) -> Result<Conversation> {
+        self.ensure_persistent(id)?;
+        let active = self.active.lock().map_err(|error| error.to_string())?;
+        ensure_chat_idle(id, active.conversation_id)?;
+        self.history.duplicate(id)
+    }
+
     pub fn delete_conversation(&self, id: Uuid) -> Result<()> {
         let active = self.active.lock().map_err(|error| error.to_string())?;
         ensure_chat_idle(id, active.conversation_id)?;
@@ -1036,14 +1028,14 @@ mod tests {
     use super::*;
     use crate::history::ConversationOptions;
 
-    struct Storage {
+    pub(super) struct Storage {
         directory: tempfile::TempDir,
-        history: History,
-        projects: Projects,
+        pub(super) history: History,
+        pub(super) projects: Projects,
     }
 
     impl Storage {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             let directory = tempfile::tempdir().unwrap();
             let history = History::new(directory.path().join("conversations")).unwrap();
             let projects = Projects::new(directory.path().join("projects"), &history).unwrap();
@@ -1054,7 +1046,7 @@ mod tests {
             }
         }
 
-        fn create(&self, name: &str) -> Project {
+        pub(super) fn create(&self, name: &str) -> Project {
             self.projects
                 .save(&self.history, project(name), None)
                 .unwrap()
@@ -1063,12 +1055,13 @@ mod tests {
                 .project
         }
 
-        fn chat(&self, prompt: Option<&str>) -> Conversation {
+        pub(super) fn chat(&self, prompt: Option<&str>) -> Conversation {
             let chat = Conversation {
                 local_files: false,
                 local_file_providers: Vec::new(),
                 id: Uuid::new_v4(),
                 title: "A conversation".into(),
+                tags: Vec::new(),
                 starred: None,
                 title_customized: None,
                 branched_from: None,
@@ -1097,6 +1090,7 @@ mod tests {
             name: name.into(),
             description: String::new(),
             instructions: String::new(),
+            tags: Vec::new(),
             starred: false,
             archived: false,
             created_at: 0,
@@ -1530,6 +1524,36 @@ mod tests {
         }
     }
 
+    // Use the on-disk format from before batch operations, independently of MutationJournal.
+    fn stage_legacy_deletion(
+        storage: &Storage,
+        project: Uuid,
+        chat: Uuid,
+        delete_chats: bool,
+    ) -> PathBuf {
+        let stage = storage
+            .projects
+            .directory
+            .join(".transactions")
+            .join(Uuid::new_v4().to_string());
+        let backups = stage.join("backups");
+        private_directory(&backups).unwrap();
+        let name = format!("{chat}.json");
+        fs::copy(storage.history.directory.join(&name), backups.join(name)).unwrap();
+        write_json(
+            &stage.join("operation.json"),
+            &serde_json::json!({
+                "projectId": project,
+                "conversations": [chat],
+                "deleteChats": delete_chats,
+                "committed": false,
+                "rolledBack": false
+            }),
+        )
+        .unwrap();
+        stage
+    }
+
     #[test]
     fn recovery_rolls_back_partial_multirecord_deletion_byte_for_byte() {
         let storage = Storage::new();
@@ -1543,28 +1567,7 @@ mod tests {
             .unwrap();
         let path = storage.history.directory.join(format!("{}.json", chat.id));
         let original = fs::read(&path).unwrap();
-        let stage = storage
-            .projects
-            .directory
-            .join(".transactions")
-            .join(Uuid::new_v4().to_string());
-        private_directory(&stage.join("backups")).unwrap();
-        fs::copy(
-            &path,
-            stage.join("backups").join(format!("{}.json", chat.id)),
-        )
-        .unwrap();
-        write_json(
-            &stage.join("operation.json"),
-            &DeleteJournal {
-                project_id: project.id,
-                conversations: vec![chat.id],
-                delete_chats: false,
-                committed: false,
-                rolled_back: false,
-            },
-        )
-        .unwrap();
+        let stage = stage_legacy_deletion(&storage, project.id, chat.id, false);
         let mut detached = attached;
         change_membership(&mut detached, None);
         storage.history.write(&detached, false).unwrap();
@@ -1601,8 +1604,10 @@ mod tests {
         // backup before failing. Only the completion marker must be consulted.
         write_json(
             &stage.join("operation.json"),
-            &DeleteJournal {
-                project_id: project.id,
+            &MutationJournal {
+                project_id: Some(project.id),
+                removed_projects: vec![],
+                updated_projects: vec![],
                 conversations: vec![chat.id],
                 delete_chats: true,
                 committed: false,
@@ -1796,29 +1801,8 @@ mod tests {
             .unwrap();
         let record = storage.history.directory.join(format!("{}.json", chat.id));
         let original = fs::read(&record).unwrap();
-        let stage = storage
-            .projects
-            .directory
-            .join(".transactions")
-            .join(Uuid::new_v4().to_string());
-        private_directory(&stage.join("backups")).unwrap();
+        let stage = stage_legacy_deletion(&storage, project.id, chat.id, true);
         private_directory(&stage.join("removed")).unwrap();
-        fs::copy(
-            &record,
-            stage.join("backups").join(format!("{}.json", chat.id)),
-        )
-        .unwrap();
-        write_json(
-            &stage.join("operation.json"),
-            &DeleteJournal {
-                project_id: project.id,
-                conversations: vec![chat.id],
-                delete_chats: true,
-                committed: false,
-                rolled_back: false,
-            },
-        )
-        .unwrap();
         fs::rename(
             &record,
             stage.join("removed").join(format!("{}.json", chat.id)),

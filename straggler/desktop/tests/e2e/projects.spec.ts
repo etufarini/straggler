@@ -226,10 +226,10 @@ test('CHAT-01 and PROJ-02 create the first project with field validation and foc
   browserName,
 }) => {
   await seed(page, { projects: [], history: [] });
+  await control(page, 'button-all-projects').click();
   await expect(
     page.getByText('Group chats that share instructions and files.', { exact: true }),
   ).toBeVisible();
-  await control(page, 'button-all-projects').click();
   await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
   const create = control(page, 'button-create-first-project');
   await create.click();
@@ -1076,10 +1076,13 @@ for (const source of ['All projects', 'Project detail'] as const) {
       name: source === 'All projects' ? 'Projects' : 'Thesis research',
       exact: true,
     });
-    const importAction = page.getByRole('button', { name: 'Import JSON', exact: true });
+    const actions = page.getByRole('button', { name: 'Chat actions' });
+    await actions.click();
+    const importAction = page.getByRole('menuitem', { name: 'Import JSON', exact: true });
     const initialHistory = await readHistory(page);
     await page.evaluate(() => localStorage.setItem('straggler-fixture-import-path', 'cancel'));
     await importAction.click();
+    await actions.click();
     await expect(importAction).toBeEnabled();
     await expect(heading).toBeVisible();
     expect(await readHistory(page)).toEqual(initialHistory);
@@ -1114,21 +1117,48 @@ for (const source of ['All projects', 'Project detail'] as const) {
   });
 }
 
+async function startBlockedProjectChat(page: Page) {
+  await seed(page, { history: [], flags: { 'straggler-fixture-prompt-tokens': '20000' } });
+  await loadModel(page);
+  await openResearch(page);
+  const draftText = 'Preserve this unsaved first project message';
+  await control(page, 'textarea-start-chat').fill(draftText);
+  await expect(control(page, 'button-start-chat')).toBeEnabled();
+  await control(page, 'button-start-chat').click();
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveText(draftText);
+  await expect(page.getByRole('alert')).toContainText('exceed the 16,384-token context');
+  expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-request'))).toBeNull();
+  expect(await readHistory(page)).toEqual([]);
+  return draftText;
+}
+
+test('multi-select keeps an unsaved project chat and its draft after preflight blocks', async ({
+  page,
+}) => {
+  const draftText = await startBlockedProjectChat(page);
+  await control(page, 'button-all-projects').click();
+  await page.getByRole('button', { name: 'Select projects' }).click();
+  await page.getByLabel('Select all 3 projects').check();
+  await page.getByRole('button', { name: 'Delete selected' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete 3 projects?' });
+  await expect(dialog.getByRole('checkbox', { name: /Also delete 1 chat/ })).not.toBeChecked();
+  await dialog.getByRole('button', { name: 'Delete 3 projects' }).click();
+  await expect(dialog).toHaveCount(0);
+  const kept = await readHistory(page);
+  expect(kept).toHaveLength(1);
+  expect(kept[0].projectId).toBeNull();
+  await page
+    .locator('.conversation-row')
+    .getByRole('button', { name: 'New chat', exact: true })
+    .click();
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveText(draftText);
+});
+
 for (const deleteChats of [false, true]) {
   test(`deleting a project ${deleteChats ? 'deletes' : 'keeps'} its unsaved first chat after full-request preflight blocks`, async ({
     page,
   }) => {
-    await seed(page, { history: [], flags: { 'straggler-fixture-prompt-tokens': '20000' } });
-    await loadModel(page);
-    await openResearch(page);
-    const draftText = 'Preserve this unsaved first project message';
-    await control(page, 'textarea-start-chat').fill(draftText);
-    await expect(control(page, 'button-start-chat')).toBeEnabled();
-    await control(page, 'button-start-chat').click();
-    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveText(draftText);
-    await expect(page.getByRole('alert')).toContainText('exceed the 16,384-token context');
-    expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-request'))).toBeNull();
-    expect(await readHistory(page)).toEqual([]);
+    const draftText = await startBlockedProjectChat(page);
     await control(page, 'button-crumb-project').click();
     await control(page, 'button-options-for-current-project').click();
     await control(page, 'button-delete-project-menu').click();
@@ -1273,4 +1303,203 @@ test('D009 explains why branching is unavailable for archived and temporary chat
   await expect(branch).toBeDisabled();
   await expect(branch).toHaveAttribute('title', 'Branching is unavailable in temporary chats.');
   expect(await readHistory(page)).toHaveLength(1);
+});
+
+test('multi-select chats by range, filter, move, undo and confirm deletion', async ({ page }) => {
+  await seed(page);
+  const sidebar = page.locator('#sidebar');
+  await control(page, 'button-a-chat-with-its-own-prompt').click({ modifiers: ['Control'] });
+  const all = sidebar.getByRole('checkbox', { name: 'Select all 3 chats' });
+  await expect(all).toBeChecked({ indeterminate: true });
+  await sidebar.getByLabel('Select Another research chat').click({ modifiers: ['Shift'] });
+  await expect(all).toBeChecked();
+  await sidebar.getByRole('button', { name: 'Search chats' }).click();
+  const search = sidebar.getByRole('textbox', { name: 'Search chats' });
+  await search.fill('research');
+  const filtered = sidebar.getByRole('checkbox', { name: 'Select all 2 chats' });
+  await expect(filtered).toBeEnabled();
+  await expect(filtered).not.toBeChecked();
+  await search.press('Control+a');
+  await expect(filtered).not.toBeChecked();
+  await filtered.press('Control+a');
+  await expect(filtered).toBeChecked();
+  await sidebar.getByRole('button', { name: 'Move to project' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move 2 chats' });
+  await selectValue(dialog.getByRole('combobox', { name: 'Destination' }), ids.server);
+  await dialog.getByRole('button', { name: 'Move 2 chats' }).click();
+  await expect(control(page, 'button-undo')).toBeVisible();
+  expect((await readHistory(page)).filter((value) => value.projectId === ids.server)).toHaveLength(
+    2,
+  );
+  await control(page, 'button-undo').click();
+  await expect(page.getByText('Undone.')).toBeVisible();
+  expect(
+    (await readHistory(page)).filter((value) => value.projectId === ids.research),
+  ).toHaveLength(2);
+  await sidebar.getByRole('button', { name: 'Chat actions' }).click();
+  await page.getByRole('menuitem', { name: 'Select chats' }).click();
+  await filtered.check();
+  await filtered.press('Delete');
+  const deletion = page.getByRole('dialog', { name: 'Delete 2 chats?' });
+  await expect(deletion.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(deletion).toHaveCount(0);
+  await expect(filtered).toBeChecked();
+  await sidebar.getByRole('button', { name: 'Delete selected' }).click();
+  await deletion.getByRole('button', { name: 'Delete 2 chats' }).click();
+  await expect(deletion).toHaveCount(0);
+  expect((await readHistory(page)).map((value) => value.id)).toEqual([ids.ownChat]);
+});
+
+test('multi-select projects archive, restore and keep chats by default on deletion', async ({
+  page,
+}) => {
+  await seed(page);
+  await control(page, 'button-all-projects').click();
+  const select = page.getByRole('button', { name: 'Select projects' });
+  await select.click();
+  const all = page.getByLabel('Select all 3 projects');
+  await all.check();
+  await page.getByRole('button', { name: 'Archive', exact: true }).click();
+  await page.getByRole('button', { name: 'Archive 3 projects' }).click();
+  await expect(page.getByRole('tab', { name: 'Archived (4)' })).toBeVisible();
+  await control(page, 'tab-archived-projects').click();
+  await select.click();
+  await page.getByLabel('Select all 4 projects').check();
+  await expect(page.getByRole('button', { name: 'Delete selected' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Restore', exact: true }).click();
+  await control(page, 'tab-active-projects').click();
+  await select.click();
+  await page.getByLabel('Select Thesis research').check();
+  await page.getByLabel('Select Home server setup').check();
+  await page.getByRole('button', { name: 'Delete selected' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete 2 projects?' });
+  const also = dialog.getByRole('checkbox');
+  await expect(also).not.toBeChecked();
+  await also.check();
+  await expect(dialog.getByRole('button', { name: 'Delete 2 projects and 2 chats' })).toBeEnabled();
+  await also.uncheck();
+  await dialog.getByRole('button', { name: 'Delete 2 projects', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await control(page, 'button-all-projects').click();
+  await expect(page.getByRole('tab', { name: 'Active (2)' })).toBeVisible();
+  const chats = await readHistory(page);
+  expect(chats).toHaveLength(3);
+  expect(chats.every((chat) => !chat.projectId)).toBe(true);
+});
+
+test('multi-select in project detail stars chats and keeps selection on failure', async ({
+  page,
+}) => {
+  await seed(page);
+  await openResearch(page);
+  await control(page, 'button-options-in-project-existing-research-chat').click();
+  await control(page, 'button-select-chat').click();
+  await page.getByLabel('Select all 2 chats').check();
+  await page.evaluate(() => localStorage.setItem('straggler-fixture-project-save-error', 'true'));
+  const star = page
+    .locator('.selection-actions')
+    .getByRole('button', { name: 'Star', exact: true });
+  await star.click();
+  await expect(page.locator('.selection-actions')).toContainText(
+    'Project storage is not writable.',
+  );
+  await expect(page.getByLabel('Select all 2 chats')).toBeChecked();
+  await page.evaluate(() => localStorage.removeItem('straggler-fixture-project-save-error'));
+  await star.click();
+  await expect(control(page, 'button-undo')).toBeVisible();
+  expect((await readHistory(page)).filter((chat) => chat.starred)).toHaveLength(2);
+});
+
+test('drag selected chats to a project card, confirm and undo', async ({ page }) => {
+  await seed(page);
+  await control(page, 'button-all-projects').click();
+  await page.getByRole('button', { name: 'Chat actions' }).click();
+  await page.getByRole('menuitem', { name: 'Select chats' }).click();
+  await page.getByLabel('Select all 3 chats').check();
+  const row = page.locator('.selection-row').filter({ hasText: 'Existing research chat' });
+  const target = control(page, 'button-open-project-home-server-setup');
+  await row.dragTo(target);
+  const review = page.getByRole('alertdialog');
+  await expect(review).toContainText('Move 3 chats to “Home server setup”?');
+  expect((await readHistory(page)).some((chat) => chat.projectId === ids.server)).toBe(false);
+  await review.getByRole('button', { name: 'Move 3 chats' }).click();
+  await control(page, 'button-undo').click();
+  await expect(page.getByText('Undone.')).toBeVisible();
+  expect((await readHistory(page)).filter((chat) => chat.projectId === ids.research)).toHaveLength(
+    2,
+  );
+});
+
+test('transfer all saved chats in one JSON bundle', async ({ page }) => {
+  await seed(page);
+  await control(page, 'button-a-chat-with-its-own-prompt').click({ modifiers: ['Control'] });
+  await page.getByLabel('Select all 3 chats').check();
+  await page.getByLabel('Export selected chats').click();
+  await page.getByRole('button', { name: 'Export JSON', exact: true }).click();
+  const bundle = await page.evaluate(() => {
+    localStorage.setItem('straggler-fixture-import-path', 'bundle');
+    return localStorage.getItem('straggler-fixture-export')!;
+  });
+  expect(JSON.parse(bundle).conversations).toHaveLength(3);
+  expect(bundle).not.toContain('Earlier reasoning');
+  await page.getByRole('button', { name: 'Chat actions' }).click();
+  await page.getByRole('menuitem', { name: 'Import JSON', exact: true }).click();
+  await page.getByRole('button', { name: 'Import chats', exact: true }).click();
+  await page.getByRole('button', { name: 'Search chats' }).click();
+  await expect(page.locator('#sidebar')).toContainText('6 chats');
+});
+
+test('duplicate a project with its chats and duplicate one chat inside the copy', async ({
+  page,
+}) => {
+  await seed(page);
+  await control(page, 'button-all-projects').click();
+  await control(page, 'button-options-for-project-thesis-research').click();
+  await control(page, 'button-export-project').click();
+  await expect(page.getByRole('alertdialog')).toContainText('unencrypted ZIP');
+  await page.getByRole('button', { name: 'Save ZIP' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('straggler-fixture-project-export'))).toBe(
+    ids.research,
+  );
+  await control(page, 'button-options-for-project-thesis-research').click();
+  await control(page, 'button-duplicate-project').click();
+  await page.getByRole('button', { name: 'Duplicate project', exact: true }).click();
+  await control(page, 'button-open-project-thesis-research-copy').click();
+  await expect(page.locator('.project-chat-list li')).toHaveCount(2);
+  await page
+    .locator('.project-chat-list')
+    .getByRole('button', { name: 'Options for Existing research chat' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
+  await expect(page.locator('.project-chat-list li')).toHaveCount(3);
+  await openResearch(page);
+  await expect(page.locator('.project-chat-list li')).toHaveCount(2);
+});
+
+test('edit and search tags on chats and projects', async ({ page }) => {
+  await seed(page);
+  async function tag() {
+    await page.getByRole('menuitem', { name: 'Tags…' }).click();
+    const input = page.getByRole('textbox', { name: 'Tags', exact: true });
+    await input.fill('Café, café');
+    await expect(page.getByRole('button', { name: 'Save tags' })).toBeDisabled();
+    await input.fill('Café, Work');
+    await page.getByRole('button', { name: 'Save tags' }).click();
+    await expect(input).toHaveCount(0);
+  }
+  await page.getByRole('button', { name: 'Options for A chat with its own prompt' }).click();
+  await tag();
+  await page.getByRole('button', { name: 'Search chats' }).click();
+  await page.getByRole('textbox', { name: 'Search chats' }).fill('#cafe');
+  await expect(page.locator('#sidebar')).toContainText('1 chat');
+  await expect(page.locator('#sidebar')).toContainText('#Café');
+  await control(page, 'button-all-projects').click();
+  await control(page, 'button-options-for-project-thesis-research').click();
+  await tag();
+  await control(page, 'input-search-projects').fill('#work');
+  await expect(control(page, 'button-open-project-thesis-research')).toBeVisible();
+  await expect(control(page, 'button-open-project-home-server-setup')).toHaveCount(0);
 });

@@ -168,6 +168,7 @@ export interface Conversation {
   summary?: ChatSummary;
   id: string;
   title: string;
+  tags?: string[];
   starred?: boolean;
   titleCustomized?: boolean;
   branchedFrom?: { conversationId: string; messageId: string };
@@ -208,6 +209,10 @@ export const emptyServer: ServerStatus = {
 export const serverActive = (server: ServerStatus) =>
   ['ready', 'loading', 'stopping', 'needs-restart'].includes(server.phase);
 export const fileName = (path: string) => path.split('/').pop() || path;
+// Native labels are relative to the selected models folder.
+export function modelFolder(model: Model) {
+  return model.label.slice(0, model.label.lastIndexOf('/') + 1);
+}
 export function settingsForModel(settings: Settings, model: string): Settings {
   if (settings.model === model) return settings;
   return {

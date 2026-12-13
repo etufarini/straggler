@@ -6,8 +6,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::Write,
-    os::unix::fs::DirBuilderExt,
+    io::{Read, Write},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::PathBuf,
     sync::{Arc, Mutex, OnceLock},
 };
@@ -54,6 +54,8 @@ pub struct Message {
 pub struct Conversation {
     pub id: Uuid,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starred: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,6 +138,20 @@ pub struct History {
     pub(crate) writer: Arc<Mutex<()>>,
     pub(crate) project_storage: OnceLock<PathBuf>,
     text_index: Mutex<crate::project_search::ChatTextIndex>,
+}
+
+impl Conversation {
+    pub(crate) fn assign_copy_id(&mut self, id: Uuid) {
+        let original = self.id;
+        self.id = id;
+        for message in &mut self.messages {
+            for source in message.attachment_sources.iter_mut().flatten() {
+                if source.conversation_id == Some(original) {
+                    source.conversation_id = Some(id);
+                }
+            }
+        }
+    }
 }
 
 impl History {
@@ -305,29 +321,41 @@ impl History {
             branch.summary = None;
         }
         branch.messages.truncate(response + 1);
-        branch.id = Uuid::new_v4();
-        let suffix = " (branch)";
-        let title: String = branch
-            .title
-            .trim()
-            .chars()
-            .take(80 - suffix.len())
-            .collect();
-        branch.title = format!("{}{suffix}", title.trim_end());
-        branch.title_customized = Some(true);
-        branch.starred = None;
+        Self::assign_copy_identity(&mut branch, " (branch)");
         branch.branched_from = Some(BranchOrigin {
             conversation_id: id,
             message_id,
         });
-        branch.created_at = timestamp_millis();
-        branch.updated_at = branch.created_at;
-        self.create_with_attachments(&branch, |attachment, target| {
-            let bytes = fs::read(self.original_path(id, attachment))
-                .map_err(|error| format!("Cannot copy {}: {error}", attachment.name))?;
-            crate::files::write_atomic(target, &bytes)
-        })?;
+        self.copy_chat(self, id, &branch)?;
         Ok(branch)
+    }
+
+    pub(crate) fn duplicate(&self, id: Uuid) -> Result<Conversation> {
+        let _guard = self.writer.lock().map_err(|e| e.to_string())?;
+        self.recover()?;
+        let mut copy = self.read_one(id)?;
+        self.ensure_writable(&copy)?;
+        Self::assign_copy_identity(&mut copy, " (copy)");
+        copy.branched_from = None;
+        self.copy_chat(self, id, &copy)?;
+        Ok(copy)
+    }
+
+    fn assign_copy_identity(chat: &mut Conversation, suffix: &str) {
+        chat.assign_copy_id(Uuid::new_v4());
+        let title: String = chat.title.trim().chars().take(80 - suffix.len()).collect();
+        chat.title = format!("{}{suffix}", title.trim_end());
+        chat.title_customized = Some(true);
+        chat.starred = None;
+        chat.created_at = timestamp_millis();
+        chat.updated_at = chat.created_at;
+    }
+
+    pub(crate) fn copy_chat(&self, source: &History, id: Uuid, chat: &Conversation) -> Result<()> {
+        self.create_with_attachments(chat, |attachment, target| {
+            let bytes = source.read_original(id, attachment)?;
+            crate::files::write_atomic(target, &bytes)
+        })
     }
 
     // The caller holds the history writer lock and has checked project access.
@@ -395,6 +423,30 @@ impl History {
         }
         validate(&conversation)?;
         Ok(conversation)
+    }
+
+    pub(crate) fn read_original(&self, id: Uuid, attachment: &Attachment) -> Result<Vec<u8>> {
+        let path = self.original_path(id, attachment);
+        let folder = path.parent().ok_or("Missing attachment directory.")?;
+        if path.is_symlink()
+            || folder.is_symlink()
+            || self.directory.join(id.to_string()).is_symlink()
+            || !path.is_file()
+        {
+            return Err("Missing or invalid attachment file.".into());
+        }
+        // The stored file may have grown since import. Read at most one extra byte.
+        let mut bytes = Vec::new();
+        fs::File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+            .and_then(|file| file.take(attachment.size + 1).read_to_end(&mut bytes))
+            .map_err(|e| format!("Cannot read stored attachment: {e}"))?;
+        if bytes.len() as u64 != attachment.size {
+            return Err("Stored attachment size has changed.".into());
+        }
+        Ok(bytes)
     }
 
     pub(crate) fn original_path(&self, conversation: Uuid, attachment: &Attachment) -> PathBuf {
@@ -478,8 +530,7 @@ impl History {
             .iter()
             .find(|item| item.id == attachment_id)
             .ok_or("This attachment is no longer in the chat.")?;
-        let original = fs::read(self.original_path(id, attachment))
-            .map_err(|e| format!("Cannot read the stored original attachment: {e}"))?;
+        let original = self.read_original(id, attachment)?;
         crate::files::write_atomic(destination, &original)
     }
 
@@ -532,7 +583,28 @@ impl History {
     }
 }
 
+pub(crate) fn validate_tags(tags: &[String]) -> Result<()> {
+    let mut seen = std::collections::HashSet::new();
+    if tags.len() > 20
+        || tags.iter().any(|tag| {
+            tag.trim() != tag
+                || tag.is_empty()
+                || tag.starts_with('#')
+                || tag.contains(',')
+                || tag.chars().any(char::is_control)
+                || tag.chars().count() > 40
+                || !seen.insert(tag.to_lowercase())
+        })
+    {
+        return Err(
+            "Use up to 20 distinct tags of 1–40 characters without commas or a leading #.".into(),
+        );
+    }
+    Ok(())
+}
+
 pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
+    validate_tags(&conversation.tags)?;
     validate_file_providers(&conversation.local_file_providers)?;
     if !conversation.local_files && !conversation.local_file_providers.is_empty() {
         return Err("File providers require a linked-files privacy marker.".into());
@@ -668,6 +740,7 @@ mod tests {
             local_file_providers: Vec::new(),
             id: Uuid::new_v4(),
             title: "A local chat".into(),
+            tags: Vec::new(),
             starred: None,
             title_customized: None,
             branched_from: None,
@@ -798,6 +871,12 @@ mod tests {
                 .text,
             "Saved excerpt"
         );
+        let copy = history.duplicate(chat.id).unwrap();
+        assert_eq!(
+            copy.messages[0].attachment_sources.as_ref().unwrap()[0].conversation_id,
+            Some(copy.id)
+        );
+        history.delete(copy.id).unwrap();
         chat.messages[0].attachment_sources.as_mut().unwrap()[0].n = 2;
         assert!(history.save(&chat).is_err());
         assert_eq!(
@@ -845,6 +924,7 @@ mod tests {
             description: String::new(),
             instructions: String::new(),
             archived: false,
+            tags: Vec::new(),
             starred: false,
             created_at: 1,
             updated_at: 1,
@@ -873,6 +953,15 @@ mod tests {
         chat = history.add_attachment(chat.id, &file).unwrap();
         let old = history.original_path(chat.id, &chat.attachments[0]);
 
+        let copy = history.duplicate(chat.id).unwrap();
+        assert_eq!(copy.messages.len(), chat.messages.len());
+        assert!(copy.title.ends_with(" (copy)"));
+        assert_eq!(copy.project_id, chat.project_id);
+        assert!(copy.branched_from.is_none());
+        let copied = history.original_path(copy.id, &copy.attachments[0]);
+        assert_ne!(old, copied);
+        assert_eq!(fs::read_to_string(copied).unwrap(), "Original attachment");
+        history.delete(copy.id).unwrap();
         let branch = history.branch(chat.id, response).unwrap();
         assert_eq!(branch.title.chars().count(), 80);
         assert!(branch.title.ends_with(" (branch)"));
@@ -886,6 +975,7 @@ mod tests {
         let new = history.original_path(branch.id, &branch.attachments[0]);
         assert_ne!(old, new);
         fs::remove_file(&old).unwrap();
+        assert!(history.duplicate(chat.id).is_err());
         assert!(history.branch(chat.id, response).is_err());
         assert_eq!(history.list().unwrap().len(), 2);
         history.delete(chat.id).unwrap();
@@ -973,7 +1063,7 @@ mod tests {
             .download_attachment(chat.id, attachment.id, &destination)
             .unwrap();
         assert_eq!(
-            fs::read_to_string(destination).unwrap(),
+            fs::read_to_string(&destination).unwrap(),
             "Stored attachment ☕"
         );
         assert_eq!(
@@ -981,6 +1071,16 @@ mod tests {
             "Stored attachment ☕"
         );
         let original = history.original_path(chat.id, attachment);
+        fs::remove_file(&original).unwrap();
+        fs::write(&source, "Unrelated local data").unwrap();
+        std::os::unix::fs::symlink(&source, &original).unwrap();
+        assert!(history
+            .download_attachment(chat.id, attachment.id, &destination)
+            .is_err());
+        assert_eq!(
+            fs::read_to_string(destination).unwrap(),
+            "Stored attachment ☕"
+        );
         history.remove_attachment(chat.id, attachment.id).unwrap();
         assert!(!original.exists());
         assert!(history.list().unwrap()[0].attachments.is_empty());

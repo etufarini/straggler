@@ -40,6 +40,15 @@ reasoning effort for the model on this computer in this section. A supported mod
 available memory or use a template that the backend cannot load. Straggler does not infer model support
 from filenames.
 
+Open **Model** or start typing with the control focused to filter local GGUFs.
+Each word must occur somewhere in the filename or relative folder path, in any
+order and regardless of case. For example, `q4 coder` matches `Coder/Model-Q4_K_M.gguf`.
+Use the arrow keys to highlight a result and Enter to choose it. Escape closes
+the list without changing the selection. Closing the list clears the filter.
+
+The same search is available for saved configurations, system prompt presets
+and vision projectors when there are at least eight selectable entries.
+
 **Chat template** defaults to the template embedded in the GGUF. Select
 **Custom file…** to choose a local Jinja template with any filename. Selecting
 it enables the override; choose **Default** to stop using it. A
@@ -346,6 +355,10 @@ for `reasoning_content`. Invalid imports leave stored history unchanged.
 When present, `localFiles` and `localFileProviders` carry the linked-file marker
 and IDs of providers that may have received those contents. Import does not
 grant a provider permission to receive files.
+
+Optional `tags` contains up to 20 distinct labels of 1–40 characters. A
+`straggler/chats` version 1 bundle holds a nonempty `conversations` array of
+individual exports. See [chat transfer](chat.md#export-or-import-a-conversation).
 
 ## Profile compatibility
 

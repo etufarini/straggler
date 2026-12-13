@@ -376,6 +376,7 @@ impl Runtime {
             Some(settings) => settings.validated()?,
             None => self.native.store.initial_settings()?,
         };
+        let mut model_scan = None;
         match action {
             "inspect" => {
                 if !arguments.is_empty() {
@@ -439,10 +440,11 @@ impl Runtime {
                                     .into(),
                             );
                         }
-                        let discovered = models::discover(&directory)?;
-                        if !discovered.iter().any(|model| model.path == settings.model) {
-                            settings.select_model(models::default_model_path(&discovered));
+                        let scan = models::scan(&directory)?;
+                        if !scan.models.iter().any(|model| model.path == settings.model) {
+                            settings.select_model(models::default_model_path(&scan.models));
                         }
+                        model_scan = Some(scan);
                         paths.models = value;
                     }
                     _ => return Err("Invalid folder setting.".into()),
@@ -470,7 +472,9 @@ impl Runtime {
             }
             _ => return Err("Unknown configuration operation.".into()),
         }
-        let mut next = self.native.snapshot(&paths, settings)?;
+        let mut next = self
+            .native
+            .snapshot_with_scan(&paths, settings, model_scan)?;
         match action {
             "load-profile" | "save-profile" => {
                 workspace.profile = arguments.first().cloned();

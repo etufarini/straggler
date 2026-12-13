@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import FilterInput from './FilterInput';
+import { textFilter } from '../domain/filter';
 import { Check, ChevronDown } from 'lucide-react';
 
 interface SelectOption {
@@ -18,6 +20,8 @@ interface SelectProps extends Omit<
   options: readonly SelectOption[];
   onChange: (value: string) => void;
   allowReselect?: boolean;
+  searchPlaceholder?: string;
+  alwaysSearch?: boolean;
 }
 
 interface Position {
@@ -30,7 +34,9 @@ interface Position {
 
 export default function Select({
   value,
-  options,
+  options: allOptions,
+  searchPlaceholder,
+  alwaysSearch = false,
   onChange,
   allowReselect = false,
   ...props
@@ -39,34 +45,51 @@ export default function Select({
   const id = props.id ?? generatedId;
   const listId = `${id}-list`;
   const button = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState('');
+  const searchable =
+    searchPlaceholder &&
+    (alwaysSearch ||
+      allOptions.filter((option) => option.value !== '' && !option.disabled).length >= 8);
+  const hasEnabledOptions = allOptions.some((option) => !option.disabled);
+  const matches = searchable && query.trim() ? textFilter(query) : null;
+  const options = matches
+    ? allOptions.filter(
+        ({ value, label, description = '' }) => value !== '' && matches(description + label),
+      )
+    : allOptions;
   const list = useRef<HTMLUListElement>(null);
   const [position, setPosition] = useState<Position | null>(null);
   const [active, setActive] = useState(-1);
   const typed = useRef({ text: '', time: 0 });
-  const selected = options.findIndex((option) => String(option.value) === value);
+  const selected = allOptions.findIndex((option) => String(option.value) === value);
   const enabled = options
     .map((option, index) => (option.disabled ? -1 : index))
     .filter((i) => i >= 0);
-  const highlighted = enabled.includes(active) ? active : (enabled[0] ?? -1);
+  const first = enabled[0] ?? -1;
+  const last = enabled.at(-1) ?? -1;
+  const highlighted = enabled.includes(active) ? active : first;
   const open = position !== null;
 
   function nearest(index: number, direction: number) {
     for (let i = index; i >= 0 && i < options.length; i += direction) {
       if (!options[i].disabled) return i;
     }
-    return direction > 0 ? (enabled[enabled.length - 1] ?? -1) : (enabled[0] ?? -1);
+    return direction > 0 ? last : first;
   }
 
   function show(index = selected) {
     const trigger = button.current;
     if (!trigger || trigger.matches(':disabled') || !enabled.length) return;
     // WebKit on macOS does not focus buttons when their label is clicked.
-    // Keyboard navigation and aria-activedescendant belong to this trigger.
+    // Searchable lists transfer focus to their editable combobox on opening.
     trigger.focus({ preventScroll: true });
     const bounds = trigger.getBoundingClientRect();
     const needed = Math.min(
       288,
-      12 + options.reduce((height, option) => height + (option.description ? 54 : 38), 0),
+      12 +
+        (searchable ? 50 : 0) +
+        options.reduce((height, option) => height + (option.description ? 54 : 38), 0),
     );
     // A scrolled label can focus a trigger just outside the viewport in WebKit.
     // Clamp both popup anchors before calculating the available list height.
@@ -78,7 +101,7 @@ export default function Select({
     const upward = below < needed && above > below;
     const maxHeight = Math.max(0, Math.min(needed, upward ? above : below));
     const width = Math.min(Math.max(bounds.width, 220), window.innerWidth - 16);
-    setActive(enabled.includes(index) ? index : enabled[0]);
+    setActive(enabled.includes(index) ? index : first);
     setPosition({
       left: Math.max(8, Math.min(bounds.left, window.innerWidth - width - 8)),
       top: upward ? aboveBottom : belowTop,
@@ -88,15 +111,22 @@ export default function Select({
     });
   }
 
+  function filter(text: string) {
+    setQuery(text);
+    setActive(text.trim() ? -1 : selected);
+  }
+
   function hide() {
+    setQuery('');
     typed.current = { text: '', time: 0 };
     setPosition(null);
   }
 
   function choose(index: number) {
     const option = options[index];
-    if (option && !option.disabled && (allowReselect || String(option.value) !== value))
-      onChange(String(option.value));
+    if (!option || option.disabled) return;
+    if (allowReselect || String(option.value) !== value) onChange(String(option.value));
+    if (searchable) button.current?.focus({ preventScroll: true });
     hide();
   }
 
@@ -118,38 +148,38 @@ export default function Select({
     }
   }
 
-  function keydown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (event.key === 'Escape' && open) {
+  function keydown(event: KeyboardEvent<HTMLButtonElement | HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
+    const { key, altKey } = event;
+    const editing = event.currentTarget instanceof HTMLInputElement;
+    if (key === 'Escape' && open) {
       event.preventDefault();
       event.stopPropagation();
+      if (editing) button.current?.focus({ preventScroll: true });
       hide();
       return;
     }
-    if (event.key === 'Tab') {
-      if (open) choose(highlighted);
+    if (key === 'Tab') {
+      // Leaving a filter must not load a highlighted profile or insert a preset.
+      if (editing) {
+        button.current?.focus({ preventScroll: true });
+        hide();
+      } else if (open) choose(highlighted);
       return;
     }
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (key === 'Enter' || (!editing && key === ' ')) {
       event.preventDefault();
       if (open) choose(highlighted);
       else show();
       return;
     }
-    if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(event.key)) {
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].includes(key)) {
       event.preventDefault();
-      if (event.altKey && event.key === 'ArrowUp' && open) {
-        choose(highlighted);
-        return;
-      }
-      if (event.key === 'Home' || event.key === 'End') {
-        const index = event.key === 'Home' ? enabled[0] : enabled[enabled.length - 1];
-        if (open) setActive(index ?? -1);
-        else show(index);
-      } else if (!open) {
-        show(event.key === 'ArrowUp' ? nearest(selected - 1, -1) : selected);
-      } else if (!event.altKey) {
-        const direction = event.key === 'ArrowUp' || event.key === 'PageUp' ? -1 : 1;
-        const distance = event.key.startsWith('Page') ? 10 : 1;
+      if (altKey && key === 'ArrowUp' && open) choose(highlighted);
+      else if (!open) show(key === 'ArrowUp' ? nearest(selected - 1, -1) : selected);
+      else if (!altKey) {
+        const direction = key.endsWith('Up') ? -1 : 1;
+        const distance = key.startsWith('Page') ? 10 : 1;
         const target = Math.max(
           0,
           Math.min(options.length - 1, highlighted + direction * distance),
@@ -158,41 +188,50 @@ export default function Select({
       }
       return;
     }
-    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    // Leave cursor movement, spaces and editing shortcuts to the input.
+    if (editing) return;
+    if (key === 'Home' || key === 'End') {
       event.preventDefault();
-      typeahead(event.key);
+      const index = key === 'Home' ? first : last;
+      if (open) setActive(index);
+      else show(index);
+      return;
+    }
+    if (key.length === 1 && !event.ctrlKey && !event.metaKey && !altKey) {
+      event.preventDefault();
+      if (searchable) {
+        show();
+        filter(key);
+      } else typeahead(key);
     }
   }
 
   useEffect(() => {
     if (!open) return;
-    if (button.current?.matches(':disabled') || !enabled.length) {
+    if (button.current?.matches(':disabled') || !hasEnabledOptions) {
       hide();
       return;
     }
     function outside(event: PointerEvent) {
       if (
         !button.current?.contains(event.target as Node) &&
-        !list.current?.contains(event.target as Node)
+        !popup.current?.contains(event.target as Node)
       ) {
         hide();
       }
     }
-    function close() {
-      hide();
-    }
     function wheel(event: WheelEvent) {
-      if (!list.current?.contains(event.target as Node)) close();
+      if (!popup.current?.contains(event.target as Node)) hide();
     }
     document.addEventListener('pointerdown', outside);
-    window.addEventListener('resize', close);
+    window.addEventListener('resize', hide);
     window.addEventListener('wheel', wheel, { passive: true });
     return () => {
       document.removeEventListener('pointerdown', outside);
-      window.removeEventListener('resize', close);
+      window.removeEventListener('resize', hide);
       window.removeEventListener('wheel', wheel);
     };
-  }, [open, props.disabled, enabled.length]);
+  }, [open, props.disabled, hasEnabledOptions]);
 
   useEffect(() => {
     const popup = list.current;
@@ -204,7 +243,7 @@ export default function Select({
     if (top < popup.scrollTop) popup.scrollTop = top - 5;
     else if (bottom > popup.scrollTop + popup.clientHeight)
       popup.scrollTop = bottom - popup.clientHeight + 5;
-  }, [open, highlighted]);
+  }, [open, highlighted, query]);
 
   return (
     <span className="ss">
@@ -213,30 +252,32 @@ export default function Select({
         ref={button}
         id={id}
         type="button"
-        role="combobox"
+        role={open && searchable ? 'button' : 'combobox'}
         className={`ss-button ${props.className ?? ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-activedescendant={open && highlighted >= 0 ? `${id}-option-${highlighted}` : undefined}
+        aria-activedescendant={
+          open && !searchable && highlighted >= 0 ? `${id}-option-${highlighted}` : undefined
+        }
+        onPointerDown={(event) => {
+          if (open && searchable) event.preventDefault();
+        }}
         onClick={() => (open ? hide() : show())}
         onKeyDown={keydown}
         onBlur={(event) => {
+          if (event.relatedTarget?.id === `${id}-filter`) return;
           hide();
           props.onBlur?.(event);
         }}
       >
-        <span className="ss-value">{options[selected]?.label ?? ''}</span>
+        <span className="ss-value">{allOptions[selected]?.label ?? ''}</span>
         <ChevronDown className="ss-chev" aria-hidden="true" />
       </button>
       {position &&
         createPortal(
-          <ul
-            ref={list}
-            id={listId}
-            role="listbox"
-            aria-label={props['aria-label']}
-            aria-labelledby={props['aria-label'] ? undefined : id}
+          <div
+            ref={popup}
             className={`ss-list${position.upward ? ' is-up' : ''}`}
             style={{
               left: position.left,
@@ -244,34 +285,62 @@ export default function Select({
               width: position.width,
               maxHeight: position.maxHeight,
             }}
-            onPointerDown={(event) => event.preventDefault()}
           >
-            {options.map((option, index) => (
-              <li
-                key={String(option.value)}
-                id={`${id}-option-${index}`}
-                role="option"
-                data-value={String(option.value)}
-                aria-selected={String(option.value) === value}
-                aria-label={option.description ? option.label : undefined}
-                aria-disabled={option.disabled || undefined}
-                aria-describedby={option.description ? `${id}-description-${index}` : undefined}
-                className={`ss-option${index === highlighted ? ' is-active' : ''}`}
-                onPointerMove={() => {
-                  if (!option.disabled) setActive(index);
-                }}
-                onClick={() => {
-                  if (!option.disabled) choose(index);
-                }}
-              >
-                <span>{option.label}</span>
-                {option.description && (
-                  <small id={`${id}-description-${index}`}>{option.description}</small>
-                )}
-                <Check className="ss-check" aria-hidden="true" />
-              </li>
-            ))}
-          </ul>,
+            {searchable && (
+              <FilterInput
+                id={`${id}-filter`}
+                autoFocus
+                role="combobox"
+                aria-label={props['aria-label'] ?? searchPlaceholder}
+                aria-expanded="true"
+                aria-autocomplete="list"
+                aria-controls={listId}
+                aria-activedescendant={highlighted >= 0 ? `${id}-option-${highlighted}` : undefined}
+                placeholder={searchPlaceholder}
+                value={query}
+                onChange={filter}
+                onKeyDown={keydown}
+                onBlur={hide}
+              />
+            )}
+            {options.length === 0 && (
+              <div className="ss-empty" role="status">
+                No matches found
+              </div>
+            )}
+            <ul
+              ref={list}
+              id={listId}
+              role="listbox"
+              aria-label={props['aria-label']}
+              aria-labelledby={props['aria-label'] ? undefined : id}
+              onPointerDown={(event) => event.preventDefault()}
+            >
+              {options.map((option, index) => (
+                <li
+                  key={String(option.value)}
+                  id={`${id}-option-${index}`}
+                  role="option"
+                  data-value={String(option.value)}
+                  aria-selected={String(option.value) === value}
+                  aria-label={option.description ? option.label : undefined}
+                  aria-disabled={option.disabled || undefined}
+                  aria-describedby={option.description ? `${id}-description-${index}` : undefined}
+                  className={`ss-option${index === highlighted ? ' is-active' : ''}`}
+                  onPointerMove={() => {
+                    if (!option.disabled) setActive(index);
+                  }}
+                  onClick={() => choose(index)}
+                >
+                  <span>{option.label}</span>
+                  {option.description && (
+                    <small id={`${id}-description-${index}`}>{option.description}</small>
+                  )}
+                  <Check className="ss-check" aria-hidden="true" />
+                </li>
+              ))}
+            </ul>
+          </div>,
           button.current?.closest('[role="dialog"], [role="alertdialog"]') ?? document.body,
         )}
     </span>

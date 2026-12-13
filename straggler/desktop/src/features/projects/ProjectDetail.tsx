@@ -1,8 +1,10 @@
+import { useMultiSelection } from '../../app/useMultiSelection';
+import SelectionActions from '../../app/SelectionActions';
 import RichComposer, { FormattingToggle, composerHint } from '../chat/composer/RichComposer';
 import type { ComposerContext } from '../chat/composer/commands';
 import useComposerDensity from '../chat/useComposerDensity';
 import Select from '../../components/Select';
-import { searchText } from '../../domain/chatSearch';
+import { tagMatch, searchText } from '../../domain/chatSearch';
 import { countLabel } from '../../domain/text';
 import usePagePrimaryAction from '../../app/usePagePrimaryAction';
 import { useEffect, useRef, useState } from 'react';
@@ -54,13 +56,16 @@ export default function ProjectDetail({
     .filter(
       (chat) =>
         chat.projectId === project.id &&
-        searchText(chat.title).includes(searchText(chatQuery.trim())),
+        (tagMatch(chat.tags, chatQuery) ||
+          (!chatQuery.trim().startsWith('#') &&
+            searchText(chat.title).includes(searchText(chatQuery.trim())))),
     )
     .sort(
       chatSort === 'name'
         ? (a, b) => a.title.localeCompare(b.title)
         : (a, b) => b.updatedAt - a.updatedAt,
     );
+  const selection = useMultiSelection(controller, project.id, chats);
   const actions = projectActions(controller, project);
   const generatingHere = controller.generating && controller.chat.projectId === project.id;
   const included = project.files.filter((file) => file.included).length;
@@ -219,6 +224,7 @@ export default function ProjectDetail({
           <div className="project-section-head">
             <h2 id="project-chats-title">Chats</h2>
             <span className="project-meta">{countLabel(chats.length, 'chat')}</span>
+            {!project.archived && selection.button}
           </div>
           <div className="project-toolbar">
             <label className="project-search">
@@ -228,7 +234,10 @@ export default function ProjectDetail({
                 aria-label="Search project chats"
                 placeholder="Search chats"
                 value={chatQuery}
-                onChange={(event) => setChatQuery(event.target.value)}
+                onChange={(event) => {
+                  selection.reset();
+                  setChatQuery(event.target.value);
+                }}
               />
             </label>
             <label className="project-sort">
@@ -244,50 +253,57 @@ export default function ProjectDetail({
               />
             </label>
           </div>
+          {selection.active && (
+            <div className="selection-bar">
+              {selection.header}
+              <SelectionActions controller={controller} selection={selection} />
+            </div>
+          )}
           {chats.length ? (
-            <ul className="project-chat-list" aria-labelledby="project-chats-title">
+            <ul
+              onKeyDown={selection.keyDown}
+              className="project-chat-list"
+              aria-labelledby="project-chats-title"
+            >
               {chats.map((chat) => (
                 <li key={chat.id}>
-                  <button
-                    data-control-id={`button-open-${controlSlug(chat.title)}`}
-                    disabled={
-                      (controller.generating || !!controller.storageError) &&
-                      chat.id !== controller.chat.id
-                    }
-                    onClick={() => controller.openChat(chat)}
-                  >
-                    <span>{chat.title}</span>
-                    <small>{relativeTime(chat.updatedAt)}</small>
-                  </button>
-                  <ConversationMenu
-                    conversation={chat}
-                    onCompact={() => void controller.compact(chat)}
-                    compactReason={controller.compactReason(chat)}
-                    metadataBusyReason={
-                      controller.generating || controller.editingBusy
-                        ? 'Available when the response ends.'
-                        : undefined
-                    }
-                    onStar={() =>
-                      void controller
-                        .updateChatMetadata(chat, { starred: !chat.starred })
-                        .catch(() => {})
-                    }
-                    onRename={() => controller.renameChat(chat.id)}
-                    controlId={`button-options-in-project-${controlSlug(chat.title)}`}
-                    readOnly={project.archived}
-                    actionBusyReason={
-                      controller.generating && controller.chat.id === chat.id
-                        ? 'Available when the response ends.'
-                        : undefined
-                    }
-                    onMove={() =>
-                      controller.setProjectDialog({ kind: 'move', conversationId: chat.id })
-                    }
-                    onRemove={() => void controller.moveChat(chat, null).catch(() => {})}
-                    onDelete={() => controller.requestDeleteChat(chat)}
-                    onExport={(kind) => void controller.exportChat(chat, kind)}
-                  />
+                  {selection.active ? (
+                    selection.checkbox(chat, <span>{chat.title}</span>)
+                  ) : (
+                    <>
+                      <button
+                        onPointerDown={(event) => selection.drag(event, chat)}
+                        data-control-id={`button-open-${controlSlug(chat.title)}`}
+                        disabled={
+                          (controller.generating || !!controller.storageError) &&
+                          chat.id !== controller.chat.id
+                        }
+                        onClick={(event) =>
+                          selection.open(event, chat.id, () => controller.openChat(chat))
+                        }
+                      >
+                        <span>{chat.title}</span>
+                        <small>
+                          {chat.tags?.length ? '#' + chat.tags.join(' #') + ' · ' : ''}
+                          {relativeTime(chat.updatedAt)}
+                        </small>
+                      </button>
+                      <ConversationMenu
+                        controller={controller}
+                        onSelect={() => selection.start([chat.id])}
+                        conversation={chat}
+                        onRename={() => controller.renameChat(chat.id)}
+                        controlId={`button-options-in-project-${controlSlug(chat.title)}`}
+                        readOnly={project.archived}
+                        actionBusyReason={
+                          controller.generating && controller.chat.id === chat.id
+                            ? 'Available when the response ends.'
+                            : undefined
+                        }
+                        onRemove={() => void controller.moveChat(chat, null).catch(() => {})}
+                      />
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

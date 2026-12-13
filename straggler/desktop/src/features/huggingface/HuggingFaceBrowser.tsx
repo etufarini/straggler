@@ -1,6 +1,8 @@
 import MemoryBadge from '../../components/MemoryBadge';
 import { memoryEstimateNote } from '../../domain/memory';
 import { useEffect, useId, useState } from 'react';
+import FilterInput from '../../components/FilterInput';
+import { textFilter } from '../../domain/filter';
 import Select from '../../components/Select';
 import Feedback from '../../components/Feedback';
 import { formatBytes } from '../../domain/huggingFace';
@@ -21,6 +23,7 @@ export default function HuggingFaceBrowser({
 }) {
   const id = useId();
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
   const [picked, setPicked] = useState('');
   const [projector, setProjector] = useState('');
   const [revision, setRevision] = useState('main');
@@ -28,6 +31,7 @@ export default function HuggingFaceBrowser({
   const { repository, results, busy, error } = controller;
   const { info, error: diskError } = useModelsFolderInfo(config?.modelsDir ?? '');
   useEffect(() => {
+    setFilter('');
     setPicked(
       repository?.variants.find(
         (variant) => variant.path === repository.suggestedFile && !variant.error,
@@ -39,6 +43,9 @@ export default function HuggingFaceBrowser({
     setRevision(repository?.revision ?? 'main');
   }, [repository]);
   const selected = repository?.variants.find((variant) => variant.path === picked);
+  const matches = textFilter(filter);
+  const variants =
+    repository?.variants.filter(({ label, path }) => matches(`${label} ${path}`)) ?? [];
   const extra = repository?.variants.find(
     (variant) => variant.path === projector && projector !== picked,
   );
@@ -164,10 +171,19 @@ export default function HuggingFaceBrowser({
               {notice}
             </p>
           )}
+          {!!repository.variants.length && (
+            <FilterInput placeholder="Filter GGUF files" value={filter} onChange={setFilter} />
+          )}
+          {selected && !variants.includes(selected) && (
+            <p className="hf-meta">Selected for download: {selected.label}</p>
+          )}
           <fieldset className="hf-variants" disabled={busy}>
             <legend>Model version</legend>
             {!repository.variants.length && <p>This revision has no GGUF files.</p>}
-            {repository.variants.map((variant) => (
+            {!!repository.variants.length && !variants.length && (
+              <p role="status">No matches found</p>
+            )}
+            {variants.map((variant) => (
               <label
                 key={variant.path}
                 className={`hf-file${picked === variant.path ? ' is-selected' : ''}`}
@@ -196,6 +212,7 @@ export default function HuggingFaceBrowser({
             <span>Vision projector (optional)</span>
             <Select
               aria-label="Vision projector (optional)"
+              searchPlaceholder="Search projectors"
               value={projector}
               disabled={busy}
               onChange={setProjector}

@@ -643,6 +643,19 @@ try {
       ),
     );
     assert.deepEqual((await readdir(path.join(history, attachmentChatId))).sort(), attachmentFiles);
+    // Exercise the new command and the grouped reply over Tauri with real IDs.
+    const items = (await invokeNative('history_list', {}))
+      .filter(({ id }) => id === attachmentChatId || id === saved.id)
+      .map(({ id, updatedAt }) => ({ id, updatedAt }));
+    assert.equal(items.length, 2);
+    const starred = await invokeNative('project_batch', {
+      request: { items, action: { kind: 'starChats', starred: true } },
+    });
+    assert.equal(starred.conversations.length, 2);
+    assert.ok(starred.conversations.every((chat) => chat.starred));
+    const undone = await invokeNative('project_undo', { token: starred.undoToken });
+    assert.equal(undone.conversations.length, 2);
+    assert.ok(undone.conversations.every((chat) => !chat.starred));
     const exported = path.join(stage, 'export.json');
     await invokeNative('write_export', {
       path: exported,
@@ -650,6 +663,16 @@ try {
     });
     const imported = await invokeNative('read_conversation_import', { path: exported });
     assert.equal(imported.messages[0].content, 'Imported text');
+    const group = await invokeNative('read_conversation_imports', { paths: [exported, exported] });
+    assert.deepEqual(group, [imported, imported]);
+    const copies = await invokeNative('history_import_many', {
+      chats: [attachmentChat, attachmentChat],
+    });
+    assert.equal(new Set([attachmentChatId, ...copies.map((chat) => chat.id)]).size, 3);
+    const duplicate = await invokeNative('history_duplicate', { id: attachmentChatId });
+    assert.equal(duplicate.attachments.length, 2);
+    for (const chat of [...copies, duplicate])
+      await invokeNative('history_delete', { id: chat.id });
     await reloadPage();
     await until(
       () => evaluate(`!!document.querySelector('[title="Attachment contract"]')`),
@@ -767,6 +790,13 @@ try {
       path.join(desktop, 'test-results/native-project.png'),
       Buffer.from(await screenshot(), 'base64'),
     );
+    const cloned = await invokeNative('project_duplicate', { id: projectId });
+    assert.equal(cloned.conversations[0].projectId, cloned.project.id);
+    assert.equal(cloned.project.files[0].text, projectSourceText);
+    const archive = path.join(stage, 'project.zip');
+    await invokeNative('project_export', { id: cloned.project.id, path: archive });
+    assert.equal((await readFile(archive)).subarray(0, 2).toString(), 'PK');
+    await invokeNative('project_delete', { projectId: cloned.project.id, deleteChats: true });
     await invokeNative('project_delete', { projectId, deleteChats: false });
     const detached = JSON.parse(await readFile(attachmentRecordPath, 'utf8'));
     assert.equal(detached.projectId, undefined);

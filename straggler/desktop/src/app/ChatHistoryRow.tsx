@@ -1,5 +1,6 @@
+import type { Selection } from './useMultiSelection';
 import { useEffect, useRef, useState } from 'react';
-import { GitBranch, MessageSquare, Star } from 'lucide-react';
+import { GitBranch, Star } from 'lucide-react';
 import type { Conversation } from '../domain/types';
 import type { WorkspaceController } from './useWorkspace';
 import { titleMatch } from '../domain/chatSearch';
@@ -8,12 +9,14 @@ import { controlSlug } from '../components/ActionMenu';
 import ConversationMenu from './ConversationMenu';
 
 export default function ChatHistoryRow({
+  selection,
   controller,
   value,
   query,
   messageMatch = false,
   navigationDisabled,
 }: {
+  selection: Selection;
   controller: WorkspaceController;
   value: Conversation;
   query: string;
@@ -64,6 +67,23 @@ export default function ChatHistoryRow({
       setSaving(false);
     }
   }
+  if (selection.active)
+    return (
+      <div className="conversation-row">
+        {selection.checkbox(
+          value,
+          <span className="project-row-text">
+            <span>{value.title}</span>
+            {project && (
+              <span className="project-row-project">
+                in {project.name}
+                {project.archived ? ' · archived' : ''}
+              </span>
+            )}
+          </span>,
+        )}
+      </div>
+    );
   return (
     <div className={`conversation-row ${selected ? 'selected' : ''}`}>
       {renaming ? (
@@ -101,8 +121,9 @@ export default function ChatHistoryRow({
       ) : (
         <button
           ref={button}
+          onPointerDown={(event) => selection.drag(event, value)}
           disabled={navigationDisabled && value.id !== chat.id}
-          onClick={() => controller.openChat(value)}
+          onClick={(event) => selection.open(event, value.id, () => controller.openChat(value))}
           title={value.title}
           aria-current={selected ? 'page' : undefined}
           data-control-id={`button-${value.projectId ? 'chat-' : ''}${controlSlug(value.title)}`}
@@ -111,9 +132,7 @@ export default function ChatHistoryRow({
             <Star size={15} className="chat-star" fill="currentColor" aria-label="Starred" />
           ) : value.branchedFrom ? (
             <GitBranch size={15} aria-hidden="true" />
-          ) : (
-            <MessageSquare size={15} />
-          )}
+          ) : null}
           <span className="project-row-text">
             <span>
               {match ? (
@@ -126,6 +145,7 @@ export default function ChatHistoryRow({
                 value.title
               )}
             </span>
+            {!!value.tags?.length && <span className="item-tags">#{value.tags.join('  #')}</span>}
             {messageMatch && !match && (
               <span className="project-row-project">Match in chat text</span>
             )}
@@ -140,32 +160,21 @@ export default function ChatHistoryRow({
       )}
       {!renaming && (
         <ConversationMenu
+          controller={controller}
+          onSelect={() => selection.start([value.id])}
           conversation={value}
           disabled={!controller.native}
           readOnly={!!project?.archived}
           actionBusyReason={mutationReason}
-          metadataBusyReason={
-            controller.generating || controller.editingBusy
-              ? 'Available when the response ends.'
-              : undefined
-          }
-          onStar={() =>
-            void controller.updateChatMetadata(value, { starred: !value.starred }).catch(() => {})
-          }
           onRename={() => {
             setError('');
             controller.renameChat(value.id);
           }}
-          onCompact={() => void controller.compact(value)}
-          compactReason={controller.compactReason(value)}
-          onExport={(kind) => void controller.exportChat(value, kind)}
-          onMove={() => controller.setProjectDialog({ kind: 'move', conversationId: value.id })}
           onRemove={() =>
             void controller
               .moveChat(value, null)
               .catch((failure) => projects.setError(errorDetail(failure).message))
           }
-          onDelete={() => controller.requestDeleteChat(value)}
         />
       )}
     </div>

@@ -22,3 +22,8 @@ export function titleMatch(title: string, query: string): { start: number; end: 
     ? null
     : { start: positions[start].start, end: positions[start + needle.length - 1].end };
 }
+
+export function tagMatch(tags: string[] | undefined, query: string) {
+  const needle = searchText(query.trim().replace(/^#/, '').trim());
+  return !!needle && tags?.some((tag) => searchText(tag).includes(needle));
+}

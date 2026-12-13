@@ -822,24 +822,49 @@ export function createFixture(scenario: Scenario) {
       case 'attachment_download':
         localStorage.setItem('straggler-fixture-download', String(args.attachmentId));
         return;
-      case 'read_conversation_import':
+      case 'history_import_many': {
+        const copies = (args.chats as Conversation[]).map((chat) => ({
+          ...chat,
+          id: crypto.randomUUID(),
+        }));
+        history.push(...copies);
+        persistHistory();
+        return copies;
+      }
+      case 'read_conversation_imports':
+        if (localStorage.getItem('straggler-fixture-import-path') === 'bundle') {
+          const bundle = JSON.parse(localStorage.getItem('straggler-fixture-export')!);
+          return bundle.conversations.map(
+            ({
+              conversation,
+            }: {
+              conversation: { messages: { role: string; content: string }[] };
+            }) => ({
+              systemPrompt: conversation.messages.find((m) => m.role === 'system')?.content,
+              ...conversation,
+              messages: conversation.messages.filter((m) => m.role !== 'system'),
+            }),
+          );
+        }
         if (localStorage.getItem('straggler-fixture-import-error'))
           throw new Error('Message 2 has an unsupported role: tool.');
-        return {
-          title: 'Imported conversation',
-          createdAt: '2026-11-10T00:00:00Z',
-          model: 'imported.gguf',
-          systemPrompt: 'Imported instructions',
-          messages: [
-            { role: 'user', content: 'Imported question', reasoning: '', model: null },
-            {
-              role: 'assistant',
-              content: 'Imported answer',
-              reasoning: 'Imported reasoning',
-              model: 'imported.gguf',
-            },
-          ],
-        };
+        return [
+          {
+            title: 'Imported conversation',
+            createdAt: '2026-11-10T00:00:00Z',
+            model: 'imported.gguf',
+            systemPrompt: 'Imported instructions',
+            messages: [
+              { role: 'user', content: 'Imported question', reasoning: '', model: null },
+              {
+                role: 'assistant',
+                content: 'Imported answer',
+                reasoning: 'Imported reasoning',
+                model: 'imported.gguf',
+              },
+            ],
+          },
+        ];
       case 'write_export':
         if (localStorage.getItem('straggler-fixture-write-error'))
           throw new Error('Destination is not writable');
@@ -921,6 +946,21 @@ export function createFixture(scenario: Scenario) {
         else history[index] = conversation;
         persistHistory();
         return;
+      }
+      case 'history_duplicate': {
+        const source = history.find((chat) => chat.id === args.id);
+        if (!source) throw new Error('Chat is unavailable.');
+        projectFixture.assertChatWritable(source);
+        const copy = structuredClone(source);
+        copy.id = crypto.randomUUID();
+        copy.title = Array.from(copy.title.trim()).slice(0, 73).join('').trimEnd() + ' (copy)';
+        copy.titleCustomized = true;
+        copy.createdAt = copy.updatedAt = Date.now();
+        delete copy.starred;
+        delete copy.branchedFrom;
+        history.push(copy);
+        persistHistory();
+        return copy;
       }
       case 'history_branch': {
         const source = history.find((chat) => chat.id === args.id);

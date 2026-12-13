@@ -8,7 +8,10 @@ templates, context size, memory, Engram tables, and draft models.
 ## Choose a model
 
 The **Models** panel has one searchable list, grouped by destination. Search filters
-only models and services already loaded. The current model says **In use**; the
+only models and services already loaded. Both here and in **Model settings**,
+local files show their relative folder below the filename. Search for words in
+any order, such as `q4 v1.3`, to match both the filename and folders.
+The current model says **In use**. The
 note below explains the selected model’s destination or memory estimate.
 **Download models…** opens Hugging Face in a secondary view; **Back to models**
 returns focus to that action. Downloads remain visible in either view. Opening
@@ -27,8 +30,21 @@ find hidden folders. Cancellation preserves the current folder. Flatpak uses
 FileChooser over D-Bus without an external helper fallback. A missing portal
 produces an error.
 
-Discovery searches the selected folder and two nested directory levels. Existing
-root-level GGUF files still work. Split models appear once, using the first part.
+Discovery searches the selected folder and its subfolders at any depth.
+It skips directory symlinks inside the tree. If a subfolder cannot be read,
+the **Models** panel warns you and keeps results from accessible folders.
+Each scan checks up to 100,000 directory entries and opens up to 4,096 GGUF
+candidates. If a limit is reached, choose a narrower folder and use **Refresh models**.
+
+The list omits standalone GGUFs with no tensors, such as tokenizer vocabularies,
+and identified projectors, adapters, Engram tables and dedicated draft models
+(`gemma4-assistant` and `dflash`). Models with integrated MTP remain available.
+Unrecognized metadata alone does not hide a file. The backend checks compatibility
+when loading the model.
+
+Split models appear once, using the first part. Use the same extension spelling
+for every part, such as `.gguf` or `.GGUF`. Local discovery and the Hugging Face
+catalog preserve that spelling when looking up the remaining parts.
 A model with per-layer embedding metadata and one missing numbered part is
 marked in the list so you can select an [alternative Engram table](reference.md#alternative-engram-table)
 if that part held only the table. Empty folders are valid.
@@ -44,7 +60,9 @@ reports the problem. Flatpak must permit access to its system Secret Service.
 Open **Models**, then select **Download models…** and explicitly search for GGUF repositories, paste
 `publisher/repository`, or paste an HTTPS Hugging Face repository/file link. Open
 a result, choose a file version and optionally an mmproj file documented by its
-publisher. Downloading a projector makes the file available locally. Image
+publisher. **Filter GGUF files** searches the open revision locally. Filtering
+keeps the selected file even when it falls outside the results. Check the
+selection before downloading. Downloading a projector makes the file available locally. Image
 input still requires a compatible model and a backend that reports vision.
 **Repository revision** allows a branch, tag or commit; downloads pin the resolved
 commit. File-size memory estimates are approximate: context, cache and device
