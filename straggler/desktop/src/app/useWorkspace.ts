@@ -13,6 +13,7 @@ import { useHuggingFace } from '../features/huggingface/useHuggingFace';
 import { containTabFocus } from '../components/focus';
 import type { Conversation } from '../domain/types';
 import { newConversation } from '../domain/types';
+import { countLabel } from '../domain/text';
 import { conversationRecord } from '../domain/conversationExport';
 import { serializeStorage } from '../domain/storageQueue';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -790,9 +791,20 @@ export function useWorkspace() {
     openProject,
     openProjects,
     openChat,
+    projectMembers(ids: Set<string>) {
+      const members = conversations.filter((value) => value.projectId && ids.has(value.projectId));
+      // A rejected first send can leave the open project chat only in memory.
+      if (
+        chat.projectId &&
+        ids.has(chat.projectId) &&
+        !members.some((value) => value.id === chat.id)
+      )
+        members.push(chat);
+      return members;
+    },
     exportChats(chats: Conversation[]) {
       setConfirmation({
-        title: 'Export ' + chats.length + ' chats?',
+        title: `Export ${countLabel(chats.length, 'chat')}?`,
         actionLabel: 'Export JSON',
         text: 'Includes messages and effective instructions, which may contain private data. Omits attachments, project membership and reasoning.',
         action: async () => {
@@ -814,7 +826,7 @@ export function useWorkspace() {
             throw new Error('Select fewer chats to stay within the 64 MiB import limit.');
           if (await saveConversationExport('Chats', 'json', contents)) {
             setSelection(null);
-            projects.setNotice({ message: 'Exported ' + chats.length + ' chats.' });
+            projects.setNotice({ message: `Exported ${countLabel(chats.length, 'chat')}.` });
           }
         },
       });

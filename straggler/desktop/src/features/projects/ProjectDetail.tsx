@@ -289,20 +289,9 @@ export default function ProjectDetail({
                         </small>
                       </button>
                       <ConversationMenu
+                        controller={controller}
                         onSelect={() => selection.start([chat.id])}
                         conversation={chat}
-                        onCompact={() => void controller.compact(chat)}
-                        compactReason={controller.compactReason(chat)}
-                        metadataBusyReason={
-                          controller.generating || controller.editingBusy
-                            ? 'Available when the response ends.'
-                            : undefined
-                        }
-                        onStar={() =>
-                          void controller
-                            .updateChatMetadata(chat, { starred: !chat.starred })
-                            .catch(() => {})
-                        }
                         onRename={() => controller.renameChat(chat.id)}
                         controlId={`button-options-in-project-${controlSlug(chat.title)}`}
                         readOnly={project.archived}
@@ -311,16 +300,7 @@ export default function ProjectDetail({
                             ? 'Available when the response ends.'
                             : undefined
                         }
-                        onMove={() =>
-                          controller.setProjectDialog({ kind: 'move', conversationId: chat.id })
-                        }
                         onRemove={() => void controller.moveChat(chat, null).catch(() => {})}
-                        onDelete={() => controller.requestDeleteChat(chat)}
-                        onTags={() =>
-                          controller.setProjectDialog({ kind: 'tags', conversationId: chat.id })
-                        }
-                        onDuplicate={() => void controller.duplicateChat(chat)}
-                        onExport={(kind) => void controller.exportChat(chat, kind)}
                       />
                     </>
                   )}

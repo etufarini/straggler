@@ -8,6 +8,8 @@ test.each([
   [0, 'chat', '0 chats'],
   [1, 'chat', '1 chat'],
   [2, 'chat', '2 chats'],
+  [1, 'project', '1 project'],
+  [2, 'project', '2 projects'],
 ] as const)('formats %i %s with English plurality', (count, noun, expected) => {
   expect(countLabel(count, noun)).toBe(expected);
 });

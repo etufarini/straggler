@@ -162,35 +162,21 @@ export default function ChatHistoryRow({
       )}
       {!renaming && (
         <ConversationMenu
+          controller={controller}
           onSelect={() => selection.start([value.id])}
           conversation={value}
           disabled={!controller.native}
           readOnly={!!project?.archived}
           actionBusyReason={mutationReason}
-          metadataBusyReason={
-            controller.generating || controller.editingBusy
-              ? 'Available when the response ends.'
-              : undefined
-          }
-          onStar={() =>
-            void controller.updateChatMetadata(value, { starred: !value.starred }).catch(() => {})
-          }
           onRename={() => {
             setError('');
             controller.renameChat(value.id);
           }}
-          onCompact={() => void controller.compact(value)}
-          compactReason={controller.compactReason(value)}
-          onTags={() => controller.setProjectDialog({ kind: 'tags', conversationId: value.id })}
-          onDuplicate={() => void controller.duplicateChat(value)}
-          onExport={(kind) => void controller.exportChat(value, kind)}
-          onMove={() => controller.setProjectDialog({ kind: 'move', conversationId: value.id })}
           onRemove={() =>
             void controller
               .moveChat(value, null)
               .catch((failure) => projects.setError(errorDetail(failure).message))
           }
-          onDelete={() => controller.requestDeleteChat(value)}
         />
       )}
     </div>

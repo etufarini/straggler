@@ -6,8 +6,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::Write,
-    os::unix::fs::DirBuilderExt,
+    io::{Read, Write},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::PathBuf,
     sync::{Arc, Mutex, OnceLock},
 };
@@ -138,6 +138,20 @@ pub struct History {
     pub(crate) writer: Arc<Mutex<()>>,
     pub(crate) project_storage: OnceLock<PathBuf>,
     text_index: Mutex<crate::project_search::ChatTextIndex>,
+}
+
+impl Conversation {
+    pub(crate) fn assign_copy_id(&mut self, id: Uuid) {
+        let original = self.id;
+        self.id = id;
+        for message in &mut self.messages {
+            for source in message.attachment_sources.iter_mut().flatten() {
+                if source.conversation_id == Some(original) {
+                    source.conversation_id = Some(id);
+                }
+            }
+        }
+    }
 }
 
 impl History {
@@ -328,21 +342,13 @@ impl History {
     }
 
     fn assign_copy_identity(chat: &mut Conversation, suffix: &str) {
-        let original = chat.id;
-        chat.id = Uuid::new_v4();
+        chat.assign_copy_id(Uuid::new_v4());
         let title: String = chat.title.trim().chars().take(80 - suffix.len()).collect();
         chat.title = format!("{}{suffix}", title.trim_end());
         chat.title_customized = Some(true);
         chat.starred = None;
         chat.created_at = timestamp_millis();
         chat.updated_at = chat.created_at;
-        for message in &mut chat.messages {
-            for source in message.attachment_sources.iter_mut().flatten() {
-                if source.conversation_id == Some(original) {
-                    source.conversation_id = Some(chat.id);
-                }
-            }
-        }
     }
 
     pub(crate) fn copy_chat(&self, source: &History, id: Uuid, chat: &Conversation) -> Result<()> {
@@ -429,7 +435,14 @@ impl History {
         {
             return Err("Missing or invalid attachment file.".into());
         }
-        let bytes = fs::read(path).map_err(|e| format!("Cannot read stored attachment: {e}"))?;
+        // The stored file may have grown since import. Read at most one extra byte.
+        let mut bytes = Vec::new();
+        fs::File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+            .and_then(|file| file.take(attachment.size + 1).read_to_end(&mut bytes))
+            .map_err(|e| format!("Cannot read stored attachment: {e}"))?;
         if bytes.len() as u64 != attachment.size {
             return Err("Stored attachment size has changed.".into());
         }
@@ -517,8 +530,7 @@ impl History {
             .iter()
             .find(|item| item.id == attachment_id)
             .ok_or("This attachment is no longer in the chat.")?;
-        let original = fs::read(self.original_path(id, attachment))
-            .map_err(|e| format!("Cannot read the stored original attachment: {e}"))?;
+        let original = self.read_original(id, attachment)?;
         crate::files::write_atomic(destination, &original)
     }
 
@@ -859,6 +871,12 @@ mod tests {
                 .text,
             "Saved excerpt"
         );
+        let copy = history.duplicate(chat.id).unwrap();
+        assert_eq!(
+            copy.messages[0].attachment_sources.as_ref().unwrap()[0].conversation_id,
+            Some(copy.id)
+        );
+        history.delete(copy.id).unwrap();
         chat.messages[0].attachment_sources.as_mut().unwrap()[0].n = 2;
         assert!(history.save(&chat).is_err());
         assert_eq!(
@@ -1045,7 +1063,7 @@ mod tests {
             .download_attachment(chat.id, attachment.id, &destination)
             .unwrap();
         assert_eq!(
-            fs::read_to_string(destination).unwrap(),
+            fs::read_to_string(&destination).unwrap(),
             "Stored attachment ☕"
         );
         assert_eq!(
@@ -1053,6 +1071,16 @@ mod tests {
             "Stored attachment ☕"
         );
         let original = history.original_path(chat.id, attachment);
+        fs::remove_file(&original).unwrap();
+        fs::write(&source, "Unrelated local data").unwrap();
+        std::os::unix::fs::symlink(&source, &original).unwrap();
+        assert!(history
+            .download_attachment(chat.id, attachment.id, &destination)
+            .is_err());
+        assert_eq!(
+            fs::read_to_string(destination).unwrap(),
+            "Stored attachment ☕"
+        );
         history.remove_attachment(chat.id, attachment.id).unwrap();
         assert!(!original.exists());
         assert!(history.list().unwrap()[0].attachments.is_empty());

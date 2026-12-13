@@ -53,6 +53,8 @@ The renderer keeps a single selection in memory, scoped to one list. The typed
 before deleting projects. It stages original records and removed directories
 before committing the group. Recovery accepts earlier single-project journals.
 Reversible operations use a session-local undo token for the changed fields.
+Single and batch project deletion revoke live folder grants only for chats
+that the transaction deleted.
 
 Under that same lock, `projects/creation.rs` stages JSON imports and project
 duplicates using fresh identifiers. Recovery removes unfinished staging before
@@ -61,6 +63,9 @@ publishing the new records with exclusive renames. It never replaces existing
 records. This requires project and conversation storage on the same filesystem.
 `projects/export.rs` reads a saved snapshot and uses the platform atomic writer
 for ZIP output. It names entries with UUIDs and validated file extensions.
+Downloads, saved image requests, copies and ZIP exports use the same stored
+attachment reader in `history.rs`. It rejects symbolic links and reads at most
+one byte beyond the recorded size to detect a changed length.
 Search tags are optional metadata on both saved record types.
 
 React and TipTap/ProseMirror own rendering and editing; the Markdown/math/highlighting

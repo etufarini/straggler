@@ -21,11 +21,7 @@ impl Projects {
         self.prepare(history)?;
         ensure_project_idle(history, id, generating)?;
         let project = self.read(id)?;
-        let chats: Vec<_> = history
-            .list_unlocked()?
-            .into_iter()
-            .filter(|chat| chat.project_id == Some(id))
-            .collect();
+        let chats = project_members(history, id)?;
         let parent = path
             .parent()
             .ok_or("Choose a destination folder.")?
@@ -133,6 +129,9 @@ mod tests {
             .unwrap();
         assert_eq!(content, "Sample notes");
         let original = history.original_path(chat.id, attachment);
+        fs::write(&original, "Sample notes with extra bytes").unwrap();
+        assert!(export().unwrap_err().contains("size has changed"));
+        assert_eq!(fs::read(&destination).unwrap(), bytes);
         fs::remove_file(&original).unwrap();
         std::os::unix::fs::symlink(&file, original).unwrap();
         assert!(export().is_err());

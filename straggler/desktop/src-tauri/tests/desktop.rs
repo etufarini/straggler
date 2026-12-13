@@ -1278,6 +1278,29 @@ fn linked_folders_require_a_fresh_grant_and_revalidate_saved_identity_after_rest
     assert!(!record.exists());
 }
 
+#[test]
+fn deleting_project_chats_revokes_their_live_folder_grants() {
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    let project = project_record("Work");
+    runtime.save_project(project.clone()).unwrap();
+    let chat = stored_chat(&runtime);
+    runtime
+        .move_project_chat(chat.id, Some(project.id))
+        .unwrap();
+    let path = fixture._directory.path().join("work");
+    fs::create_dir(&path).unwrap();
+    let grant = runtime.connect_file_tools(chat.id, &path).unwrap();
+    let changes = || runtime.file_tool_changes(chat.id, Some(grant.grant_id));
+    runtime.delete_project(project.id, false).unwrap();
+    changes().unwrap();
+    let next = project_record("Next");
+    runtime.save_project(next.clone()).unwrap();
+    runtime.move_project_chat(chat.id, Some(next.id)).unwrap();
+    runtime.delete_project(next.id, true).unwrap();
+    assert!(changes().is_err_and(|error| error.contains("Reconnect the folder")));
+}
+
 #[tokio::test]
 async fn project_storage_and_generation_use_identity_and_immutable_request_snapshots() {
     let fixture = Fixture::new();
@@ -3766,6 +3789,24 @@ async fn owned_images_use_the_existing_server_and_require_advertised_vision() {
         .await
         .unwrap_err()
         .contains("no longer in the chat"));
+    let attachment = &chat.attachments[0];
+    let stored = fixture
+        .data
+        .join("conversations")
+        .join(chat.id.to_string())
+        .join("attachments")
+        .join(format!("{}.png", attachment.id));
+    fs::remove_file(&stored).unwrap();
+    std::os::unix::fs::symlink(&source, stored).unwrap();
+    fs::remove_file(&fixture.record).unwrap();
+    let mut linked = request(Uuid::new_v4(), "Replaced image");
+    linked.conversation_id = Some(chat.id);
+    linked.image_ids = vec![attachment.id];
+    assert!(runtime
+        .generate(linked, |_| Ok(()))
+        .await
+        .is_err_and(|error| error.contains("invalid attachment")));
+    assert!(!fixture.record.exists());
     runtime.stop().unwrap();
 }
 

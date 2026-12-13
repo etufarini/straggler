@@ -98,11 +98,7 @@ impl Projects {
                 file.text.as_bytes(),
             )?;
         }
-        let mut chats: Vec<_> = history
-            .list_unlocked()?
-            .into_iter()
-            .filter(|chat| chat.project_id == Some(id))
-            .collect();
+        let mut chats = project_members(history, id)?;
         let ids: HashMap<_, _> = chats.iter().map(|chat| (chat.id, Uuid::new_v4())).collect();
         let staged = History::new(stage.path().to_owned())?;
         let mut creation = Creation {
@@ -111,7 +107,7 @@ impl Projects {
         };
         for chat in &mut chats {
             let original = chat.id;
-            chat.id = ids[&original];
+            chat.assign_copy_id(ids[&original]);
             chat.project_id = Some(project.id);
             chat.branched_from = chat.branched_from.take().and_then(|mut origin| {
                 origin.conversation_id = *ids.get(&origin.conversation_id)?;
@@ -121,11 +117,6 @@ impl Projects {
                 for passage in message.project_sources.iter_mut().flatten() {
                     if passage.project_id == Some(id) {
                         passage.project_id = Some(project.id);
-                    }
-                }
-                for passage in message.attachment_sources.iter_mut().flatten() {
-                    if passage.conversation_id == Some(original) {
-                        passage.conversation_id = Some(chat.id);
                     }
                 }
             }

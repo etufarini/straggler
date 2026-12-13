@@ -59,18 +59,10 @@ fn revisions(items: &[Revision]) -> Result<HashMap<Uuid, u64>> {
 impl Runtime {
     pub fn apply_batch(&self, request: BatchRequest) -> Result<ProjectMutation> {
         let active = self.active.lock().map_err(|e| e.to_string())?;
-        let mut result = self
+        let result = self
             .projects
             .batch(&self.history, request, active.conversation_id)?;
-        for id in result.deleted_conversation_ids.iter().flatten() {
-            if let Err(error) = self.forget_file_tools(*id) {
-                result.warning = Some(format!(
-                    "{} Deletion succeeded but linked folder cleanup failed: {error}",
-                    result.warning.as_deref().unwrap_or_default()
-                ));
-            }
-        }
-        Ok(result)
+        Ok(self.revoke_deleted_chat_grants(result))
     }
 }
 

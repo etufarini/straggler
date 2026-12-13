@@ -15,51 +15,40 @@ import {
 import ActionMenu, { controlSlug } from '../components/ActionMenu';
 import type { ActionMenuItem } from '../components/ActionMenu';
 import { summarizeMessagesLabel } from '../domain/compaction';
-import type { ConversationExportKind } from '../domain/conversationExport';
+import type { WorkspaceController } from './useWorkspace';
 import type { Conversation } from '../domain/types';
 
 export default function ConversationMenu({
+  controller,
   conversation,
   disabled = false,
   readOnly = false,
   actionBusyReason,
-  metadataBusyReason,
   controlId,
   onSelect,
-  onStar,
   onRename,
-  onDelete,
-  onTags,
-  onDuplicate,
-  onExport,
-  onMove,
   onRemove,
-  onCompact,
-  compactReason,
 }: {
+  controller: WorkspaceController;
   conversation: Conversation;
   disabled?: boolean;
   readOnly?: boolean;
   actionBusyReason?: string;
-  metadataBusyReason?: string;
   controlId?: string;
   onSelect: () => void;
-  onStar: () => void;
   onRename: () => void;
-  onDelete: () => void;
-  onTags: () => void;
-  onDuplicate: () => void;
-  onExport: (kind: ConversationExportKind) => void;
-  onMove: () => void;
   onRemove: () => void;
-  onCompact: () => void;
-  compactReason?: string;
 }) {
   const hasReasoning = conversation.messages.some(
     (message) => message.role === 'assistant' && !!message.reasoning,
   );
   const mutationReason = readOnly ? 'Restore the project to change this chat.' : actionBusyReason;
-  const metadataReason = mutationReason || metadataBusyReason;
+  const metadataReason =
+    mutationReason ||
+    (controller.generating || controller.editingBusy
+      ? 'Available when the response ends.'
+      : undefined);
+  const compactReason = controller.compactReason(conversation);
   const items: ActionMenuItem[] = [
     {
       label: conversation.starred ? 'Unstar' : 'Star',
@@ -67,7 +56,10 @@ export default function ConversationMenu({
       icon: <Star size={15} />,
       disabled: !!metadataReason,
       disabledReason: metadataReason,
-      onSelect: onStar,
+      onSelect: () =>
+        void controller
+          .updateChatMetadata(conversation, { starred: !conversation.starred })
+          .catch(() => {}),
     },
     {
       label: 'Rename',
@@ -88,7 +80,7 @@ export default function ConversationMenu({
           label: 'JSON…',
           controlId: 'button-export-chat',
           icon: <FileJson size={15} />,
-          onSelect: () => onExport('json'),
+          onSelect: () => void controller.exportChat(conversation, 'json'),
         },
         {
           label: 'JSON with reasoning…',
@@ -96,13 +88,13 @@ export default function ConversationMenu({
           icon: <FileJson size={15} />,
           disabled: !hasReasoning,
           disabledReason: !hasReasoning ? 'This chat contains no reasoning.' : undefined,
-          onSelect: () => onExport('json-with-reasoning'),
+          onSelect: () => void controller.exportChat(conversation, 'json-with-reasoning'),
         },
         {
           label: 'Markdown transcript…',
           controlId: 'button-export-markdown',
           icon: <FileText size={15} />,
-          onSelect: () => onExport('markdown'),
+          onSelect: () => void controller.exportChat(conversation, 'markdown'),
         },
       ],
     },
@@ -112,7 +104,8 @@ export default function ConversationMenu({
       controlId: 'button-tags-chat',
       disabled: !!metadataReason,
       disabledReason: metadataReason,
-      onSelect: onTags,
+      onSelect: () =>
+        controller.setProjectDialog({ kind: 'tags', conversationId: conversation.id }),
     },
     {
       label: 'Duplicate',
@@ -120,7 +113,7 @@ export default function ConversationMenu({
       controlId: 'button-duplicate-chat',
       disabled: !!mutationReason,
       disabledReason: mutationReason,
-      onSelect: onDuplicate,
+      onSelect: () => void controller.duplicateChat(conversation),
     },
     {
       label: conversation.projectId ? 'Move to another project…' : 'Move to project…',
@@ -129,7 +122,8 @@ export default function ConversationMenu({
       separatorBefore: true,
       disabled: !!mutationReason,
       disabledReason: mutationReason,
-      onSelect: onMove,
+      onSelect: () =>
+        controller.setProjectDialog({ kind: 'move', conversationId: conversation.id }),
     },
   ];
   if (conversation.projectId) {
@@ -150,7 +144,7 @@ export default function ConversationMenu({
       separatorBefore: true,
       disabled: !!(mutationReason || compactReason),
       disabledReason: compactReason || mutationReason,
-      onSelect: onCompact,
+      onSelect: () => void controller.compact(conversation),
     },
     {
       label: 'Delete',
@@ -161,7 +155,7 @@ export default function ConversationMenu({
       destructive: true,
       disabled: !!mutationReason,
       disabledReason: mutationReason,
-      onSelect: onDelete,
+      onSelect: () => controller.requestDeleteChat(conversation),
     },
   );
   return (

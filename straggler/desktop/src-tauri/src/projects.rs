@@ -574,11 +574,7 @@ impl Projects {
         let project = self.read(project_id)?;
         ensure_active(&project)?;
         ensure_project_idle(history, project_id, generating)?;
-        let members: Vec<Conversation> = history
-            .list_unlocked()?
-            .into_iter()
-            .filter(|chat| chat.project_id == Some(project_id))
-            .collect();
+        let members = project_members(history, project_id)?;
         let mut plan = batch::Plan::default();
         plan.delete_projects(vec![project_id], members, delete_chats);
         let result = plan.commit(self, history, cleanup)?;
@@ -751,6 +747,12 @@ fn ensure_chat_idle(id: Uuid, generating: Option<Uuid>) -> Result<()> {
         return Err(GENERATION_BUSY.into());
     }
     Ok(())
+}
+
+fn project_members(history: &History, id: Uuid) -> Result<Vec<Conversation>> {
+    let mut chats = history.list_unlocked()?;
+    chats.retain(|chat| chat.project_id == Some(id));
+    Ok(chats)
 }
 
 fn ensure_project_idle(history: &History, id: Uuid, generating: Option<Uuid>) -> Result<()> {
@@ -972,12 +974,25 @@ impl Runtime {
 
     pub fn delete_project(&self, project_id: Uuid, delete_chats: bool) -> Result<ProjectMutation> {
         let active = self.active.lock().map_err(|error| error.to_string())?;
-        self.projects.delete(
+        let result = self.projects.delete(
             &self.history,
             project_id,
             delete_chats,
             active.conversation_id,
-        )
+        )?;
+        Ok(self.revoke_deleted_chat_grants(result))
+    }
+
+    fn revoke_deleted_chat_grants(&self, mut result: ProjectMutation) -> ProjectMutation {
+        for id in result.deleted_conversation_ids.iter().flatten() {
+            if let Err(error) = self.forget_file_tools(*id) {
+                result.warning = Some(format!(
+                    "{} Deletion succeeded but linked folder cleanup failed: {error}",
+                    result.warning.as_deref().unwrap_or_default()
+                ));
+            }
+        }
+        result
     }
 
     pub fn undo_project(&self, token: Uuid) -> Result<ProjectMutation> {

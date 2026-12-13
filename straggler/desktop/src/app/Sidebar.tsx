@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { version } from '../../package.json';
 import ChatHistoryRow from './ChatHistoryRow';
 import { searchChatMessages } from '../services/desktop';
+import { countLabel } from '../domain/text';
 import { tagMatch, titleMatch } from '../domain/chatSearch';
 import {
   PanelLeftClose,
@@ -116,7 +117,7 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
         (titleMatch(value.title, query) || currentResult?.ids?.has(value.id))),
   );
   const groups =
-    searching && query.trim()
+    searching && needle
       ? [
           { key: 'chats', label: 'Chats', chats: filtered.filter((value) => !value.projectId) },
           {
@@ -303,9 +304,7 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
           </div>
           {(!selection.active || searchingMessages) && (
             <p role="status">
-              {searchingMessages
-                ? 'Searching chat text…'
-                : filtered.length + (filtered.length === 1 ? ' chat' : ' chats')}
+              {searchingMessages ? 'Searching chat text…' : countLabel(filtered.length, 'chat')}
             </p>
           )}
         </div>

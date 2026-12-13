@@ -49,15 +49,7 @@ function ProjectDialogContent({
   const close = () => {
     if (!busy) setProjectDialog(null);
   };
-  const members = controller.conversations.filter(
-    (value) => project && value.projectId === project.id,
-  );
-  if (
-    project &&
-    controller.chat.projectId === project.id &&
-    !members.some((value) => value.id === controller.chat.id)
-  )
-    members.push(controller.chat);
+  const members = project ? controller.projectMembers(new Set([project.id])) : [];
   async function perform(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);

@@ -24,12 +24,6 @@ type Review = { kind: 'delete' | 'move' | 'archive'; items: Item[]; members: Con
 function revision({ id, updatedAt }: Revision) {
   return { id, updatedAt };
 }
-function count(items: Item[], projects: boolean) {
-  return projects
-    ? `${items.length} project${items.length === 1 ? '' : 's'}`
-    : countLabel(items.length, 'chat');
-}
-
 export default function SelectionActions({ controller, selection }: Props) {
   const { selected, projects, sidebar } = selection;
   const [review, setReview] = useState<Review | null>(null);
@@ -53,19 +47,11 @@ export default function SelectionActions({ controller, selection }: Props) {
     controller.importBusy ||
     editingBusy ||
     !!controller.storageError;
-  const label = count(selected, projects);
+  const label = countLabel(selected.length, projects ? 'project' : 'chat');
   function confirm(kind: Review['kind']) {
-    const ids = new Set(selected.map((value) => value.id));
     const members = projects
-      ? controller.conversations.filter((value) => value.projectId && ids.has(value.projectId))
+      ? controller.projectMembers(new Set(selected.map((value) => value.id)))
       : [];
-    if (
-      projects &&
-      chat.projectId &&
-      ids.has(chat.projectId) &&
-      !members.some((member) => member.id === chat.id)
-    )
-      members.push(chat);
     setFailure('');
     if (kind === 'delete') selection.deleteButton.current?.focus();
     setReview({ kind, items: selected, members });
@@ -75,8 +61,7 @@ export default function SelectionActions({ controller, selection }: Props) {
     setWorking(true);
     setFailure('');
     try {
-      // A rejected first send can leave the open project chat only in memory.
-      // Create it before native membership validation, without replacing a saved chat.
+      // Create an unsaved chat before native membership validation, without replacing a saved chat.
       if (
         action.kind === 'deleteProjects' &&
         action.members.some((member) => member.id === chat.id) &&
@@ -254,7 +239,7 @@ function ReviewDialog({
   }, []);
   const { items, members, kind } = review;
   const projects = 'name' in items[0];
-  const label = count(items, projects);
+  const label = countLabel(items.length, projects ? 'project' : 'chat');
   const deleting = kind === 'delete';
   const moving = kind === 'move';
   const verb = deleting ? 'Delete' : moving ? 'Move' : 'Archive';
