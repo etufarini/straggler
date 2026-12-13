@@ -122,7 +122,11 @@ export default function ProjectsPage({
           <h1 id="projects-title" tabIndex={-1}>
             Projects
           </h1>
-          <p>Group chats that share instructions and files.</p>
+          <p>
+            {projects.projects.length
+              ? 'Star a project to pin it in the sidebar.'
+              : 'Group chats that share instructions and files.'}
+          </p>
         </div>
         {!!projects.projects.length && (
           <button

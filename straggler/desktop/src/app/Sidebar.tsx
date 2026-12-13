@@ -7,6 +7,9 @@ import { searchChatMessages } from '../services/desktop';
 import { countLabel } from '../domain/text';
 import { tagMatch, titleMatch } from '../domain/chatSearch';
 import {
+  ChevronDown,
+  ChevronRight,
+  ListChecks,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -17,7 +20,8 @@ import {
   Folder,
   Folders,
 } from 'lucide-react';
-import { controlSlug } from '../components/ActionMenu';
+import { modifierLabel } from '../features/chat/composer/commands';
+import ActionMenu, { controlSlug } from '../components/ActionMenu';
 import { newConversation } from '../domain/types';
 import { projectUpdatedAt } from '../domain/projects';
 import type { Conversation } from '../domain/types';
@@ -54,6 +58,9 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
     (!controller.temporary &&
       (chatOptionsDisabled || (!!storageError && chat.messages.length > 0)));
 
+  const compact = preferences.sidebarCollapsed;
+  const [projectsOpen, setProjectsOpen] = useState(true);
+  const [chatsOpen, setChatsOpen] = useState(true);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [bodyResult, setBodyResult] = useState<{
@@ -68,8 +75,15 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
   }, [controller.renamingChatId]);
   function openSearch() {
     changePreferences({ sidebarCollapsed: false });
+    setChatsOpen(true);
     setSearching(true);
     requestAnimationFrame(() => searchInput.current?.focus());
+  }
+  function closeSearch() {
+    selection.reset();
+    setQuery('');
+    setSearching(false);
+    requestAnimationFrame(() => searchButton.current?.focus());
   }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -119,16 +133,15 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
   const groups =
     searching && needle
       ? [
-          { key: 'chats', label: 'Chats', chats: filtered.filter((value) => !value.projectId) },
+          { key: 'chats', chats: filtered.filter((value) => !value.projectId) },
           {
             key: 'projects',
-            label: 'In projects',
             chats: filtered.filter((value) => value.projectId),
           },
         ]
       : [
-          { key: 'starred', label: 'Starred', chats: filtered.filter((value) => value.starred) },
-          { key: 'chats', label: 'Chats', chats: filtered.filter((value) => !value.starred) },
+          { key: 'starred', chats: filtered.filter((value) => value.starred) },
+          { key: 'chats', chats: filtered.filter((value) => !value.starred) },
         ];
   const selection = useMultiSelection(
     controller,
@@ -137,30 +150,24 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
     searchingMessages,
   );
   return (
-    <aside id="sidebar" className={`sidebar ${preferences.sidebarCollapsed ? 'is-compact' : ''}`}>
+    <aside id="sidebar" className={`sidebar ${compact ? 'is-compact' : ''}`}>
       <div className="brand">
         <img className="brand-symbol" src={brandMark} width={32} height={32} alt="" />
         <span className="brand-name">Straggler</span>
         <button
           className="sidebar-toggle"
-          aria-expanded={!preferences.sidebarCollapsed}
+          aria-expanded={!compact}
           aria-controls="sidebar"
-          aria-label={preferences.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={preferences.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          data-control-id={
-            preferences.sidebarCollapsed ? 'button-expand-sidebar' : 'button-collapse-sidebar'
-          }
+          aria-label={compact ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={compact ? 'Expand sidebar' : 'Collapse sidebar'}
+          data-control-id={compact ? 'button-expand-sidebar' : 'button-collapse-sidebar'}
           disabled={!preferencesReady}
           onClick={() => {
             selection.exit();
-            changePreferences({ sidebarCollapsed: !preferences.sidebarCollapsed });
+            changePreferences({ sidebarCollapsed: !compact });
           }}
         >
-          {preferences.sidebarCollapsed ? (
-            <PanelLeftOpen size={18} />
-          ) : (
-            <PanelLeftClose size={18} />
-          )}
+          {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
       </div>
       <button
@@ -173,97 +180,18 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
       >
         <Plus size={17} /> <span className="sidebar-label">New chat</span>
       </button>
-      <div className="sidebar-projects">
-        <div className="section-label has-action">
-          <span>Projects</span>
-          <button
-            type="button"
-            className="section-action"
-            aria-label="New project"
-            title="New project"
-            data-control-id="button-new-project"
-            disabled={!controller.native || !projects.ready || projects.busy}
-            onClick={(event) =>
-              controller.setProjectDialog({ kind: 'create' }, event.currentTarget)
-            }
-          >
-            <Plus size={13} />
-            <span>New</span>
-          </button>
-        </div>
-        <div className="sidebar-project-list">
-          {starred.map((project) => {
-            const selected = view === 'project' && projectId === project.id && panel !== 'settings';
-            return (
-              <div key={project.id} className={`sidebar-project-row ${selected ? 'selected' : ''}`}>
-                <button
-                  type="button"
-                  data-chat-destination={project.id}
-                  title={project.name}
-                  aria-current={selected ? 'page' : undefined}
-                  data-control-id={`button-project-${controlSlug(project.name)}`}
-                  onClick={() => controller.openProject(project.id)}
-                >
-                  <Folder size={15} />
-                  <span>{project.name}</span>
-                </button>
-              </div>
-            );
-          })}
-          {projects.ready && projects.projects.length === 0 && (
-            <p className="project-sidebar-hint">Group chats that share instructions and files.</p>
-          )}
-          {projects.ready && projects.projects.length > 0 && starred.length === 0 && (
-            <p className="project-sidebar-hint">Star a project to pin it here.</p>
-          )}
-          <div
-            className={`sidebar-project-row is-all-projects ${view === 'projects' && panel !== 'settings' ? 'selected' : ''}`}
-          >
-            <button
-              type="button"
-              aria-current={view === 'projects' && panel !== 'settings' ? 'page' : undefined}
-              data-control-id="button-all-projects"
-              aria-label="All projects"
-              onClick={controller.openProjects}
-            >
-              <Folders size={15} />
-              <span className="sidebar-label">All projects</span>
-            </button>
-          </div>
-        </div>
-      </div>
-      <div className="section-label has-action">
-        <span>
-          {!query.trim() && conversations.some((value) => value.starred) ? 'Starred' : 'Chats'}
-        </span>
-        <button
-          ref={searchButton}
-          className="section-action"
-          aria-label="Search chats"
-          title="Search chats (Ctrl/⌘ + K)"
-          onClick={openSearch}
-        >
-          <Search size={13} />
-        </button>
-        {!preferences.sidebarCollapsed && selection.button}
-        {!selection.active && (
-          <button
-            type="button"
-            className="section-action"
-            aria-label="Import JSON"
-            title="Import a chat from a JSON export"
-            data-control-id="button-import-conversation"
-            disabled={!controller.native || controller.importBusy || editingBusy}
-            onClick={() => {
-              setPanel(null);
-              void controller.importChat();
-            }}
-          >
-            <Import size={13} />
-            <span>Import JSON</span>
-          </button>
-        )}
-      </div>
+      <button
+        ref={searchButton}
+        className="nav-item sidebar-search"
+        aria-label="Search chats"
+        title={`Search chats (${modifierLabel()} + K)`}
+        onClick={openSearch}
+        hidden={searching && !compact}
+      >
+        <Search size={16} />
+        <span className="sidebar-label">Search chats</span>
+        <kbd className="sidebar-label">{modifierLabel()} K</kbd>
+      </button>
       {searching && (
         <div className="chat-search">
           <div className="chat-search-field">
@@ -280,15 +208,12 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
                   event.preventDefault();
-                  selection.reset();
-                  setQuery('');
-                  setSearching(false);
-                  searchButton.current?.focus();
+                  closeSearch();
                 }
               }}
             />
 
-            {query && (
+            {query ? (
               <button
                 aria-label="Clear search"
                 title="Clear search"
@@ -300,6 +225,10 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
               >
                 <X size={14} />
               </button>
+            ) : (
+              <button aria-label="Close search" title="Close search" onClick={closeSearch}>
+                <X size={14} />
+              </button>
             )}
           </div>
           {(!selection.active || searchingMessages) && (
@@ -309,46 +238,164 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
           )}
         </div>
       )}
-      {selection.header}
-      <div className="conversation-list" onKeyDown={selection.keyDown}>
-        {conversations.length === 0 && (
-          <p className="history-empty">
-            Your chats are saved
-            <br />
-            on this device.
-          </p>
-        )}
-        {currentResult?.ids === null && (
-          <p className="history-empty" role="alert">
-            Couldn’t search chat text. Title matches are shown.
-          </p>
-        )}
-        {needle && !searchingMessages && currentResult?.ids !== null && filtered.length === 0 && (
-          <p className="history-empty">No chats match ‘{query}’</p>
-        )}
-        {groups.map(
-          (group) =>
-            group.chats.length > 0 && (
-              <div key={group.key}>
-                {(group.key === 'projects' ||
-                  (group.key === 'chats' && groups[0].chats.length > 0)) && (
-                  <div className="section-label">{group.label}</div>
-                )}
-                {group.chats.map((value) => (
-                  <ChatHistoryRow
-                    key={value.id}
-                    controller={controller}
-                    selection={selection}
-                    value={value}
-                    query={query}
-                    messageMatch={!!currentResult?.ids?.has(value.id)}
-                    navigationDisabled={conversationNavigationDisabled}
-                  />
-                ))}
-              </div>
-            ),
+      <div className="sidebar-projects">
+        <div className="sidebar-heading">
+          <button
+            className="sidebar-disclosure"
+            aria-expanded={projectsOpen}
+            onClick={() => setProjectsOpen(!projectsOpen)}
+          >
+            {projectsOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Projects
+          </button>
+          <button
+            type="button"
+            className="section-action"
+            aria-label="New project"
+            title="New project"
+            data-control-id="button-new-project"
+            disabled={!controller.native || !projects.ready || projects.busy}
+            onClick={(event) =>
+              controller.setProjectDialog({ kind: 'create' }, event.currentTarget)
+            }
+          >
+            <Plus size={16} />
+          </button>
+        </div>
+        {(projectsOpen || compact) && (
+          <div className="sidebar-project-list">
+            <div
+              className={`sidebar-project-row is-all-projects ${view === 'projects' && panel !== 'settings' ? 'selected' : ''}`}
+            >
+              <button
+                type="button"
+                aria-current={view === 'projects' && panel !== 'settings' ? 'page' : undefined}
+                data-control-id="button-all-projects"
+                title="All projects"
+                aria-label="All projects"
+                onClick={controller.openProjects}
+              >
+                <Folders size={15} />
+                <span className="sidebar-label">All projects</span>
+              </button>
+            </div>
+            {!compact &&
+              starred.map((project) => {
+                const selected =
+                  view === 'project' && projectId === project.id && panel !== 'settings';
+                return (
+                  <div
+                    key={project.id}
+                    className={`sidebar-project-row ${selected ? 'selected' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      data-chat-destination={project.id}
+                      title={project.name}
+                      aria-current={selected ? 'page' : undefined}
+                      data-control-id={`button-project-${controlSlug(project.name)}`}
+                      onClick={() => controller.openProject(project.id)}
+                    >
+                      <Folder size={15} />
+                      <span>{project.name}</span>
+                    </button>
+                  </div>
+                );
+              })}
+          </div>
         )}
       </div>
+      <div
+        className="sidebar-heading"
+        onKeyDown={chatsOpen && !compact ? selection.keyDown : undefined}
+      >
+        <button
+          className="sidebar-disclosure"
+          aria-expanded={chatsOpen}
+          disabled={selection.active || (chatsOpen && !!controller.renamingChatId)}
+          onClick={() => {
+            if (chatsOpen && searching) {
+              setSearching(false);
+              setQuery('');
+            }
+            setChatsOpen(!chatsOpen);
+          }}
+        >
+          {chatsOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Chats
+        </button>
+        {!selection.active && (
+          <ActionMenu
+            label="Chat actions"
+            title="Chat actions"
+            className="section-action"
+            triggerRef={selection.trigger}
+            controlId="button-chat-actions"
+            items={[
+              {
+                label: 'Select chats',
+                controlId: 'button-select-chats',
+                icon: <ListChecks size={16} />,
+                disabled: !selection.canStart,
+                onSelect: () => {
+                  if (compact) changePreferences({ sidebarCollapsed: false });
+                  setChatsOpen(true);
+                  selection.start();
+                },
+              },
+              {
+                label: 'Import JSON',
+                title: 'Import a chat from a JSON export',
+                controlId: 'button-import-conversation',
+                icon: <Import size={16} />,
+                disabled: !controller.native || controller.importBusy || editingBusy,
+                onSelect: () => {
+                  setPanel(null);
+                  void controller.importChat();
+                },
+              },
+            ]}
+          />
+        )}
+      </div>
+      {selection.header}
+      {chatsOpen && (
+        <div className="conversation-list" onKeyDown={selection.keyDown}>
+          {conversations.length === 0 && (
+            <p className="history-empty">
+              Your chats are saved
+              <br />
+              on this device.
+            </p>
+          )}
+          {currentResult?.ids === null && (
+            <p className="history-empty" role="alert">
+              Couldn’t search chat text. Title matches are shown.
+            </p>
+          )}
+          {needle && !searchingMessages && currentResult?.ids !== null && filtered.length === 0 && (
+            <p className="history-empty">No chats match ‘{query}’</p>
+          )}
+          {groups.map(
+            (group) =>
+              group.chats.length > 0 && (
+                <div key={group.key}>
+                  {group.key === 'projects' && <div className="section-label">In projects</div>}
+                  {group.key === 'chats' && !needle && groups[0].chats.length > 0 && <hr />}
+                  {group.chats.map((value) => (
+                    <ChatHistoryRow
+                      key={value.id}
+                      controller={controller}
+                      selection={selection}
+                      value={value}
+                      query={query}
+                      messageMatch={!!currentResult?.ids?.has(value.id)}
+                      navigationDisabled={conversationNavigationDisabled}
+                    />
+                  ))}
+                </div>
+              ),
+          )}
+        </div>
+      )}
       {selection.active && <SelectionActions controller={controller} selection={selection} />}
       <div className="sidebar-bottom">
         <button

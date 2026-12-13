@@ -81,7 +81,8 @@ for (const width of [960, 1440]) {
     expect(clippedLabels).toEqual([]);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Import JSON', exact: true })).toBeInViewport();
+    await page.getByRole('button', { name: 'Chat actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Import JSON', exact: true })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

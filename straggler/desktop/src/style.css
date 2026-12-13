@@ -548,10 +548,6 @@ input:disabled {
   padding: 10px;
 }
 @media (max-width: 960px) {
-  .section-label {
-    font-size: var(--ui-fs-badge);
-    letter-spacing: 0.06em;
-  }
   .settings-page {
     padding: var(--ui-space-4) var(--ui-gutter) var(--ui-space-8);
   }
@@ -666,8 +662,8 @@ code {
   justify-content: flex-start;
   border: 1px solid #36425d;
   color: #eef2ff;
-  padding: 10px 12px;
-  margin: 0 0 18px;
+  padding: 9px 12px;
+  margin: 0 0 4px;
   border-color: var(--ui-control-border);
 }
 .new-chat:hover:not(:disabled) {
@@ -687,12 +683,15 @@ code {
   color: #e3e9f8;
 }
 .section-label {
-  font-size: var(--ui-fs-meta);
-  letter-spacing: 0.08em;
+  margin: 14px 12px 6px;
   color: var(--ui-subtle);
-  margin: 33px 13px 12px;
+  font-size: var(--ui-fs-label);
   font-weight: var(--ui-fw-strong);
-  text-transform: uppercase;
+}
+.conversation-list hr {
+  border: 0;
+  border-top: 1px solid var(--ui-section-line);
+  margin: 8px 12px;
 }
 .conversation-list {
   flex: 1;
@@ -719,7 +718,6 @@ code {
   padding: 10px 8px 10px 12px;
   font-size: var(--ui-fs-label);
   color: var(--ui-text-2);
-  padding-left: 12px;
 }
 :is(.conversation-row, .sidebar-project-row) > button:first-child span {
   overflow: hidden;
@@ -727,6 +725,24 @@ code {
   white-space: nowrap;
 }
 
+.sidebar :is(.conversation-list, .sidebar-project-list) button:focus-visible {
+  outline-offset: -2px;
+}
+.sidebar .conversation-row > button:first-child {
+  font-size: var(--ui-fs-body);
+  padding-block: 6px;
+  min-height: 36px;
+}
+.sidebar .conversation-row .chat-menu-button {
+  position: absolute;
+  right: 0;
+  width: 32px;
+}
+.sidebar
+  .conversation-row:is(:hover, :focus-within, :has([aria-expanded='true']))
+  > button:first-child {
+  padding-right: 34px;
+}
 .sidebar-bottom {
   border-top: 1px solid #ffffff08;
   padding-top: 12px;
@@ -1666,7 +1682,7 @@ input[type='checkbox'] {
   margin-left: 0;
 }
 .sidebar.is-compact .brand-name,
-.sidebar.is-compact .section-label,
+.sidebar.is-compact .sidebar-disclosure,
 .sidebar.is-compact .conversation-list,
 .sidebar.is-compact .version,
 .sidebar.is-compact .sidebar-label {
@@ -2440,7 +2456,6 @@ input:focus-visible {
 }
 :is(.conversation-row, .sidebar-project-row):hover .chat-menu-button,
 :is(.conversation-row, .sidebar-project-row):focus-within .chat-menu-button,
-:is(.conversation-row, .sidebar-project-row).selected .chat-menu-button,
 .chat-menu-button[aria-expanded='true'] {
   opacity: 1;
 }
@@ -2504,31 +2519,40 @@ input:focus-visible {
   font-size: var(--ui-fs-badge);
 }
 
-.section-label.has-action {
+.sidebar-search[hidden] {
+  display: none;
+}
+.sidebar-search kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: var(--ui-fs-meta);
+  color: var(--ui-subtle);
+}
+.sidebar-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  margin-bottom: 4px;
+}
+.sidebar-disclosure {
+  flex: 1;
+  justify-content: flex-start;
+  padding: 6px;
+  font-size: var(--ui-fs-label);
+  font-weight: var(--ui-fw-strong);
+  color: var(--ui-text-2);
 }
 .section-action {
-  gap: 5px;
-  margin: -6px -6px -6px 0;
-  padding: 5px 6px;
-  font-size: var(--ui-fs-badge);
-  letter-spacing: 0.4px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   color: var(--ui-accent-text);
-  font-weight: var(--ui-fw-medium);
 }
-.section-action:hover:not(:disabled) {
-  color: var(--ui-text);
-}
-.sidebar.is-compact .section-label.has-action {
-  display: flex;
+.sidebar.is-compact .sidebar-heading {
   justify-content: center;
 }
-.sidebar.is-compact .section-label.has-action > span,
-.sidebar.is-compact .section-action span {
-  display: none;
+.sidebar.is-compact .is-all-projects > button:first-child {
+  padding-inline: 0;
+  justify-content: center;
 }
 
 /* Rail: attachments only. */
@@ -2721,21 +2745,42 @@ input:focus-visible {
 }
 /* Projects share the desktop shell, composer, file rows and dialog patterns. */
 /* Sidebar: Projects block sits between New chat and Conversations. */
-.sidebar-projects .section-label {
-  margin-top: 0;
-}
-.sidebar-project-list {
+.sidebar-projects {
+  border-top: 1px solid var(--ui-section-line);
+  padding-top: 10px;
+  margin-block: 10px 16px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.project-sidebar-hint {
-  margin: 0 13px 6px;
-  color: var(--ui-subtle);
-  font-size: var(--ui-fs-meta);
-  line-height: 1.6;
+.sidebar-project-list {
+  overflow-y: auto;
+  max-height: 24vh;
 }
-.sidebar-projects + .section-label {
-  margin-top: 22px;
+@media (max-height: 640px) {
+  .sidebar {
+    padding-block: 14px 10px;
+  }
+  .brand {
+    margin-bottom: 12px;
+  }
+  .sidebar-projects {
+    padding-top: 6px;
+    margin-block: 6px 8px;
+  }
+  .sidebar-project-list {
+    max-height: 92px;
+  }
+  .sidebar-bottom {
+    margin-top: 6px;
+    padding-top: 4px;
+  }
+  .version {
+    margin-top: 4px;
+  }
+}
+.sidebar:not(:has(.conversation-list)) .sidebar-bottom {
+  margin-top: auto;
 }
 .selection-row .project-row-text,
 :is(.conversation-row, .sidebar-project-row) > button:first-child .project-row-text {
@@ -2750,11 +2795,6 @@ input:focus-visible {
   line-height: 1.4;
   color: var(--ui-subtle);
 }
-.sidebar.is-compact .sidebar-projects .sidebar-project-row:not(.is-all-projects),
-.sidebar.is-compact .project-sidebar-hint {
-  display: none;
-}
-
 /* Pages */
 .project-page {
   flex: 1;
@@ -5624,13 +5664,6 @@ body {
   position: relative;
   z-index: 1;
 }
-.sidebar:not(.is-compact) > .section-label.has-action {
-  gap: 2px;
-  margin-inline: 8px;
-}
-.sidebar > .section-label .section-action {
-  white-space: nowrap;
-}
 .selection-bar {
   position: sticky;
   top: 0;
@@ -5644,21 +5677,7 @@ body {
   width: 100%;
   overflow-wrap: anywhere;
 }
-.sidebar:not(.is-compact) > .section-label {
-  flex-wrap: wrap;
-  row-gap: 12px;
-}
 @media (max-width: 960px) {
-  .sidebar:not(.is-compact) > .section-label.has-action {
-    margin-inline: 0;
-  }
-  .sidebar:not(.is-compact) > .section-label .section-action {
-    padding-inline: 4px;
-    margin-right: -3px;
-  }
-  .sidebar:not(.is-compact) [data-control-id='button-import-conversation'] svg {
-    display: none;
-  }
   .sidebar .selection-header {
     padding-right: 0;
     gap: 2px;

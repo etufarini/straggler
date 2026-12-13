@@ -206,8 +206,14 @@ with the response; open **Technical details** for the original diagnostic.
 
 ### Find or organize a conversation
 
-Select **Search chats** in the sidebar or press Ctrl/⌘+K to search by chat title
-or message text. Search also includes extracted attachment text. Open a chat's
+Use the **Projects** and **Chats** headings to collapse or expand each list.
+Both lists start expanded when you launch the app. Starred chats appear first,
+above a divider when other chats are present.
+
+Select **Search chats** under **New chat** or press Ctrl/⌘+K to search by chat title
+or message text. Search also includes extracted attachment text. Searching opens
+the chat list. Press Esc in the search field to return to the full history.
+Hover over a chat or focus it with the keyboard to reveal its options. Open its
 menu to **Rename**, **Star**, or **Unstar** it.
 
 Use **Branch in new chat** beside a reply to continue from that exchange in a
@@ -223,7 +229,8 @@ and [compaction](#compact-a-long-chat) for what carries over.
 
 ### Select several chats
 
-Choose **Select chats** beside sidebar search, **Select** from a chat menu,
+Open **Chat actions** (the three dots beside **Chats**) and choose **Select chats**.
+You can also choose **Select** from a chat menu
 or **Select** above a project's chat list. Click rows to toggle them without
 opening them. You can also Ctrl-click (⌘-click on macOS) to start with one
 item. Shift-click extends the selection through the displayed order.
@@ -290,7 +297,7 @@ without reasoning, attachments or project membership. A search limits the select
 **Import JSON** accepts a bundle or several files at once (64 MiB total).
 Review the count before adding multiple chats. Invalid input cancels the group.
 
-To import a chat, select **Import JSON** beside the sidebar's conversation list
+To import a chat, open **Chat actions** in the sidebar, select **Import JSON**,
 and choose the exported `.json` file. Each import creates a new conversation
 outside projects and preserves existing history. The effective prompt from the
 export becomes the imported chat's custom prompt. If you move it back into the

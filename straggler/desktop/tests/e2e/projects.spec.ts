@@ -226,10 +226,10 @@ test('CHAT-01 and PROJ-02 create the first project with field validation and foc
   browserName,
 }) => {
   await seed(page, { projects: [], history: [] });
+  await control(page, 'button-all-projects').click();
   await expect(
     page.getByText('Group chats that share instructions and files.', { exact: true }),
   ).toBeVisible();
-  await control(page, 'button-all-projects').click();
   await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
   const create = control(page, 'button-create-first-project');
   await create.click();
@@ -1076,10 +1076,13 @@ for (const source of ['All projects', 'Project detail'] as const) {
       name: source === 'All projects' ? 'Projects' : 'Thesis research',
       exact: true,
     });
-    const importAction = page.getByRole('button', { name: 'Import JSON', exact: true });
+    const actions = page.getByRole('button', { name: 'Chat actions' });
+    await actions.click();
+    const importAction = page.getByRole('menuitem', { name: 'Import JSON', exact: true });
     const initialHistory = await readHistory(page);
     await page.evaluate(() => localStorage.setItem('straggler-fixture-import-path', 'cancel'));
     await importAction.click();
+    await actions.click();
     await expect(importAction).toBeEnabled();
     await expect(heading).toBeVisible();
     expect(await readHistory(page)).toEqual(initialHistory);
@@ -1333,7 +1336,8 @@ test('multi-select chats by range, filter, move, undo and confirm deletion', asy
   expect(
     (await readHistory(page)).filter((value) => value.projectId === ids.research),
   ).toHaveLength(2);
-  await sidebar.getByRole('button', { name: 'Select chats' }).click();
+  await sidebar.getByRole('button', { name: 'Chat actions' }).click();
+  await page.getByRole('menuitem', { name: 'Select chats' }).click();
   await filtered.check();
   await filtered.press('Delete');
   const deletion = page.getByRole('dialog', { name: 'Delete 2 chats?' });
@@ -1411,7 +1415,8 @@ test('multi-select in project detail stars chats and keeps selection on failure'
 test('drag selected chats to a project card, confirm and undo', async ({ page }) => {
   await seed(page);
   await control(page, 'button-all-projects').click();
-  await page.getByRole('button', { name: 'Select chats' }).click();
+  await page.getByRole('button', { name: 'Chat actions' }).click();
+  await page.getByRole('menuitem', { name: 'Select chats' }).click();
   await page.getByLabel('Select all 3 chats').check();
   const row = page.locator('.selection-row').filter({ hasText: 'Existing research chat' });
   const target = control(page, 'button-open-project-home-server-setup');
@@ -1439,7 +1444,8 @@ test('transfer all saved chats in one JSON bundle', async ({ page }) => {
   });
   expect(JSON.parse(bundle).conversations).toHaveLength(3);
   expect(bundle).not.toContain('Earlier reasoning');
-  await page.getByRole('button', { name: 'Import JSON', exact: true }).click();
+  await page.getByRole('button', { name: 'Chat actions' }).click();
+  await page.getByRole('menuitem', { name: 'Import JSON', exact: true }).click();
   await page.getByRole('button', { name: 'Import chats', exact: true }).click();
   await page.getByRole('button', { name: 'Search chats' }).click();
   await expect(page.locator('#sidebar')).toContainText('6 chats');

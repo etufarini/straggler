@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
 
@@ -14,6 +14,7 @@ export function controlSlug(value: string): string {
 }
 
 interface MenuItem {
+  title?: string;
   label: string;
   controlId: string;
   icon: ReactNode;
@@ -74,6 +75,7 @@ export default function ActionMenu({
   title,
   controlId,
   className = 'chat-menu-button',
+  triggerRef,
   disabled = false,
   items,
 }: {
@@ -81,12 +83,14 @@ export default function ActionMenu({
   title: string;
   controlId: string;
   className?: string;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
   disabled?: boolean;
   items: ActionMenuItem[];
 }) {
   const [open, setOpen] = useState(false);
   const [submenuTrigger, setSubmenuTrigger] = useState<HTMLButtonElement | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const fallbackButton = useRef<HTMLButtonElement>(null);
+  const button = triggerRef ?? fallbackButton;
   const menu = useRef<HTMLDivElement>(null);
   const submenu = useRef<HTMLDivElement>(null);
   const lastItem = useRef(false);
@@ -219,6 +223,7 @@ export default function ActionMenu({
                 role="menuitem"
                 tabIndex={-1}
                 className={item.destructive ? 'is-danger' : undefined}
+                title={item.title}
                 aria-label={item.ariaLabel}
                 aria-disabled={item.disabled || undefined}
                 aria-describedby={reasonId}

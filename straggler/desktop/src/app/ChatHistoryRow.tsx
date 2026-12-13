@@ -1,6 +1,6 @@
 import type { Selection } from './useMultiSelection';
 import { useEffect, useRef, useState } from 'react';
-import { GitBranch, MessageSquare, Star } from 'lucide-react';
+import { GitBranch, Star } from 'lucide-react';
 import type { Conversation } from '../domain/types';
 import type { WorkspaceController } from './useWorkspace';
 import { titleMatch } from '../domain/chatSearch';
@@ -132,9 +132,7 @@ export default function ChatHistoryRow({
             <Star size={15} className="chat-star" fill="currentColor" aria-label="Starred" />
           ) : value.branchedFrom ? (
             <GitBranch size={15} aria-hidden="true" />
-          ) : (
-            <MessageSquare size={15} />
-          )}
+          ) : null}
           <span className="project-row-text">
             <span>
               {match ? (

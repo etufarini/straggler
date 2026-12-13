@@ -115,18 +115,18 @@ export function useMultiSelection(
       </label>
     );
   }
-  const button = !active && (
+  const canStart = enabled && values.length > 0;
+  const button = !sidebar && !active && (
     <button
       ref={trigger}
-      className={sidebar ? 'section-action' : 'text-button'}
-      disabled={!enabled || !values.length}
+      className="text-button"
+      disabled={!canStart}
       aria-label={label}
       title={label}
       onClick={() => start()}
       onKeyDown={keyDown}
     >
-      <ListChecks size={sidebar ? 15 : 16} />
-      {!sidebar && 'Select'}
+      <ListChecks size={16} /> Select
     </button>
   );
   const header = active && (
@@ -161,6 +161,7 @@ export function useMultiSelection(
     projects,
     archived: projects && !!values.length && 'archived' in values[0] && values[0].archived,
     reset,
+    canStart,
     button,
     header,
     deleteButton,
