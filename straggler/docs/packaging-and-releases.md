@@ -78,11 +78,34 @@ artifacts. A Mac App Store release requires its own signed package and approval.
 
 #### Verify macOS permissions on a release candidate
 
-- Install the DMG in an isolated macOS account. On the minimum supported macOS
-  version (13.5), open the app and confirm that it can read its bundled backend
-  metadata. Use a disposable credential to exercise saving, reopening the app,
-  and removing the credential. Check the behavior when the account's Keychain
-  is locked or access is denied.
+For each Apple Silicon DMG candidate, one Apple Silicon Mac running a
+supported macOS version is sufficient.
+
+1. In an isolated account, test both a clean install from the DMG and an
+   upgrade from the previous release. Check that the installed app's
+   `Info.plist` declares
+   `LSMinimumSystemVersion` as `13.5`. Use `vtool -show-build` on the app
+   executable, backend helper and every bundled dynamic library. Each macOS
+   `minos` value must be 13.5 or earlier.
+2. Open the app, check the interface and native dialogs, and confirm that the
+   app can read its bundled backend metadata. Save a disposable credential,
+   reopen the app, verify access and remove the credential. Check the behavior
+   when the account's Keychain is locked or access is denied.
+
+Record the build, variant, macOS version tested and binary checks separately.
+Running the app on macOS 13.5 itself, including in a VM, is optional. If you
+skip it, record that gap in the release notes and mark the optional test
+as skipped. A confirmed
+incompatibility on any supported version blocks release.
+
+The [desktop development guide](../desktop/README.md#macos-keychain-diagnostic)
+also describes an optional login Keychain check that runs without a package.
+
+#### Verify Store permissions
+
+These manual checks apply to the sandboxed Store variant and do not gate the
+desktop DMG. Record the build and macOS version with the Store Check results.
+
 - In a signed Store Check build, choose a disposable external model folder
   through the native picker. Quit and reopen the same test session, and confirm
   that the folder is still readable. An empty folder is sufficient.
@@ -91,10 +114,6 @@ artifacts. A Mac App Store release requires its own signed package and approval.
   Select the original folder with **Restore** and confirm the original bytes.
   See the [recovery design](macos-file-trash-design.md#validation-before-rollout)
   for collision and failure cases.
-
-Record the build, macOS version and tested variant with the candidate evidence.
-See the [desktop development guide](../desktop/README.md#macos-keychain-diagnostic)
-for the optional login Keychain check that runs without a package.
 
 ### Ubuntu
 
