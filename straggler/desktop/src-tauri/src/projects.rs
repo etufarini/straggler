@@ -1524,6 +1524,36 @@ mod tests {
         }
     }
 
+    // Use the on-disk format from before batch operations, independently of MutationJournal.
+    fn stage_legacy_deletion(
+        storage: &Storage,
+        project: Uuid,
+        chat: Uuid,
+        delete_chats: bool,
+    ) -> PathBuf {
+        let stage = storage
+            .projects
+            .directory
+            .join(".transactions")
+            .join(Uuid::new_v4().to_string());
+        let backups = stage.join("backups");
+        private_directory(&backups).unwrap();
+        let name = format!("{chat}.json");
+        fs::copy(storage.history.directory.join(&name), backups.join(name)).unwrap();
+        write_json(
+            &stage.join("operation.json"),
+            &serde_json::json!({
+                "projectId": project,
+                "conversations": [chat],
+                "deleteChats": delete_chats,
+                "committed": false,
+                "rolledBack": false
+            }),
+        )
+        .unwrap();
+        stage
+    }
+
     #[test]
     fn recovery_rolls_back_partial_multirecord_deletion_byte_for_byte() {
         let storage = Storage::new();
@@ -1537,30 +1567,7 @@ mod tests {
             .unwrap();
         let path = storage.history.directory.join(format!("{}.json", chat.id));
         let original = fs::read(&path).unwrap();
-        let stage = storage
-            .projects
-            .directory
-            .join(".transactions")
-            .join(Uuid::new_v4().to_string());
-        private_directory(&stage.join("backups")).unwrap();
-        fs::copy(
-            &path,
-            stage.join("backups").join(format!("{}.json", chat.id)),
-        )
-        .unwrap();
-        write_json(
-            &stage.join("operation.json"),
-            &MutationJournal {
-                project_id: Some(project.id),
-                removed_projects: vec![],
-                updated_projects: vec![],
-                conversations: vec![chat.id],
-                delete_chats: false,
-                committed: false,
-                rolled_back: false,
-            },
-        )
-        .unwrap();
+        let stage = stage_legacy_deletion(&storage, project.id, chat.id, false);
         let mut detached = attached;
         change_membership(&mut detached, None);
         storage.history.write(&detached, false).unwrap();
@@ -1794,31 +1801,8 @@ mod tests {
             .unwrap();
         let record = storage.history.directory.join(format!("{}.json", chat.id));
         let original = fs::read(&record).unwrap();
-        let stage = storage
-            .projects
-            .directory
-            .join(".transactions")
-            .join(Uuid::new_v4().to_string());
-        private_directory(&stage.join("backups")).unwrap();
+        let stage = stage_legacy_deletion(&storage, project.id, chat.id, true);
         private_directory(&stage.join("removed")).unwrap();
-        fs::copy(
-            &record,
-            stage.join("backups").join(format!("{}.json", chat.id)),
-        )
-        .unwrap();
-        write_json(
-            &stage.join("operation.json"),
-            &MutationJournal {
-                project_id: Some(project.id),
-                removed_projects: vec![],
-                updated_projects: vec![],
-                conversations: vec![chat.id],
-                delete_chats: true,
-                committed: false,
-                rolled_back: false,
-            },
-        )
-        .unwrap();
         fs::rename(
             &record,
             stage.join("removed").join(format!("{}.json", chat.id)),
