@@ -72,7 +72,7 @@ of live picker grants requires a signed build and manual interaction. See the
 [workflow](../../.github/workflows/backend-packaging.yml) for the commands and
 evidence.
 
-The [published 1.1.0 Mac package](https://github.com/etufarini/straggler/releases/tag/straggler-v1.1.0)
+The [1.2.0 Mac package](https://github.com/etufarini/straggler/releases/tag/straggler-v1.2.0)
 is an ad hoc signed DMG for Apple Silicon. Store Check builds are validation
 artifacts. A Mac App Store release requires its own signed package and approval.
 
@@ -138,6 +138,24 @@ loaders and checks the GUI's embedded assets and backend version/help. No model
 is loaded. Runtime dependencies include glibc 2.39+, WebKitGTK 4.1, GTK 3,
 libstdc++, OpenMP and OpenSSL 3; older distributions are not claimed compatible.
 
+### Ubuntu GPU variants
+
+The Ubuntu packager and packaging workflow currently produce CPU packages.
+Prepare the Vulkan and CUDA DEBs separately from the verified amd64 CPU DEB.
+Keep its desktop executable, package name, version and architecture identical
+so users can switch variants by reinstalling the same package.
+
+For each variant, verify the upstream Ubuntu x64 archive digest against the
+official llama.cpp release at the same pin. Stage the matching server and
+libraries under `/usr/lib/straggler/backend/`. Update provenance, licenses,
+package dependencies, installed size and internal checksums. Keep GPU drivers
+and NVIDIA runtimes separate. Record the CUDA runtime and cuBLAS requirements.
+
+Extract each finished DEB and compare the desktop executable byte for byte with
+the CPU package. Repeat the resource, loader, version and help checks above
+with the matching runtime available. Check installation and replacement between
+variants and record which checks were simulated or skipped.
+
 ## Release candidates and approval
 
 The optional packaging workflow builds macOS GUI packages and sandbox
@@ -159,10 +177,39 @@ inventory is a release gate.
 Use semantic versions. The exact version, full candidate SHA and release notes
 require explicit approval before tagging or publishing. Record the source commit,
 successful check and packaging runs, backend pin, published targets, signing status
-and unverified boundaries in the release notes. Keep `SHA256SUMS` beside the
-versioned packages. Never replace a published binary with different bytes under
-the same filename, move a published tag or delete a remote branch without approval.
+and unverified boundaries in the release notes. Never replace a published binary
+with different bytes under the same filename, move a published tag or delete a
+remote branch without approval.
 Keep successful and failed check runs under normal GitHub retention.
+
+### Release layout and publication checklist
+
+Use the [1.2.0 release](https://github.com/etufarini/straggler/releases/tag/straggler-v1.2.0)
+as the template. Replace `VERSION` with the Straggler version without a leading
+`v` and `CUDA_VERSION` with the validated CUDA major and minor version.
+
+| Platform | Hardware | Complete package |
+| --- | --- | --- |
+| macOS Apple Silicon | CPU and Metal | `Straggler-VERSION-macos-arm64.dmg` |
+| Ubuntu amd64 | CPU | `straggler_VERSION_amd64.deb` |
+| Ubuntu amd64 | Vulkan-compatible GPU | `straggler_VERSION_vulkan_amd64.deb` |
+| Ubuntu amd64 | Compatible NVIDIA GPU | `straggler_VERSION_cuda-CUDA_VERSION_amd64.deb` |
+
+1. Stage the four verified installers in a clean directory. Generate a single
+   `SHA256SUMS` with one SHA-256 digest and bare filename per installer. Check
+   all four entries before upload. Omit standalone backend archives, separate
+   GPU checksum files and CI diagnostics from the release assets.
+2. Put a **Downloads** table near the top of the release notes, before the
+   changelog. Use the rows above with supported OS versions and direct links
+   under `releases/download/straggler-vVERSION/`. Link `SHA256SUMS` immediately
+   below it. Explain how to choose one package, verify it and switch Ubuntu
+   variants. Match the [README downloads](../../README.md#download), backend
+   requirements and changelog to the approved release.
+3. After approval, publish the four packages and `SHA256SUMS`. GitHub adds
+   two source archives automatically, for seven visible assets. Verify the
+   published tag commit, download links, filenames and GitHub asset digests
+   against the local candidates. Download the published `SHA256SUMS` and
+   verify it against all four packages again.
 
 See the [changelog](CHANGELOG.md) for release history and
 [Mir.cpp compatibility](reference.md#earlier-mircpp-installations) for existing data.

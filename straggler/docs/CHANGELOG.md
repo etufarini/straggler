@@ -3,7 +3,41 @@
 Review changes by Straggler version, including backend pins, compatibility, and
 published targets. **Unreleased** records changes awaiting a desktop release.
 
-## Unreleased
+## 1.2.0
+
+### Downloads
+
+- The [1.2.0 release](https://github.com/etufarini/straggler/releases/tag/straggler-v1.2.0)
+  includes a macOS Apple Silicon DMG with Metal and three complete Ubuntu
+  x86-64 DEBs for CPU, Vulkan or CUDA 12.8. One `SHA256SUMS` covers all four
+  packages. GPU inference was not verified.
+
+### Linked folders and file recovery
+
+- Link a folder to a regular chat to search and read files with a tool-capable
+  model that advertises at least 65,536 tokens of context. Review live file
+  activity and approve folder instructions separately.
+- Editing starts off. Review proposed edits, moves and deletions, set per-action
+  permissions and undo changes from chat history. Recover deleted items from
+  **Settings → File recovery** on macOS or the system Trash on Linux.
+- Enable **Run code** separately for bounded WebAssembly calculations on a
+  linked text file. The program has no direct filesystem or network access.
+
+### Chats and projects
+
+- Search by custom tags, collapse sidebar sections and keep selected chat
+  actions visible. Scrolling during streamed replies is more stable.
+- Export a Markdown transcript or bundle selected chats in JSON. Import a
+  bundle, several JSON files or an existing single-chat export.
+- Duplicate a project with its chats and files, or save an unencrypted ZIP
+  for offline use. Keep the archive private. Chat import accepts JSON only.
+- Hardened attachment reads and revoked linked-folder access when a chat
+  is deleted.
+
+### Models and server startup
+
+- Linux checks available memory before local server startup. See
+  [memory protection](architecture.md#linux-memory-protection) for details.
 
 - Updated the bundled llama.cpp build to `b12977` (upstream v1.1.1), which adds
   support for Qwen4-35B-A3B.

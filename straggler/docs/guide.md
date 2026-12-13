@@ -82,8 +82,6 @@ reduced-motion preference.
 
 ## Which version this guide describes
 
-The README gives installation instructions for Straggler 1.1.0. The rest of the
-guide follows this checkout, including linked-folder tools and Linux memory
-protection added after the 1.1.0 tag. See the [changelog](CHANGELOG.md) for release
-history and the [packaging guide](packaging-and-releases.md) for the backend
-pinned for new builds.
+This guide describes Straggler 1.2.0. See the [README](../../README.md) for
+installation, the [changelog](CHANGELOG.md) for release history and the
+[packaging guide](packaging-and-releases.md) for the bundled backend.
