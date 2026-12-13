@@ -72,7 +72,7 @@ of live picker grants requires a signed build and manual interaction. See the
 [workflow](../../.github/workflows/backend-packaging.yml) for the commands and
 evidence.
 
-The [published 1.1.0 Mac package](https://github.com/etufarini/straggler/releases/tag/straggler-v1.1.0)
+The [1.2.0 Mac package](https://github.com/etufarini/straggler/releases/tag/straggler-v1.2.0)
 is an ad hoc signed DMG for Apple Silicon. Store Check builds are validation
 artifacts. A Mac App Store release requires its own signed package and approval.
 

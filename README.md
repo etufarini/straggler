@@ -14,18 +14,18 @@ stars that appear bluer and younger than their neighbors in a star cluster.
 
 ## Download
 
-Straggler 1.1.0 packages target these platforms:
+Straggler 1.2.0 packages target these platforms:
 
 | Platform | Download |
 | --- | --- |
-| macOS 13.5+ · Apple Silicon (ARM64) | [Download for Mac](https://github.com/etufarini/Straggler/releases/download/straggler-v1.1.0/Straggler-1.1.0-macos-arm64.dmg) |
-| Linux · Ubuntu 24.04+ · x86-64 (amd64) | [Download for Ubuntu](https://github.com/etufarini/Straggler/releases/download/straggler-v1.1.0/straggler_1.1.0_amd64.deb) |
+| macOS 13.5+ · Apple Silicon (ARM64) | [Download for Mac](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/Straggler-1.2.0-macos-arm64.dmg) |
+| Linux · Ubuntu 24.04+ · x86-64 (amd64) | [Download for Ubuntu](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/straggler_1.2.0_amd64.deb) |
 
 Use a graphical session. The Ubuntu package depends on glibc 2.39 and the GTK
 and WebKitGTK libraries declared by the package. The published packages target
 the architectures above. Windows is outside the native app's supported platforms.
 
-Download [SHA256SUMS](https://github.com/etufarini/Straggler/releases/download/straggler-v1.1.0/SHA256SUMS)
+Download [SHA256SUMS](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/SHA256SUMS)
 and compare the listed digest with your package before installing. Close an
 existing Straggler window before replacing the app. GitHub's automatic source
 archives and CI candidate artifacts are separate from the desktop installers.
@@ -35,7 +35,7 @@ archives and CI candidate artifacts are separate from the desktop installers.
 From the directory where you saved the disk image, run:
 
 ```bash
-shasum -a 256 Straggler-1.1.0-macos-arm64.dmg
+shasum -a 256 Straggler-1.2.0-macos-arm64.dmg
 ```
 
 Open the DMG, drag Straggler to Applications, then open it there. The app is ad
@@ -50,8 +50,8 @@ the first line. Compare the digest with **SHA256SUMS** before running the
 install command on the second line.
 
 ```bash
-sha256sum straggler_1.1.0_amd64.deb
-sudo apt install ./straggler_1.1.0_amd64.deb
+sha256sum straggler_1.2.0_amd64.deb
+sudo apt install ./straggler_1.2.0_amd64.deb
 ```
 
 APT installs the system dependencies declared by the package. Open Straggler
@@ -69,10 +69,10 @@ review Settings without a model or inference service. The installed app
 starts without Bash or the Python, Node.js, or Rust toolchains and performs no
 compilation or tool installation.
 
-[Release notes](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.1.0) ·
+[Release notes](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.2.0) ·
 [Update or remove the app](straggler/docs/server-and-data.md#update-or-remove-the-app)
 
-[<img src="straggler/docs/screenshots/desktop-chat.png" alt="Straggler 1.1.0 chat with the blue Ready orb and a local test backend" width="960">](straggler/docs/screenshots/desktop-chat.png)
+[<img src="straggler/docs/screenshots/desktop-chat.png" alt="Straggler chat with the blue Ready orb and a local test backend" width="960">](straggler/docs/screenshots/desktop-chat.png)
 
 *The blue orb shows the Ready state with a local test backend. No inference was run.*
 
