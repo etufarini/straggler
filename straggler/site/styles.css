@@ -338,6 +338,8 @@ a.button-secondary:hover {
 }
 
 .package {
+  display: flex;
+  flex-direction: column;
   padding: clamp(1.25rem, 3vw, 1.75rem);
   border: 1px solid var(--outline);
   border-radius: 1rem;
@@ -350,10 +352,25 @@ a.button-secondary:hover {
 
 /* A hairline sets the caveat apart from the platform requirements. */
 .package .package-note {
+  flex: 1;
   margin-block-start: var(--space-medium);
   padding-block-start: var(--space-medium);
   border-block-start: 1px solid var(--line);
   font-size: 0.9375rem;
+}
+
+.package .button {
+  flex-wrap: wrap;
+  margin-block-start: var(--space-large);
+}
+
+.package .button[hidden] {
+  display: none;
+}
+
+.package small {
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 
 .download-details {
@@ -376,7 +393,7 @@ a.button-secondary:hover {
   }
 
   .name-origin img {
-    max-width: 24rem;
+    max-width: min(100%, 24rem);
     margin-inline: auto;
   }
 }

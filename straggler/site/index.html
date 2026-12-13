@@ -7,6 +7,7 @@
       name="description"
       content="Chat with local AI models on macOS and Ubuntu. Straggler manages llama.cpp from a native desktop app."
     />
+    <script defer src="downloads.js"></script>
     <title>Straggler — Local AI chat</title>
     <link rel="icon" href="assets/icon.png" type="image/png" />
     <link rel="stylesheet" href="styles.css" />
@@ -72,10 +73,7 @@
           for you and saves your chats on your device.
         </p>
         <div class="link-row hero-actions">
-          <a
-            class="button button-primary"
-            href="https://github.com/etufarini/straggler/releases/latest"
-          >
+          <a class="button button-primary" href="#download">
             Download Straggler
           </a>
           <a
@@ -153,35 +151,60 @@
       >
         <h2 id="download-title">Download Straggler</h2>
         <p class="section-intro">
-          Straggler includes llama.cpp. GGUF model files are separate.
+          Choose one package. Each includes llama.cpp. Download GGUF models
+          separately.
         </p>
         <div class="packages">
           <div class="package">
-            <h3>macOS</h3>
-            <p>macOS 13.5 or later · Apple Silicon (ARM64)</p>
+            <h3>macOS · Metal</h3>
+            <p>macOS 13.5+ · Apple Silicon</p>
             <p class="package-note">
-              The app is ad hoc signed and has no Apple notarization. Gatekeeper
-              may block it.
+              Ad hoc signed without Apple notarization. Gatekeeper may block the
+              app.
             </p>
+            <a class="button button-primary" id="mac" hidden>Download DMG</a>
           </div>
           <div class="package">
-            <h3>Ubuntu</h3>
-            <p>Ubuntu 24.04 or later · x86-64 (amd64)</p>
+            <h3>Ubuntu · CPU</h3>
+            <p>Ubuntu 24.04+ · x86-64</p>
             <p class="package-note">
-              The included Ubuntu backend runs on the CPU.
+              Works without a GPU. Choose this if you are unsure which graphics
+              drivers you have.
             </p>
+            <a class="button button-primary" id="cpu" hidden>Download DEB</a>
+          </div>
+          <div class="package">
+            <h3>Ubuntu · Vulkan</h3>
+            <p>Ubuntu 24.04+ · x86-64</p>
+            <p class="package-note">
+              For AMD, Intel or NVIDIA GPUs with a compatible Vulkan driver.
+            </p>
+            <a class="button button-primary" id="vulkan" hidden>Download DEB</a>
+          </div>
+          <div class="package">
+            <h3>Ubuntu · CUDA<span id="cuda-version"></span></h3>
+            <p>Ubuntu 24.04+ · x86-64</p>
+            <p class="package-note">
+              Requires a compatible NVIDIA driver, the matching CUDA runtime and
+              cuBLAS.
+            </p>
+            <a class="button button-primary" id="cuda" hidden>Download DEB</a>
           </div>
         </div>
+        <p class="section-intro" id="download-status" role="status"></p>
         <div class="link-row download-details">
           <a
-            class="button button-primary"
+            class="button button-secondary"
             href="https://github.com/etufarini/straggler/releases/latest"
+            >Latest release on GitHub</a
           >
-            Download latest release
-          </a>
           <a
+            id="checksums"
             href="https://github.com/etufarini/straggler/releases/latest/download/SHA256SUMS"
             >SHA-256 checksums</a
+          >
+          <a href="https://github.com/etufarini/straggler/releases"
+            >All releases</a
           >
         </div>
       </section>
@@ -195,9 +218,6 @@
         <a
           href="https://github.com/etufarini/straggler/blob/main/straggler/docs/guide.md"
           >User guide</a
-        >
-        <a href="https://github.com/etufarini/straggler/releases"
-          >All releases</a
         >
         <a href="https://github.com/etufarini/straggler/blob/main/LICENSE"
           >Apache 2.0 license</a
