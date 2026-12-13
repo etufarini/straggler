@@ -5,6 +5,13 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## 1.2.0
 
+### Downloads
+
+- The [1.2.0 release](https://github.com/etufarini/straggler/releases/tag/straggler-v1.2.0)
+  includes a macOS Apple Silicon DMG with Metal and three complete Ubuntu
+  x86-64 DEBs for CPU, Vulkan or CUDA 12.8. One `SHA256SUMS` covers all four
+  packages. GPU inference was not verified.
+
 ### Linked folders and file recovery
 
 - Link a folder to a regular chat to search and read files with a tool-capable

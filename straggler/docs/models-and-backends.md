@@ -109,7 +109,9 @@ inference. The 1.2.0 packages include llama.cpp `b12977`, source commit
 | Package | Included backend | GPU setup |
 | --- | --- | --- |
 | macOS Apple Silicon | CPU and Metal | Metal support is included; select from the devices advertised by the backend. |
-| Ubuntu x86-64 | CPU-only | Select an existing external CUDA or Vulkan build for compatible hardware and drivers. |
+| Ubuntu x86-64 · CPU | CPU only | Choose this package if you are unsure about GPU compatibility. |
+| Ubuntu x86-64 · Vulkan | CPU and Vulkan | Install a compatible Vulkan driver for your GPU. |
+| Ubuntu x86-64 · CUDA 12.8 | CPU and CUDA | Install a compatible NVIDIA driver, CUDA 12.8 runtime and cuBLAS. |
 
 In **Model settings → Speed**, **CPU only** disables GPU layers.
 **Auto** lets llama.cpp choose from its available devices. Device availability,
@@ -120,8 +122,9 @@ or GPU performance on every computer.
 
 ## Choose a Linux GPU backend
 
-For GPU acceleration on Linux, we recommend compiling llama.cpp for the hardware
-and drivers on that computer:
+For a bundled GPU backend, [install the matching Ubuntu package](../../README.md#download).
+You can also select an external build with any Ubuntu variant. If you want to
+compile your own backend, check these prerequisites first.
 
 - **CUDA:** use a supported NVIDIA GPU, compatible NVIDIA driver and CUDA Toolkit,
   and a host compiler supported by that Toolkit. Follow the
@@ -196,8 +199,8 @@ example does not establish compatibility with every later version or model.
 To use CPU inference with the selected backend, choose **CPU only** in Model
 settings and apply the change. To restore the package's original backend, stop
 the server and select **Use bundled version** in **Settings → llama.cpp**, confirm
-with **Use bundled version**, then review Model settings before restarting. The
-bundled Ubuntu backend is CPU-only.
+with **Use bundled version**, then review Model settings before restarting. On
+Ubuntu this restores the backend included in the installed DEB.
 
 Choose the backend folder without saving until you select **Use this folder**.
 **Cancel** keeps the previous path. You can show hidden folders or enter a path

@@ -14,21 +14,23 @@ stars that appear bluer and younger than their neighbors in a star cluster.
 
 ## Download
 
-Straggler 1.2.0 packages target these platforms:
+Choose one complete Straggler 1.2.0 package.
 
-| Platform | Download |
-| --- | --- |
-| macOS 13.5+ · Apple Silicon (ARM64) | [Download for Mac](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/Straggler-1.2.0-macos-arm64.dmg) |
-| Linux · Ubuntu 24.04+ · x86-64 (amd64) | [Download for Ubuntu](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/straggler_1.2.0_amd64.deb) |
-
-Use a graphical session. The Ubuntu package depends on glibc 2.39 and the GTK
-and WebKitGTK libraries declared by the package. The published packages target
-the architectures above. Windows is outside the native app's supported platforms.
+| Platform | Hardware | Download |
+| --- | --- | --- |
+| macOS 13.5+ · Apple Silicon | CPU and Metal | [Mac · Metal](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/Straggler-1.2.0-macos-arm64.dmg) |
+| Ubuntu 24.04+ · x86-64 | CPU or unsure which GPU to use | [Ubuntu · CPU](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/straggler_1.2.0_amd64.deb) |
+| Ubuntu 24.04+ · x86-64 | Vulkan-compatible AMD, Intel or NVIDIA GPU | [Ubuntu · Vulkan](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/straggler_1.2.0_vulkan_amd64.deb) |
+| Ubuntu 24.04+ · x86-64 | CUDA 12.8-compatible NVIDIA GPU | [Ubuntu · CUDA 12.8](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/straggler_1.2.0_cuda-12.8_amd64.deb) |
 
 Download [SHA256SUMS](https://github.com/etufarini/Straggler/releases/download/straggler-v1.2.0/SHA256SUMS)
 and compare the listed digest with your package before installing. Close an
 existing Straggler window before replacing the app. GitHub's automatic source
 archives and CI candidate artifacts are separate from the desktop installers.
+
+Use a graphical session. Ubuntu packages require glibc 2.39 or later and the
+GTK and WebKitGTK libraries listed in the DEB dependencies. Windows is outside
+the native app's supported platforms.
 
 ### macOS
 
@@ -45,24 +47,25 @@ publisher, wait for a signed distribution.
 
 ### Ubuntu
 
-From the directory where you saved the package, run the checksum command on
-the first line. Compare the digest with **SHA256SUMS** before running the
-install command on the second line.
+In the download directory, replace `PACKAGE.deb` with the filename you chose.
+Compare the first command's output with **SHA256SUMS** before installing.
 
 ```bash
-sha256sum straggler_1.2.0_amd64.deb
-sudo apt install ./straggler_1.2.0_amd64.deb
+sha256sum PACKAGE.deb
+sudo apt install ./PACKAGE.deb
 ```
 
-APT installs the system dependencies declared by the package. Open Straggler
-from the application menu.
+All three DEBs install the same app. To switch variants within 1.2.0, use
+`sudo apt install --reinstall ./PACKAGE.deb`. Open Straggler from the application
+menu. If you previously selected an external backend, stop the server and choose
+**Settings → llama.cpp → Use bundled version** to use the installed variant.
 
 ### CPU and GPU support
 
-The packages include a pinned llama.cpp backend. Both can run on the CPU, and
-the macOS Apple Silicon build also includes Metal. For Linux GPU acceleration,
-follow [the external CUDA or Vulkan setup](straggler/docs/models-and-backends.md).
-GPU drivers are supplied separately.
+Each package includes a pinned llama.cpp backend with CPU support. Ubuntu GPU
+packages require compatible drivers. CUDA also requires the CUDA 12.8 runtime
+and cuBLAS. Install these separately. See [CPU and GPU setup](straggler/docs/models-and-backends.md#cpu-and-gpu-support)
+for device selection and optional external builds.
 
 To chat, use a supported GGUF model and enough memory to load it. You can
 review Settings without a model or inference service. The installed app
