@@ -124,6 +124,9 @@ test('Engram recovery opens Speed and profiles restore Engram and MTP together',
   await expect(model.getByRole('combobox', { name: 'Engram table', exact: true })).toHaveCount(0);
   await model.getByRole('button', { name: 'Review Engram table', exact: true }).press('Enter');
   await expect(engram).toBeFocused();
+  const loading = speed.getByRole('combobox', { name: 'Engram loading', exact: true });
+  await expect(loading).toHaveText('Auto (recommended)');
+  await selectValue(loading, 'on');
   await expect(engram).toHaveText('Use model’s table');
   await page.evaluate(() =>
     localStorage.setItem('straggler-fixture-engram-choice', '/fixture/engram/alternate.gguf_file'),
@@ -153,6 +156,8 @@ test('Engram recovery opens Speed and profiles restore Engram and MTP together',
   await selectValue(speculation, 'off');
   await expect(file).toBeVisible();
   await selectValue(engram, 'default');
+  await selectValue(loading, 'off');
+  await expect(loading).toHaveText('Keep in memory');
   await expect(file).toHaveCount(0);
   await manageConfigurations(page);
   await loadSelectedConfiguration(page);
@@ -161,6 +166,7 @@ test('Engram recovery opens Speed and profiles restore Engram and MTP together',
     .getByRole('button', { name: 'Load configuration', exact: true })
     .click();
   await expect(engram).toHaveText('Use alternative file…');
+  await expect(loading).toHaveText('On demand (SSD)');
   await expect(file).toBeVisible();
   await expect(speculation).toHaveText("Use model's MTP");
 });
@@ -173,6 +179,8 @@ test('changing the model clears its sidecar files and speculative decoding choic
   await settingsSection(page, 'Model settings');
   const engram = page.getByRole('combobox', { name: 'Engram table', exact: true });
   await selectValue(engram, 'alternate');
+  const loading = page.getByRole('combobox', { name: 'Engram loading', exact: true });
+  await selectValue(loading, 'on');
   await expect(page.getByText('engram.gguf', { exact: true })).toBeVisible();
   await selectValue(page.getByRole('combobox', { name: 'Chat template', exact: true }), 'custom');
   await settingsSection(page, 'Model settings');
@@ -186,9 +194,12 @@ test('changing the model clears its sidecar files and speculative decoding choic
     'Default',
   );
   await expect(engram).toHaveText('Use model’s table');
+  await expect(loading).toHaveText('Auto (recommended)');
   await expect(page.getByText('engram.gguf', { exact: true })).toHaveCount(0);
   await expect(
-    page.getByText('Model-specific files and speculative decoding reset for the selected model.'),
+    page.getByText(
+      'Model-specific files, Engram loading and speculative decoding reset for the selected model.',
+    ),
   ).toBeVisible();
   await settingsSection(page, 'Model settings');
   await expect(
@@ -206,6 +217,8 @@ test('unsupported options and native overrides explain why activation is unavail
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  const loading = page.getByRole('combobox', { name: 'Engram loading', exact: true });
+  await expect(loading).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toHaveCount(0);
   await expect(
     page.getByText('This backend does not advertise custom chat template support.'),
@@ -231,6 +244,7 @@ test('unsupported options and native overrides explain why activation is unavail
   );
   await page.keyboard.press('Escape');
   await page.evaluate(() => {
+    localStorage.setItem('straggler-fixture-lazy-mode-override', 'true');
     localStorage.setItem('straggler-fixture-engram-override', 'true');
     localStorage.setItem('straggler-fixture-template-override', 'LLAMA_ARG_CHAT_TEMPLATE');
     localStorage.setItem('straggler-fixture-mtp-override', 'LLAMA_ARG_SPEC_TYPE');
@@ -238,6 +252,8 @@ test('unsupported options and native overrides explain why activation is unavail
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await expect(loading).toBeDisabled();
+  await expect(page.getByText(/LLAMA_ARG_LAZY_MODE/)).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toBeDisabled();
   await expect(
     page.getByText('Native environment overrides this setting: LLAMA_ARG_SHARD.'),

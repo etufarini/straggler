@@ -358,6 +358,7 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
     let mut settings = config.settings;
     settings.select_model(fixture.model.clone());
     settings.engram_file = chosen.clone();
+    settings.engram_loading = "on".into();
     settings.mtp = "model".into();
     runtime.configure(settings.clone()).unwrap();
     runtime
@@ -365,11 +366,13 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
         .unwrap();
     let saved = runtime.preview_profile("Qwen").unwrap();
     assert_eq!(saved.engram_file, chosen);
+    assert_eq!(saved.engram_loading, "on");
     assert_eq!(saved.mtp, "model");
     fixture.ready(&runtime).await;
     let launch: serde_json::Value =
         serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
             .unwrap();
+    assert_eq!(launch["lazy_mode"], "on");
     assert_eq!(launch["shard"], serde_json::json!([chosen]));
     assert_eq!(launch["spec_type"], "draft-mtp");
 
@@ -381,6 +384,58 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
     fs::remove_file(engram).unwrap();
     let error = runtime.start(fixture.model.clone()).unwrap_err();
     assert!(error.contains("Cannot resolve the Engram file"));
+}
+
+#[tokio::test]
+async fn loading_the_original_table_respects_native_overrides_and_auto() {
+    for (mode, native, expected) in [
+        ("auto", None, None),
+        ("off", None, Some("off")),
+        ("on", Some("off"), None),
+    ] {
+        let mut fixture = Fixture::new();
+        if let Some(value) = native {
+            fixture
+                .environment
+                .variables
+                .insert("LLAMA_ARG_LAZY_MODE".into(), value.into());
+        }
+        let runtime = fixture.runtime();
+        let config = runtime.inspect().unwrap();
+        assert_eq!(config.capabilities["lazyMode"], true);
+        assert_eq!(config.capabilities["lazyModeOverride"], native.is_some());
+        assert_eq!(config.capabilities["engramOverride"], false);
+        let mut settings = config.settings;
+        settings.engram_loading = mode.into();
+        runtime.configure(settings).unwrap();
+        fixture.ready(&runtime).await;
+        let launch: serde_json::Value = serde_json::from_slice(
+            &fs::read(fixture._directory.path().join("launch.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(launch["lazy_mode"], serde_json::json!(expected));
+    }
+}
+
+#[test]
+fn explicit_loading_requires_backend_support() {
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("TEST_NO_LAZY_MODE".into(), "1".into());
+    let runtime = fixture.runtime();
+    let config = runtime.inspect().unwrap();
+    assert_eq!(config.capabilities["lazyMode"], false);
+    assert_eq!(config.capabilities["engramFile"], true);
+    let mut settings = config.settings;
+    settings.engram_loading = "on".into();
+    runtime.configure(settings).unwrap();
+    assert!(runtime
+        .start(fixture.model.clone())
+        .unwrap_err()
+        .contains("--lazy-mode"));
+    assert!(!fixture._directory.path().join("launch.json").exists());
 }
 
 #[test]

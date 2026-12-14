@@ -337,7 +337,7 @@ and clears the slot and RAM caches by stopping its temporary chat server.
 `cache_prompt: false` alone does not disable the global RAM cache. Tests need no
 model or real inference.
 
-Model-option fixtures advertise `--jinja`, `--chat-template-file`, `--shard`,
+Model-option fixtures advertise `--jinja`, `--chat-template-file`, `--shard`, `--lazy-mode`,
 `--spec-type none,draft-mtp,draft-dspark` and `--spec-draft-model FNAME`. The contracts are
 pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/arg.cpp)
 and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/docs/speculative.md).

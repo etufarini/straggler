@@ -27,7 +27,8 @@ Keep Linux builds independent of macOS files and Homebrew.
 Model discovery reads bounded GGUF headers and pairs image projectors within
 each directory. Launch checks the selected files again. The native
 `LLAMA_ARG_SHARD` override governs both launch and the Engram control shown in
-Settings. A profile stores only the selected Engram path.
+Settings for file selection. The separate `LLAMA_ARG_LAZY_MODE` override
+governs Engram loading. Profiles store the selected path and loading preference.
 
 Frontend modules separate app composition, features, shared controls and domain
 logic. All Tauri IPC passes through `src/services/desktop.ts`. Native defaults in

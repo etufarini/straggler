@@ -5,6 +5,7 @@
   "chat_auto_compact": "off",
   "model": "",
   "engram_file": "",
+  "engram_loading": "auto",
   "chat_template_file": "",
   "mtp": "off",
   "mtp_file": "",

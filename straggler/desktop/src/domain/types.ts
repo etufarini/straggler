@@ -16,6 +16,7 @@ export interface Settings {
   chat_auto_compact: 'on' | 'off';
   model: string;
   engram_file: string;
+  engram_loading: 'auto' | 'on' | 'off';
   chat_template_file: string;
   mtp: 'off' | 'model' | 'file' | 'dspark';
   mtp_file: string;
@@ -90,6 +91,8 @@ export interface Configuration {
     cacheTypesV: string[];
     splitModes: string[];
     multipleDevices: boolean;
+    lazyMode: boolean;
+    lazyModeOverride: boolean;
     engramFile: boolean;
     engramOverride: boolean;
     chatTemplateFile: boolean;
@@ -219,6 +222,7 @@ export function settingsForModel(settings: Settings, model: string): Settings {
     ...settings,
     model,
     engram_file: nativeDefaults.engram_file,
+    engram_loading: nativeDefaults.engram_loading as Settings['engram_loading'],
     chat_template_file: nativeDefaults.chat_template_file,
     mtp: nativeDefaults.mtp as Settings['mtp'],
     mtp_file: nativeDefaults.mtp_file,

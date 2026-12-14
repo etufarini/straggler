@@ -79,6 +79,13 @@ impl NativeConfiguration {
         self.store.environment.value("LLAMA_ARG_SHARD").is_some()
     }
 
+    fn lazy_mode_overridden(&self) -> bool {
+        self.store
+            .environment
+            .value("LLAMA_ARG_LAZY_MODE")
+            .is_some()
+    }
+
     fn verify_bundled(&self, output: &str) -> Result<()> {
         let manifest = bundled_manifest();
         let commit = manifest["commit"]
@@ -258,6 +265,9 @@ impl NativeConfiguration {
             profiles: self.store.profiles()?,
             capabilities: {
                 let mut capabilities = capabilities::summary(&discovery.help, &discovery.devices);
+                capabilities["lazyMode"] =
+                    json!(capabilities::supports(&discovery.help, "--lazy-mode"));
+                capabilities["lazyModeOverride"] = json!(self.lazy_mode_overridden());
                 capabilities["engramFile"] = json!(engram_flag(&discovery.help).is_some());
                 capabilities["engramOverride"] = json!(self.engram_overridden());
                 capabilities["chatTemplateFile"] = json!(
@@ -316,6 +326,12 @@ impl NativeConfiguration {
                 .then_some(discovery.devices.as_slice()),
             &self.store.environment,
         )?;
+        if settings.engram_loading != "auto" && !self.lazy_mode_overridden() {
+            if !capabilities::supports(&discovery.help, "--lazy-mode") {
+                return Err(settings::field_error("engram_loading", "This llama-server does not advertise --lazy-mode. Set Engram loading to Auto or choose a supported build."));
+            }
+            args.extend(["--lazy-mode".into(), settings.engram_loading.clone()]);
+        }
         if !settings.engram_file.is_empty() && !self.engram_overridden() {
             let flag = engram_flag(&discovery.help).ok_or_else(|| {
                 settings::field_error("engram_file", "This llama-server does not advertise an Engram file option. Clear the selection or choose a supported build.")

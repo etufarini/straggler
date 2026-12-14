@@ -20,6 +20,8 @@ pub struct Settings {
     pub model: String,
     #[serde(default)]
     pub engram_file: String,
+    #[serde(default = "default_engram_loading")]
+    pub engram_loading: String,
     pub chat_template_file: String,
     pub mtp: String,
     pub mtp_file: String,
@@ -45,10 +47,15 @@ pub struct Settings {
     pub max_tokens: String,
 }
 
+fn default_engram_loading() -> String {
+    "auto".into()
+}
+
 impl Settings {
     pub fn select_model(&mut self, model: String) {
         if self.model != model {
             self.engram_file.clear();
+            self.engram_loading = default_engram_loading();
             self.chat_template_file.clear();
             self.mtp = "off".into();
             self.mtp_file.clear();

@@ -239,6 +239,8 @@ export function createFixture(scenario: Scenario) {
         cacheTypesV: ['q4_0', 'f16'],
         splitModes: ['layer', 'row'],
         multipleDevices: devices.length > 1,
+        lazyMode: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
+        lazyModeOverride: !!localStorage.getItem('straggler-fixture-lazy-mode-override'),
         engramFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
         engramOverride: !!localStorage.getItem('straggler-fixture-engram-override'),
         chatTemplateFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),

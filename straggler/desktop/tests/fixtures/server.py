@@ -13,6 +13,8 @@ if '--version' in sys.argv:
     print(os.environ.get('TEST_BACKEND_VERSION', 'version: 0.9.0-test (build 42, commit abc1234)'), file=sys.stderr)
     sys.exit()
 if '--help' in sys.argv:
+    if not os.environ.get('TEST_NO_LAZY_MODE'):
+        print('-lzm, --lazy-mode MODE')
     shard_flag = os.environ.get('TEST_SHARD_FLAG', '--shard')
     if shard_flag:
         print(f'{shard_flag} FNAME,...')
@@ -34,6 +36,7 @@ parser.add_argument('--chat-template-file')
 parser.add_argument('--spec-type')
 parser.add_argument('--spec-draft-model')
 parser.add_argument('--shard', '--ple', type=lambda value: next(csv.reader([value], strict=True)))
+parser.add_argument('--lazy-mode', choices=['on', 'off', 'auto'])
 parser.add_argument('--slots', action='store_true')
 parser.add_argument('--cache-ram')
 parser.add_argument('--log-disable', action='store_true')
