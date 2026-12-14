@@ -614,7 +614,7 @@ test('repeated truncation stops at the retry limit and keeps the chat and draft 
   ).toEqual([{}, {}, {}]);
 });
 
-test('Summarize and send uses the available space for a shorter reply', async ({ page }) => {
+test('Summarize and send leaves the remaining context to llama.cpp', async ({ page }) => {
   await seed(page, 'normal', 'long');
   const draft = 'D'.repeat(10400);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -626,11 +626,15 @@ test('Summarize and send uses the available space for a shorter reply', async ({
   const chat = await saved(page);
   expect(chat.messages.at(-2).content).toBe(draft);
   await expect(composer).toBeEmpty();
-  const { maxOutputTokens } = await page.evaluate(() =>
+  const { messages, maxOutputTokens } = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('straggler-fixture-request')!),
   );
-  expect(maxOutputTokens).toBeGreaterThanOrEqual(128);
-  expect(maxOutputTokens).toBeLessThan(512);
+  // The local fixture counts one token per four bytes of prompt text.
+  const prompt = messages.map((message: { content: string }) => message.content).join('\n\n');
+  const remaining = 4096 - Math.ceil(Buffer.byteLength(prompt) / 4);
+  expect(remaining).toBeGreaterThanOrEqual(128);
+  expect(remaining).toBeLessThan(512);
+  expect(maxOutputTokens).toBeUndefined();
 });
 
 test('recovery offers to shorten a draft that cannot fit with the retained turns', async ({

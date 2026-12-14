@@ -105,10 +105,13 @@ when available, or actions such as shortening the draft or reviewing files.
 The reply-space suggestion uses one eighth of the active context window, up to
 2,048 tokens. A shorter **Longest reply** setting reduces the target. The
 suggestion warns when an ordinary send may leave room for a shorter reply.
-After compaction on send, Straggler can use a shorter reply budget if the full
-target doesn’t fit. It reserves at least 128 tokens, or the reply target if that
-is smaller. With the local setting of `0` for prompt-only evaluation, no room for
-a reply is required.
+After compaction on send, Straggler reserves at least 128 tokens, or the reply
+target if that is smaller. For local replies, **Longest reply** set to **Auto**
+or **-1** lets llama.cpp use the remaining context without a cap based on the
+estimate. Reasoning and the visible answer share this space. For cloud replies,
+Straggler can request a shorter reply if the full target doesn’t fit.
+With the local setting of `0` for prompt-only evaluation, no room for a reply is
+required.
 
 If capacity is unknown, the popover still shows the token count and sending
 remains possible. The backend can still reject the request. Straggler never
