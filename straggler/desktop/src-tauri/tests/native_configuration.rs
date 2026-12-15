@@ -429,6 +429,16 @@ fn chat_defaults_reuse_profile_serialization_and_preserve_environment_precedence
     let path = store.environment.config.join("chat-defaults.conf");
     let data = fs::read_to_string(&path).unwrap();
     assert_eq!(data.lines().count(), 12);
+    assert_eq!(
+        data,
+        concat!(
+            "chat_system_prompt=\"Literal $(touch unsafe)\\nUnicode: caffè ☕\"\n",
+            "chat_reasoning=auto\nchat_auto_compact=on\n",
+            "temperature=0.6\ntop_p=auto\ntop_k=auto\nmin_p=auto\n",
+            "repeat_penalty=auto\npresence_penalty=auto\nfrequency_penalty=auto\n",
+            "seed=42\nmax_tokens=auto\n",
+        )
+    );
     assert!(!data.contains("context="));
     assert!(data.lines().all(|line| settings
         .profile_data()

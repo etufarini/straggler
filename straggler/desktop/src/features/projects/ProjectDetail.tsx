@@ -1,5 +1,5 @@
 import { useMultiSelection } from '../../app/useMultiSelection';
-import SelectionActions from '../../app/SelectionActions';
+import { SelectionBar } from '../../app/SelectionActions';
 import RichComposer, { FormattingToggle, composerHint } from '../chat/composer/RichComposer';
 import type { ComposerContext } from '../chat/composer/commands';
 import useComposerDensity from '../chat/useComposerDensity';
@@ -253,12 +253,7 @@ export default function ProjectDetail({
               />
             </label>
           </div>
-          {selection.active && (
-            <div className="selection-bar">
-              {selection.header}
-              <SelectionActions controller={controller} selection={selection} />
-            </div>
-          )}
+          <SelectionBar controller={controller} selection={selection} />
           {chats.length ? (
             <ul
               onKeyDown={selection.keyDown}

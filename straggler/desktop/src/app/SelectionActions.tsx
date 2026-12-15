@@ -24,6 +24,16 @@ type Review = { kind: 'delete' | 'move' | 'archive'; items: Item[]; members: Con
 function revision({ id, updatedAt }: Revision) {
   return { id, updatedAt };
 }
+export function SelectionBar({ controller, selection }: Props) {
+  if (!selection.active) return null;
+  return (
+    <div className="selection-bar">
+      {selection.header}
+      <SelectionActions controller={controller} selection={selection} />
+    </div>
+  );
+}
+
 export default function SelectionActions({ controller, selection }: Props) {
   const { selected, projects, sidebar } = selection;
   const [review, setReview] = useState<Review | null>(null);

@@ -1,5 +1,5 @@
 import { useMultiSelection } from '../../app/useMultiSelection';
-import SelectionActions from '../../app/SelectionActions';
+import { SelectionBar } from '../../app/SelectionActions';
 import { countLabel } from '../../domain/text';
 import usePagePrimaryAction from '../../app/usePagePrimaryAction';
 import { Folder, Plus, Search, Star } from 'lucide-react';
@@ -214,12 +214,7 @@ export default function ProjectsPage({
               />
             </label>
           </div>
-          {selection.active && (
-            <div className="selection-bar">
-              {selection.header}
-              <SelectionActions controller={controller} selection={selection} />
-            </div>
-          )}
+          <SelectionBar controller={controller} selection={selection} />
           <div role="tabpanel" id="projects-tabpanel" aria-labelledby={`projects-tab-${tab}`}>
             {!values.length ? (
               <p className="project-no-results">

@@ -151,6 +151,14 @@ impl Default for Settings {
     }
 }
 
+pub(super) fn decode_field(name: &str, value: &str) -> Result<String> {
+    if name == "chat_system_prompt" {
+        serde_json::from_str(value).map_err(|error| error.to_string())
+    } else {
+        Ok(value.into())
+    }
+}
+
 impl Settings {
     pub fn fields(&self) -> BTreeMap<String, String> {
         serde_json::from_value(serde_json::to_value(self).expect("Settings are text fields"))
@@ -290,15 +298,26 @@ impl Settings {
     }
 
     pub fn profile_data(&self) -> Result<String> {
+        self.serialize_fields(PROFILE_FIELDS.iter().copied())
+    }
+
+    pub(super) fn serialize_fields(
+        &self,
+        names: impl Iterator<Item = &'static str>,
+    ) -> Result<String> {
         let fields = self.fields();
         let mut data = String::new();
-        for name in PROFILE_FIELDS {
-            let value = if *name == "chat_system_prompt" {
-                serde_json::to_string(&fields[*name]).map_err(|error| error.to_string())?
+        for name in names {
+            data.push_str(name);
+            data.push('=');
+            if name == "chat_system_prompt" {
+                data.push_str(
+                    &serde_json::to_string(&fields[name]).map_err(|error| error.to_string())?,
+                );
             } else {
-                fields[*name].clone()
-            };
-            data.push_str(&format!("{name}={value}\n"));
+                data.push_str(&fields[name]);
+            }
+            data.push('\n');
         }
         Ok(data)
     }
@@ -314,12 +333,7 @@ impl Settings {
             if !seen.insert(name) {
                 return Err(format!("Duplicate configuration field: {name}"));
             }
-            let value = if name == "chat_system_prompt" {
-                serde_json::from_str::<String>(value).map_err(|error| error.to_string())?
-            } else {
-                value.into()
-            };
-            fields.insert(name.into(), value);
+            fields.insert(name.into(), decode_field(name, value)?);
         }
         if !seen.contains("model") {
             return Err("The saved configuration has no model.".into());

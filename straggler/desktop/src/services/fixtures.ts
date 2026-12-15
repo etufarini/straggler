@@ -187,6 +187,9 @@ export function createFixture(scenario: Scenario) {
   }
 
   function configuration(): Configuration {
+    const modelOptionsSupported = !localStorage.getItem(
+      'straggler-fixture-unsupported-model-options',
+    );
     const devices =
       scenario === 'cpu'
         ? []
@@ -239,14 +242,14 @@ export function createFixture(scenario: Scenario) {
         cacheTypesV: ['q4_0', 'f16'],
         splitModes: ['layer', 'row'],
         multipleDevices: devices.length > 1,
-        lazyMode: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
+        lazyMode: modelOptionsSupported,
         lazyModeOverride: !!localStorage.getItem('straggler-fixture-lazy-mode-override'),
-        engramFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
+        engramFile: modelOptionsSupported,
         engramOverride: !!localStorage.getItem('straggler-fixture-engram-override'),
-        chatTemplateFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
-        mtp: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
-        mtpFile: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
-        dspark: !localStorage.getItem('straggler-fixture-unsupported-model-options'),
+        chatTemplateFile: modelOptionsSupported,
+        mtp: modelOptionsSupported,
+        mtpFile: modelOptionsSupported,
+        dspark: modelOptionsSupported,
         templateOverride: localStorage.getItem('straggler-fixture-template-override') || '',
         mtpOverride: localStorage.getItem('straggler-fixture-mtp-override') || '',
         buildNote: 'Available features are advertised by the selected llama-server.',

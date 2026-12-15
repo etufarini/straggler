@@ -1,5 +1,8 @@
 //! Durable chat defaults reuse Settings field validation and profile serialization.
-use super::{settings::SAMPLING_FIELDS, storage::Store};
+use super::{
+    settings::{decode_field, SAMPLING_FIELDS},
+    storage::Store,
+};
 use crate::{files::write_atomic, generation::chat_default_fields, Result, Settings};
 use std::{collections::BTreeMap, fs};
 
@@ -35,12 +38,7 @@ impl Store {
             if fields.contains_key(name) {
                 return Err("Duplicate chat default field.".into());
             }
-            let value = if name == "chat_system_prompt" {
-                serde_json::from_str::<String>(value).map_err(|error| error.to_string())?
-            } else {
-                value.into()
-            };
-            fields.insert(name.into(), value);
+            fields.insert(name.into(), decode_field(name, value)?);
         }
         merge(&Settings::default(), fields.clone())?;
         Ok(fields)
@@ -76,15 +74,7 @@ impl Store {
     pub fn save_chat_defaults(&self, settings: &Settings) -> Result<()> {
         // Do not silently overwrite an unreadable or corrupt previous record.
         self.read_chat_defaults()?;
-        let serialized = settings.profile_data()?;
-        let data = serialized
-            .lines()
-            .filter(|line| {
-                line.split_once('=')
-                    .is_some_and(|(name, _)| chat_default_fields().any(|field| field == name))
-            })
-            .map(|line| format!("{line}\n"))
-            .collect::<String>();
+        let data = settings.serialize_fields(chat_default_fields())?;
         fs::create_dir_all(&self.environment.config).map_err(|error| error.to_string())?;
         write_atomic(
             &self.environment.config.join("chat-defaults.conf"),
