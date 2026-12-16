@@ -241,7 +241,7 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                             {controller.server.model === model.path &&
                             controller.serverDetails?.visionSupported ? (
                               <small>Vision</small>
-                            ) : model.projector ? (
+                            ) : config?.capabilities.projector && model.projector ? (
                               <small>Vision · restart to enable</small>
                             ) : null}
                           </span>

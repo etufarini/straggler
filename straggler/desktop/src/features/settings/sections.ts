@@ -8,6 +8,7 @@ export type Section =
   | 'chat-defaults'
   | 'cloud'
   | 'prompts'
+  | 'models'
   | 'model'
   | 'performance'
   | 'server'
@@ -25,9 +26,9 @@ export function fieldSection(field?: keyof Settings): Section {
 export function settingsDestination(section: Section): { section: Section; target?: string } {
   switch (section) {
     case 'performance':
-      return { section: 'model', target: 'model-speed' };
+      return { section: 'llama', target: 'model-speed' };
     case 'server':
-      return { section: 'model', target: 'model-server' };
+      return { section: 'llama', target: 'model-server' };
     case 'folders':
     case 'huggingface':
       return {

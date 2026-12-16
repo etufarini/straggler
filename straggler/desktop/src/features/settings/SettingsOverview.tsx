@@ -46,7 +46,7 @@ export default function SettingsOverview({
             : `${presets.length} ${presets.length === 1 ? 'preset' : 'presets'}`,
         link: 'Manage system prompts',
       },
-      model: {
+      models: {
         ...overviewSummary(config, 'model'),
         status: (
           <StatusChip
@@ -61,7 +61,7 @@ export default function SettingsOverview({
             {statusLabel[server.phase]}
           </StatusChip>
         ),
-        link: 'Edit model settings',
+        link: 'Browse local models',
       },
       llama: {
         value: config.serverAvailable
@@ -115,7 +115,7 @@ export default function SettingsOverview({
           {missingModel && (
             <button
               className="text-button"
-              onClick={() => setSection(config.models.length ? 'model' : 'model-files')}
+              onClick={() => setSection(config.models.length ? 'models' : 'model-files')}
             >
               {config.models.length ? 'Choose a model' : 'Choose a models folder'}
             </button>
@@ -139,7 +139,7 @@ export default function SettingsOverview({
               return (
                 <button
                   key={entry.id}
-                  className={`overview-card${entry.id === 'model' ? ' wide' : ''}`}
+                  className={`overview-card${entry.id === 'models' ? ' wide' : ''}`}
                   onClick={() => setSection(entry.id)}
                 >
                   <span className="overview-card-title">

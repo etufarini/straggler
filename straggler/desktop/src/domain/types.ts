@@ -8,6 +8,10 @@ export interface Model {
   projector?: string | null;
   sizeBytes?: number | null;
   missingShard?: boolean;
+  engram?: boolean;
+  mtp?: boolean;
+  externalMtp?: boolean;
+  dspark?: boolean;
 }
 export interface Settings {
   chat_system_prompt: string;
@@ -108,6 +112,7 @@ export interface Configuration {
     mtp: boolean;
     mtpFile: boolean;
     dspark: boolean;
+    projector: boolean;
     templateOverride: string;
     mtpOverride: string;
     buildNote: string;

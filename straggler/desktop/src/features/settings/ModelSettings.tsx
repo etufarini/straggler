@@ -1,5 +1,5 @@
 import ChangedSetting from './ChangedSetting';
-import LaunchField from './LaunchField';
+
 import { registry } from '../../domain/settingsRegistry';
 import { focusSettingsTarget } from './settingsNavigation';
 import type { SettingsController } from './useSettings';
@@ -58,8 +58,33 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           </div>
         </div>
       )}
-      <LaunchField controller={controller} field="chat_template_file" />
-      <LaunchField controller={controller} field="chat_reasoning_effort" />
     </>
+  );
+}
+
+export function LocalModels({ controller }: { controller: SettingsController }) {
+  const { config, draft, change, setSection } = controller;
+  if (!config.models.length) return <ModelSettings controller={controller} />;
+  return (
+    <div className="overview-cards">
+      {config.models.map((model) => (
+        <button
+          className="overview-card"
+          key={model.path}
+          aria-current={model.path === draft.model ? 'true' : undefined}
+          onClick={() => {
+            change('model', model.path);
+            setSection('model');
+          }}
+        >
+          <strong>{fileName(model.path)}</strong>
+          {modelFolder(model) && <small>{modelFolder(model)}</small>}
+          {model.missingShard && <small>Missing GGUF part</small>}
+          <span className="overview-card-link">
+            {model.path === draft.model ? 'Selected · ' : ''}Edit model settings →
+          </span>
+        </button>
+      ))}
+    </div>
   );
 }

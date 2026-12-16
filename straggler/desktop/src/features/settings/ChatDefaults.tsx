@@ -1,3 +1,4 @@
+import ModelField from './ModelField';
 import { useId, useState } from 'react';
 import { Info } from 'lucide-react';
 import { InsertPreset } from '../prompts/PromptPresets';
@@ -41,6 +42,7 @@ export default function ChatDefaults({
       <ChatField field="chat_system_prompt" defaults={defaults} />
       <ChatField field="chat_auto_compact" defaults={defaults} />
       <ChatField field="chat_reasoning" defaults={defaults} />
+      <ModelField field="chat_reasoning_effort" controller={controller} />
       <h3>Replies</h3>
       <label className="setting-field">
         <span>

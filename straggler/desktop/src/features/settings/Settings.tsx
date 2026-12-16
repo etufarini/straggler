@@ -24,6 +24,9 @@ import StatusChip from '../../components/StatusChip';
 
 import SettingsHeader from './SettingsHeader';
 import SettingsOverview from './SettingsOverview';
+import { LocalModels } from './ModelSettings';
+import PerformanceSettings from './PerformanceSettings';
+import ServerSettings from './ServerSettings';
 import UnifiedModelSettings from './UnifiedModelSettings';
 import { ChangedSettingsContext } from './ChangedSetting';
 import { selectedValues } from './configurations';
@@ -37,6 +40,7 @@ const scopes: Partial<Record<Section, string>> = {
     'For every model, on this computer and in the cloud. A chat can change its system prompt and reasoning from the message box.',
   prompts:
     'Reusable system prompts for every model. Insert a copy in chat defaults, a project or a chat.',
+  models: 'Select a local GGUF to view its settings.',
   model: 'For the model on this computer. Changes apply when the server restarts.',
   llama: 'The llama.cpp backend on this computer. Stop the server before changing its build.',
   'model-files':
@@ -87,13 +91,20 @@ export default function Settings({
     operation,
     failure,
   } = controller;
+  const showApply =
+    section === 'model' ||
+    section === 'llama' ||
+    (section === 'chat-defaults' &&
+      draft.chat_reasoning_effort !== config.settings.chat_reasoning_effort);
   usePagePrimaryAction(
-    section === 'model' ? !busy && native : section === 'websearch' ? null : false,
+    showApply ? !busy && native : section === 'websearch' ? null : false,
     onPrimaryActionChange,
   );
   const sectionGroups = availableSectionGroups(config.fileRecoveryAvailable);
-  const group = sectionGroups.find((group) => group.sections.some((entry) => entry.id === section));
-  const entry = group?.sections.find((entry) => entry.id === section) ?? overviewEntry;
+  const current = section === 'model' ? 'models' : section;
+  const group = sectionGroups.find((group) => group.sections.some((entry) => entry.id === current));
+  const entry = group?.sections.find((entry) => entry.id === current) ?? overviewEntry;
+  const title = section === 'model' ? 'Model settings' : entry.label;
   useLayoutEffect(() => {
     const viewport = fieldsViewport.current;
     if (!viewport) return;
@@ -129,15 +140,15 @@ export default function Settings({
   }, [section, controller.target]);
   function navEntry(item: typeof overviewEntry) {
     const unavailable =
-      item.id === 'model'
+      item.id === 'models'
         ? !config.models.some((model) => model.path === draft.model)
         : item.id === 'llama' && !config.serverAvailable;
     return (
       <button
         key={item.id}
-        className={section === item.id ? 'selected' : ''}
+        className={current === item.id ? 'selected' : ''}
         aria-label={item.label}
-        aria-current={section === item.id ? 'page' : undefined}
+        aria-current={current === item.id ? 'page' : undefined}
         onClick={() => {
           setSection(item.id);
           fieldsViewport.current?.scrollTo({ top: 0 });
@@ -145,7 +156,7 @@ export default function Settings({
       >
         <item.icon size={16} aria-hidden="true" />
         {item.label}
-        {item.id === 'model' && dirty && (
+        {item.id === 'models' && dirty && (
           <span className="settings-dirty-dot" role="img" aria-label="Unapplied changes" />
         )}
         {unavailable && (
@@ -185,11 +196,7 @@ export default function Settings({
         </aside>
         <div className="settings-content" key={section}>
           <fieldset className="settings-fields" disabled={busy || !native}>
-            <SettingsHeader
-              title={entry.label}
-              scope={scopes[section] ?? scopes.overview!}
-              group={group}
-            >
+            <SettingsHeader title={title} scope={scopes[section] ?? scopes.overview!} group={group}>
               {section === 'chat-defaults' && (
                 <p className="autosave-note">
                   {config.defaultChat ? (
@@ -215,10 +222,10 @@ export default function Settings({
               {['prompts', 'websearch'].includes(section) && (
                 <p className="autosave-note">Changes are saved automatically.</p>
               )}
-              {section === 'model' && (
+              {showApply && (
                 <div className="configuration-heading">
                   <div className="configuration-choice">
-                    <UpdateConfiguration library={library} />
+                    {section === 'model' && <UpdateConfiguration library={library} />}
                     <span>
                       {dirty && (
                         <b
@@ -260,7 +267,7 @@ export default function Settings({
               ref={fieldsViewport}
               className="settings-section"
               role="region"
-              aria-label={entry.label}
+              aria-label={title}
               tabIndex={0}
             >
               {busy && (
@@ -303,6 +310,7 @@ export default function Settings({
               {section === 'chat-defaults' && (
                 <ChatDefaults controller={controller} cloud={cloud} defaults={defaults} />
               )}
+              {section === 'models' && <LocalModels controller={controller} />}
               {section === 'model' && (
                 <ChangedSettingsContext.Provider
                   value={library.active ? { draft, saved: selectedValues(library.active) } : null}
@@ -316,7 +324,20 @@ export default function Settings({
                   <HuggingFaceSettings tokenStatus={tokenStatus} />
                 </>
               )}
-              {section === 'llama' && <LlamaSettings controller={controller} />}
+              {section === 'llama' && (
+                <>
+                  <LlamaSettings controller={controller} />
+                  <section id="model-speed" className="model-settings-block">
+                    <h3>Hardware</h3>
+                    <p className="field-help">Auto lets llama.cpp choose for your hardware.</p>
+                    <PerformanceSettings controller={controller} />
+                  </section>
+                  <section id="model-server" className="model-settings-block">
+                    <h3>Server</h3>
+                    <ServerSettings controller={controller} />
+                  </section>
+                </>
+              )}
               {section === 'websearch' && (
                 <WebSearchSettings
                   controller={webSearch}

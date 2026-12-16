@@ -1,3 +1,4 @@
+import { Inheritance } from './ModelField';
 import { registry } from '../../domain/settingsRegistry';
 import ChangedSetting from './ChangedSetting';
 import ModelFileSelection from './ModelFileSelection';
@@ -8,17 +9,16 @@ import type { SettingsController } from './useSettings';
 export default function EngramSettings({ controller }: { controller: SettingsController }) {
   return (
     <>
-      <EngramFile controller={controller} />
-      <EngramLoading controller={controller} />
+      {controller.config.capabilities.engramFile && <EngramFile controller={controller} />}
+      {controller.config.capabilities.lazyMode && <EngramLoading controller={controller} />}
     </>
   );
 }
 
 function EngramLoading({ controller }: { controller: SettingsController }) {
   const { config, draft, change, fieldError } = controller;
-  const { lazyMode, lazyModeOverride } = config.capabilities;
+  const { lazyModeOverride } = config.capabilities;
   const error = fieldError('engram_loading');
-  if (!lazyMode && !lazyModeOverride && draft.engram_loading === 'auto' && !error) return null;
 
   const hints = {
     auto: registry.engram_loading.hint,
@@ -38,18 +38,17 @@ function EngramLoading({ controller }: { controller: SettingsController }) {
         onChange={(value) => change('engram_loading', value)}
         options={[
           { value: 'auto', label: 'Auto (recommended)' },
-          { value: 'on', label: 'On demand (SSD)', disabled: !lazyMode },
-          { value: 'off', label: 'Keep in memory', disabled: !lazyMode },
+          { value: 'on', label: 'On demand (SSD)' },
+          { value: 'off', label: 'Keep in memory' },
         ]}
       />
       <small id="loading-help">
         {lazyModeOverride
           ? 'Native environment overrides this setting: LLAMA_ARG_LAZY_MODE.'
-          : !lazyMode
-            ? 'This backend does not advertise --lazy-mode. Choose Auto or switch backends.'
-            : hints[draft.engram_loading]}
+          : hints[draft.engram_loading]}
       </small>
       <ChangedSetting field="engram_loading" />
+      <Inheritance field="engram_loading" controller={controller} />
       <FieldError id="loading-error" message={error} />
     </div>
   );
@@ -57,10 +56,9 @@ function EngramLoading({ controller }: { controller: SettingsController }) {
 
 function EngramFile({ controller }: { controller: SettingsController }) {
   const { config, draft, change, chooseModelFile, fieldError } = controller;
-  const { engramFile: supported, engramOverride: override } = config.capabilities;
+  const { engramOverride: override } = config.capabilities;
   const missingShard = config.models.find((model) => model.path === draft.model)?.missingShard;
   const error = fieldError('engram_file');
-  if (!supported && !override && !draft.engram_file && !missingShard) return null;
 
   return (
     <div id="setting-engram_file" className="setting-field">
@@ -78,27 +76,26 @@ function EngramFile({ controller }: { controller: SettingsController }) {
         }}
         options={[
           { value: 'default', label: 'Use model’s table' },
-          { value: 'alternate', label: 'Use alternative file…', disabled: !supported },
+          { value: 'alternate', label: 'Use alternative file…' },
         ]}
       />
       <small id="engram-help">
         {override
           ? 'Native environment overrides this setting: LLAMA_ARG_SHARD.'
-          : !supported
-            ? 'This backend does not advertise an Engram file option.'
-            : missingShard
-              ? 'Restore the missing GGUF part or select an alternative Engram file if that part held only the table.'
-              : registry.engram_file.hint}
+          : missingShard
+            ? 'Restore the missing GGUF part or select an alternative Engram file if that part held only the table.'
+            : registry.engram_file.hint}
       </small>
       {draft.engram_file && (
         <ModelFileSelection
           path={draft.engram_file}
           buttonLabel="Change Engram file…"
-          disabled={override || !supported}
+          disabled={override}
           onChoose={() => void chooseModelFile('engram')}
         />
       )}
       <ChangedSetting field="engram_file" />
+      <Inheritance field="engram_file" controller={controller} />
       <FieldError id="engram-error" message={error} />
     </div>
   );

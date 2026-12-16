@@ -1,3 +1,4 @@
+import { Inheritance } from './ModelField';
 import { registry } from '../../domain/settingsRegistry';
 import ChangedSetting from './ChangedSetting';
 import ModelFileSelection from './ModelFileSelection';
@@ -7,16 +8,17 @@ import FieldError from '../../components/FieldError';
 
 export default function SpeculativeDecodingSettings({
   controller,
+  modes,
 }: {
   controller: SettingsController;
+  modes: Record<'model' | 'file' | 'dspark', boolean>;
 }) {
   const { config, draft, change, chooseModelFile, fieldError } = controller;
   const override = config.capabilities.mtpOverride;
-  const { mtp, mtpFile, dspark } = config.capabilities;
-  const externalMtp = mtp && mtpFile;
+
   const draftKind = draft.mtp === 'dspark' ? 'dspark' : 'mtp';
   const draftLabel = draftKind === 'dspark' ? 'DSpark draft' : 'MTP';
-  const draftSupported = draftKind === 'dspark' ? dspark : externalMtp;
+  const external = (draft.mtp === 'dspark' || draft.mtp === 'file') && modes[draft.mtp];
   const error = fieldError('mtp') || fieldError('mtp_file');
   return (
     <div id="setting-mtp" className="setting-field">
@@ -35,30 +37,28 @@ export default function SpeculativeDecodingSettings({
         }}
         options={[
           { value: 'off', label: 'Off' },
-          { value: 'model', label: "Use model's MTP", disabled: !mtp },
-          { value: 'file', label: 'Use external MTP file…', disabled: !externalMtp },
-          { value: 'dspark', label: 'DSpark draft file…', disabled: !dspark },
+          ...(modes.model ? [{ value: 'model', label: "Use model's MTP" }] : []),
+          ...(modes.file ? [{ value: 'file', label: 'Use external MTP file…' }] : []),
+          ...(modes.dspark ? [{ value: 'dspark', label: 'DSpark draft file…' }] : []),
         ]}
       />
       <small id="mtp-help">
-        {override
-          ? `Native environment overrides this setting: ${override}.`
-          : mtp || dspark
-            ? registry.mtp.hint
-            : 'This backend does not advertise a supported speculative decoding mode.'}
+        {override ? `Native environment overrides this setting: ${override}.` : registry.mtp.hint}
       </small>
-      {draft.mtp === 'model' && (
+      {modes.model && draft.mtp === 'model' && (
         <small>Requires MTP components included in the selected model.</small>
       )}
-      {(draft.mtp === 'file' || draft.mtp === 'dspark') && (
+      {external && (
         <ModelFileSelection
           path={draft.mtp_file}
           emptyHint={registry.mtp_file.hint}
           buttonLabel={draft.mtp_file ? `Change ${draftLabel} file…` : `Choose ${draftLabel} file…`}
-          disabled={!!override || !draftSupported}
+          disabled={!!override}
           onChoose={() => void chooseModelFile(draftKind)}
         />
       )}
+      <Inheritance controller={controller} field="mtp" />
+      {(external || draft.mtp_file) && <Inheritance controller={controller} field="mtp_file" />}
       <ChangedSetting field="mtp" />
       <ChangedSetting field="mtp_file" />
       <FieldError id="mtp-error" message={error} />

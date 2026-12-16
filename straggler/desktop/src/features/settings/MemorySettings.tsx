@@ -1,4 +1,4 @@
-import LaunchField from './LaunchField';
+import ModelField from './ModelField';
 import type { SettingsController } from './useSettings';
 
 function contextLabel(value: string) {
@@ -20,7 +20,7 @@ export default function MemorySettings({ controller }: { controller: SettingsCon
   const selectedContext = contextLabel(draft.context);
   return (
     <>
-      <LaunchField controller={controller} field="context" />
+      <ModelField controller={controller} field="context" />
       <p className="field-help">
         The context window is shared by instructions, messages, files and the model’s reply.
       </p>
@@ -40,20 +40,7 @@ export default function MemorySettings({ controller }: { controller: SettingsCon
       {draft.context === '0' && (
         <p className="field-help">The model maximum may require more memory.</p>
       )}
-      <div className="settings-note-group">
-        <h3>
-          Memory format <code className="tech-term">KV cache</code>
-        </h3>
-        <p className="field-help">
-          Smaller formats save memory at a slight cost in quality. Compressed values may need Flash
-          Attention.
-        </p>
-      </div>
-      <div className="field-grid related-fields">
-        <LaunchField controller={controller} field="cache_type_k" />
-        <LaunchField controller={controller} field="cache_type_v" />
-      </div>
-      <LaunchField controller={controller} field="gpu_layers" />
+      <ModelField controller={controller} field="gpu_layers" />
       <div className="memory-summary">
         <h3>Memory</h3>
         <span>
@@ -68,6 +55,27 @@ export default function MemorySettings({ controller }: { controller: SettingsCon
           </span>
         ))}
         <small>Estimate. llama.cpp confirms it at launch.</small>
+      </div>
+    </>
+  );
+}
+
+export function CacheSettings({ controller }: { controller: SettingsController }) {
+  return (
+    <>
+      {' '}
+      <div className="settings-note-group">
+        <h3>
+          Memory format <code className="tech-term">KV cache</code>
+        </h3>
+        <p className="field-help">
+          Smaller formats save memory at a slight cost in quality. Compressed values may need Flash
+          Attention.
+        </p>
+      </div>
+      <div className="field-grid related-fields">
+        <ModelField controller={controller} field="cache_type_k" />
+        <ModelField controller={controller} field="cache_type_v" />
       </div>
     </>
   );

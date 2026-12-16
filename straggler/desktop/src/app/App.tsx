@@ -180,7 +180,8 @@ export default function App() {
             {controller.visionSupported ? (
               <span className="vision-badge">Vision</span>
             ) : !cloudActive &&
-              config?.models.find((model) => model.path === controller.draft?.model)?.projector ? (
+              config?.capabilities.projector &&
+              config.models.find((model) => model.path === controller.draft?.model)?.projector ? (
               <span className="vision-badge">Vision · restart to enable</span>
             ) : null}
           </div>

@@ -1,6 +1,4 @@
 import LaunchField from './LaunchField';
-import EngramSettings from './EngramSettings';
-import SpeculativeDecodingSettings from './SpeculativeDecodingSettings';
 import type { SettingsController } from './useSettings';
 export default function PerformanceSettings({ controller }: { controller: SettingsController }) {
   const { config, fieldError } = controller;
@@ -8,9 +6,6 @@ export default function PerformanceSettings({ controller }: { controller: Settin
     <>
       <LaunchField controller={controller} field="device" />
       <LaunchField controller={controller} field="threads" />
-      <LaunchField controller={controller} field="prompt_processing" />
-      <EngramSettings controller={controller} />
-      <SpeculativeDecodingSettings controller={controller} />
       {(config.capabilities.multipleDevices ||
         fieldError('tensor_split') ||
         fieldError('fit_target') ||

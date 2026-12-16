@@ -35,21 +35,27 @@ export function focusSettingsTarget(id: string) {
 export const overviewEntry: Entry = { id: 'overview', label: 'Overview', icon: LayoutDashboard };
 const sectionGroups: { label: string; icon: LucideIcon; sections: Entry[] }[] = [
   {
-    label: 'All models',
+    label: 'General',
     icon: Layers,
     sections: [
-      { id: 'chat-defaults', label: 'Chat defaults', icon: MessageSquare },
+      { id: 'chat-defaults', label: 'Chat', icon: MessageSquare },
       { id: 'prompts', label: 'System prompts', icon: FileText },
       { id: 'profiles', label: 'Configurations', icon: BookMarked },
     ],
   },
   {
-    label: 'On this computer',
+    label: 'Models',
+    icon: Cpu,
+    sections: [
+      { id: 'models', label: 'Local models', icon: Cpu },
+      { id: 'model-files', label: 'Model files', icon: Folder },
+    ],
+  },
+  {
+    label: 'This computer',
     icon: HardDrive,
     sections: [
-      { id: 'model', label: 'Model settings', icon: Cpu },
-      { id: 'llama', label: 'llama.cpp', icon: Server },
-      { id: 'model-files', label: 'Model files', icon: Folder },
+      { id: 'llama', label: 'llama.cpp and hardware', icon: Server },
       { id: 'file-recovery', label: 'File recovery', icon: RotateCcw },
     ],
   },

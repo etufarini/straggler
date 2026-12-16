@@ -5351,21 +5351,24 @@ body {
 .model-settings-block > * {
   margin-block: 0;
 }
-.model-settings-index {
+.model-advanced > summary {
+  cursor: pointer;
+  font-weight: var(--ui-fw-strong);
+  padding-block: 12px;
+}
+.inheritance {
   display: flex;
   align-items: center;
+  gap: var(--ui-space-3);
   flex-wrap: wrap;
-  gap: var(--ui-space-4);
-  font-size: var(--ui-fs-meta);
-}
-.model-settings-index > a {
-  min-height: 24px;
-  display: inline-flex;
-  align-items: center;
+  margin-top: 6px;
   color: var(--ui-text-2);
 }
-.model-settings-index > a[aria-current] {
-  color: var(--ui-accent-text);
+.inheritance button {
+  min-height: 28px;
+}
+.model-field {
+  min-width: 0;
 }
 .setting-field:has(> .changed-setting) {
   position: relative;

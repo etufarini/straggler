@@ -192,7 +192,6 @@
       "label": "Model on the GPU",
       "term": "GPU layers",
       "hint": "Layers on the GPU: Auto, All, or a number. All may not fit in memory.",
-      "section": "performance",
       "overview": {
         "detail": "GPU layers",
         "cpuOnly": "CPU only"
@@ -205,7 +204,6 @@
       "label": "Reading your message",
       "term": "Prompt processing",
       "hint": "Larger values read long messages faster but use more memory. Replies aren’t faster.",
-      "section": "performance",
       "options": [
         {
           "value": "auto",
@@ -239,8 +237,7 @@
       "term": "",
       "hint": "Let the backend decide whether to read Engram rows on demand.",
       "capabilities": ["lazyMode"],
-      "metadata": "engramOrMissingShard",
-      "section": "performance"
+      "metadata": "engramOrMissingShard"
     },
     "mtp": {
       "visibility": "feature",
@@ -250,8 +247,7 @@
       "term": "",
       "hint": "May speed up replies with a compatible model. Changes take effect after restarting the server.",
       "capabilities": ["mtp", "dspark"],
-      "metadata": "embeddedMtpOrDraft",
-      "section": "performance"
+      "metadata": "embeddedMtpOrDraft"
     },
     "mtp_file": {
       "visibility": "feature",
@@ -261,8 +257,7 @@
       "term": "",
       "hint": "Choose a GGUF draft compatible with the selected model.",
       "capabilities": ["mtpFile", "dspark"],
-      "metadata": "compatibleDraft",
-      "section": "performance"
+      "metadata": "compatibleDraft"
     }
   },
   "machine": {
