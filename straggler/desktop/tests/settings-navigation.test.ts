@@ -3,8 +3,8 @@ import { fieldSection, settingsDestination } from '../src/features/settings/sect
 
 describe('legacy settings destinations', () => {
   it('retains old callers while opening the corresponding current controls', () => {
-    expect(settingsDestination('performance')).toEqual({ section: 'model', target: 'model-speed' });
-    expect(settingsDestination('server')).toEqual({ section: 'model', target: 'model-server' });
+    expect(settingsDestination('performance')).toEqual({ section: 'llama', target: 'model-speed' });
+    expect(settingsDestination('server')).toEqual({ section: 'llama', target: 'model-server' });
     expect(settingsDestination('profiles')).toEqual({
       section: 'profiles',
     });
@@ -17,8 +17,8 @@ describe('legacy settings destinations', () => {
       target: 'hf-token',
     });
     expect(settingsDestination('llama')).toEqual({ section: 'llama' });
-    expect(settingsDestination(fieldSection('port')).section).toBe('model');
-    expect(settingsDestination(fieldSection('threads')).section).toBe('model');
+    expect(settingsDestination(fieldSection('port')).section).toBe('llama');
+    expect(settingsDestination(fieldSection('threads')).section).toBe('llama');
     expect(fieldSection('temperature')).toBe('chat-defaults');
   });
 });

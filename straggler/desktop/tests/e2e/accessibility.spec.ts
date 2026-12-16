@@ -10,7 +10,7 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
     if (area === 'cloud') await page.goto('/?scenario=cloud-ready');
     if (area === 'settings') {
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
-      await settingsSection(page, 'Chat defaults');
+      await settingsSection(page, 'Chat');
     }
     const palette = await page.locator('body').evaluate((node) => {
       const style = getComputedStyle(node);
@@ -150,7 +150,7 @@ test('sampling shares its default hint while retaining each field description', 
 }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await page.getByText('Fine-tune reply style', { exact: true }).click();
   const group = page.locator('.sampling-details');
   await expect(group.locator('summary + .field-help')).toHaveText(

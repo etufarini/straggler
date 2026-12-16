@@ -4,12 +4,12 @@ import { selectValue } from './select';
 
 const names = [
   'Overview',
-  'Chat defaults',
+  'Chat',
   'System prompts',
   'Configurations',
-  'Model settings',
-  'llama.cpp',
+  'Local models',
   'Model files',
+  'llama.cpp and hardware',
   'Cloud models',
   'Web search',
 ];
@@ -34,7 +34,7 @@ test('Overview opens first, summarizes known state without external requests and
     'page',
   );
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Model settings Stopped/ })).toContainText(
+  await expect(page.getByRole('button', { name: /Local models Stopped/ })).toContainText(
     'example.gguf',
   );
   await expect(page.getByRole('button', { name: /System prompts No presets yet/ })).toBeVisible();
@@ -60,9 +60,13 @@ test('first setup explains missing model and backend through actionable Overview
   await page.goto('/?scenario=empty');
   const attention = page.getByRole('region', { name: 'Needs attention', exact: true });
   await expect(attention).toBeVisible();
-  await expect(page.getByRole('button', { name: /llama.cpp Unavailable/ })).toBeAttached();
+  await expect(
+    page.getByRole('button', { name: /llama.cpp and hardware Unavailable/ }),
+  ).toBeAttached();
   await attention.getByRole('button', { name: 'Select a llama.cpp build', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'llama.cpp', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'llama.cpp and hardware', exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Choose external build…', exact: true }),
   ).toBeVisible();
@@ -86,15 +90,17 @@ test('one model draft retains changed-field notes, load review and configuration
     .fill('Review setup');
   await dialog.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
-  await settingsSection(page, 'Model settings');
+  await settingsSection(page, 'llama.cpp and hardware');
   await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(1);
   const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
   await threads.fill('3');
   await expect(page.getByText('Modified', { exact: true })).toHaveCount(0);
+  await settingsSection(page, 'Model settings');
   const context = page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true });
   await context.fill('8192');
   await expect(page.locator('#setting-context')).toContainText('Changed · was auto');
   await expect(page.getByRole('img', { name: 'Unapplied changes', exact: true })).toBeAttached();
+  await settingsSection(page, 'llama.cpp and hardware');
   await expect(page.getByRole('textbox', { name: 'Port', exact: true })).toBeAttached();
   await selectValue(
     page.getByRole('combobox', { name: 'Configuration', exact: true }),
@@ -114,6 +120,7 @@ test('one model draft retains changed-field notes, load review and configuration
     page.getByText('Configuration loaded for review. The server was not started.', { exact: true }),
   ).toBeVisible();
   await expect(threads).toHaveValue('3');
+  await settingsSection(page, 'Model settings');
   await expect(context).toHaveValue('');
   await context.fill('4096');
   await page.getByRole('button', { name: 'Update configuration', exact: true }).click();
@@ -134,7 +141,7 @@ test('free ports hide stop actions and occupied port navigation focuses inside t
 }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Model settings');
+  await settingsSection(page, 'llama.cpp and hardware');
   await expect(
     page.getByRole('button', { name: 'Close programs using it', exact: true }),
   ).toHaveCount(0);
@@ -152,22 +159,15 @@ test('free ports hide stop actions and occupied port navigation focuses inside t
   expect(rect!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
   expect(rect!.y).toBeGreaterThanOrEqual(viewport!.y);
   expect(rect!.y + rect!.height).toBeLessThanOrEqual(viewport!.y + viewport!.height);
-  await expect(page.getByRole('link', { name: 'Server', exact: true })).toHaveAttribute(
-    'aria-current',
-    'location',
-  );
-  const memory = page.getByRole('link', { name: 'Memory', exact: true });
-  await memory.focus();
-  await memory.press('Enter');
-  await expect(page.getByRole('combobox', { name: 'Context size', exact: true })).toBeFocused();
-  await expect(memory).toHaveAttribute('aria-current', 'location');
-  await page.locator('.settings-section').evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
-  await expect(page.getByRole('link', { name: 'Server', exact: true })).toHaveAttribute(
-    'aria-current',
-    'location',
-  );
+  const hardware = page.getByRole('button', { name: 'llama.cpp and hardware', exact: true });
+  await expect(hardware).toHaveAttribute('aria-current', 'page');
+  const models = page.getByRole('button', { name: 'Local models', exact: true });
+  await models.press('Enter');
+  await page.locator('.overview-card[aria-current]').press('Enter');
+  await expect(page.getByRole('combobox', { name: 'Context size', exact: true })).toBeVisible();
+  await expect(models).toHaveAttribute('aria-current', 'page');
+  await hardware.press('Enter');
+  await expect(hardware).toHaveAttribute('aria-current', 'page');
 });
 
 test('settings fields scroll by keyboard below a stable header at the minimum window size @platform', async ({
@@ -176,8 +176,8 @@ test('settings fields scroll by keyboard below a stable header at the minimum wi
   await page.setViewportSize({ width: 760, height: 560 });
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
-  const viewport = page.getByRole('region', { name: 'Chat defaults', exact: true });
+  await settingsSection(page, 'Chat');
+  const viewport = page.getByRole('region', { name: 'Chat', exact: true });
   const header = page.locator('.settings-section-heading');
   const headerBounds = await header.boundingBox();
   await viewport.focus();
@@ -203,12 +203,12 @@ test('settings fields scroll by keyboard below a stable header at the minimum wi
     ratio: 1,
   });
   await settingsSection(page, 'Model settings');
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   expect(await viewport.evaluate((element) => element.scrollTop)).toBe(0);
   await expect(page.getByRole('heading', { name: 'System prompt', exact: true })).toBeInViewport({
     ratio: 1,
   });
-  await settingsSection(page, 'Model settings');
+  await settingsSection(page, 'llama.cpp and hardware');
   const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
   await threads.fill('3');
   await expect(threads).toBeInViewport({ ratio: 1 });
@@ -216,7 +216,7 @@ test('settings fields scroll by keyboard below a stable header at the minimum wi
     ratio: 1,
   });
   // Host font metrics and scrollbars can leave room for the control but not its scroll padding.
-  const modelViewport = page.getByRole('region', { name: 'Model settings', exact: true });
+  const modelViewport = page.getByRole('region', { name: 'llama.cpp and hardware', exact: true });
   await modelViewport.evaluate(
     (element, controlHeight) => {
       element.style.flex = 'none';
@@ -240,7 +240,7 @@ test('service provenance is separate from setup and field errors retain linked h
     'Not set up',
   ]);
   await expect(page.getByText('Verified', { exact: true })).toHaveCount(0);
-  await settingsSection(page, 'Model settings');
+  await settingsSection(page, 'llama.cpp and hardware');
   const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
   await threads.fill('0');
   await page.getByRole('button', { name: 'Apply changes', exact: true }).click();

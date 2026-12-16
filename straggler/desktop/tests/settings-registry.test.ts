@@ -19,7 +19,7 @@ it('assigns every native setting to one scope and preserves validation destinati
   expect(scopeKeys.model).toContain('engram_loading');
   for (const key of scopeKeys.chat) expect(fieldSection(key)).toBe('chat-defaults');
   expect(fieldSection('engram_file')).toBe('model');
-  expect(fieldSection('engram_loading')).toBe('performance');
+  expect(fieldSection('engram_loading')).toBe('model');
   for (const field of Object.values(registry)) {
     expect(field.label).toBeTruthy();
     expect(['essential', 'advanced', 'feature']).toContain(field.visibility);

@@ -374,7 +374,7 @@ test('PROJ-03 and PROJ-05 switch between full context and project search across 
   await expect(
     page.getByRole('navigation', { name: 'Settings sections', exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Model settings', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Local models', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   );

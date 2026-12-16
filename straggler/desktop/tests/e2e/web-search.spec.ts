@@ -164,7 +164,7 @@ test('fallback and quota settings remain explicit and persist only preferences',
   await page.locator('.web-search-activity summary').click();
   await expect(page.locator('.web-search-activity')).toContainText('This model can’t call tools');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await chip(page).click();
   await page.getByRole('radio', { name: '5', exact: true }).check();
   const preferences = await page.evaluate(() =>
@@ -200,7 +200,7 @@ test('low quota is visible with an accessible usage meter', async ({ page }) => 
     Object.assign(window, { webSearchStatusChecks: checks });
   });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await chip(page).click();
   const checks = () =>
     page.evaluate(

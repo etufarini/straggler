@@ -5,8 +5,9 @@ import { selectValue } from './select';
 export async function settingsSection(page: Page, label: string) {
   await page
     .getByRole('navigation', { name: 'Settings sections', exact: true })
-    .getByRole('button', { name: label, exact: true })
+    .getByRole('button', { name: label === 'Model settings' ? 'Local models' : label, exact: true })
     .click();
+  if (label === 'Model settings') await page.locator('.overview-card[aria-current]').click();
 }
 
 export async function openSave(page: Page) {

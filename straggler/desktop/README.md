@@ -278,6 +278,14 @@ overrides and direct launch with a fake backend. The browser case took
 changed spec and full suite. The baseline smoke count and CI budgets stay
 unchanged. This local observation does not establish a CI timing trend.
 
+The settings navigation cases open a local model card before exercising its
+controls. The first fixture model advertises PLE, draft support and a projector.
+The second advertises none. The existing switch and reload case checks both
+feature hiding and reset, which depend on the rendered controls and the draft
+surviving page changes. This replaces equivalent navigation steps without new
+jobs or smoke cases. It took 10.7 seconds locally during native compilation,
+about 0.18 worker minutes. CI budgets are unchanged.
+
 The configuration cases in `chat-defaults.spec.ts` exercise saving and updating
 from chat, switching parts, restoring the original prompt, and managing cards.
 The fixture stores the library in `straggler-fixture-configurations-<scenario>`

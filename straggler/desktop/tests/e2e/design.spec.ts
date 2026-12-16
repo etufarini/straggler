@@ -49,7 +49,7 @@ test('settings keep the server save action visible and per-item pages have their
     .poll(() => page.locator('.settings-section').evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Model settings', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Local models', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   );
@@ -60,8 +60,8 @@ test('settings keep the server save action visible and per-item pages have their
     ),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(0);
-  await settingsSection(page, 'llama.cpp');
-  await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(0);
+  await settingsSection(page, 'llama.cpp and hardware');
+  await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: 'Use bundled version', exact: true }).click();
   await expect(
     page.getByRole('alertdialog').getByRole('button', { name: 'Use bundled version', exact: true }),
@@ -74,7 +74,7 @@ test('chat defaults save with profiles and only server fields require restart', 
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   const prompt = page.getByRole('textbox', { name: 'Default system prompt', exact: true });
   await prompt.fill('Default instructions\nLiteral $(touch unsafe)');
   await prompt.blur();
@@ -94,7 +94,7 @@ test('chat defaults save with profiles and only server fields require restart', 
     .fill('Chat defaults');
   await page.getByRole('button', { name: 'Save as new configuration' }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await prompt.fill('Changed');
   await prompt.blur();
   await expect
@@ -115,7 +115,7 @@ test('chat defaults save with profiles and only server fields require restart', 
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Load configuration', exact: true })
     .click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await expect(prompt).toHaveValue('Default instructions\nLiteral $(touch unsafe)');
 });
 
@@ -290,8 +290,9 @@ test('reasoning uses advertised efforts and request-time overrides without a res
   await expect(effort.getByRole('radio').first()).toBeDisabled();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await page.getByRole('radio', { name: 'On', exact: true }).check();
+  await expect(page.getByRole('combobox', { name: 'Default effort for this model' })).toBeVisible();
   await settingsSection(page, 'Model settings');
   await selectValue(
     page.getByRole('combobox', { name: 'Default effort for this model' }),
@@ -438,7 +439,7 @@ test('reduced-motion presence holds a still and removes the renderer in Settings
   await expect(sphere).toHaveCSS('animation-play-state', 'paused');
   await expect(page.locator('.presence-caption')).toContainText('Stopped');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await expect(orb).toHaveCount(0);
 });
 

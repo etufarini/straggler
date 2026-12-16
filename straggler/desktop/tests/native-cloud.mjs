@@ -144,7 +144,7 @@ export async function exerciseNativeCloud({
     'chat default settings navigation',
   );
   await evaluate(
-    'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Chat defaults").click()',
+    'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Chat").click()',
   );
   await until(
     () => evaluate(`!!document.querySelector('input[aria-label="Seed"]')`),

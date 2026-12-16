@@ -44,7 +44,7 @@ test(
 );
 
 test('typeahead cycles repeated initials and selects a full prefix', async ({ page }) => {
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   const style = page.getByRole('combobox', { name: 'Reply style', exact: true });
   await style.focus();
   await style.press('m');
@@ -118,8 +118,17 @@ test(
 test('disabled controls stay unavailable and no native select remains', async ({ page }) => {
   await expect(page.locator('select')).toHaveCount(0);
   const effort = page.getByRole('combobox', { name: 'Default effort for this model', exact: true });
-  await expect(effort).toBeDisabled();
-  await effort.dispatchEvent('click');
+  await expect(effort).toHaveCount(0);
+  await page.addInitScript(() =>
+    localStorage.setItem('straggler-fixture-template-override', 'LLAMA_ARG_CHAT_TEMPLATE'),
+  );
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Model settings');
+  await page.locator('.model-advanced > summary').click();
+  const template = page.getByRole('combobox', { name: 'Chat template', exact: true });
+  await expect(template).toBeDisabled();
+  await template.dispatchEvent('click');
   await expect(page.getByRole('listbox')).toHaveCount(0);
 });
 

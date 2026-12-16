@@ -92,17 +92,20 @@ test('settings destination groups retain accessible names and the approved order
 }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   const nav = page.getByRole('navigation', { name: 'Settings sections' });
   expect(
     await nav
       .getByRole('group')
       .evaluateAll((groups) => groups.map((group) => group.getAttribute('aria-label'))),
-  ).toEqual(['All models', 'On this computer', 'Cloud and web']);
+  ).toEqual(['General', 'Models', 'This computer', 'Cloud and web']);
   await expect(
-    nav.getByRole('group', { name: 'All models', exact: true }).getByRole('button'),
-  ).toHaveText(['Chat defaults', 'System prompts', 'Configurations']);
+    nav.getByRole('group', { name: 'General', exact: true }).getByRole('button'),
+  ).toHaveText(['Chat', 'System prompts', 'Configurations']);
   await expect(
-    nav.getByRole('group', { name: 'On this computer', exact: true }).getByRole('button'),
-  ).toHaveText(['Model settings', 'llama.cpp', 'Model files']);
+    nav.getByRole('group', { name: 'Models', exact: true }).getByRole('button'),
+  ).toHaveText(['Local models', 'Model files']);
+  await expect(
+    nav.getByRole('group', { name: 'This computer', exact: true }).getByRole('button'),
+  ).toHaveText(['llama.cpp and hardware']);
 });

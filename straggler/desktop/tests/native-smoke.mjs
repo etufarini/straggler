@@ -288,13 +288,11 @@ try {
     );
     await until(() => evaluate('!!document.querySelector(".settings-nav")'), 'settings page');
     await evaluate(
-      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Model settings").click()',
+      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Local models").click()',
     );
     await until(
       () =>
-        evaluate(
-          'document.querySelector(".settings-content h2")?.textContent === "Model settings"',
-        ),
+        evaluate('document.querySelector(".settings-content h2")?.textContent === "Local models"'),
       'model settings',
     );
     await capture('desktop-settings.png');
@@ -357,7 +355,7 @@ try {
     );
     await until(() => evaluate('!!document.querySelector(".settings-nav")'), 'settings navigation');
     await evaluate(
-      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent.trim() === "Model settings").click()',
+      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent.trim() === "llama.cpp and hardware").click()',
     );
     await until(
       () => evaluate('!!document.querySelector("input[aria-label^=CPU]")'),

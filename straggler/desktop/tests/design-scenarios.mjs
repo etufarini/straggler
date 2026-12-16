@@ -54,10 +54,10 @@ export const reviewScreens = [
 export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.0.1:1420') {
   const settingsScreens = {
     'R008-OVERVIEW': 'Overview',
-    'R008-DEFAULTS': 'Chat defaults',
+    'R008-DEFAULTS': 'Chat',
     'R008-PROMPTS': 'System prompts',
-    'R008-MODEL': 'Model settings',
-    'R008-LLAMA': 'llama.cpp',
+    'R008-MODEL': 'Local models',
+    'R008-LLAMA': 'llama.cpp and hardware',
     'R008-FILES': 'Model files',
     'R008-CLOUD': 'Cloud models',
     'R008-WEB': 'Web search',
@@ -88,6 +88,7 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
         .getByRole('navigation', { name: 'Settings sections' })
         .getByRole('button', { name: settingsScreens[screen], exact: true })
         .click();
+      if (screen === 'R008-MODEL') await page.locator('.overview-card[aria-current]').click();
     }
     return;
   }
@@ -144,9 +145,15 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
     if (screen === 'STATE-03') {
       await button('Launch server').click();
       await button('Settings').click();
-      await button('Model settings').click();
+      await button('Local models').click();
+      await page.locator('.overview-card[aria-current]').click();
     }
-    if (screen === 'DIALOG-05') await button('Save to selected').click();
+    if (screen === 'DIALOG-05') {
+      await button('Local models').click();
+      await page.locator('.overview-card[aria-current]').click();
+      await page.getByRole('textbox', { name: 'Custom size (tokens)' }).fill('8192');
+      await button('Update configuration').click();
+    }
     return;
   }
 
@@ -266,34 +273,34 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
   if (screen === 'DIALOG-02') await button('Stop server').click();
   if (screen === 'MODEL-01') await page.getByRole('button', { name: /^Choose model · / }).click();
   const sections = {
-    'CHAT-DEFAULTS': 'Chat defaults',
-    'CHAT-DEFAULTS-REPLIES': 'Chat defaults',
-    'SET-01': 'Model settings',
-    'SET-01B': 'Chat defaults',
-    'SET-02': 'Model settings',
-    'SET-02B': 'Model settings',
-    'SET-03': 'Model settings',
-    'SET-03B': 'Model settings',
-    'DIALOG-03': 'Model settings',
-    'DIALOG-04': 'Model settings',
-    'SET-04': 'Model settings',
-    'DIALOG-01': 'Model settings',
-    'STATE-01': 'Model settings',
+    'CHAT-DEFAULTS': 'Chat',
+    'CHAT-DEFAULTS-REPLIES': 'Chat',
+    'SET-01': 'Local models',
+    'SET-01B': 'Chat',
+    'SET-02': 'llama.cpp and hardware',
+    'SET-02B': 'llama.cpp and hardware',
+    'SET-03': 'llama.cpp and hardware',
+    'SET-03B': 'llama.cpp and hardware',
+    'DIALOG-03': 'llama.cpp and hardware',
+    'DIALOG-04': 'llama.cpp and hardware',
+    'SET-04': 'Configurations',
+    'DIALOG-01': 'Configurations',
+    'STATE-01': 'Configurations',
     'SET-05': 'Model files',
     'FOLDER-01': 'Model files',
-    'SET-06': 'llama.cpp',
-    'BUILD-01': 'llama.cpp',
+    'SET-06': 'llama.cpp and hardware',
+    'BUILD-01': 'llama.cpp and hardware',
   };
   if (sections[screen]) {
     await button('Settings').click();
     await button(sections[screen]).click();
-    if (['SET-02', 'SET-02B', 'SET-03', 'SET-03B', 'DIALOG-03', 'DIALOG-04'].includes(screen)) {
+    if (sections[screen] === 'Local models')
+      await page.locator('.overview-card[aria-current]').click();
+    if (['SET-02', 'SET-02B', 'SET-03', 'SET-03B'].includes(screen))
       await page
-        .getByRole('link', { name: screen.includes('02') ? 'Speed' : 'Server', exact: true })
-        .click();
-    }
-    if (['SET-04', 'DIALOG-01', 'STATE-01'].includes(screen))
-      await button('Manage configurations…').click();
+        .locator(screen.includes('02') ? '#model-speed' : '#model-server')
+        .scrollIntoViewIfNeeded();
+    if (['SET-04', 'DIALOG-01', 'STATE-01'].includes(screen)) await button('Save as new…').click();
   }
   if (['SET-01B', 'CHAT-DEFAULTS-REPLIES'].includes(screen)) {
     await page.getByText('Fine-tune reply style', { exact: true }).click();
@@ -319,12 +326,12 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
       .fill('Design example');
     await button('Save as new configuration').click();
     await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
-    if (screen === 'DIALOG-01') await button('Delete configuration').click();
+    if (screen === 'DIALOG-01') await button('Delete').click();
     if (screen === 'STATE-01') {
-      await button('Done').click();
       await button('Launch server').click();
       await button('Settings').click();
-      await button('Model settings').click();
+      await button('Local models').click();
+      await page.locator('.overview-card[aria-current]').click();
       await page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true }).fill('8192');
       await page.locator('.settings-section').evaluate((element) => {
         element.scrollTop = 0;
@@ -332,7 +339,7 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
     }
   }
   if (screen === 'FOLDER-01') {
-    await button('llama.cpp').click();
+    await button('llama.cpp and hardware').click();
     await button('Choose external build…').click();
     await page.getByRole('checkbox', { name: 'Show hidden folders' }).check();
     await expect(page.getByRole('button', { name: '.hidden' })).toBeVisible();

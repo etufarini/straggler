@@ -911,7 +911,7 @@ test('automatic compaction is opt-in, persists, and starts at the next send for 
   await seed(page, 'normal', 'long');
   const original = await saved(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   const autoCompact = page.getByRole('switch', { name: 'Summarize long chats automatically' });
   await expect(autoCompact).not.toBeChecked();
   await expect(autoCompact).toHaveAccessibleDescription(

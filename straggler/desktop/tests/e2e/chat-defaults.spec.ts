@@ -14,8 +14,8 @@ async function saved(page: Page, scenario = 'normal') {
 async function defaults(page: Page, scenario = 'normal') {
   await page.goto(`/?scenario=${scenario}`);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
-  await expect(page.getByRole('button', { name: 'Chat defaults', exact: true })).toHaveAttribute(
+  await settingsSection(page, 'Chat');
+  await expect(page.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   );
@@ -29,7 +29,7 @@ test('chat defaults auto-save choices, debounce text, reject invalid values and 
   await settingsSection(page, 'Model settings');
   await expect(page.getByRole('combobox', { name: 'Reply style' })).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true }).fill('8192');
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await selectValue(page.getByRole('combobox', { name: 'Reply style' }), 'focused');
   await expect.poll(async () => (await saved(page)).temperature).toBe('0.6');
   await page.getByText('Fine-tune reply style', { exact: true }).click();
@@ -263,7 +263,7 @@ test('launch waits for an in-flight default save and preserves the reviewed loca
   await defaults(page);
   await settingsSection(page, 'Model settings');
   await page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true }).fill('8192');
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await page.evaluate(() =>
     localStorage.setItem('straggler-fixture-chat-defaults-save-paused', 'true'),
   );
@@ -344,7 +344,7 @@ test('save and update Chat from the chat screen, switch configurations and resto
   await editor.getByRole('checkbox', { name: 'Chat' }).uncheck();
   await editor.getByRole('button', { name: 'Save as new configuration' }).click();
   await expect(picker).toHaveText('Local');
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await expect(prompt).toHaveValue('Original');
   expect((await saved(page)).chat_system_prompt).toBe('Original');
 });

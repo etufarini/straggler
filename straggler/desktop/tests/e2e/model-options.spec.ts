@@ -15,6 +15,8 @@ test('template suggestion needs activation and picker cancellation preserves sel
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   const template = page.getByRole('combobox', { name: 'Chat template', exact: true });
   await expect(template).toHaveText('Default');
   await selectValue(template, 'custom');
@@ -51,8 +53,9 @@ for (const { mode, kind, label } of [
     await page.goto('/?scenario=normal');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await settingsSection(page, 'Model settings');
+    await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+    await page.locator('.model-advanced > summary').click();
     await selectValue(page.getByRole('combobox', { name: 'Chat template', exact: true }), 'custom');
-    await settingsSection(page, 'Model settings');
     const speculation = page.getByRole('combobox', { name: 'Speculative decoding', exact: true });
     await page.evaluate(
       (kind) => localStorage.setItem(`straggler-fixture-${kind}-choice`, 'cancel'),
@@ -76,7 +79,6 @@ for (const { mode, kind, label } of [
       .fill('Draft setup');
     await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
     await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
-    await settingsSection(page, 'Model settings');
     await selectValue(speculation, 'off');
     await expect(page.getByText('Modified', { exact: true })).toBeVisible();
     await chooseConfiguration(page, 'Draft setup');
@@ -87,16 +89,16 @@ for (const { mode, kind, label } of [
       .click();
     await expect(page.locator('.local-badge')).toHaveText('Stopped');
     await settingsSection(page, 'Model settings');
+    await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+    await page.locator('.model-advanced > summary').click();
     await expect(speculation).toHaveText(label);
     await expect(page.getByText(`${kind}.gguf`, { exact: true })).toBeVisible();
-    await settingsSection(page, 'Model settings');
     await expect(page.getByText('custom.jinja', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Back to chat', exact: true }).click();
     await page.getByRole('button', { name: /^Choose model · / }).click();
     await page.getByRole('button', { name: 'Use model', exact: true }).click();
     await expect(page.locator('.local-badge')).toHaveText('Ready');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await settingsSection(page, 'Model settings');
     await selectValue(speculation, 'off');
     await expect(
       page
@@ -106,15 +108,17 @@ for (const { mode, kind, label } of [
   });
 }
 
-test('Engram recovery opens Speed and profiles restore Engram and MTP together', async ({
+test('Engram recovery opens Model features and profiles restore Engram and MTP together', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('straggler-fixture-missing-shard', 'true'));
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   const model = page.getByRole('region', { name: 'Model', exact: true });
-  const speed = page.getByRole('region', { name: 'Speed', exact: true });
+  const speed = page.getByRole('region', { name: 'Model features', exact: true });
   const engram = speed.getByRole('combobox', { name: 'Engram table', exact: true });
   const speculation = speed.getByRole('combobox', { name: 'Speculative decoding', exact: true });
   await expect(model.getByRole('combobox', { name: 'Model', exact: true })).toContainText(
@@ -152,6 +156,8 @@ test('Engram recovery opens Speed and profiles restore Engram and MTP together',
   await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   await selectValue(speculation, 'off');
   await expect(file).toBeVisible();
   await selectValue(engram, 'default');
@@ -175,6 +181,8 @@ test('changing the model clears its sidecar files and speculative decoding choic
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   const engram = page.getByRole('combobox', { name: 'Engram table', exact: true });
   await selectValue(engram, 'alternate');
   const loading = page.getByRole('combobox', { name: 'Engram loading', exact: true });
@@ -182,35 +190,41 @@ test('changing the model clears its sidecar files and speculative decoding choic
   await expect(page.getByText('engram.gguf', { exact: true })).toBeVisible();
   await selectValue(page.getByRole('combobox', { name: 'Chat template', exact: true }), 'custom');
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   await selectValue(
     page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
     'dspark',
   );
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   await selectValue(page.getByRole('combobox', { name: 'Model', exact: true }), '');
   await expect(page.getByRole('combobox', { name: 'Chat template', exact: true })).toHaveText(
     'Default',
   );
-  await expect(engram).toHaveText('Use model’s table');
-  await expect(loading).toHaveText('Auto (recommended)');
+  await expect(engram).toHaveCount(0);
+  await expect(loading).toHaveCount(0);
   await expect(page.getByText('engram.gguf', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Model settings reset to inherited values.')).toBeVisible();
-  await settingsSection(page, 'Model settings');
   await expect(
     page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
-  ).toHaveText('Off');
+  ).toHaveCount(0);
   await expect(page.getByText('dspark.gguf', { exact: true })).toHaveCount(0);
 });
 
 test('unsupported options and native overrides explain why activation is unavailable', async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem('straggler-fixture-unsupported-model-options', 'true'),
-  );
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('straggler-fixture-lazy-mode-override'))
+      localStorage.setItem('straggler-fixture-unsupported-model-options', 'true');
+  });
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   const loading = page.getByRole('combobox', { name: 'Engram loading', exact: true });
   await expect(loading).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toHaveCount(0);
@@ -224,20 +238,14 @@ test('unsupported options and native overrides explain why activation is unavail
   );
   await page.keyboard.press('Escape');
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   await expect(
-    page.getByText('This backend does not advertise a supported speculative decoding mode.'),
-  ).toBeVisible();
-  await page.getByRole('combobox', { name: 'Speculative decoding', exact: true }).click();
-  await expect(page.getByRole('option', { name: "Use model's MTP" })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
-  await expect(page.getByRole('option', { name: 'DSpark draft file…' })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
-  await page.keyboard.press('Escape');
+    page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Model features' })).toHaveCount(0);
   await page.evaluate(() => {
+    localStorage.removeItem('straggler-fixture-unsupported-model-options');
     localStorage.setItem('straggler-fixture-lazy-mode-override', 'true');
     localStorage.setItem('straggler-fixture-engram-override', 'true');
     localStorage.setItem('straggler-fixture-template-override', 'LLAMA_ARG_CHAT_TEMPLATE');
@@ -246,6 +254,8 @@ test('unsupported options and native overrides explain why activation is unavail
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   await expect(loading).toBeDisabled();
   await expect(page.getByText(/LLAMA_ARG_LAZY_MODE/)).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toBeDisabled();
@@ -257,6 +267,8 @@ test('unsupported options and native overrides explain why activation is unavail
     page.getByText('Native environment overrides this setting: LLAMA_ARG_CHAT_TEMPLATE.'),
   ).toBeVisible();
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+  await page.locator('.model-advanced > summary').click();
   await expect(
     page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
   ).toBeDisabled();
@@ -273,6 +285,8 @@ test('applied context, KV formats and GPU layers follow each GGUF across switche
   async function openSettings() {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await settingsSection(page, 'Model settings');
+    await expect(page.locator('.model-advanced')).not.toHaveAttribute('open', '');
+    await page.locator('.model-advanced > summary').click();
   }
   await openSettings();
   const select = (name: string) => page.getByRole('combobox', { name, exact: true });
@@ -285,13 +299,20 @@ test('applied context, KV formats and GPU layers follow each GGUF across switche
   await selectValue(select('Context size'), '8192');
   await selectValue(select('Keys format'), 'f16');
   await gpu.fill('7');
+  await settingsSection(page, 'llama.cpp and hardware');
   await threads.fill('3');
+  await settingsSection(page, 'Model settings');
+  await page.locator('.model-advanced > summary').click();
   await apply();
   await selectValue(select('Model'), '/fixture/models/second.gguf');
   await expect(select('Context size')).toHaveText('Auto');
   await expect(select('Keys format')).toHaveText('Q4_0');
   await expect(gpu).toHaveValue('');
+  await expect(page.getByRole('region', { name: 'Model features' })).toHaveCount(0);
+  await settingsSection(page, 'llama.cpp and hardware');
   await expect(threads).toHaveValue('3');
+  await settingsSection(page, 'Model settings');
+  await page.locator('.model-advanced > summary').click();
   await selectValue(select('Context size'), '32768');
   await selectValue(select('Values format'), 'f16');
   await gpu.fill('all');
@@ -304,7 +325,14 @@ test('applied context, KV formats and GPU layers follow each GGUF across switche
   await expect(select('Keys format')).toHaveText('F16');
   await expect(select('Values format')).toHaveText('Q4_0');
   await expect(gpu).toHaveValue('7');
+  await expect(page.getByText('Vision projector · mmproj.gguf')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset to inherited · Model on the GPU' }).click();
+  await expect(gpu).toHaveValue('');
+  await expect(page.locator('.model-field').filter({ has: gpu })).toContainText('Inherited');
+  await settingsSection(page, 'llama.cpp and hardware');
   await expect(threads).toHaveValue('3');
+  await settingsSection(page, 'Model settings');
+  await page.locator('.model-advanced > summary').click();
   await selectValue(select('Model'), '/fixture/models/second.gguf');
   await expect(select('Context size')).toHaveText('32K');
   await expect(select('Keys format')).toHaveText('Q4_0');
