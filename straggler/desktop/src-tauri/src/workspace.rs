@@ -105,6 +105,14 @@ pub struct Model {
     pub projector: Option<String>,
     #[serde(default, rename = "missingShard")]
     pub missing_shard: bool,
+    #[serde(default)]
+    pub engram: bool,
+    #[serde(default)]
+    pub mtp: bool,
+    #[serde(default, rename = "externalMtp")]
+    pub external_mtp: bool,
+    #[serde(default)]
+    pub dspark: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Device {

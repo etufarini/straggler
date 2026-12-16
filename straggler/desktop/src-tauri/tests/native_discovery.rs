@@ -233,7 +233,7 @@ fn model_discovery_uses_metadata_recurses_and_preserves_unknown_files() {
     let mut vocab = gguf("model", 0, false);
     vocab[8..16].fill(0);
     fs::write(nested.join("renamed.gguf"), vocab).unwrap();
-    for architecture in ["gemma4-assistant", "dflash", "future"] {
+    for architecture in ["gemma4-assistant", "dflash", "future", "dspark"] {
         let mut data = gguf("model", 0, false);
         data[16..24].copy_from_slice(&3_u64.to_le_bytes());
         data.extend(20_u64.to_le_bytes());
@@ -241,12 +241,28 @@ fn model_discovery_uses_metadata_recurses_and_preserves_unknown_files() {
         data.extend(8_u32.to_le_bytes());
         data.extend((architecture.len() as u64).to_le_bytes());
         data.extend(architecture.as_bytes());
+        if architecture == "dspark" {
+            fs::write(nested.join("future-DSpark.gguf"), data).unwrap();
+            continue;
+        }
+        if architecture == "future" {
+            data[16..24].copy_from_slice(&4_u64.to_le_bytes());
+            let key = b"future.nextn_predict_layers";
+            data.extend((key.len() as u64).to_le_bytes());
+            data.extend(key);
+            data.extend(4_u32.to_le_bytes());
+            data.extend(1_u32.to_le_bytes());
+        }
         fs::write(nested.join(format!("{architecture}.gguf")), data).unwrap();
     }
     fs::write(root.join("unknown.gguf"), b"Unknown metadata").unwrap();
     fs::write(root.join("._resource.gguf"), []).unwrap();
     std::os::unix::fs::symlink(root, root.join("directory-cycle")).unwrap();
     let models = models::discover(root).unwrap();
+    for model in &models {
+        assert_eq!(model.mtp, model.label.ends_with("future.gguf"));
+        assert_eq!(model.dspark, model.label.ends_with("future.gguf"));
+    }
     assert_eq!(
         models
             .iter()

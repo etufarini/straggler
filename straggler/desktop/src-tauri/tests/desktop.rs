@@ -337,7 +337,7 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
     assert!(config
         .models
         .iter()
-        .any(|model| model.path == split.to_str().unwrap() && model.missing_shard));
+        .any(|model| model.path == split.to_str().unwrap() && model.missing_shard && model.engram));
 
     fixture.model = split.to_str().unwrap().into();
     let error = runtime.start(fixture.model.clone()).unwrap_err();

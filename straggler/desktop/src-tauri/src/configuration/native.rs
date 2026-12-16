@@ -83,6 +83,17 @@ impl NativeConfiguration {
         self.store.environment.value("LLAMA_ARG_SHARD").is_some()
     }
 
+    fn automatic_projector(&self, help: &str) -> bool {
+        [
+            "LLAMA_ARG_MMPROJ",
+            "LLAMA_ARG_MMPROJ_URL",
+            "LLAMA_ARG_MMPROJ_AUTO",
+        ]
+        .iter()
+        .all(|name| self.store.environment.value(name).is_none())
+            && capabilities::supports(help, "--mmproj")
+    }
+
     fn lazy_mode_overridden(&self) -> bool {
         self.store
             .environment
@@ -281,6 +292,7 @@ impl NativeConfiguration {
                         && capabilities::supports(&discovery.help, TEMPLATE_FILE)
                 );
                 let draft_file = speculation::file_flag(&discovery.help).is_some();
+                capabilities["projector"] = json!(self.automatic_projector(&discovery.help));
                 capabilities["mtp"] = json!(speculation::supported(&discovery.help, "draft-mtp"));
                 capabilities["mtpFile"] = json!(draft_file);
                 capabilities["dspark"] =
@@ -396,15 +408,7 @@ impl NativeConfiguration {
                     .into(),
             ]);
         }
-        if [
-            "LLAMA_ARG_MMPROJ",
-            "LLAMA_ARG_MMPROJ_URL",
-            "LLAMA_ARG_MMPROJ_AUTO",
-        ]
-        .iter()
-        .all(|name| self.store.environment.value(name).is_none())
-            && capabilities::supports(&discovery.help, "--mmproj")
-        {
+        if self.automatic_projector(&discovery.help) {
             if let Some(projector) = super::models::projector_candidate(&model) {
                 let resolved = Path::new(&projector)
                     .canonicalize()

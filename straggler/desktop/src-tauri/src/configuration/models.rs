@@ -18,6 +18,8 @@ struct Metadata {
     big_endian: bool,
     projector: bool,
     has_ple: bool,
+    mtp: bool,
+    architecture: String,
 }
 
 impl Metadata {
@@ -88,6 +90,7 @@ impl Metadata {
             let positive_integer = !matches!(kind, 6 | 12) && value > 0 && signed_positive;
             self.has_ple |=
                 positive_integer && kind != 7 && key.ends_with(".embedding_length_per_layer_input");
+            self.mtp |= positive_integer && kind != 7 && key.ends_with(".nextn_predict_layers");
             return Some(key == "split.no" && positive_integer);
         }
         if kind == 8 {
@@ -95,7 +98,11 @@ impl Metadata {
             // Only dedicated draft architectures are conclusive. A main model
             // can include its own MTP layers or have "draft" in its filename.
             if key == "general.architecture" {
-                return Some(matches!(value.as_str(), "gemma4-assistant" | "dflash"));
+                self.architecture = value;
+                return Some(matches!(
+                    self.architecture.as_str(),
+                    "gemma4-assistant" | "dflash" | "dspark"
+                ));
             }
             if key == "general.type" && value == "mmproj" {
                 self.projector = true;
@@ -148,6 +155,8 @@ struct Gguf {
     excluded: bool,
     projector: bool,
     has_ple: bool,
+    mtp: bool,
+    architecture: String,
     ple_only: bool,
     no_tensors: bool,
 }
@@ -162,6 +171,8 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
         big_endian: false,
         projector: false,
         has_ple: false,
+        mtp: false,
+        architecture: String::new(),
     };
     let mut magic = [0; 4];
     metadata.read(&mut magic)?;
@@ -190,6 +201,8 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
         excluded: excluded || ple_only,
         projector: metadata.projector,
         has_ple: metadata.has_ple,
+        mtp: metadata.mtp,
+        architecture: metadata.architecture,
         ple_only,
         no_tensors: tensors == 0,
     })
@@ -236,6 +249,7 @@ fn scan_with_limits(
     while let Some(directory) = pending.pop() {
         let first_model = models.len();
         let mut projectors = Vec::new();
+        let mut dspark_targets = std::collections::BTreeSet::new();
         let entries = match fs::read_dir(&directory) {
             Ok(entries) => entries,
             Err(error) if directory == root => {
@@ -289,6 +303,17 @@ fn scan_with_limits(
                 projectors.push(path);
                 continue;
             }
+            // DSpark is a separate draft. Require a dedicated draft header and
+            // an adjacent Target-DSpark file. Never select the file automatically.
+            if matches!(metadata.architecture.as_str(), "dspark" | "dflash") {
+                if let Some(name) = model_name {
+                    if let Some((target, _)) = name.to_ascii_lowercase().split_once("-dspark") {
+                        if !target.is_empty() {
+                            dspark_targets.insert(target.to_owned());
+                        }
+                    }
+                }
+            }
             if metadata.excluded {
                 continue;
             }
@@ -328,6 +353,10 @@ fn scan_with_limits(
                 template: super::templates::candidate(&path),
                 projector: None,
                 missing_shard,
+                engram: metadata.has_ple,
+                mtp: metadata.mtp,
+                external_mtp: metadata.mtp || metadata.architecture == "gemma4",
+                dspark: !metadata.architecture.is_empty(),
                 label: path
                     .strip_prefix(root)
                     .unwrap_or(&path)
@@ -336,6 +365,15 @@ fn scan_with_limits(
             });
         }
         for model in &mut models[first_model..] {
+            let stem = Path::new(&model.path)
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            model.dspark &= dspark_targets.contains(&stem)
+                || stem
+                    .match_indices('-')
+                    .any(|(i, _)| dspark_targets.contains(&stem[..i]));
             model.projector = match_projector(Path::new(&model.path), &projectors);
         }
         if limited {
