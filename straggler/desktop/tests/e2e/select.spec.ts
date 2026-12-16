@@ -59,8 +59,21 @@ test('typeahead cycles repeated initials and selects a full prefix', async ({ pa
   await settingsSection(page, 'Model settings');
   const context = page.getByRole('combobox', { name: 'Context size', exact: true });
   await context.press('Home');
+  const firstPreset = page.getByRole('option', { name: '4K', exact: true });
+  await firstPreset.hover();
+  await expect(context).toHaveAttribute(
+    'aria-activedescendant',
+    (await firstPreset.getAttribute('id'))!,
+  );
+  await context.press('Home');
   await context.press('2');
   await context.press('2');
+  const lastPreset = page.getByRole('option', { name: '256K', exact: true });
+  await expect(lastPreset).toBeInViewport();
+  await expect(context).toHaveAttribute(
+    'aria-activedescendant',
+    (await lastPreset.getAttribute('id'))!,
+  );
   await context.press('Enter');
   await expect(context).toHaveText('256K');
 });

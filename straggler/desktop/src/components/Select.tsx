@@ -334,8 +334,9 @@ export default function Select({
                   aria-disabled={option.disabled || undefined}
                   aria-describedby={option.description ? `${id}-description-${index}` : undefined}
                   className={`ss-option${index === highlighted ? ' is-active' : ''}`}
-                  onPointerMove={() => {
-                    if (!option.disabled) setActive(index);
+                  onPointerMove={(event) => {
+                    // Scrolling to a keyboard choice can move a row under a stationary pointer.
+                    if (!option.disabled && (event.movementX || event.movementY)) setActive(index);
                   }}
                   onClick={() => choose(index)}
                 >
