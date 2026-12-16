@@ -1,10 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('file activity is visible before the answer and survives review and Stop', async ({
-  page,
-}) => {
-  const pauseKey = 'straggler-fixture-file-operation-paused';
-  await page.addInitScript((key) => localStorage.setItem(key, '1'), pauseKey);
+async function enableFileEditing(page: Page) {
   await page.goto('/?scenario=file-tools');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   const tools = page.getByRole('button', { name: 'Tools', exact: true });
@@ -14,6 +10,14 @@ test('file activity is visible before the answer and survives review and Stop', 
   await tools.click();
   await menu.getByRole('switch', { name: 'Edit files', exact: true }).click();
   await page.keyboard.press('Escape');
+}
+
+test('file activity is visible before the answer and survives review and Stop', async ({
+  page,
+}) => {
+  const pauseKey = 'straggler-fixture-file-operation-paused';
+  await page.addInitScript((key) => localStorage.setItem(key, '1'), pauseKey);
+  await enableFileEditing(page);
 
   const prompt = page.getByRole('textbox', { name: 'Message', exact: true });
   const send = page.getByRole('button', { name: 'Send message', exact: true });
@@ -109,15 +113,7 @@ test('a linked chat can read and review a write without persisting the folder gr
 });
 
 test('Apply all moves the reviewed proposals into file history in order', async ({ page }) => {
-  await page.goto('/?scenario=file-tools');
-  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
-  const tools = page.getByRole('button', { name: 'Tools', exact: true });
-  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
-  await tools.click();
-  await menu.getByRole('button', { name: 'Link folder…' }).click();
-  await tools.click();
-  await menu.getByRole('switch', { name: 'Edit files', exact: true }).click();
-  await page.keyboard.press('Escape');
+  await enableFileEditing(page);
   await page
     .getByRole('textbox', { name: 'Message', exact: true })
     .fill('Replace pippo with pluto in both files');
@@ -136,15 +132,7 @@ test('Apply all moves the reviewed proposals into file history in order', async 
 test('individual review keeps a proposal after an early error and retires it after a conflict', async ({
   page,
 }) => {
-  await page.goto('/?scenario=file-tools');
-  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
-  const tools = page.getByRole('button', { name: 'Tools', exact: true });
-  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
-  await tools.click();
-  await menu.getByRole('button', { name: 'Link folder…' }).click();
-  await tools.click();
-  await menu.getByRole('switch', { name: 'Edit files', exact: true }).click();
-  await page.keyboard.press('Escape');
+  await enableFileEditing(page);
   await page
     .getByRole('textbox', { name: 'Message', exact: true })
     .fill('Replace pippo with pluto in both files');
@@ -177,15 +165,7 @@ test('individual review keeps a proposal after an early error and retires it aft
 test('a verified recovery report replaces the streamed claim and keeps the file proposal', async ({
   page,
 }) => {
-  await page.goto('/?scenario=file-tools');
-  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
-  const tools = page.getByRole('button', { name: 'Tools', exact: true });
-  const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
-  await tools.click();
-  await menu.getByRole('button', { name: 'Link folder…' }).click();
-  await tools.click();
-  await menu.getByRole('switch', { name: 'Edit files', exact: true }).click();
-  await page.keyboard.press('Escape');
+  await enableFileEditing(page);
   const prompt = 'Update example.txt and create missing.txt';
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill(prompt);
   await page.evaluate(() => localStorage.setItem('straggler-fixture-response-paused', '1'));

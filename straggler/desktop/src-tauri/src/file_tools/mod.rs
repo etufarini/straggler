@@ -319,14 +319,7 @@ impl Runtime {
     ) -> Result<FilePreferences> {
         let _active = self.idle_file_tools()?;
         self.ensure_file_tool_chat(chat)?;
-        let _history = self
-            .history
-            .writer
-            .lock()
-            .map_err(|error| error.to_string())?;
-        self.history.recover()?;
-        self.history
-            .ensure_writable(&self.history.read_one(chat)?)?;
+        let _history = self.lock_writable_chat(chat)?;
         let directory = self.file_tool_directory(chat);
         let mut record = RememberedFolder::load(&directory)?.ok_or("Link a folder first.")?;
         if let Some(grant_id) = grant_id {
@@ -380,14 +373,7 @@ impl Runtime {
     ) -> Result<()> {
         let _active = self.idle_file_tools()?;
         self.ensure_file_tool_chat(chat)?;
-        let _history = self
-            .history
-            .writer
-            .lock()
-            .map_err(|error| error.to_string())?;
-        self.history.recover()?;
-        self.history
-            .ensure_writable(&self.history.read_one(chat)?)?;
+        let _history = self.lock_writable_chat(chat)?;
         let directory = self.file_tool_directory(chat);
         let mut record = RememberedFolder::load(&directory)?.ok_or("Link a folder first.")?;
         let folder = self.check_file_tool_record(chat, grant_id, &record)?;
@@ -423,14 +409,7 @@ impl Runtime {
     pub fn resume_file_tools(&self, chat: Uuid) -> Result<Connection> {
         let _active = self.idle_file_tools()?;
         self.ensure_file_tool_chat(chat)?;
-        let _history = self
-            .history
-            .writer
-            .lock()
-            .map_err(|error| error.to_string())?;
-        self.history.recover()?;
-        self.history
-            .ensure_writable(&self.history.read_one(chat)?)?;
+        let _history = self.lock_writable_chat(chat)?;
         let mut grants = self.file_tools.lock().map_err(|error| error.to_string())?;
         grants.ensure_capacity(chat)?;
         let record = RememberedFolder::load(&self.file_tool_directory(chat))?
@@ -473,14 +452,7 @@ impl Runtime {
     pub fn unlink_file_tools(&self, chat: Uuid, grant_id: Option<Uuid>) -> Result<()> {
         let _active = self.idle_file_tools()?;
         self.ensure_file_tool_chat(chat)?;
-        let _history = self
-            .history
-            .writer
-            .lock()
-            .map_err(|error| error.to_string())?;
-        self.history.recover()?;
-        self.history
-            .ensure_writable(&self.history.read_one(chat)?)?;
+        let _history = self.lock_writable_chat(chat)?;
         let mut grants = self.file_tools.lock().map_err(|error| error.to_string())?;
         if let Some(grant_id) = grant_id {
             grants.get(chat, grant_id)?;
@@ -490,6 +462,19 @@ impl Runtime {
         RememberedFolder::remove(&self.file_tool_directory(chat))?;
         grants.0.remove(&chat);
         Ok(())
+    }
+
+    // Keep the history locked through the operation so the chat stays writable.
+    fn lock_writable_chat(&self, chat: Uuid) -> Result<std::sync::MutexGuard<'_, ()>> {
+        let guard = self
+            .history
+            .writer
+            .lock()
+            .map_err(|error| error.to_string())?;
+        self.history.recover()?;
+        self.history
+            .ensure_writable(&self.history.read_one(chat)?)?;
+        Ok(guard)
     }
 
     fn ensure_file_tool_chat(&self, chat: Uuid) -> Result<()> {
@@ -560,14 +545,7 @@ impl Runtime {
 
     pub fn review_all_file_tool_edits(&self, chat: Uuid, grant_id: Uuid) -> Result<ReviewReport> {
         let _active = self.idle_file_tools()?;
-        let _history = self
-            .history
-            .writer
-            .lock()
-            .map_err(|error| error.to_string())?;
-        self.history.recover()?;
-        self.history
-            .ensure_writable(&self.history.read_one(chat)?)?;
+        let _history = self.lock_writable_chat(chat)?;
         let mut grants = self.file_tools.lock().map_err(|error| error.to_string())?;
         let grant = grants.get(chat, grant_id)?;
         let message = grant
@@ -688,16 +666,8 @@ impl Runtime {
     ) -> Result<UndoReport> {
         let _active = self.idle_file_tools()?;
         self.ensure_file_tool_chat(chat)?;
-        {
-            let _history = self
-                .history
-                .writer
-                .lock()
-                .map_err(|error| error.to_string())?;
-            self.history.recover()?;
-            self.history
-                .ensure_writable(&self.history.read_one(chat)?)?;
-        }
+        // The journal takes the same writer lock during undo.
+        drop(self.lock_writable_chat(chat)?);
         let folder = self
             .file_tools
             .lock()
