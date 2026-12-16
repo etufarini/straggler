@@ -17,6 +17,19 @@ note below explains the selected model’s destination or memory estimate.
 returns focus to that action. Downloads remain visible in either view. Opening
 Models focuses **Search models**, and Escape closes the panel.
 
+### Reuse settings for a GGUF
+
+Choose the GGUF in **Model settings**, set its context, cache formats and GPU
+layers, then select **Apply changes** before switching. Both the model picker
+and Model settings restore the applied values when you return. Switching
+discards unapplied edits to the previous model. The [scope table](reference.md#which-settings-follow-a-model)
+lists the shared settings.
+
+Straggler identifies each GGUF by its normalized absolute path. Two models
+with the same filename in different folders can have different settings.
+Moving or renaming a file gives it a new identity. Replacing a file at the
+same path reuses its settings, so review them before launching.
+
 ## Model files and folders
 
 In **Model files**, the models folder precedes the optional Hugging Face token. **Create models folder** creates `models/` beneath Tauri’s app data

@@ -25,7 +25,7 @@ configuration used by the running server:
 
 | Label | Meaning | What to do |
 | --- | --- | --- |
-| Unapplied changes | Edited values differ from the applied session settings. | Select **Apply changes** to validate and apply them. |
+| Unapplied changes | Edited values differ from the applied settings. | Select **Apply changes** to validate and apply them. |
 | Modified | Edited values differ from the associated saved configuration. | Save to that configuration, or save a new one, to keep the changes. |
 | Restart required | Server launch settings differ from the running configuration. | Stop and launch the server to use the new values. |
 
@@ -40,11 +40,27 @@ The status tooltips explain the next action:
 - **Unapplied changes:** “Select Apply changes to use these values.”
 - **Restart required:** “Stop and launch the server to use the new values.”
 
-**Apply changes** does not save a named configuration or restart the server.
+**Apply changes** saves the selected model, its overrides and shared launch
+settings across restarts. It leaves named configurations and the running
+server untouched.
 Saving a configuration also applies the edited server values. Chat defaults save
 automatically and apply from the next message, without restarting. Loading a configuration
 returns to **Model settings** for review; start the server when you are ready.
 Folders are saved separately after you accept and validate a directory.
+
+### Upgrading existing settings
+
+On first use, Straggler initializes `settings-v2.json` with the existing
+launch defaults and no per-model differences. It keeps chat defaults,
+folder choices and profiles in their original files. No profile is selected
+or converted during this step.
+
+Straggler prepares the new file before publishing it and leaves an existing
+file in place. If initialization fails, check the configuration directory
+permissions and the reported setting. If another program changed the file
+during the session, reopen Straggler before applying further changes.
+Include the new file in [configuration backups](reference.md#storage-locations).
+It contains local paths.
 
 ## Saved configurations
 

@@ -256,8 +256,9 @@ The runtime suite runs Rust tests serially to isolate native socket probes and
 process fixtures. Tests of concurrent operations still run their own workers.
 
 The desktop reads [setting definitions](src/domain/settingsRegistry.json)
-through [the typed registry](src/domain/settingsRegistry.ts). The four scopes
-describe the controls and do not change storage. Preserve the order of the
+through [the typed registry](src/domain/settingsRegistry.ts). The runtime checks the model
+override allowlist against the registry. The selected path identifies the
+record and cannot appear inside its overrides. Preserve the order of the
 sampling group because preset values are positional. Flags describe launch
 arguments only. Request parameters have empty flag lists.
 
@@ -266,6 +267,16 @@ registry with native settings and launch flags, including alternative file
 flags. A UI test alone cannot detect a change to the Rust argument builder.
 The check uses in-memory values in the existing runtime suite and adds no
 runner job, backend process or hardware requirement.
+
+The two-model test in `model-options.spec.ts` enables
+`straggler-fixture-second-model` to exercise both GGUF selections and reload.
+The browser fixture stores launch values under a scenario-specific key.
+Only WebKit exercises the picker, Apply and reload together. Rust tests use
+temporary directories to verify exclusive creation, legacy files, invalid
+overrides and direct launch with a fake backend. The browser case took
+6.3 seconds on one local worker (about 0.1 worker minutes). It runs with the
+changed spec and full suite. The baseline smoke count and CI budgets stay
+unchanged. This local observation does not establish a CI timing trend.
 
 The native test copies the GUI away from the source tree and rejects Bash,
 Python-helper, curl and OS utility invocations by the app. Python is permitted

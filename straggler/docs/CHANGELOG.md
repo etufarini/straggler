@@ -6,8 +6,10 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 ## Unreleased
 
 - Desktop settings now share a registry for controls, validation destinations
-  and overview summaries. Existing settings, profiles, defaults and launch
-  behavior are unchanged.
+  and overview summaries.
+- **Apply changes** remembers context, KV formats, GPU layers and other
+  model settings by GGUF path. Device, thread and port settings are shared.
+  Upgrades preserve existing launch defaults, chat defaults and profiles.
 
 ## 1.2.0
 

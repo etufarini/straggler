@@ -70,9 +70,9 @@ Reasoning, effort and tool controls still use the loaded template's
 backend-reported capabilities.
 
 Template, Engram and speculative decoding selections are saved in configurations and participate in
-**Modified** and **Restart required**. Selecting a different model manually
-resets these settings to their defaults; loading a saved configuration restores the model
-and its selections together, without launching. Stop and launch the server to
+**Modified** and **Restart required**. Selecting a different model restores its
+applied values. Loading a saved configuration restores the model and its
+selections together for review, without launching. Stop and launch the server to
 apply changes. Editing a file's contents outside Straggler also requires a
 restart; content changes are not tracked by these indicators. Saved configurations
 reference external files rather than copying or embedding their contents.
@@ -343,6 +343,7 @@ packages use these paths on Linux and macOS:
 | Data | Location |
 | --- | --- |
 | Saved folders | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/paths.conf` |
+| Applied launch settings and model overrides | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/settings-v2.json` |
 | Chat defaults | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/chat-defaults.conf` |
 | Saved configurations | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/profiles/*.conf` |
 | Hub download journal (no token; restores paused) | `${XDG_DATA_HOME:-$HOME/.local/share}/straggler/desktop/huggingface/downloads.json` |
@@ -403,9 +404,25 @@ are JSON-encoded on one line to preserve multiline Unicode text as data.
 When changing profile fields, keep saved-configuration comparisons consistent
 with profile serialization so **Modified** reflects the values that will be saved.
 
+## Which settings follow a model?
+
+Straggler starts with built-in defaults, applies global values, then applies
+the differences saved for the selected GGUF. A field that matches its global
+value inherits future changes to that value.
+
+| Scope | Values |
+| --- | --- |
+| Chat defaults | System prompt, reasoning, automatic compaction, reply style, seed and maximum reply length |
+| Selected GGUF | Template, default reasoning effort, context, both KV formats, GPU layers, prompt processing, Engram table and loading mode, speculative decoding mode and draft file |
+| This computer | Device, threads, split mode, device proportions and memory margins |
+| Application | Server port |
+
+Chat defaults remain shared across local and cloud models. A provider can
+omit unsupported generation parameters.
+
 ## Environment controls
 
-Environment values initialize a session. An explicitly set `STRAGGLER_*` value
+Environment controls initialize the global values for a session, before per-model differences apply. An explicitly set `STRAGGLER_*` value
 wins over the corresponding `MIR_*` value, then the legacy fallback below.
 Explicit empty values at either application prefix still take precedence; invalid
 values are reported rather than replaced. The supervised server stays on loopback.
