@@ -3,7 +3,7 @@ import type { SettingsController } from './useSettings';
 import type { CloudController } from '../cloud/useCloudModels';
 import type { WebSearchController } from '../websearch/useWebSearch';
 import type { HubTokenStatus } from '../../domain/huggingFace';
-import { fileName } from '../../domain/types';
+import { overviewSummary } from './overviewSummary';
 import { statusLabel } from '../../components/statusLabels';
 import StatusChip from '../../components/StatusChip';
 import { usePromptPresets } from '../prompts/PromptPresets';
@@ -28,10 +28,7 @@ export default function SettingsOverview({
   const data: Record<string, { value: string; detail?: string; status?: ReactNode; link: string }> =
     {
       'chat-defaults': {
-        value: settings.chat_system_prompt
-          ? 'Default system prompt set'
-          : 'No default system prompt',
-        detail: `Reasoning: ${settings.chat_reasoning} · Replies: ${config.generationPreset}`,
+        ...overviewSummary(config, 'chat'),
         link: 'Edit chat defaults',
       },
       prompts: {
@@ -43,8 +40,7 @@ export default function SettingsOverview({
         link: 'Manage system prompts',
       },
       model: {
-        value: settings.model ? fileName(settings.model) : 'No model selected',
-        detail: `${config.currentProfile || 'Custom settings'} · Context: ${settings.context} · GPU layers: ${settings.device === 'none' ? 'CPU only' : settings.gpu_layers}`,
+        ...overviewSummary(config, 'model'),
         status: (
           <StatusChip
             tone={

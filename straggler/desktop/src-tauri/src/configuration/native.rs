@@ -21,8 +21,12 @@ use std::{
     },
 };
 
+pub(super) const TEMPLATE_FILE: &str = "--chat-template-file";
+pub(super) const LAZY_MODE: &str = "--lazy-mode";
+pub(super) const ENGRAM_FLAGS: [&str; 2] = ["--shard", "--ple"];
+
 fn engram_flag(help: &str) -> Option<&'static str> {
-    ["--shard", "--ple"]
+    ENGRAM_FLAGS
         .into_iter()
         .find(|flag| capabilities::supports(help, flag))
 }
@@ -266,13 +270,13 @@ impl NativeConfiguration {
             capabilities: {
                 let mut capabilities = capabilities::summary(&discovery.help, &discovery.devices);
                 capabilities["lazyMode"] =
-                    json!(capabilities::supports(&discovery.help, "--lazy-mode"));
+                    json!(capabilities::supports(&discovery.help, LAZY_MODE));
                 capabilities["lazyModeOverride"] = json!(self.lazy_mode_overridden());
                 capabilities["engramFile"] = json!(engram_flag(&discovery.help).is_some());
                 capabilities["engramOverride"] = json!(self.engram_overridden());
                 capabilities["chatTemplateFile"] = json!(
                     capabilities::supports(&discovery.help, "--jinja")
-                        && capabilities::supports(&discovery.help, "--chat-template-file")
+                        && capabilities::supports(&discovery.help, TEMPLATE_FILE)
                 );
                 let draft_file = speculation::file_flag(&discovery.help).is_some();
                 capabilities["mtp"] = json!(speculation::supported(&discovery.help, "draft-mtp"));
@@ -327,10 +331,10 @@ impl NativeConfiguration {
             &self.store.environment,
         )?;
         if settings.engram_loading != "auto" && !self.lazy_mode_overridden() {
-            if !capabilities::supports(&discovery.help, "--lazy-mode") {
+            if !capabilities::supports(&discovery.help, LAZY_MODE) {
                 return Err(settings::field_error("engram_loading", "This llama-server does not advertise --lazy-mode. Set Engram loading to Auto or choose a supported build."));
             }
-            args.extend(["--lazy-mode".into(), settings.engram_loading.clone()]);
+            args.extend([LAZY_MODE.into(), settings.engram_loading.clone()]);
         }
         if !settings.engram_file.is_empty() && !self.engram_overridden() {
             let flag = engram_flag(&discovery.help).ok_or_else(|| {
@@ -382,7 +386,7 @@ impl NativeConfiguration {
                 );
             }
             args.extend([
-                "--chat-template-file".into(),
+                TEMPLATE_FILE.into(),
                 template
                     .to_str()
                     .ok_or("The chat template path must be valid UTF-8.")?

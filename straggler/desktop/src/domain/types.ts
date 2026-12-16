@@ -1,3 +1,4 @@
+import { samplingKeys, chatDefaultKeys } from './settingsRegistry';
 import nativeDefaults from '../../src-tauri/src/configuration/defaults.json';
 import type { WebSource, WebSearchTurn } from './webSearch';
 import type { FileOperation, FileToolActivity } from './fileTools';
@@ -231,22 +232,7 @@ export function settingsForModel(settings: Settings, model: string): Settings {
 
 export const equalSettings = (a: Settings, b: Settings) =>
   Object.keys(a).every((key) => a[key as keyof Settings] === b[key as keyof Settings]);
-export const samplingKeys = [
-  'temperature',
-  'top_p',
-  'top_k',
-  'min_p',
-  'repeat_penalty',
-  'presence_penalty',
-  'frequency_penalty',
-] as const;
-export const generationKeys = [...samplingKeys, 'seed', 'max_tokens'] as const;
-export const chatDefaultKeys = [
-  'chat_system_prompt',
-  'chat_reasoning',
-  'chat_auto_compact',
-  ...generationKeys,
-] as const;
+export { samplingKeys, generationKeys, chatDefaultKeys } from './settingsRegistry';
 export const sameServerConfiguration = (a: Settings, b: Settings) =>
   Object.keys(a).every(
     (key) =>
