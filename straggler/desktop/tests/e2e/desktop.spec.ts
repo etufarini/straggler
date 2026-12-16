@@ -559,6 +559,14 @@ test('hardware scenarios preserve generic controls and unknown memory', async ({
         page.getByText('Advanced: several devices · 4 settings', { exact: true }),
       ).toHaveCount(0);
     }
+    if (scenario === 'multiple') {
+      await settingsSection(page, 'Model settings');
+      const estimate = page.getByRole('region', { name: 'Memory estimate' });
+      await expect(estimate).toContainText('Partial estimate');
+      await expect(estimate.locator('.memory-track')).toHaveCount(3);
+      await selectValue(page.getByRole('combobox', { name: 'Context size', exact: true }), '8192');
+      await expect(estimate).toContainText('Device0 reported free VRAM: 4.00 GiB · 288 MiB over');
+    }
     if (scenario === 'unknown-memory') {
       await settingsSection(page, 'Model settings');
       await expect(page.getByText('Available RAM: Unavailable')).toBeVisible();

@@ -308,6 +308,9 @@ test('applied context, KV formats and GPU layers follow each GGUF across switche
   await expect(select('Context size')).toHaveText('Auto');
   await expect(select('Keys format')).toHaveText('Q4_0');
   await expect(gpu).toHaveValue('');
+  await expect(page.getByRole('region', { name: 'Memory estimate' })).toContainText(
+    'Partial estimate, KV cache unavailable',
+  );
   await expect(page.getByRole('region', { name: 'Model features' })).toHaveCount(0);
   await settingsSection(page, 'llama.cpp and hardware');
   await expect(threads).toHaveValue('3');

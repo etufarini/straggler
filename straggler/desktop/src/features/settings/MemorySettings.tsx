@@ -1,3 +1,4 @@
+import MemoryEstimate from './MemoryEstimate';
 import ModelField from './ModelField';
 import type { SettingsController } from './useSettings';
 
@@ -41,21 +42,10 @@ export default function MemorySettings({ controller }: { controller: SettingsCon
         <p className="field-help">The model maximum may require more memory.</p>
       )}
       <ModelField controller={controller} field="gpu_layers" />
-      <div className="memory-summary">
-        <h3>Memory</h3>
-        <span>
-          Available RAM:{' '}
-          {config.memory.availableRamMiB === null
-            ? 'Unavailable'
-            : `${(config.memory.availableRamMiB / 1024).toFixed(1)} GiB`}
-        </span>
-        {config.memory.devices.map((device) => (
-          <span key={device.name}>
-            {device.name}: {(device.availableMiB / 1024).toFixed(1)} GiB reported free
-          </span>
-        ))}
-        <small>Estimate. llama.cpp confirms it at launch.</small>
-      </div>
+      <MemoryEstimate
+        controller={controller}
+        activeContext={server.model === draft.model && runningContext === 'auto' ? actual : null}
+      />
     </>
   );
 }
@@ -63,7 +53,6 @@ export default function MemorySettings({ controller }: { controller: SettingsCon
 export function CacheSettings({ controller }: { controller: SettingsController }) {
   return (
     <>
-      {' '}
       <div className="settings-note-group">
         <h3>
           Memory format <code className="tech-term">KV cache</code>

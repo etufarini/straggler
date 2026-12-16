@@ -245,6 +245,14 @@ export function createFixture(scenario: Scenario) {
                 path: initialModel,
                 label: fileName(initialModel),
                 template: localStorage.getItem('straggler-fixture-template-candidate'),
+                sizeBytes: 4 * 1024 ** 3,
+                kv: {
+                  blocks: 32,
+                  kvHeads: 8,
+                  keyLength: 128,
+                  valueLength: 128,
+                  contextLength: 131072,
+                },
                 engram: true,
                 mtp: true,
                 externalMtp: true,
@@ -255,7 +263,13 @@ export function createFixture(scenario: Scenario) {
             ]
           : []),
         ...(localStorage.getItem('straggler-fixture-second-model')
-          ? [{ path: '/fixture/models/second.gguf', label: 'second.gguf' }]
+          ? [
+              {
+                path: '/fixture/models/second.gguf',
+                label: 'second.gguf',
+                sizeBytes: 2 * 1024 ** 3,
+              },
+            ]
           : []),
         ...downloadedModels,
       ],
@@ -263,7 +277,11 @@ export function createFixture(scenario: Scenario) {
       listeners: occupied
         ? [{ pid: 12345, identity: 'fixture-process', details: '12345 fixture Example listener' }]
         : [],
-      memory: { availableRamMiB: scenario === 'unknown-memory' ? null : 8192, devices: [] },
+      memory: {
+        availableRamMiB: scenario === 'unknown-memory' ? null : 8192,
+        devices:
+          scenario === 'multiple' ? devices.map(({ name }) => ({ name, availableMiB: 4096 })) : [],
+      },
       capabilities: {
         cacheTypesK: ['q4_0', 'f16'],
         cacheTypesV: ['q4_0', 'f16'],

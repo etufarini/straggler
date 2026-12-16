@@ -32,6 +32,8 @@ test('model settings show the active window separately from a pending context ch
   const context = page.getByRole('combobox', { name: 'Context size', exact: true });
   const active = page.getByText('Active context · 16K · 16,384 tokens', { exact: true });
   await expect(active).toBeVisible();
+  const estimate = page.getByRole('region', { name: 'Memory estimate' });
+  await expect(estimate).toContainText('KV cache 576 MiB');
   await selectValue(context, '32768');
   await expect(
     page.getByText('Next launch · 32K · 32,768 tokens · Apply changes and restart', {
@@ -39,6 +41,10 @@ test('model settings show the active window separately from a pending context ch
     }),
   ).toBeVisible();
   await expect(active).toBeVisible();
+  await expect(estimate).toContainText('KV cache 1.13 GiB');
+  await page.locator('.model-advanced > summary').click();
+  await selectValue(page.getByRole('combobox', { name: 'Keys format' }), 'f16');
+  await expect(estimate).toContainText('KV cache 2.56 GiB');
 });
 
 test('Linux memory protection shows the enforced limit and system monitoring', async ({ page }) => {

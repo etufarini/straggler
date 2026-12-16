@@ -5752,3 +5752,33 @@ body {
 .confirmation > p {
   white-space: pre-line;
 }
+.memory-summary > p {
+  margin: 0;
+  color: var(--ui-text-1);
+}
+.memory-pool {
+  width: 100%;
+  color: var(--ui-text-2);
+}
+.memory-track {
+  display: flex;
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  margin-top: 6px;
+  background: var(--ui-raised-2);
+}
+.memory-track span {
+  background: #62c5bc;
+}
+.memory-track .memory-cache {
+  background: #b4a1f6;
+}
+.memory-track i {
+  position: absolute;
+  inset-block: 0;
+  width: 3px;
+  background: #44241a;
+  box-shadow: 0 0 0 1px #ffcf8b;
+}

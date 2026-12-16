@@ -7,6 +7,13 @@ export interface Model {
   template?: string | null;
   projector?: string | null;
   sizeBytes?: number | null;
+  kv?: {
+    blocks: number;
+    kvHeads: number;
+    keyLength: number;
+    valueLength: number;
+    contextLength: number | null;
+  };
   missingShard?: boolean;
   engram?: boolean;
   mtp?: boolean;
