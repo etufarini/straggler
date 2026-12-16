@@ -45,13 +45,11 @@ fn model_identity(path: &str) -> Result<String> {
             _ => normalized.push(component),
         }
     }
-    if !normalized
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"))
-    {
+    let key = normalized.to_string_lossy();
+    if !key.to_ascii_lowercase().ends_with(".gguf") {
         return Err("Invalid model path.".into());
     }
-    Ok(normalized.to_string_lossy().into_owned())
+    Ok(key.into_owned())
 }
 
 fn model_fields(fields: &Fields) -> Fields {
@@ -112,9 +110,7 @@ impl Layers {
 
     pub(crate) fn resolve(&self, current: &Settings, model: &str) -> Result<Settings> {
         let mut values = current.fields();
-        for key in MODEL_FIELDS {
-            values.insert((*key).into(), self.global[*key].clone());
-        }
+        values.extend(model_fields(&self.global));
         if !model.is_empty() {
             if let Some(overrides) = self.models.get(&model_identity(model)?) {
                 values.extend(overrides.clone());
@@ -269,4 +265,23 @@ fn override_allowlist_matches_the_registry_without_allowing_identity_changes() {
         .filter(|key| *key != "model")
         .collect();
     assert_eq!(declared, MODEL_FIELDS.iter().copied().collect());
+}
+
+#[test]
+fn concurrent_migration_preserves_the_first_complete_file_and_cleans_up_staging() {
+    use super::environment::Environment;
+    let home = tempfile::tempdir().unwrap();
+    let env = Environment::from_variables(
+        BTreeMap::from([("HOME".into(), home.path().as_os_str().to_owned())]),
+        None,
+    )
+    .unwrap();
+    let store = Store::new(env).unwrap();
+    let (mut original, _) = store.load_layers().unwrap();
+    let bytes = fs::read(store.layers_path()).unwrap();
+    original.global.insert("threads".into(), "9".into());
+    original.revision = None;
+    assert!(store.write_layers(&mut original).is_err());
+    assert_eq!(fs::read(store.layers_path()).unwrap(), bytes);
+    assert_eq!(fs::read_dir(&store.environment.config).unwrap().count(), 1);
 }

@@ -233,9 +233,9 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                               bytes={model.sizeBytes}
                               memory={config?.memory}
                               context={
-                                selected === model.path
+                                !config || selected === model.path
                                   ? controller.draft?.context
-                                  : config && modelValue(config, model.path, 'context')
+                                  : modelValue(config, model.path, 'context')
                               }
                             />
                             {controller.server.model === model.path &&
