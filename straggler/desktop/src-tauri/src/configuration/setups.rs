@@ -2,7 +2,7 @@
 use super::{
     chat_defaults,
     layers::{model_identity, MODEL_FIELDS},
-    storage::{profile_name, Store},
+    storage::{profile_name, readable_model, Store},
 };
 use crate::{
     files::write_atomic, generation::chat_default_fields, Configuration, Result, Runtime, Settings,
@@ -44,6 +44,17 @@ impl Setup {
             ),
             chat: Some(chat_values(settings)),
         }
+    }
+
+    fn check_model(&self, config: &Configuration) -> Result<()> {
+        if let Some(model) = &self.model {
+            if !config.models.iter().any(|entry| &entry.path == model) || !readable_model(model) {
+                return Err(
+                    "This model is unavailable. Check the models folder before continuing.".into(),
+                );
+            }
+        }
+        Ok(())
     }
 
     fn validate(&self) -> Result<()> {
@@ -154,7 +165,10 @@ impl Store {
                 let mut entries = Entries::new();
                 for name in self.profiles()? {
                     let source = self.profile_path(&name)?;
-                    entries.insert(name, read_import(&source)?.setup);
+                    let transfer = read_import(&source).map_err(|error| {
+                        format!("Cannot migrate configuration “{name}”: {error}")
+                    })?;
+                    entries.insert(name, transfer.setup);
                 }
                 // A missing model must not prevent recovery of a legacy profile.
                 self.write_library(&entries, true)?;
@@ -213,6 +227,8 @@ pub enum Action {
 
 #[derive(Serialize)]
 pub struct Library {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
     pub entries: Entries,
     pub configuration: Configuration,
 }
@@ -240,7 +256,12 @@ impl Runtime {
             .clone()
             .ok_or("Load settings first.")?;
         let store = &self.native.store;
-        let mut entries = store.library()?;
+        // A damaged library must never trap the user in a temporary chat.
+        let (mut entries, warning) = match store.library() {
+            Ok(entries) => (entries, None),
+            Err(error) if matches!(action, Action::Leave) => (Entries::new(), Some(error)),
+            Err(error) => return Err(error),
+        };
         let mut active = config.current_profile.clone();
         let mut change_chat = false;
         let mut write = false;
@@ -259,6 +280,7 @@ impl Runtime {
                     );
                 }
                 if !importing {
+                    setup.check_model(&config)?;
                     active = Some(name.clone());
                     change_chat = true;
                 }
@@ -269,14 +291,7 @@ impl Runtime {
                 if entries.get(&name) != Some(&setup) {
                     return Err("The configuration changed. Review it again.".into());
                 }
-                if let Some(model) = &setup.model {
-                    if !config.models.iter().any(|entry| &entry.path == model) {
-                        return Err(
-                            "This model is unavailable. Check the models folder before loading."
-                                .into(),
-                        );
-                    }
-                }
+                setup.check_model(&config)?;
                 active = Some(name);
                 change_chat = true;
             }
@@ -334,6 +349,7 @@ impl Runtime {
             workspace.configuration = Some(config.clone());
         }
         Ok(Library {
+            warning,
             entries,
             configuration: config,
         })

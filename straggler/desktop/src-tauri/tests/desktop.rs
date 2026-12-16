@@ -4081,8 +4081,14 @@ async fn configuration_chat_is_temporary_for_edits_and_generation_and_does_not_r
     let recorded: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
     assert_eq!(recorded["seed"], 42);
+    let library = fixture.environment.config.join("configurations-v1.json");
+    let valid_library = fs::read(&library).unwrap();
+    fs::write(&library, "not JSON").unwrap();
     let restored = runtime.configuration_action(Action::Leave).unwrap();
+    assert!(restored.warning.is_some());
     assert_eq!(restored.configuration.settings, initial.settings);
+    assert_eq!(fs::read(&library).unwrap(), b"not JSON");
+    fs::write(&library, valid_library).unwrap();
     assert!(runtime.save_chat_values(patch, Some(name.clone())).is_err());
     let loaded = runtime
         .configuration_action(Action::Activate {
@@ -4151,6 +4157,34 @@ fn configuration_migration_is_exclusive_and_imports_only_the_three_allowed_parts
     .unwrap();
     assert_eq!(read_import(&json).unwrap().setup, setup);
     assert_eq!(read_import(&path).unwrap().setup, setup);
+    let link = fixture.environment.config.join("link.conf");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    assert!(read_import(&link).is_err());
+    fs::write(&json, vec![b' '; 1024 * 1024 + 1]).unwrap();
+    assert!(read_import(&json).err().unwrap().contains("too large"));
+    let offline = Setup {
+        model: Some("/missing.gguf".into()),
+        ..Default::default()
+    };
+    runtime
+        .configuration_action(Action::Import {
+            name: "Offline".into(),
+            setup: offline.clone(),
+        })
+        .unwrap();
+    assert!(runtime
+        .configuration_action(Action::Activate {
+            name: "Offline".into(),
+            setup: offline.clone()
+        })
+        .is_err());
+    assert!(runtime
+        .configuration_action(Action::Save {
+            name: "Not available".into(),
+            setup: offline,
+            replace: false
+        })
+        .is_err());
     for value in [
         r#"{"version":1,"name":"X","setup":{"chat":{"port":"9931"}}}"#,
         r#"{"version":1,"name":"X","setup":{"model":"../test.gguf"}}"#,
