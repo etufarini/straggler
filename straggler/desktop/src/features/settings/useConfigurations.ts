@@ -64,15 +64,15 @@ export default function useConfigurations(workspace: WorkspaceController) {
     }
   }
   async function commit(action: SetupAction, notice: string) {
-    const { entries, configuration } = await configurationAction(action);
+    const { entries, configuration, warning } = await configurationAction(action);
     setEntries(entries);
     acceptChatDefaults(configuration);
     if (action.kind === 'activate') {
       setDraft((current) => (current ? { ...current, ...selectedValues(action.setup) } : current));
     }
     setEditor(null);
-    setMessage(notice);
-    setFailure('');
+    setMessage(warning ? 'Configuration cleared. The saved library is unavailable.' : notice);
+    setFailure(warning ?? '');
   }
   // Queue the snapshot behind pending chat saves, including the blur that opened the menu.
   async function snapshot() {
@@ -163,7 +163,7 @@ export default function useConfigurations(workspace: WorkspaceController) {
     active,
     name,
     modified,
-    busy,
+    busy: busy || !ready,
     editor,
     setEditor,
     failure,

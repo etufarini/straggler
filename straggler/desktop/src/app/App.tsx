@@ -275,7 +275,7 @@ export default function App() {
             <div className="setup-notice">
               {library.failure ? (
                 <Feedback title="Couldn’t update configurations" details={library.failure}>
-                  Check the details and try again.
+                  {library.message} Check the details and try again.
                 </Feedback>
               ) : (
                 <span role="status">{library.message}</span>

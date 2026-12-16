@@ -11,7 +11,11 @@ import {
 } from '../../domain/types';
 
 export type Setup = { model?: string; modelSettings?: ModelValues; chat?: ChatDefaultValues };
-export type Library = { entries: Record<string, Setup>; configuration: Configuration };
+export type Library = {
+  warning?: string;
+  entries: Record<string, Setup>;
+  configuration: Configuration;
+};
 export type SetupAction =
   | { kind: 'list' | 'leave' }
   | { kind: 'save'; name: string; setup: Setup; replace: boolean }
