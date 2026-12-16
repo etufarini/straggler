@@ -215,6 +215,70 @@ fn gguf(kind: &str, split: u16, big_endian: bool) -> Vec<u8> {
 }
 
 #[test]
+fn kv_dimensions_use_one_architecture_and_reject_invalid_widths() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.gguf");
+    let inspect = |extra: &[(&str, u32)]| {
+        let mut data = gguf("model", 0, false);
+        data[16..24].copy_from_slice(&(6 + extra.len() as u64).to_le_bytes());
+        for (key, value) in [
+            ("test.block_count", 32u32),
+            ("test.attention.head_count_kv", 8),
+            ("test.context_length", 8192),
+        ]
+        .iter()
+        .chain(extra)
+        {
+            data.extend((key.len() as u64).to_le_bytes());
+            data.extend(key.as_bytes());
+            data.extend(4_u32.to_le_bytes());
+            data.extend(value.to_le_bytes());
+        }
+        data.extend(20_u64.to_le_bytes());
+        data.extend(b"general.architecture");
+        data.extend(8_u32.to_le_bytes());
+        data.extend(4_u64.to_le_bytes());
+        data.extend(b"test");
+        fs::write(&path, data).unwrap();
+        models::discover(dir.path()).unwrap().remove(0).kv
+    };
+    let kv = inspect(&[
+        ("test.attention.key_length", 64),
+        ("test.attention.value_length", 128),
+    ])
+    .unwrap();
+    assert_eq!(
+        (
+            kv.blocks,
+            kv.kv_heads,
+            kv.key_length,
+            kv.value_length,
+            kv.context_length
+        ),
+        (32, 8, 64, 128, Some(8192))
+    );
+    let inferred = inspect(&[
+        ("test.embedding_length", 4096),
+        ("test.attention.head_count", 32),
+    ])
+    .unwrap();
+    assert_eq!((inferred.key_length, inferred.value_length), (128, 128));
+    for heads in [0, 3] {
+        assert!(inspect(&[
+            ("test.embedding_length", 4096),
+            ("test.attention.head_count", heads)
+        ])
+        .is_none());
+    }
+    assert!(inspect(&[
+        ("other.embedding_length", 4096),
+        ("test.attention.head_count", 32)
+    ])
+    .is_none());
+    assert!(inspect(&[]).is_none());
+}
+
+#[test]
 fn model_discovery_uses_metadata_recurses_and_preserves_unknown_files() {
     let work = tempfile::tempdir().unwrap();
     let root = work.path();

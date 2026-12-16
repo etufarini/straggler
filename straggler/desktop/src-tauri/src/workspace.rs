@@ -95,7 +95,19 @@ impl From<String> for ConfigurationError {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KvDimensions {
+    pub blocks: u32,
+    pub kv_heads: u32,
+    pub key_length: u32,
+    pub value_length: u32,
+    pub context_length: Option<u32>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Model {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv: Option<KvDimensions>,
     #[serde(default, rename = "sizeBytes")]
     pub size_bytes: Option<u64>,
     pub path: String,
