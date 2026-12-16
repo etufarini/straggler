@@ -72,7 +72,9 @@ GGUFs. Save **Chat** alone to reuse instructions across local and cloud models.
 Device, CPU threads, multi-device settings, port, folders, conversations and
 per-chat overrides stay separate.
 
-Saving activates the new configuration. To load one, choose its name and review
+Saving activates the new configuration. Its name appears in the top bar and
+alongside the GGUF in **Overview → Local models**, even when the configuration
+only includes Chat. To load one, choose its name and review
 the list of changes. Confirm **Load configuration** to replace only the included
 values. Included model and model settings save on confirmation.
 Loading never starts a server. Choosing **Model** alone keeps the current

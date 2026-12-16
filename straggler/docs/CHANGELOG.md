@@ -5,6 +5,9 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
+- The search limit hint follows the selected service. Overview identifies the
+  GGUF and shows the configuration name when one is active.
+
 - Model pages estimate model and KV cache memory against available RAM
   and reported free VRAM, identifying incomplete estimates.
 

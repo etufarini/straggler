@@ -16,8 +16,8 @@ state. Its cards open the corresponding sections. **Needs attention**
 identifies a missing local model or backend. The view makes no network requests.
 
 The **Chat** card shows whether a system prompt is set without
-displaying the prompt. **Local models** shows the GGUF filename, configuration,
-context and GPU layers. With **CPU only**, the card shows that choice even if a
+displaying the prompt. **Local models** shows the GGUF filename, context
+and GPU layers. It includes the configuration name only when one is active. With **CPU only**, the card shows that choice even if a
 layer count is saved.
 
 After Overview, Settings has four groups.
@@ -338,6 +338,8 @@ capability checks.
 ## Web search limits
 
 The default limit is three searches per message, adjustable from one to five.
+The hint below **Searches per message** follows the selected service.
+It explains how Direct search counts fallback engines or when Tavily uses credits.
 Identical searches can be cached in memory for 15 minutes. Direct searches
 with no sources can be retried immediately, subject to engine cooldowns.
 An access block or rate limit pauses only the affected engine. Straggler

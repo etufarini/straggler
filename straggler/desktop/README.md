@@ -278,6 +278,12 @@ overrides and direct launch with a fake backend. The browser case took
 changed spec and full suite. The baseline smoke count and CI budgets stay
 unchanged. This local observation does not establish a CI timing trend.
 
+The Direct search case checks the accessible search limit hint before and
+after key verification and service selection. This catches UI changes driven
+by key presence instead of service selection. The assertions reuse the
+existing flow, which took 7 seconds locally (0.12 worker minutes), without
+adding a CI job or changing budgets.
+
 The existing validation case edits the port while CPU threads are invalid.
 Only the UI exercises blur, the debounce timer and the resulting listener
 status together. The restart case now confirms a restart and checks that the

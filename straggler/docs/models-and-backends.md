@@ -8,7 +8,8 @@ templates, context size, memory, Engram tables, and draft models.
 ## Choose a model
 
 In the top bar, use the destination button under the configuration selector to
-open **Models**. The selector above it can load a [saved configuration](server-and-data.md#saved-configurations).
+open **Models**. The selector above it shows the active configuration name
+or the model name. Use it to load a [saved configuration](server-and-data.md#saved-configurations).
 Its **Model** part identifies a local GGUF. The optional **Model settings**
 part can also be loaded on its own for the currently selected model.
 Review compatibility with the chosen GGUF and backend before launching.
