@@ -346,7 +346,7 @@ try {
       'corrected settings',
     );
     await evaluate('document.querySelector(".settings-heading button").click()');
-    await evaluate('document.querySelector(".model-switch").click()');
+    await evaluate('document.querySelector(".model-picker-trigger").click()');
     await until(
       () => evaluate('!!document.querySelector(".panel .primary-button:not(:disabled)")'),
       'model selection',
@@ -560,7 +560,7 @@ try {
     const credential = await invokeNative('hf_token_save', { token: 'hf_native_fixture' });
     assert.deepEqual(Object.keys(credential).sort(), ['available', 'error', 'saved']);
     assert.equal(credential.saved, true);
-    await evaluate('document.querySelector(".model-switch").click()');
+    await evaluate('document.querySelector(".model-picker-trigger").click()');
     await evaluate(
       'Array.from(document.querySelectorAll(".model-group-actions button")).find(button => button.textContent === "Download models…").click()',
     );
@@ -865,7 +865,7 @@ try {
       'completed stop confirmation',
     );
     await evaluate('document.querySelector(".panel-heading button").click()');
-    await evaluate('document.querySelector(".model-switch").click()');
+    await evaluate('document.querySelector(".model-picker-trigger").click()');
     await evaluate('document.querySelector(".panel .primary-button").click()');
     await until(
       () => evaluate('document.querySelector(".local-badge")?.textContent === "Ready"'),

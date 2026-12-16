@@ -28,8 +28,6 @@ export function settingsDestination(section: Section): { section: Section; targe
       return { section: 'model', target: 'model-speed' };
     case 'server':
       return { section: 'model', target: 'model-server' };
-    case 'profiles':
-      return { section: 'model', target: 'manage-configurations' };
     case 'folders':
     case 'huggingface':
       return {

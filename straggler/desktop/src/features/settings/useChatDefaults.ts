@@ -18,6 +18,9 @@ export default function useChatDefaults(controller: SettingsController) {
   const accept = useRef(controller.acceptChatDefaults);
   accept.current = controller.acceptChatDefaults;
 
+  const owner = controller.config.defaultChat ? controller.config.currentProfile : null;
+  const previousOwner = useRef(owner);
+
   function save(patch: Partial<ChatDefaultValues>) {
     const submitted = Object.entries(patch) as [ChatDefaultKey, string][];
     const versions = new Map(submitted.map(([key]) => [key, revisions.current.get(key)]));
@@ -27,7 +30,7 @@ export default function useChatDefaults(controller: SettingsController) {
     }
     async function persist() {
       try {
-        const saved = await saveChatDefaults(patch);
+        const saved = await saveChatDefaults(patch, owner);
         for (const [key] of submitted) {
           if (saving.current.get(key) === versions.get(key)) saving.current.delete(key);
           if (revisions.current.get(key) === versions.get(key)) failedFields.current.delete(key);
@@ -87,24 +90,23 @@ export default function useChatDefaults(controller: SettingsController) {
     }
   }
 
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      for (const [key, value] of pending.current) save({ [key]: value });
-    },
-    [],
-  );
+  const flushLatest = useRef(flush);
+  flushLatest.current = flush;
+  useEffect(() => () => flushLatest.current(), []);
 
-  function reset(settings: Parameters<typeof chatDefaults>[0]) {
+  useEffect(() => {
+    if (previousOwner.current === owner) return;
+    previousOwner.current = owner;
+    // Pending (including invalid) text belongs to the previous chat settings.
     clearTimeout(timer.current);
     pending.current.clear();
-    saving.current.clear();
     failedFields.current.clear();
-    current.current = chatDefaults(settings);
-    setValues(current.current);
-    setErrors({});
+    saving.current.clear();
     setFailure('');
-  }
+    setErrors({});
+    current.current = chatDefaults(controller.config.settings);
+    setValues(current.current);
+  }, [owner, controller.config.settings]);
 
   // Parent state changes after a successful save; keep invalid or newer text in its field.
   const accepted = useRef(chatDefaults(controller.config.settings));
@@ -125,5 +127,5 @@ export default function useChatDefaults(controller: SettingsController) {
     setValues(next);
   }, [controller.config.settings]);
 
-  return { values, errors, failure, change, flush, reset };
+  return { values, errors, failure, change, flush };
 }

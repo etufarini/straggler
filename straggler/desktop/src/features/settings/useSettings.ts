@@ -52,8 +52,6 @@ export function useSettings({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [profile, setProfile] = useState(config.currentProfile || config.profiles[0] || '');
-  const [name, setName] = useState('');
   const [folder, setFolder] = useState(false);
   const [forceTargets, setForceTargets] = useState<Listener[]>([]);
   useEffect(() => {
@@ -62,7 +60,6 @@ export function useSettings({
   const native = isTauri();
   const active = serverActive(server);
   const dirty = !equalSettings(draft, config.settings);
-  const modified = config.savedSettings ? !equalSettings(draft, config.savedSettings) : false;
   const restart =
     !!server.runningSettings && !sameServerConfiguration(draft, server.runningSettings);
   const destination = settingsDestination(section);
@@ -112,27 +109,6 @@ export function useSettings({
     return invoke<Configuration>('workspace_action', { action, arguments: args, targets });
   }
 
-  async function saveProfile(profileName: string, replace: boolean) {
-    await apply();
-    const value = await operation('save-profile', [profileName, replace ? 'replace' : 'new']);
-    accept(value);
-    setProfile(profileName);
-    setMessage('Configuration saved.');
-  }
-
-  function requestSave() {
-    const target = name.trim();
-    if (config.profiles.includes(target))
-      confirm({
-        title: 'Replace configuration?',
-        actionLabel: 'Replace configuration',
-        destructive: true,
-        text: `Replace “${target}” with the current settings?`,
-        action: () => saveProfile(target, true),
-      });
-    else void run(() => saveProfile(target, false));
-  }
-
   function stopListeners(force: boolean) {
     const targets = force ? forceTargets : config.listeners;
     confirm({
@@ -175,24 +151,17 @@ export function useSettings({
     busy,
     message,
     setMessage,
-    profile,
-    setProfile,
-    name,
-    setName,
     folder,
     setFolder,
     forceTargets,
     native,
     active,
     dirty,
-    modified,
     restart,
     change,
     apply,
     run,
     operation,
-    saveProfile,
-    requestSave,
     stopListeners,
     failure,
     fieldError,

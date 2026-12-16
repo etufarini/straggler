@@ -110,6 +110,7 @@ export interface Configuration {
   };
   profiles: string[];
   currentProfile: string | null;
+  defaultChat: import('./chatDefaults').ChatDefaultValues | null;
   savedSettings: Settings | null;
   modified: boolean;
   restartRequired: boolean;

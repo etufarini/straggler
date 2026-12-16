@@ -1,8 +1,14 @@
+import useConfigurations from '../features/settings/useConfigurations';
+import {
+  ConfigurationPicker,
+  ConfigurationEditor,
+  UpdateConfiguration,
+} from '../features/settings/Configurations';
 import { useLayoutEffect, useState } from 'react';
 import PresencePanel from '../features/presence/PresencePanel';
 import { assistantState } from '../domain/presence';
 import { HardDrive, ChevronDown, Square, Terminal, Eclipse, Cloud } from 'lucide-react';
-import { fileName, equalSettings, sameServerConfiguration } from '../domain/types';
+import { fileName, sameServerConfiguration } from '../domain/types';
 import { statusLabel } from '../components/statusLabels';
 import { isFixture } from '../services/desktop';
 import SettingsPage from '../features/settings/Settings';
@@ -22,6 +28,7 @@ import type { ProjectPassage } from '../domain/types';
 import useTopbarDensity from './useTopbarDensity';
 export default function App() {
   const controller = useWorkspace();
+  const library = useConfigurations(controller);
   const topbar = useTopbarDensity();
   const [projectSource, setProjectSource] = useState<ProjectPassage | null>(null);
   const [pageHasPrimaryAction, setPageHasPrimaryAction] = useState(false);
@@ -96,11 +103,6 @@ export default function App() {
         : lastResponse?.serverRunId,
     responseStatus: lastResponse?.status,
   });
-  const modified = !!(
-    draft &&
-    config?.savedSettings &&
-    !equalSettings(draft, config.savedSettings)
-  );
   const modelName =
     cloudActive?.model.name ?? (displayModel ? fileName(displayModel) : 'Choose a local model');
   const workspaceFeedback = (
@@ -154,41 +156,34 @@ export default function App() {
         className={`workspace${area === 'temporary' ? ' is-temporary' : ''} ${error || controller.preferenceError || storageError || server.issue || server.error || settingsFailure || lastResponse?.error ? 'has-feedback' : ''}`}
       >
         <header ref={topbar} className={`topbar${pageHasPrimaryAction ? ' has-page-primary' : ''}`}>
-          <button
-            className="model-switch"
-            aria-label={`Choose model · ${modelName}`}
-            title={modelName}
-            aria-expanded={panel === 'models'}
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              setPanel('models');
-            }}
-          >
-            <span className="model-icon">
-              {cloudActive ? <Cloud size={17} /> : <HardDrive size={17} />}
-            </span>
-            <span className="model-label">
-              <span className="model-name">{modelName}</span>
-              <small
-                title={
-                  cloudActive
-                    ? 'Cloud model'
-                    : `On this computer · ${config?.currentProfile || 'Custom settings'}${modified ? ' · Modified' : ''}`
-                }
+          <div className="model-switch">
+            <div className="model-label">
+              <ConfigurationPicker library={library} modelName={modelName} />
+              <button
+                className="model-picker-trigger"
+                aria-label={`Choose model · ${modelName}`}
+                title={modelName}
+                aria-expanded={panel === 'models'}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setPanel('models');
+                }}
               >
-                {cloudActive
-                  ? 'Cloud model'
-                  : `On this computer · ${config?.currentProfile || 'Custom settings'}${modified ? ' · Modified' : ''}`}
-              </small>
-            </span>
+                {cloudActive ? <Cloud size={14} /> : <HardDrive size={14} />}
+                <small>
+                  {cloudActive ? 'Cloud model' : 'On this computer'}
+                  {library.name ? ' · ' + modelName : ''}
+                </small>
+                <ChevronDown size={14} />
+              </button>
+            </div>
             {controller.visionSupported ? (
               <span className="vision-badge">Vision</span>
             ) : !cloudActive &&
               config?.models.find((model) => model.path === controller.draft?.model)?.projector ? (
               <span className="vision-badge">Vision · restart to enable</span>
             ) : null}
-            <ChevronDown size={15} />
-          </button>
+          </div>
           <div className="header-controls">
             {controller.view === 'chat' &&
               panel !== 'settings' &&
@@ -275,6 +270,33 @@ export default function App() {
             )}
           </div>
         </header>
+        {!library.editor &&
+          (library.failure || library.message || (area !== 'settings' && library.modified)) && (
+            <div className="setup-notice">
+              {library.failure ? (
+                <Feedback title="Couldn’t update configurations" details={library.failure}>
+                  Check the details and try again.
+                </Feedback>
+              ) : (
+                <span role="status">{library.message}</span>
+              )}
+              {area !== 'settings' && <UpdateConfiguration library={library} />}
+              {(library.failure || library.message) && (
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    library.setFailure('');
+                    library.setMessage('');
+                  }}
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
+        {config && library.editor && (
+          <ConfigurationEditor library={library} config={config} editor={library.editor} />
+        )}
 
         {isFixture() && (
           <div className="notice">
@@ -300,6 +322,7 @@ export default function App() {
 
         {panel === 'settings' && config && draft ? (
           <SettingsPage
+            library={library}
             onPrimaryActionChange={setPageHasPrimaryAction}
             webSearch={controller.webSearch}
             cloud={controller.cloud}

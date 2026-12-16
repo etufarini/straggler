@@ -99,7 +99,7 @@ export async function exerciseNativeCloud({
     'saved visible cloud model',
   );
   await evaluate('document.querySelector(".settings-heading button").click()');
-  await evaluate('document.querySelector(".model-switch").click()');
+  await evaluate('document.querySelector(".model-picker-trigger").click()');
   await until(
     () => evaluate('!!document.querySelector(".model-group.is-cloud .model-option")'),
     'cloud model picker',
@@ -204,7 +204,7 @@ export async function exerciseNativeCloud({
     'native summary opened from the completion notice',
   );
   await writeFile(output, Buffer.from(await screenshot(), 'base64'));
-  await evaluate('document.querySelector(".model-switch").click()');
+  await evaluate('document.querySelector(".model-picker-trigger").click()');
   await evaluate(
     `document.querySelector('.model-group[aria-label="On this computer"] .model-option').click()`,
   );

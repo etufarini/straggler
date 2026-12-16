@@ -417,15 +417,6 @@ input:disabled {
   gap: 8px;
   margin: 0;
 }
-.profile-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ui-space-4);
-}
-.profile-actions > button {
-  justify-content: center;
-}
 .folder-setting {
   display: flex;
   flex-direction: column;
@@ -815,6 +806,8 @@ code {
   border-bottom-color: #ffffff12;
 }
 .model-switch {
+  display: flex;
+  align-items: center;
   padding: 3px 0;
   text-align: left;
   min-width: 0;
@@ -837,29 +830,6 @@ code {
   font-weight: var(--ui-fw-regular);
   font-size: var(--ui-fs-badge);
   margin-top: 2px;
-}
-.model-icon {
-  border: 1px solid transparent;
-  border-radius: var(--ui-radius);
-  background:
-    linear-gradient(var(--ui-panel), var(--ui-panel)) padding-box,
-    linear-gradient(var(--ui-control-border), var(--ui-control-border)) border-box;
-  color: var(--ui-accent-text);
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-[data-area='settings'] .model-icon {
-  background: var(--gnd-2);
-  border-color: var(--gnd-line);
-  color: var(--gnd-accent);
-}
-
-.model-switch > svg {
-  margin-left: 6px;
-  color: var(--ui-subtle);
 }
 .local-badge {
   display: flex;
@@ -1475,7 +1445,7 @@ details.reasoning {
 .danger-button,
 .secondary-button,
 .text-button,
-:is(.panel-actions, .popover-actions, .row-actions, .profile-actions, .folder-setting)
+:is(.panel-actions, .popover-actions, .row-actions, .folder-setting)
   button:not(.primary-button, .danger-button, .text-button) {
   min-height: 36px;
   padding-block: var(--ui-space-2);
@@ -1489,7 +1459,7 @@ details.reasoning {
   padding-inline: var(--ui-space-4);
 }
 .secondary-button,
-:is(.panel-actions, .popover-actions, .row-actions, .profile-actions, .folder-setting)
+:is(.panel-actions, .popover-actions, .row-actions, .folder-setting)
   button:not(.primary-button, .danger-button, .text-button) {
   padding-inline: var(--ui-space-4);
   border-color: var(--ui-control-border);
@@ -1498,7 +1468,7 @@ details.reasoning {
 }
 :is(
     .secondary-button,
-    :is(.panel-actions, .popover-actions, .row-actions, .profile-actions, .folder-setting)
+    :is(.panel-actions, .popover-actions, .row-actions, .folder-setting)
       button:not(.primary-button, .danger-button, .text-button)
   ):hover:not(:disabled) {
   border-color: var(--ui-control-hover);
@@ -2284,10 +2254,6 @@ input[type='checkbox'] {
   color: var(--ui-muted);
   font-size: var(--ui-fs-meta);
 }
-.profile-actions > .setting-field {
-  align-self: stretch;
-}
-
 .confirmation .danger-button {
   background: var(--ui-danger);
   color: white;
@@ -5706,4 +5672,80 @@ body {
   white-space: nowrap;
   font-size: var(--ui-fs-badge);
   color: var(--ui-subtle);
+}
+.setup-picker,
+.setup-notice,
+.model-picker-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.setup-picker .ss-button,
+.model-picker-trigger {
+  background: transparent;
+  padding: 2px 3px;
+  border: 1px solid transparent;
+  box-shadow: none;
+  max-width: 100%;
+  min-width: 0;
+}
+.model-picker-trigger {
+  color: var(--ui-subtle);
+}
+.model-picker-trigger svg {
+  flex-shrink: 0;
+}
+.setup-modified {
+  font-size: var(--ui-fs-badge);
+  color: var(--ui-accent-text);
+}
+.setup-notice {
+  padding: 6px var(--ui-gutter);
+  flex-wrap: wrap;
+  font-size: var(--ui-fs-meta);
+}
+.setup-notice button:last-child {
+  margin-left: auto;
+}
+.setup-card,
+.setup-parts {
+  min-width: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.setup-card h3 {
+  margin: 0;
+}
+.setup-card small,
+.setup-summary dt,
+.setup-parts small {
+  display: block;
+  color: var(--ui-subtle);
+  font-size: var(--ui-fs-meta);
+  font-weight: normal;
+}
+.setup-summary,
+.setup-parts {
+  display: grid;
+  gap: 12px;
+}
+.setup-summary dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.setup-parts label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+}
+.setup-parts input {
+  flex-shrink: 0;
+  accent-color: var(--ui-accent-text);
+}
+.confirmation > p {
+  white-space: pre-line;
 }

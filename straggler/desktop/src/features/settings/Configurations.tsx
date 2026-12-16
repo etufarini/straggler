@@ -1,0 +1,237 @@
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ConfirmationFrame } from '../../app/ConfirmationDialog';
+import Feedback from '../../components/Feedback';
+import Select from '../../components/Select';
+import type { Configuration } from '../../domain/types';
+import { PresetDialogFocus } from '../prompts/PromptPresets';
+import { capture, parts, partLabels, summaries, type Part, type Setup } from './configurations';
+import type { ConfigurationController, Editor } from './useConfigurations';
+
+type Props = { library: ConfigurationController; config: Configuration };
+export function ConfigurationPicker({
+  library,
+  modelName,
+}: {
+  library: ConfigurationController;
+  modelName: string;
+}) {
+  const { name, entries, busy, modified, choose } = library;
+  return (
+    <div className="setup-picker">
+      <Select
+        aria-label="Configuration"
+        title={name || modelName}
+        aria-disabled={busy}
+        searchPlaceholder="Search configurations"
+        allowReselect
+        value={name ?? ''}
+        displayValue={<span className="model-name">{name || modelName}</span>}
+        options={[
+          { value: '', label: 'No configuration' },
+          ...Object.keys(entries)
+            .sort()
+            .map((value) => ({ value, label: value })),
+          ...(name ? [{ value: ':update', label: `Update “${name}”`, disabled: !modified }] : []),
+          { value: ':save', label: 'Save as new…' },
+          { value: ':manage', label: 'Manage configurations…' },
+        ]}
+        onChange={choose}
+      />
+      {modified && <b className="setup-modified">Modified</b>}
+    </div>
+  );
+}
+
+export function UpdateConfiguration({ library }: { library: ConfigurationController }) {
+  if (!library.modified) return null;
+  return (
+    <button className="text-button" disabled={library.busy} onClick={library.update}>
+      Update configuration
+    </button>
+  );
+}
+
+function Summary({ setup, config }: { setup: Setup; config: Configuration }) {
+  const text = summaries(setup, config);
+  return (
+    <dl className="setup-summary">
+      {parts
+        .filter((part) => setup[part] !== undefined)
+        .map((part) => (
+          <div key={part}>
+            <dt>{partLabels[part]}</dt>
+            <dd>{text[part]}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+export function ConfigurationsPage({ library, config }: Props) {
+  const { busy, entries, name } = library;
+  return (
+    <>
+      <div className="row-actions">
+        <button className="primary-button" disabled={busy} onClick={library.saveNew}>
+          Save as new…
+        </button>
+        <button disabled={busy} onClick={library.importFile}>
+          Import…
+        </button>
+      </div>
+      {!Object.keys(entries).length && (
+        <p>No configurations yet. Save a setup from here or the top bar.</p>
+      )}
+      {Object.entries(entries)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([target, setup]) => (
+          <article className="setup-card" key={target} aria-label={target}>
+            <h3>
+              {target} {target === name && <small>Active</small>}
+            </h3>
+            <Summary setup={setup} config={config} />
+            <div className="row-actions">
+              <button disabled={busy} onClick={() => library.load(target)}>
+                Load
+              </button>
+              {target === name && <UpdateConfiguration library={library} />}
+              <button
+                disabled={busy}
+                onClick={() => library.setEditor({ kind: 'rename', name: target, setup })}
+              >
+                Rename
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => library.setEditor({ kind: 'duplicate', name: target, setup })}
+              >
+                Duplicate
+              </button>
+              <button disabled={busy} onClick={() => library.share(target)}>
+                Export
+              </button>
+              <button
+                disabled={busy}
+                className="danger-button"
+                onClick={() => library.remove(target)}
+              >
+                Delete
+              </button>
+            </div>
+          </article>
+        ))}
+    </>
+  );
+}
+
+export function ConfigurationEditor({ library, config, editor }: Props & { editor: Editor }) {
+  const [value, setValue] = useState(
+    editor.kind === 'new' ? '' : editor.kind === 'duplicate' ? editor.name + ' copy' : editor.name,
+  );
+  const [included, setIncluded] = useState<Part[]>(() =>
+    parts.filter((part) => editor.kind === 'new' && (part === 'chat' || editor.settings.model)),
+  );
+  const text = editor.kind === 'new' ? summaries(capture(editor.settings, parts), config) : null;
+  const name = value.trim();
+  const valid = /^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,79}$/.test(name);
+  const taken = Object.hasOwn(library.entries, name);
+  const title = {
+    new: 'Save as new configuration',
+    rename: 'Rename configuration',
+    duplicate: 'Duplicate configuration',
+    import: 'Import configuration',
+  }[editor.kind];
+  function save() {
+    if (editor.kind === 'new')
+      library.submit({
+        kind: 'save',
+        name,
+        setup: capture(editor.settings, included),
+        replace: false,
+      });
+    else if (editor.kind === 'import')
+      library.submit({ kind: 'import', name, setup: editor.setup });
+    else library.submit({ kind: editor.kind, name: editor.name, target: name });
+  }
+  return createPortal(
+    <PresetDialogFocus
+      close={() => {
+        if (!library.busy) library.close();
+      }}
+    >
+      <ConfirmationFrame project role="dialog" title={title} busy={library.busy}>
+        <label className="setting-field">
+          <span>New configuration name</span>
+          <input
+            data-initial-focus
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            readOnly={library.busy}
+            maxLength={80}
+          />
+          {taken ? (
+            <small>Choose an unused name.</small>
+          ) : (
+            name &&
+            !valid && (
+              <small>
+                Start with a letter or digit. Use English letters, digits, spaces, dots, underscores
+                or hyphens.
+              </small>
+            )
+          )}
+        </label>
+        {editor.kind === 'new' ? (
+          <fieldset className="setup-parts" disabled={library.busy}>
+            <legend>Include</legend>
+            {parts.map((part) => (
+              <label key={part}>
+                <input
+                  type="checkbox"
+                  aria-label={partLabels[part]}
+                  checked={included.includes(part)}
+                  disabled={part === 'model' && !editor.settings.model}
+                  onChange={(event) =>
+                    setIncluded(
+                      event.target.checked
+                        ? [...included, part]
+                        : included.filter((item) => item !== part),
+                    )
+                  }
+                />
+                <span>
+                  {partLabels[part]}
+                  <small>{text?.[part]}</small>
+                </span>
+              </label>
+            ))}
+            <p className="field-help">Chat values apply only while the configuration is active.</p>
+          </fieldset>
+        ) : (
+          <Summary setup={editor.setup} config={config} />
+        )}
+        {library.failure && (
+          <Feedback title="Couldn’t update configurations" details={library.failure}>
+            Your edits are kept. Check the details and try again.
+          </Feedback>
+        )}
+        <div className="panel-actions">
+          <button disabled={library.busy} onClick={library.close}>
+            Cancel
+          </button>
+          <button
+            className="primary-button"
+            disabled={
+              !valid || taken || library.busy || (editor.kind === 'new' && !included.length)
+            }
+            onClick={save}
+          >
+            {title}
+          </button>
+        </div>
+      </ConfirmationFrame>
+    </PresetDialogFocus>,
+    document.body,
+  );
+}

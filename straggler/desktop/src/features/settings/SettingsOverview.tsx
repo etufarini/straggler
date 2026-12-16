@@ -13,11 +13,13 @@ export default function SettingsOverview({
   controller,
   cloud,
   webSearch,
+  configurationCount,
   tokenStatus,
 }: {
   controller: SettingsController;
   cloud: CloudController;
   webSearch: WebSearchController;
+  configurationCount: number;
   tokenStatus: HubTokenStatus | null;
 }) {
   const { config, server, setSection } = controller;
@@ -30,6 +32,11 @@ export default function SettingsOverview({
       'chat-defaults': {
         ...overviewSummary(config, 'chat'),
         link: 'Edit chat defaults',
+      },
+      profiles: {
+        value: config.currentProfile || 'No configuration',
+        detail: configurationCount + ' saved',
+        link: 'Manage configurations',
       },
       prompts: {
         value: !ready

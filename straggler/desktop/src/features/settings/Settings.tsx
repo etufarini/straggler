@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { ArrowLeft, Save, CircleAlert } from 'lucide-react';
 import type { Section } from './sections';
 import ChatDefaults from './ChatDefaults';
@@ -13,23 +13,25 @@ import type { WebSearchController } from '../websearch/useWebSearch';
 import FolderBrowser from '../../components/FolderBrowser';
 import { useSettings } from './useSettings';
 import type { SettingsProps } from './useSettings';
-import SavedConfigurations from './SavedConfigurations';
+import { ConfigurationsPage, UpdateConfiguration } from './Configurations';
+import type { ConfigurationController } from './useConfigurations';
 import FolderSettings from './FolderSettings';
 import LlamaSettings from '../llama/LlamaSettings';
 import HuggingFaceSettings from '../huggingface/HuggingFaceSettings';
 import useHubTokenStatus from '../huggingface/useHubTokenStatus';
 import Feedback from '../../components/Feedback';
 import StatusChip from '../../components/StatusChip';
-import Select from '../../components/Select';
+
 import SettingsHeader from './SettingsHeader';
 import SettingsOverview from './SettingsOverview';
 import UnifiedModelSettings from './UnifiedModelSettings';
 import { ChangedSettingsContext } from './ChangedSetting';
-import { loadConfiguration } from './configurations';
+import { selectedValues } from './configurations';
 import { availableSectionGroups, focusSettingsTarget, overviewEntry } from './settingsNavigation';
 import FileRecoverySettings from './FileRecoverySettings';
 
 const scopes: Partial<Record<Section, string>> = {
+  profiles: 'Choose which parts to load. Chat settings apply only while a configuration is active.',
   overview: 'What Straggler uses now. Select a card to change it.',
   'chat-defaults':
     'For every model, on this computer and in the cloud. A chat can change its system prompt and reasoning from the message box.',
@@ -47,11 +49,13 @@ const scopes: Partial<Record<Section, string>> = {
 };
 
 export default function Settings({
+  library,
   webSearch,
   cloud,
   onPrimaryActionChange,
   ...props
 }: SettingsProps & {
+  library: ConfigurationController;
   webSearch: WebSearchController;
   cloud: CloudController;
   onPrimaryActionChange: (active: boolean) => void;
@@ -59,7 +63,7 @@ export default function Settings({
   const controller = useSettings(props);
   const defaults = useChatDefaults(controller);
   const tokenStatus = useHubTokenStatus();
-  const [manage, setManage] = useState(false);
+
   const fieldsViewport = useRef<HTMLDivElement>(null);
   const {
     config,
@@ -77,7 +81,7 @@ export default function Settings({
     native,
     active,
     dirty,
-    modified,
+
     restart,
     apply,
     run,
@@ -183,7 +187,18 @@ export default function Settings({
             >
               {section === 'chat-defaults' && (
                 <p className="autosave-note">
-                  Changes are saved automatically and apply from the next message.
+                  {config.defaultChat ? (
+                    <>
+                      Using temporary chat settings from{' '}
+                      <button className="text-button" onClick={library.manage}>
+                        {library.name}
+                      </button>
+                      . Edits leave your defaults unchanged.
+                    </>
+                  ) : (
+                    'Changes are saved automatically and apply from the next message.'
+                  )}{' '}
+                  <UpdateConfiguration library={library} />
                 </p>
               )}
               {section === 'cloud' && (
@@ -198,30 +213,9 @@ export default function Settings({
               {section === 'model' && (
                 <div className="configuration-heading">
                   <div className="configuration-choice">
-                    <Select
-                      allowReselect
-                      aria-label="Configuration"
-                      searchPlaceholder="Search configurations"
-                      value={config.currentProfile || ''}
-                      options={[
-                        { value: '', label: 'Custom settings' },
-                        ...config.profiles.map((value) => ({ value, label: value })),
-                      ]}
-                      onChange={(value) => {
-                        if (value)
-                          void run(() => loadConfiguration(controller, value, defaults.reset));
-                      }}
-                    />
+                    <UpdateConfiguration library={library} />
                     <span>
-                      {modified && (
-                        <b
-                          role="note"
-                          title="Differs from the saved configuration. Save it to keep these values."
-                          aria-label="Modified. Differs from the saved configuration. Save it to keep these values."
-                        >
-                          Modified
-                        </b>
-                      )}
+                      {' '}
                       {dirty && (
                         <b
                           role="note"
@@ -270,7 +264,7 @@ export default function Settings({
                   Loading…
                 </p>
               )}
-              {failure && !manage && !failure.field && failure.section === props.section && (
+              {failure && !failure.field && failure.section === props.section && (
                 <Feedback
                   title={
                     section === 'llama'
@@ -282,7 +276,7 @@ export default function Settings({
                   Check the details and try again. Your edits are kept.
                 </Feedback>
               )}
-              {message && !manage && (
+              {message && (
                 <StatusChip live tone="positive">
                   {message}
                 </StatusChip>
@@ -292,9 +286,11 @@ export default function Settings({
                   controller={controller}
                   cloud={cloud}
                   webSearch={webSearch}
+                  configurationCount={Object.keys(library.entries).length}
                   tokenStatus={tokenStatus.status}
                 />
               )}
+              {section === 'profiles' && <ConfigurationsPage library={library} config={config} />}
               {section === 'cloud' && <CloudSettings controller={cloud} />}
               {section === 'prompts' && <SystemPromptsSettings confirm={props.confirm} />}
               {section === 'file-recovery' && config.fileRecoveryAvailable && (
@@ -304,8 +300,13 @@ export default function Settings({
                 <ChatDefaults controller={controller} cloud={cloud} defaults={defaults} />
               )}
               {section === 'model' && (
-                <ChangedSettingsContext.Provider value={{ draft, saved: config.savedSettings }}>
-                  <UnifiedModelSettings controller={controller} onManage={() => setManage(true)} />
+                <ChangedSettingsContext.Provider
+                  value={{
+                    draft,
+                    saved: library.active ? { ...draft, ...selectedValues(library.active) } : null,
+                  }}
+                >
+                  <UnifiedModelSettings controller={controller} />
                 </ChangedSettingsContext.Provider>
               )}
               {section === 'model-files' && (
@@ -325,7 +326,6 @@ export default function Settings({
           </fieldset>
         </div>
       </div>
-      {manage && <SavedConfigurations controller={controller} onClose={() => setManage(false)} />}
       {folder && (
         <FolderBrowser
           initial={config.llamaDir}

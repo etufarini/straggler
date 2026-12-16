@@ -114,6 +114,19 @@ async fn choose_configuration_import(
     app: tauri::AppHandle,
 ) -> Result<Option<straggler_desktop::configuration::setups::Transfer>> {
     use tauri_plugin_dialog::DialogExt;
+    #[cfg(target_os = "linux")]
+    if straggler_desktop::platform::models_picker::requires_portal() {
+        let selected =
+            straggler_desktop::platform::models_picker::choose_file("Import configuration").await?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            selected
+                .as_deref()
+                .map(straggler_desktop::configuration::setups::read_import)
+                .transpose()
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+    }
     tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()

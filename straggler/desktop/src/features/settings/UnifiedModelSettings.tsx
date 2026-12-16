@@ -12,13 +12,7 @@ const blocks = [
   { id: 'model-speed', label: 'Speed', Component: PerformanceSettings },
   { id: 'model-server', label: 'Server', Component: ServerSettings },
 ];
-export default function UnifiedModelSettings({
-  controller,
-  onManage,
-}: {
-  controller: SettingsController;
-  onManage: () => void;
-}) {
+export default function UnifiedModelSettings({ controller }: { controller: SettingsController }) {
   const root = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(blocks[0].id);
   useEffect(() => {
@@ -67,9 +61,6 @@ export default function UnifiedModelSettings({
             {block.label}
           </a>
         ))}
-        <button id="manage-configurations" className="text-button" onClick={onManage}>
-          Manage configurations…
-        </button>
       </nav>
       {blocks.map(({ id, label, Component }) => (
         <section key={id} id={id} className="model-settings-block" aria-label={label} tabIndex={-1}>
