@@ -98,8 +98,8 @@ export default function Settings({
   useLayoutEffect(() => {
     const viewport = fieldsViewport.current;
     if (!viewport) return;
-    // Status notes can grow the header after editing. Keep the focused control visible.
-    const resize = new ResizeObserver(() => {
+    // Focus can move below the fold even when the status row keeps the same height.
+    const revealFocusedControl = () => {
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && focused !== viewport && viewport.contains(focused)) {
         const bounds = focused.getBoundingClientRect();
@@ -112,9 +112,14 @@ export default function Settings({
           viewport.scrollTop += Math.ceil(bounds.bottom - visibleBottom);
         }
       }
-    });
+    };
+    const resize = new ResizeObserver(revealFocusedControl);
     resize.observe(viewport);
-    return () => resize.disconnect();
+    viewport.addEventListener('focusin', revealFocusedControl);
+    return () => {
+      resize.disconnect();
+      viewport.removeEventListener('focusin', revealFocusedControl);
+    };
   }, [section]);
   useLayoutEffect(() => {
     const target = controller.target;
