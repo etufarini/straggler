@@ -59,8 +59,12 @@ export interface Confirmation {
   destructive?: boolean;
   alternative?: { label: string; action: () => Promise<void> };
 }
-export type ModelValues = Pick<Settings, Exclude<(typeof scopeKeys.model)[number], 'model'>>;
 export const modelValueKeys = scopeKeys.model.filter((key) => key !== 'model');
+export type ModelValues = Pick<Settings, (typeof modelValueKeys)[number]>;
+
+export function pickSettings<K extends keyof Settings>(settings: Settings, keys: readonly K[]) {
+  return Object.fromEntries(keys.map((key) => [key, settings[key]])) as Pick<Settings, K>;
+}
 
 export interface Configuration {
   llamaDir: string;

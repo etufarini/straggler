@@ -3,6 +3,7 @@ import { registry } from '../../domain/settingsRegistry';
 import {
   fileName,
   modelValueKeys,
+  pickSettings,
   sameServerConfiguration,
   samplingPreset,
   type Configuration,
@@ -31,9 +32,7 @@ export function capture(settings: Settings, included: readonly Part[]): Setup {
   const setup: Setup = {};
   if (included.includes('model')) setup.model = settings.model;
   if (included.includes('modelSettings'))
-    setup.modelSettings = Object.fromEntries(
-      modelValueKeys.map((key) => [key, settings[key]]),
-    ) as ModelValues;
+    setup.modelSettings = pickSettings(settings, modelValueKeys);
   if (included.includes('chat')) setup.chat = chatDefaults(settings);
   return setup;
 }
