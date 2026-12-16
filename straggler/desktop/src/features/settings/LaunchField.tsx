@@ -103,7 +103,8 @@ export default function LaunchField({
             {...accessibility}
             aria-label={customLabel}
             value={value}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => change(field, event.target.value, true)}
+            onBlur={controller.launchEdits.flush}
           />
         )}
       </SettingsField>
@@ -118,7 +119,8 @@ export default function LaunchField({
         value={value}
         error={error}
         disabled={disabled}
-        onChange={onChange}
+        onChange={(next) => change(field, next, true)}
+        onBlur={controller.launchEdits.flush}
         hint={disabled ? 'Ignored: CPU only always disables GPU layers.' : hint}
       />
     );
@@ -147,7 +149,8 @@ export default function LaunchField({
           label={customLabel ?? label}
           value={value}
           error={error}
-          onChange={onChange}
+          onChange={(next) => change(field, next, true)}
+          onBlur={controller.launchEdits.flush}
           hint={hint}
         />
       </div>

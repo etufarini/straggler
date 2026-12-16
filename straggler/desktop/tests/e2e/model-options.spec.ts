@@ -100,11 +100,7 @@ for (const { mode, kind, label } of [
     await expect(page.locator('.local-badge')).toHaveText('Ready');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await selectValue(speculation, 'off');
-    await expect(
-      page
-        .getByRole('region', { name: 'Settings', exact: true })
-        .getByText('Restart required', { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toBeVisible();
   });
 }
 
@@ -277,7 +273,7 @@ test('unsupported options and native overrides explain why activation is unavail
   ).toBeVisible();
 });
 
-test('applied context, KV formats and GPU layers follow each GGUF across switches and reload', async ({
+test('saved context, KV formats and GPU layers follow each GGUF across switches and reload', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('straggler-fixture-second-model', 'true'));
@@ -292,10 +288,7 @@ test('applied context, KV formats and GPU layers follow each GGUF across switche
   const select = (name: string) => page.getByRole('combobox', { name, exact: true });
   const gpu = page.getByRole('textbox', { name: 'Model on the GPU', exact: true });
   const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
-  async function apply() {
-    await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
-    await expect(page.getByText('Settings applied.', { exact: true })).toBeVisible();
-  }
+
   await selectValue(select('Context size'), '8192');
   await selectValue(select('Keys format'), 'f16');
   await gpu.fill('7');
@@ -303,7 +296,16 @@ test('applied context, KV formats and GPU layers follow each GGUF across switche
   await threads.fill('3');
   await settingsSection(page, 'Model settings');
   await page.locator('.model-advanced > summary').click();
-  await apply();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').models?.[
+            '/fixture/models/example.gguf'
+          ]?.gpu_layers,
+      ),
+    )
+    .toBe('7');
   await selectValue(select('Model'), '/fixture/models/second.gguf');
   await expect(select('Context size')).toHaveText('Auto');
   await expect(select('Keys format')).toHaveText('Q4_0');
@@ -319,7 +321,17 @@ test('applied context, KV formats and GPU layers follow each GGUF across switche
   await selectValue(select('Context size'), '32768');
   await selectValue(select('Values format'), 'f16');
   await gpu.fill('all');
-  await apply();
+  await gpu.blur();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').models?.[
+            '/fixture/models/second.gguf'
+          ]?.gpu_layers,
+      ),
+    )
+    .toBe('all');
   await page.reload();
   await openSettings();
   await expect(select('Model')).toHaveText('second.gguf');
@@ -331,6 +343,16 @@ test('applied context, KV formats and GPU layers follow each GGUF across switche
   await expect(page.getByText('Vision projector · mmproj.gguf')).toBeVisible();
   await page.getByRole('button', { name: 'Reset to inherited · Model on the GPU' }).click();
   await expect(gpu).toHaveValue('');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').models?.[
+            '/fixture/models/example.gguf'
+          ]?.gpu_layers,
+      ),
+    )
+    .toBe(undefined);
   await expect(page.locator('.model-field').filter({ has: gpu })).toContainText('Inherited');
   await settingsSection(page, 'llama.cpp and hardware');
   await expect(threads).toHaveValue('3');

@@ -21,7 +21,7 @@ async function defaults(page: Page, scenario = 'normal') {
   );
 }
 
-test('chat defaults auto-save choices, debounce text, reject invalid values and preserve a server draft', async ({
+test('chat defaults auto-save choices, debounce text, reject invalid values and preserve saved launch settings', async ({
   page,
 }) => {
   await defaults(page);
@@ -41,7 +41,7 @@ test('chat defaults auto-save choices, debounce text, reject invalid values and 
   await expect(temperature).toHaveAttribute('aria-invalid', 'true');
   await expect(temperature).toHaveValue('invalid');
   expect((await saved(page)).temperature).toBe('0.8');
-  await expect(page.getByText('Restart required', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
   await settingsSection(page, 'Model settings');
   await expect(
     page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true }),
@@ -52,7 +52,7 @@ test('chat defaults auto-save choices, debounce text, reject invalid values and 
       const service = await import(modulePath);
       return (await service.invoke('configuration')).settings.context;
     }),
-  ).toBe('auto');
+  ).toBe('8192');
 });
 
 test('scope notes share the native provider contract and errors replace the note after the help', async ({

@@ -12,7 +12,7 @@ function contextLabel(value: string) {
 }
 
 export default function MemorySettings({ controller }: { controller: SettingsController }) {
-  const { config, draft, server, serverDetails } = controller;
+  const { draft, server, serverDetails } = controller;
   const runningContext = server.runningSettings?.context;
   const actual = serverDetails?.runId === server.runId ? serverDetails?.contextSize : null;
   const pending =
@@ -30,14 +30,7 @@ export default function MemorySettings({ controller }: { controller: SettingsCon
           Active context · {actual ? contextLabel(String(actual)) : 'Unavailable'}
         </p>
       )}
-      {pending && selectedContext && (
-        <p className="field-help">
-          Next launch · {selectedContext} ·{' '}
-          {draft.context !== config.settings.context || draft.model !== config.settings.model
-            ? 'Apply changes and restart'
-            : 'Restart required'}
-        </p>
-      )}
+      {pending && selectedContext && <p className="field-help">Next launch · {selectedContext}</p>}
       {draft.context === '0' && (
         <p className="field-help">The model maximum may require more memory.</p>
       )}

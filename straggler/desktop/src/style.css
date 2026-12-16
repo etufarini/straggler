@@ -315,45 +315,6 @@ input:disabled {
   margin: 0;
   color: var(--ui-text-1);
 }
-.configuration-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ui-space-3);
-  font-size: var(--ui-fs-label);
-}
-.configuration-choice {
-  flex: 1;
-  min-width: 160px;
-}
-.configuration-choice > span {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ui-space-2);
-  margin-block-start: var(--ui-space-2);
-}
-.configuration-choice > span:empty {
-  display: none;
-}
-.configuration-heading b {
-  font-weight: var(--ui-fw-regular);
-  font-size: var(--ui-fs-badge);
-  padding: 2px 6px;
-  border-radius: var(--ui-radius-xs);
-  background: #3c352b;
-  color: #d1bb96;
-}
-.configuration-heading button {
-  font-size: var(--ui-fs-meta);
-  font-weight: var(--ui-fw-strong);
-  padding: 8px 12px;
-}
-.configuration-heading button:disabled {
-  background: var(--ui-raised-2);
-  color: var(--ui-text-2);
-  border-color: var(--ui-border);
-  box-shadow: none;
-}
 .setting-field {
   display: flex;
   flex-direction: column;
@@ -1698,7 +1659,10 @@ input[type='checkbox'] {
 .local-badge svg {
   color: var(--ui-subtle);
 }
-.restart-label {
+.header-controls .restart-label {
+  padding: 5px 8px;
+  border: 1px solid #f2c46d55;
+  line-height: 1.4;
   color: #f2c46d;
   font-size: var(--ui-fs-badge);
 }
@@ -3447,7 +3411,7 @@ input:focus-visible {
 [data-area='settings'] .local-badge {
   color: var(--ui-text-2);
 }
-[data-area='settings'] :is(.configuration-heading button:disabled, .composer-chip) {
+[data-area='settings'] .composer-chip {
   background: var(--gnd-2);
   border-color: var(--gnd-line);
   color: var(--ui-text-1);
@@ -5098,10 +5062,6 @@ body {
 .settings-section-heading h2 {
   margin: 0;
 }
-.settings-section-heading .configuration-heading {
-  margin: 0;
-  padding-block-start: var(--ui-space-2);
-}
 .field-grid:not(.related-fields) {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -5248,13 +5208,6 @@ body {
 }
 .settings-heading .text-button {
   margin-left: -1px;
-}
-.settings-dirty-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ui-warning);
-  flex-shrink: 0;
 }
 .settings-eyebrow {
   display: flex;
@@ -5781,4 +5734,15 @@ body {
   width: 3px;
   background: #44241a;
   box-shadow: 0 0 0 1px #ffcf8b;
+}
+
+@media (max-width: 1050px) {
+  .header-controls .restart-label {
+    white-space: normal;
+    max-width: 10em;
+  }
+  .topbar:has(.restart-label) .temporary-label,
+  .topbar:has(.restart-label) .vision-badge {
+    display: none;
+  }
 }

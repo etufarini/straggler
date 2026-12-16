@@ -91,7 +91,7 @@ test('one model draft retains changed-field notes, load review and configuration
   await dialog.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
   await settingsSection(page, 'llama.cpp and hardware');
-  await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(0);
   const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
   await threads.fill('3');
   await expect(page.getByText('Modified', { exact: true })).toHaveCount(0);
@@ -99,7 +99,17 @@ test('one model draft retains changed-field notes, load review and configuration
   const context = page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true });
   await context.fill('8192');
   await expect(page.locator('#setting-context')).toContainText('Changed · was auto');
-  await expect(page.getByRole('img', { name: 'Unapplied changes', exact: true })).toBeAttached();
+  await context.blur();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').models?.[
+            '/fixture/models/example.gguf'
+          ]?.context,
+      ),
+    )
+    .toBe('8192');
   await settingsSection(page, 'llama.cpp and hardware');
   await expect(page.getByRole('textbox', { name: 'Port', exact: true })).toBeAttached();
   await selectValue(
@@ -117,7 +127,7 @@ test('one model draft retains changed-field notes, load review and configuration
   await confirm.getByRole('button', { name: 'Load configuration', exact: true }).click();
   await expect(page.locator('.local-badge')).toHaveText('Stopped');
   await expect(
-    page.getByText('Configuration loaded for review. The server was not started.', { exact: true }),
+    page.getByText('Configuration loaded. The server was not started.', { exact: true }),
   ).toBeVisible();
   await expect(threads).toHaveValue('3');
   await settingsSection(page, 'Model settings');
@@ -212,7 +222,7 @@ test('settings fields scroll by keyboard below a stable header at the minimum wi
   const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
   await threads.fill('3');
   await expect(threads).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toBeInViewport({
+  await expect(page.getByRole('button', { name: 'Launch server', exact: true })).toBeInViewport({
     ratio: 1,
   });
   // Host font metrics and scrollbars can leave room for the control but not its scroll padding.
@@ -243,7 +253,7 @@ test('service provenance is separate from setup and field errors retain linked h
   await settingsSection(page, 'llama.cpp and hardware');
   const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
   await threads.fill('0');
-  await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+  await threads.blur();
   await expect(threads).toHaveAttribute('aria-invalid', 'true');
   const ids = (await threads.getAttribute('aria-describedby'))!.split(' ');
   expect(ids).toHaveLength(2);

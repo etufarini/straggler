@@ -362,7 +362,6 @@ try {
       'performance fields',
     );
     await fillField('input[aria-label="CPU threads"]', '0');
-    await evaluate('document.querySelector(".configuration-heading .primary-button").click()');
     await until(
       () =>
         evaluate(
@@ -375,12 +374,12 @@ try {
       /positive integer/,
     );
     await fillField('input[aria-label="CPU threads"]', '2');
-    await evaluate('document.querySelector(".configuration-heading .primary-button").click()');
     await until(
-      () =>
-        evaluate(
-          'Array.from(document.querySelectorAll(".status-chip")).some(chip => chip.textContent.trim() === "Settings applied.")',
-        ),
+      async () =>
+        (await invokeNative('configuration', {})).settings.threads === '2' &&
+        (await evaluate(
+          'document.querySelector("input[aria-label^=CPU]")?.getAttribute("aria-invalid") !== "true"',
+        )),
       'corrected settings',
     );
     await evaluate('document.querySelector(".settings-heading button").click()');

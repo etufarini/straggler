@@ -1,3 +1,5 @@
+import { registry } from '../domain/settingsRegistry';
+import { fieldSection } from '../features/settings/sections';
 import useConfigurations from '../features/settings/useConfigurations';
 import {
   ConfigurationPicker,
@@ -48,7 +50,7 @@ export default function App() {
     storageError,
     draft,
     panel,
-    setDraft,
+    launchEdits,
     acceptConfiguration,
     confirmation,
     requestStop,
@@ -78,9 +80,9 @@ export default function App() {
   }, [area, cloudPalette]);
   const restartRequired = !!(
     active &&
-    draft &&
+    config &&
     server.runningSettings &&
-    !sameServerConfiguration(draft, server.runningSettings)
+    !sameServerConfiguration(config.settings, server.runningSettings)
   );
   const lastResponse = controller.chat.messages
     .filter((message) => message.role === 'assistant')
@@ -234,7 +236,7 @@ export default function App() {
                   aria-label={
                     config?.portStatus.includes('IN USE') && !active
                       ? `Port ${config.port} is in use · Review server settings`
-                      : `Server log · ${statusLabel[server.phase]}${restartRequired ? ' · Restart required' : ''}`
+                      : `Server log · ${statusLabel[server.phase]}`
                   }
                   aria-expanded={panel === 'logs'}
                   onClick={() => {
@@ -245,11 +247,17 @@ export default function App() {
                 >
                   <span className={`status-dot ${server.phase}`} />
                   {statusLabel[server.phase]}
-                  {restartRequired && server.phase !== 'needs-restart' && (
-                    <span className="restart-label">Restart required</span>
-                  )}
                   <Terminal size={14} />
                 </button>
+                {restartRequired && (
+                  <button
+                    className="restart-label"
+                    disabled={!selected || busy || server.phase === 'stopping'}
+                    onClick={() => void start()}
+                  >
+                    Settings changed · Restart
+                  </button>
+                )}
                 {active ? (
                   <button disabled={busy || server.phase === 'stopping'} onClick={requestStop}>
                     <Square size={14} />
@@ -271,6 +279,28 @@ export default function App() {
             )}
           </div>
         </header>
+        {launchEdits.failed && (
+          <div className="setup-notice">
+            <span role="status">Couldn’t save {registry[launchEdits.failed].label}.</span>
+            <button
+              className="text-button"
+              onClick={() =>
+                controller.reviewSettings(
+                  fieldSection(launchEdits.failed),
+                  'setting-' + launchEdits.failed,
+                )
+              }
+            >
+              Review field
+            </button>
+            <button className="text-button" onClick={launchEdits.retry}>
+              Retry save
+            </button>
+            <button className="text-button" onClick={launchEdits.discard}>
+              Discard edit
+            </button>
+          </div>
+        )}
         {!library.editor &&
           (library.failure || library.message || (area !== 'settings' && library.modified)) && (
             <div className="setup-notice">
@@ -324,7 +354,7 @@ export default function App() {
             serverDetails={controller.localServerDetails}
             config={config}
             draft={draft}
-            setDraft={setDraft}
+            launchEdits={launchEdits}
             server={server}
             accept={acceptConfiguration}
             acceptChatDefaults={controller.acceptChatDefaults}

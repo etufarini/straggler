@@ -378,7 +378,7 @@ test('invalid settings preserve the draft and display validation feedback', asyn
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'llama.cpp and hardware');
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('0');
-  await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+  await page.getByRole('textbox', { name: /^CPU threads/ }).blur();
   await expect(page.getByRole('alert')).toContainText('CPU threads must be positive');
   await expect(page.getByRole('textbox', { name: /^CPU threads/ })).toHaveValue('0');
   await expect(page.getByRole('textbox', { name: /^CPU threads/ })).toHaveAttribute(
@@ -386,8 +386,18 @@ test('invalid settings preserve the draft and display validation feedback', asyn
     'true',
   );
   await expect(page.locator('.workspace-feedback')).toHaveCount(0);
+  const port = page.getByRole('textbox', { name: 'Port', exact: true });
+  await port.fill('8123');
+  await port.blur();
+  await expect(page.getByText('Port 8123 is free', { exact: true })).toBeVisible();
+  const saved = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').global,
+    );
+  expect(await saved()).toMatchObject({ port: '8123', threads: expect.not.stringMatching(/^0$/) });
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('2');
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect.poll(saved).toMatchObject({ threads: '2', port: '8123' });
 });
 
 test('fatal OOM stays visible through polling, preserves partial text and supports reviewed recovery @smoke', async ({

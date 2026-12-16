@@ -1,5 +1,5 @@
 import type { Setup, SetupAction, Library } from '../features/settings/configurations';
-import { chatDefaults } from '../domain/chatDefaults';
+import { settingsForModel } from '../domain/types';
 import type { ChatDefaultValues } from '../domain/chatDefaults';
 import type { Configuration, Settings } from '../domain/types';
 import { exportFileName } from '../domain/conversationExport';
@@ -488,16 +488,25 @@ export function saveChatDefaults(
   );
 }
 
-export function applySettings(settings: Settings): Promise<Configuration> {
+export function readSettings() {
+  return serializeSettingsWrite(() => invoke<Configuration>('configuration'));
+}
+
+export function saveLaunchSettings(patch: Partial<Settings>, expectedModel?: string) {
   return serializeSettingsWrite(async () => {
-    const accepted = await invoke<Configuration>('configuration');
-    return invoke<Configuration>('apply_settings', {
-      settings: { ...settings, ...chatDefaults(accepted.settings) },
-    });
+    // Build each submission from the last native result, never from other draft inputs.
+    const current = await invoke<Configuration>('configuration');
+    if (expectedModel !== undefined && current.settings.model !== expectedModel)
+      throw new Error('The model changed. Review the selected model before saving.');
+    const settings =
+      patch.model === undefined
+        ? current.settings
+        : settingsForModel(current.settings, patch.model, current);
+    return invoke<Configuration>('apply_settings', { settings: { ...settings, ...patch } });
   });
 }
 
-export function waitForChatDefaults(): Promise<void> {
+export function waitForSettings(): Promise<void> {
   return settingsWriteQueue;
 }
 

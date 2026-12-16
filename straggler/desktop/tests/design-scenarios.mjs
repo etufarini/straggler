@@ -139,8 +139,16 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
       }
     }
     if (screen === 'STATE-02') {
-      await button('Apply changes').click();
-      await expect(page.getByText('Settings applied.', { exact: true })).toBeVisible();
+      await page.getByRole('textbox', { name: 'Custom size (tokens)' }).blur();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}')
+                .models?.['/fixture/models/example.gguf']?.context,
+          ),
+        )
+        .toBe('8192');
     }
     if (screen === 'STATE-03') {
       await button('Launch server').click();

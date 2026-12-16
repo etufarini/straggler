@@ -9,6 +9,7 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
   for (const area of ['chat', 'cloud', 'settings']) {
     if (area === 'cloud') await page.goto('/?scenario=cloud-ready');
     if (area === 'settings') {
+      await page.goto('/?scenario=normal');
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await settingsSection(page, 'Chat');
     }
@@ -60,10 +61,10 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
     }
   }
   await settingsSection(page, 'Model settings');
-  const apply = page.getByRole('button', { name: 'Apply changes', exact: true });
+  const launch = page.getByRole('button', { name: 'Launch server', exact: true });
   for (const hovered of [false, true]) {
-    if (hovered) await apply.hover();
-    const colors = await apply.evaluate((button) => {
+    if (hovered) await launch.hover();
+    const colors = await launch.evaluate((button) => {
       const style = getComputedStyle(button);
       const context = document.createElement('canvas').getContext('2d')!;
       function hex(color: string) {

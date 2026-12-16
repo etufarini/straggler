@@ -329,6 +329,22 @@ export function createFixture(scenario: Scenario) {
     };
   }
 
+  function persistLaunch(next: Settings) {
+    // This is a fixture response; numeric validation belongs to the native configuration tests.
+    if (next.threads === '0') throw { field: 'threads', message: 'CPU threads must be positive.' };
+    if (!/^\d+$/.test(next.port) || Number(next.port) < 1 || Number(next.port) > 65535)
+      throw { field: 'port', message: 'Choose a valid port.' };
+    const models = { ...modelOverrides };
+    const changes = modelValueKeys.filter((key) => next[key] !== modelDefaults[key]);
+    if (next.model && changes.length)
+      models[next.model] = Object.fromEntries(changes.map((key) => [key, next[key]]));
+    else delete models[next.model];
+    const global = pickSettings(next, [...scopeKeys.machine, ...scopeKeys.app, 'model']);
+    localStorage.setItem(layersKey, JSON.stringify({ global, models }));
+    modelOverrides = models;
+    settings = structuredClone(next);
+  }
+
   function persistHistory() {
     localStorage.setItem(historyKey, JSON.stringify(history));
   }
@@ -717,6 +733,12 @@ export function createFixture(scenario: Scenario) {
             if (action.kind === 'save') activate(action.name);
             break;
           case 'activate':
+            if (action.setup.model || action.setup.modelSettings)
+              persistLaunch({
+                ...settings,
+                model: action.setup.model ?? settings.model,
+                ...action.setup.modelSettings,
+              });
             activate(action.name);
             break;
           case 'leave':
@@ -741,19 +763,7 @@ export function createFixture(scenario: Scenario) {
         return { entries: structuredClone(entries), configuration: configuration() };
       }
       case 'apply_settings': {
-        const next = args.settings as Settings;
-        // This is a fixture response; numeric validation belongs to the native configuration tests.
-        if (next.threads === '0')
-          throw { field: 'threads', message: 'CPU threads must be positive.' };
-        const models = { ...modelOverrides };
-        const changes = modelValueKeys.filter((key) => next[key] !== modelDefaults[key]);
-        if (next.model && changes.length)
-          models[next.model] = Object.fromEntries(changes.map((key) => [key, next[key]]));
-        else delete models[next.model];
-        const global = pickSettings(next, [...scopeKeys.machine, ...scopeKeys.app, 'model']);
-        localStorage.setItem(layersKey, JSON.stringify({ global, models }));
-        modelOverrides = models;
-        settings = structuredClone(next);
+        persistLaunch(args.settings as Settings);
         return configuration();
       }
       case 'server_details':

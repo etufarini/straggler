@@ -1,12 +1,11 @@
 import { useLayoutEffect, useRef } from 'react';
-import { ArrowLeft, Save, CircleAlert } from 'lucide-react';
+import { ArrowLeft, CircleAlert } from 'lucide-react';
 import type { Section } from './sections';
 import ChatDefaults from './ChatDefaults';
 import useChatDefaults from './useChatDefaults';
 import CloudSettings from '../cloud/CloudSettings';
 import type { CloudController } from '../cloud/useCloudModels';
 import SystemPromptsSettings from '../prompts/SystemPromptsSettings';
-import { settingsForModel } from '../../domain/types';
 import usePagePrimaryAction from '../../app/usePagePrimaryAction';
 import WebSearchSettings from '../websearch/WebSearchSettings';
 import type { WebSearchController } from '../websearch/useWebSearch';
@@ -41,8 +40,8 @@ const scopes: Partial<Record<Section, string>> = {
   prompts:
     'Reusable system prompts for every model. Insert a copy in chat defaults, a project or a chat.',
   models: 'Select a local GGUF to view its settings.',
-  model: 'For the model on this computer. Changes apply when the server restarts.',
-  llama: 'The llama.cpp backend on this computer. Stop the server before changing its build.',
+  model: 'Changes save automatically for this model.',
+  llama: 'Hardware settings save automatically. Stop the server before changing its build.',
   'model-files':
     'Model files on this computer. Folders are saved after you accept and validate them.',
   'file-recovery': 'Restore items to their original linked folder.',
@@ -72,34 +71,19 @@ export default function Settings({
   const {
     config,
     draft,
-    setDraft,
     accept,
     onBack,
     section,
     setSection,
     busy,
     message,
-    setMessage,
     folder,
     setFolder,
     native,
-    active,
-    dirty,
-    restart,
-    apply,
-    run,
     operation,
     failure,
   } = controller;
-  const showApply =
-    section === 'model' ||
-    section === 'llama' ||
-    (section === 'chat-defaults' &&
-      draft.chat_reasoning_effort !== config.settings.chat_reasoning_effort);
-  usePagePrimaryAction(
-    showApply ? !busy && native : section === 'websearch' ? null : false,
-    onPrimaryActionChange,
-  );
+  usePagePrimaryAction(section === 'websearch' ? null : false, onPrimaryActionChange);
   const sectionGroups = availableSectionGroups(config.fileRecoveryAvailable);
   const current = section === 'model' ? 'models' : section;
   const group = sectionGroups.find((group) => group.sections.some((entry) => entry.id === current));
@@ -156,9 +140,6 @@ export default function Settings({
       >
         <item.icon size={16} aria-hidden="true" />
         {item.label}
-        {item.id === 'models' && dirty && (
-          <span className="settings-dirty-dot" role="img" aria-label="Unapplied changes" />
-        )}
         {unavailable && (
           <CircleAlert size={14} role="img" aria-label={`${item.label} unavailable`} />
         )}
@@ -222,46 +203,7 @@ export default function Settings({
               {['prompts', 'websearch'].includes(section) && (
                 <p className="autosave-note">Changes are saved automatically.</p>
               )}
-              {showApply && (
-                <div className="configuration-heading">
-                  <div className="configuration-choice">
-                    {section === 'model' && <UpdateConfiguration library={library} />}
-                    <span>
-                      {dirty && (
-                        <b
-                          role="note"
-                          title="Select Apply changes to use these values."
-                          aria-label="Unapplied changes. Select Apply changes to use these values."
-                        >
-                          Unapplied changes
-                        </b>
-                      )}
-                      {active && restart && (
-                        <b
-                          role="note"
-                          title="Stop and launch the server to use the new values."
-                          aria-label="Restart required. Stop and launch the server to use the new values."
-                        >
-                          Restart required
-                        </b>
-                      )}
-                    </span>
-                  </div>
-                  <button
-                    className="primary-button"
-                    disabled={busy || !native}
-                    onClick={() =>
-                      void run(async () => {
-                        await apply();
-                        setMessage('Settings applied.');
-                      })
-                    }
-                  >
-                    <Save size={14} />
-                    Apply changes
-                  </button>
-                </div>
-              )}
+              {section === 'model' && <UpdateConfiguration library={library} />}
             </SettingsHeader>
             <div
               ref={fieldsViewport}
@@ -355,7 +297,6 @@ export default function Settings({
           onSelect={async (path) => {
             const value = await operation('set-path', ['llama', path]);
             accept(value);
-            setDraft(settingsForModel(draft, value.settings.model, value));
           }}
         />
       )}

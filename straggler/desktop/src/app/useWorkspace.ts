@@ -1,5 +1,5 @@
 import type { BatchRequest, ProjectUndo } from '../domain/projects';
-import { chatDefaults } from '../domain/chatDefaults';
+import { useLaunchEdits } from '../features/settings/useLaunchEdits';
 import { useCloudModels } from '../features/cloud/useCloudModels';
 import type { CloudSelection } from '../domain/cloudModels';
 import { useWebSearch } from '../features/websearch/useWebSearch';
@@ -19,18 +19,18 @@ import { serializeStorage } from '../domain/storageQueue';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   saveConversationExport,
-  applySettings,
+  readSettings,
   invoke,
   isTauri,
   getCurrentWindow,
   listen,
 } from '../services/desktop';
-import { equalSettings, emptyServer, serverActive, settingsForModel } from '../domain/types';
+import { emptyServer, serverActive } from '../domain/types';
 import { errorDetail, settingsFailure as describeSettingsFailure } from '../domain/errors';
 import type { SettingsFailure } from '../domain/errors';
 import { fieldSection } from '../features/settings/sections';
 import type { Section } from '../features/settings/sections';
-import type { Configuration, ServerStatus, Settings, Confirmation } from '../domain/types';
+import type { Configuration, ServerStatus, Confirmation } from '../domain/types';
 type Panel = 'models' | 'settings' | 'logs' | null;
 type LaunchFocus = { opener: Element | null; chatId: string };
 
@@ -49,24 +49,12 @@ export function useWorkspace() {
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [config, setConfig] = useState<Configuration | null>(null);
   const [server, setServer] = useState<ServerStatus>(emptyServer);
-  const [draft, setDraft] = useState<Settings | null>(null);
-  const configRef = useRef<Configuration | null>(null);
+  const launchEdits = useLaunchEdits(config, setConfig);
+  const { draft } = launchEdits;
   const firstConfiguration = useRef(true);
   const selected = draft?.model || '';
   function setSelected(model: string) {
-    setDraft((current) => (current && config ? settingsForModel(current, model, config) : current));
-  }
-  function acceptConfiguration(value: Configuration) {
-    configRef.current = value;
-    setConfig(value);
-    setDraft(value.settings);
-  }
-  function acceptChatDefaults(value: Configuration) {
-    configRef.current = value;
-    setConfig(value);
-    setDraft((current) =>
-      current ? { ...current, ...chatDefaults(value.settings) } : value.settings,
-    );
+    void launchEdits.editLaunch({ model });
   }
   const [panel, updatePanel] = useState<Panel>(null);
   const modelPickerOpener = useRef<Element | null>(null);
@@ -462,16 +450,9 @@ export function useWorkspace() {
 
   const loadConfiguration = useCallback(async () => {
     try {
-      const value = await invoke<Configuration>('configuration');
+      const value = await readSettings();
       if (!mounted.current) return;
-      const previous = configRef.current;
       setConfig(value);
-      setDraft((current) =>
-        !current || (previous && equalSettings(current, previous.settings))
-          ? value.settings
-          : current,
-      );
-      configRef.current = value;
       if (firstConfiguration.current) {
         firstConfiguration.current = false;
         if (!value.serverAvailable || !value.modelsDir) {
@@ -615,6 +596,7 @@ export function useWorkspace() {
   closeAction.current = () =>
     conversation.temporaryRef.current
       ? leaveTemporary(async () => {
+          await launchEdits.finish();
           await stop();
           await ui.preferenceSaveQueue.current;
           await invoke('hf_pause_all');
@@ -625,6 +607,7 @@ export function useWorkspace() {
           destructive: true,
           text: 'Any active response will be stopped and saved. The server started by this app will be shut down. Active model downloads will be paused.',
           action: async () => {
+            await launchEdits.finish();
             await stop();
             await flushSaves();
             await ui.preferenceSaveQueue.current;
@@ -640,8 +623,7 @@ export function useWorkspace() {
     setBusy(true);
     setError('');
     try {
-      const applied = await applySettings(draft);
-      acceptConfiguration(applied);
+      await launchEdits.finish();
       await invoke('start_server', { model: selected });
       await cloud.reload();
       setServer(await invoke<ServerStatus>('server_status'));
@@ -670,6 +652,7 @@ export function useWorkspace() {
         destructive: true,
         text: 'Stop the current server and load the selected configuration? Any active response will be stopped and saved.',
         action: async () => {
+          await launchEdits.finish();
           await stop();
           await launch(focus);
         },
@@ -696,7 +679,7 @@ export function useWorkspace() {
         : confirmation.action());
       setConfirmation(null);
     } catch (e) {
-      setConfirmError(String(e));
+      setConfirmError(errorDetail(e).message);
     } finally {
       setConfirmBusy(false);
     }
@@ -902,9 +885,9 @@ export function useWorkspace() {
     save,
     loadHistory,
     draft,
-    setDraft,
-    acceptConfiguration,
-    acceptChatDefaults,
+    launchEdits,
+    acceptConfiguration: setConfig,
+    acceptChatDefaults: setConfig,
     confirm,
     messageScroll,
     composerInput,

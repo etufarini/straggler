@@ -4,7 +4,7 @@ import LaunchField from './LaunchField';
 import { RefreshCw } from 'lucide-react';
 
 export default function ServerSettings({ controller }: { controller: SettingsController }) {
-  const { config, draft, busy, forceTargets, native, active, apply, run, stopListeners } =
+  const { config, draft, busy, forceTargets, native, active, recheckPort, run, stopListeners } =
     controller;
   const occupied = config.portStatus.includes('IN USE');
   const processDetails =
@@ -23,11 +23,7 @@ export default function ServerSettings({ controller }: { controller: SettingsCon
         <button
           className="text-button"
           disabled={busy || !native}
-          onClick={() =>
-            void run(async () => {
-              await apply();
-            })
-          }
+          onClick={() => void run(recheckPort)}
         >
           <RefreshCw size={14} />
           Check again

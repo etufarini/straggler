@@ -7,7 +7,7 @@ import SpeculativeDecodingSettings from './SpeculativeDecodingSettings';
 import type { SettingsController } from './useSettings';
 
 export default function UnifiedModelSettings({ controller }: { controller: SettingsController }) {
-  const { config, draft, setDraft, fieldError } = controller;
+  const { config, draft, launchEdits, fieldError } = controller;
   const model = config.models.find((item) => item.path === draft.model);
   const caps = config.capabilities;
   const engram = !!(model?.engram || model?.missingShard);
@@ -70,8 +70,7 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
           </p>
           <button
             onClick={() =>
-              setDraft({
-                ...draft,
+              launchEdits.editLaunch({
                 ...(unavailable && { mtp: 'off', mtp_file: '' }),
                 ...(staleFile && { engram_file: '' }),
                 ...(staleLoading && { engram_loading: 'auto' }),

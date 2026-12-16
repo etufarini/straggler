@@ -36,7 +36,7 @@ test('model settings show the active window separately from a pending context ch
   await expect(estimate).toContainText('KV cache 576 MiB');
   await selectValue(context, '32768');
   await expect(
-    page.getByText('Next launch · 32K · 32,768 tokens · Apply changes and restart', {
+    page.getByText('Next launch · 32K · 32,768 tokens', {
       exact: true,
     }),
   ).toBeVisible();

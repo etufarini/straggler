@@ -1,11 +1,7 @@
+import type { LaunchEdits } from './useLaunchEdits';
 import { useEffect, useState } from 'react';
-import { applySettings, invoke, isTauri } from '../../services/desktop';
-import {
-  equalSettings,
-  settingsForModel,
-  sameServerConfiguration,
-  serverActive,
-} from '../../domain/types';
+import { readSettings, invoke, isTauri } from '../../services/desktop';
+import { serverActive } from '../../domain/types';
 import type { SettingsFailure } from '../../domain/errors';
 import { settingsDestination } from './sections';
 import type { Section } from './sections';
@@ -20,7 +16,7 @@ import type {
 export function useSettings({
   config,
   draft,
-  setDraft,
+  launchEdits,
   server,
   accept,
   acceptChatDefaults,
@@ -37,7 +33,7 @@ export function useSettings({
   config: Configuration;
   serverDetails: ServerDetails | null;
   draft: Values;
-  setDraft: (value: Values) => void;
+  launchEdits: LaunchEdits;
   server: ServerStatus;
   accept: (value: Configuration) => void;
   acceptChatDefaults: (value: Configuration) => void;
@@ -59,19 +55,17 @@ export function useSettings({
   }, [draft.port]);
   const native = isTauri();
   const active = serverActive(server);
-  const dirty = !equalSettings(draft, config.settings);
-  const restart =
-    !!server.runningSettings && !sameServerConfiguration(draft, server.runningSettings);
   const destination = settingsDestination(section);
-  const change = (key: keyof Values, value: string) => {
-    setDraft(key === 'model' ? settingsForModel(draft, value, config) : { ...draft, [key]: value });
-    if (key === 'model' && draft.model !== value) {
+  const change = (key: keyof Values, value: string, defer = false) => {
+    if (failure?.field === key) onClearError();
+    void launchEdits.editLaunch({ [key]: value }, defer).then((saved) => {
+      if (!saved || key !== 'model' || draft.model === value) return;
       setMessage(
         value
-          ? 'Loaded the applied settings for this model.'
+          ? 'Loaded the saved settings for this model.'
           : 'Model settings reset to inherited values.',
       );
-    }
+    });
   };
 
   async function chooseModelFile(kind: 'engram' | 'template' | 'mtp' | 'dspark') {
@@ -80,16 +74,16 @@ export function useSettings({
       if (path === null) return;
       if (kind === 'engram') change('engram_file', path);
       else if (kind === 'template') change('chat_template_file', path);
-      else setDraft({ ...draft, mtp: kind === 'dspark' ? 'dspark' : 'file', mtp_file: path });
+      else launchEdits.editLaunch({ mtp: kind === 'dspark' ? 'dspark' : 'file', mtp_file: path });
     });
   }
   const fieldError = (key: keyof Values) =>
-    failure?.field === key && failure.value === draft[key] ? failure.message : undefined;
+    launchEdits.fieldError(key) ??
+    (failure?.field === key && failure.value === draft[key] ? failure.message : undefined);
 
-  async function apply() {
-    const value = await applySettings(draft);
-    accept(value);
-    return value;
+  async function recheckPort() {
+    launchEdits.flush();
+    accept(await readSettings());
   }
 
   async function run(action: () => Promise<void>) {
@@ -106,6 +100,7 @@ export function useSettings({
   }
 
   async function operation(action: string, args: string[] = [], targets: Listener[] = []) {
+    await launchEdits.finish();
     return invoke<Configuration>('workspace_action', { action, arguments: args, targets });
   }
 
@@ -139,7 +134,7 @@ export function useSettings({
     serverDetails,
     config,
     draft,
-    setDraft,
+    launchEdits,
     server,
     accept,
     acceptChatDefaults,
@@ -150,16 +145,13 @@ export function useSettings({
     setSection,
     busy,
     message,
-    setMessage,
     folder,
     setFolder,
     forceTargets,
     native,
     active,
-    dirty,
-    restart,
     change,
-    apply,
+    recheckPort,
     run,
     operation,
     stopListeners,

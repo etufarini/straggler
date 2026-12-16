@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { WorkspaceController } from '../../app/useWorkspace';
-import { chatDefaults } from '../../domain/chatDefaults';
+
 import { errorDetail } from '../../domain/errors';
 import type { Settings } from '../../domain/types';
 import {
@@ -13,7 +13,6 @@ import {
   differs,
   includedParts,
   preview,
-  selectedValues,
   type Setup,
   type SetupAction,
 } from './configurations';
@@ -23,8 +22,15 @@ export type Editor =
   | { kind: 'rename' | 'duplicate' | 'import'; name: string; setup: Setup };
 
 export default function useConfigurations(workspace: WorkspaceController) {
-  const { config, draft, setConfirmation, reviewSettings, acceptChatDefaults, setDraft, server } =
-    workspace;
+  const {
+    config,
+    draft,
+    setConfirmation,
+    reviewSettings,
+    acceptChatDefaults,
+    launchEdits,
+    server,
+  } = workspace;
   const [entries, setEntries] = useState<Record<string, Setup>>({});
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -70,9 +76,6 @@ export default function useConfigurations(workspace: WorkspaceController) {
     const { entries, configuration, warning } = await configurationAction(action);
     setEntries(entries);
     acceptChatDefaults(configuration);
-    if (action.kind === 'activate') {
-      setDraft((current) => (current ? { ...current, ...selectedValues(action.setup) } : current));
-    }
     setEditor(null);
     setMessage(warning ? 'Configuration cleared. The saved library is unavailable.' : notice);
     setFailure(warning ?? '');
@@ -80,9 +83,10 @@ export default function useConfigurations(workspace: WorkspaceController) {
   // Queue the snapshot behind pending chat saves, including the blur that opened the menu.
   async function snapshot() {
     if (!draft) throw new Error('Load settings first.');
+    await launchEdits.finish();
     const result = await configurationAction({ kind: 'list' });
     setEntries(result.entries);
-    return { ...result, values: { ...draft, ...chatDefaults(result.configuration.settings) } };
+    return { ...result, values: result.configuration.settings };
   }
   function saveNew() {
     void run(async () => setEditor({ kind: 'new', settings: (await snapshot()).values }));
@@ -101,7 +105,7 @@ export default function useConfigurations(workspace: WorkspaceController) {
         action: () =>
           commit(
             { kind: 'activate', name: target, setup },
-            'Configuration loaded for review. The server was not started.',
+            'Configuration loaded. The server was not started.',
           ),
       });
     });
@@ -124,7 +128,7 @@ export default function useConfigurations(workspace: WorkspaceController) {
   function remove(target: string) {
     setConfirmation({
       title: 'Delete configuration?',
-      text: `Delete “${target}”? Your chats and applied model settings are kept.${target === name && active?.chat ? ' Your chat defaults will be restored.' : ''}`,
+      text: `Delete “${target}”? Your chats and saved model settings are kept.${target === name && active?.chat ? ' Your chat defaults will be restored.' : ''}`,
       actionLabel: 'Delete configuration',
       destructive: true,
       action: () =>

@@ -32,11 +32,16 @@ test('restart indication remains accessible after returning to chat', async ({ p
   await settingsSection(page, 'Model settings');
   await page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true }).fill('8192');
   await page.getByRole('button', { name: 'Back to chat' }).click();
-  await expect(page.locator('.local-badge')).toContainText('Restart required');
+  const restart = page.getByRole('button', { name: 'Settings changed · Restart' });
+  await expect(restart).toBeInViewport();
+  await restart.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Restart server' }).click();
+  await expect(restart).toHaveCount(0);
+  await expect(page.locator('.local-badge')).toContainText('Ready');
   await expect(page.locator('.configuration-strip, .settings-launch')).toHaveCount(0);
 });
 
-test('settings keep the server save action visible and per-item pages have their own actions', async ({
+test('settings keep the server launch action visible and per-item pages have their own actions', async ({
   page,
 }) => {
   await page.goto('/?scenario=normal');
@@ -48,7 +53,7 @@ test('settings keep the server save action visible and per-item pages have their
   await expect
     .poll(() => page.locator('.settings-section').evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
-  await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Launch server', exact: true })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Local models', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
@@ -61,7 +66,7 @@ test('settings keep the server save action visible and per-item pages have their
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(0);
   await settingsSection(page, 'llama.cpp and hardware');
-  await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Use bundled version', exact: true }).click();
   await expect(
     page.getByRole('alertdialog').getByRole('button', { name: 'Use bundled version', exact: true }),
@@ -87,7 +92,7 @@ test('chat defaults save with profiles and only server fields require restart', 
       ),
     )
     .toBe('Default instructions\nLiteral $(touch unsafe)');
-  await expect(page.locator('.local-badge')).not.toContainText('Restart required');
+  await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
   await openSave(page);
   await page
     .getByRole('textbox', { name: 'New configuration name', exact: true })
@@ -108,7 +113,7 @@ test('chat defaults save with profiles and only server fields require restart', 
     .toBe('Default instructions\nLiteral $(touch unsafe)');
   await settingsSection(page, 'Model settings');
   await expect(page.getByText('Modified', { exact: true })).toBeVisible();
-  await expect(page.locator('.local-badge')).not.toContainText('Restart required');
+  await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
   await chooseConfiguration(page, 'Chat defaults');
   await expect(page.getByRole('alertdialog')).toContainText('System prompt changes');
   await page
@@ -283,7 +288,7 @@ test('reasoning uses advertised efforts and request-time overrides without a res
       () => JSON.parse(localStorage.getItem('straggler-fixture-request')!).options,
     ),
   ).toEqual({ reasoning: 'on', effort: 'xhigh' });
-  await expect(page.locator('.local-badge')).not.toContainText('Restart required');
+  await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
   await reasoning.click();
   await page.getByRole('radio', { name: 'Off', exact: true }).check();
   await expect(reasoning).toHaveAccessibleDescription('Off');
@@ -298,8 +303,16 @@ test('reasoning uses advertised efforts and request-time overrides without a res
     page.getByRole('combobox', { name: 'Default effort for this model' }),
     'minimal',
   );
-  await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
-  await expect(page.locator('.local-badge')).not.toContainText('Restart required');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-effort-levels') ?? '{}')
+            .models?.['/fixture/models/example.gguf']?.chat_reasoning_effort,
+      ),
+    )
+    .toBe('minimal');
+  await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
   await page.goto('/?scenario=no-reasoning');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await expect(reasoning).toBeDisabled();
