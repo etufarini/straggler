@@ -1,35 +1,28 @@
 import { fileName, type Configuration } from '../../domain/types';
 import { registry, scopeKeys } from '../../domain/settingsRegistry';
 
-export function overviewSummary(config: Configuration, scope: 'chat' | 'model') {
+export function overviewSummary(
+  config: Pick<Configuration, 'settings' | 'generationPreset' | 'currentProfile'>,
+  scope: 'chat' | 'model',
+) {
   const { settings } = config;
   let value = '';
   const details: string[] = scope === 'model' ? [config.currentProfile || 'Custom settings'] : [];
   for (const key of scopeKeys[scope]) {
-    switch (registry[key].overview) {
-      case 'prompt':
-        value = settings.chat_system_prompt
-          ? 'Default system prompt set'
-          : 'No default system prompt';
-        break;
-      case 'reasoning':
-        details.push(
-          `Reasoning: ${settings.chat_reasoning}`,
-          `Replies: ${config.generationPreset}`,
-        );
-        break;
-      case 'file':
-        value = settings.model ? fileName(settings.model) : 'No model selected';
-        break;
-      case 'context':
-        details.push(`Context: ${settings.context}`);
-        break;
-      case 'gpu':
-        details.push(
-          `GPU layers: ${settings.device === 'none' ? 'CPU only' : settings.gpu_layers}`,
-        );
-        break;
+    const { overview } = registry[key];
+    if (!overview) continue;
+    const current = settings[key];
+    if ('title' in overview) {
+      value = !current
+        ? overview.empty
+        : overview.title === 'filename'
+          ? fileName(current)
+          : overview.title;
+    } else {
+      const display = settings.device === 'none' && overview.cpuOnly ? overview.cpuOnly : current;
+      details.push(`${overview.detail}: ${display}`);
     }
   }
+  if (scope === 'chat') details.push(`Replies: ${config.generationPreset}`);
   return { value, detail: details.join(' · ') };
 }

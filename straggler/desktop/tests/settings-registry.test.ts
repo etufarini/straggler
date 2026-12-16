@@ -1,3 +1,5 @@
+import { overviewSummary } from '../src/features/settings/overviewSummary';
+import type { Settings } from '../src/domain/types';
 import { expect, it } from 'vitest';
 import defaults from '../src-tauri/src/configuration/defaults.json';
 import { registry, scopeKeys, samplingKeys } from '../src/domain/settingsRegistry';
@@ -46,4 +48,25 @@ it('preserves positional sampling preset interpretation', () => {
     'presence_penalty',
     'frequency_penalty',
   ]);
+});
+
+it('summarizes the applied settings without exposing prompt text or full paths', () => {
+  const config = {
+    settings: {
+      ...defaults,
+      model: 'models/test.gguf',
+      chat_system_prompt: 'Sample prompt',
+      device: 'none',
+    } as Settings,
+    generationPreset: 'focused',
+    currentProfile: null,
+  };
+  expect(overviewSummary(config, 'model')).toEqual({
+    value: 'test.gguf',
+    detail: 'Custom settings · Context: auto · GPU layers: CPU only',
+  });
+  expect(overviewSummary(config, 'chat')).toEqual({
+    value: 'Default system prompt set',
+    detail: 'Reasoning: auto · Replies: focused',
+  });
 });

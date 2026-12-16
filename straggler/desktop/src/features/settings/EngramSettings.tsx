@@ -1,3 +1,4 @@
+import { registry } from '../../domain/settingsRegistry';
 import ChangedSetting from './ChangedSetting';
 import ModelFileSelection from './ModelFileSelection';
 import FieldError from '../../components/FieldError';
@@ -20,16 +21,16 @@ function EngramLoading({ controller }: { controller: SettingsController }) {
   if (!lazyMode && !lazyModeOverride && draft.engram_loading === 'auto' && !error) return null;
 
   const hints = {
-    auto: 'Let the backend decide whether to read Engram rows on demand.',
+    auto: registry.engram_loading.hint,
     on: 'Read Engram rows from disk as needed to reduce memory use. A fast SSD is recommended.',
     off: 'Keep the table in memory to reduce disk reads. This can increase memory use.',
   };
   return (
     <div id="setting-engram_loading" className="setting-field">
-      <label htmlFor="engram-loading">Engram loading</label>
+      <label htmlFor="engram-loading">{registry.engram_loading.label}</label>
       <Select
         id="engram-loading"
-        aria-label="Engram loading"
+        aria-label={registry.engram_loading.label}
         aria-describedby={error ? 'loading-help loading-error' : 'loading-help'}
         aria-invalid={!!error}
         disabled={lazyModeOverride || !draft.model}
@@ -63,10 +64,10 @@ function EngramFile({ controller }: { controller: SettingsController }) {
 
   return (
     <div id="setting-engram_file" className="setting-field">
-      <label htmlFor="engram-file">Engram table</label>
+      <label htmlFor="engram-file">{registry.engram_file.label}</label>
       <Select
         id="engram-file"
-        aria-label="Engram table"
+        aria-label={registry.engram_file.label}
         aria-describedby={error ? 'engram-help engram-error' : 'engram-help'}
         aria-invalid={!!error}
         disabled={override || !draft.model}
@@ -87,7 +88,7 @@ function EngramFile({ controller }: { controller: SettingsController }) {
             ? 'This backend does not advertise an Engram file option.'
             : missingShard
               ? 'Restore the missing GGUF part or select an alternative Engram file if that part held only the table.'
-              : 'Choose a compatible GGUF that contains only the Engram table. Changes apply after restarting the server.'}
+              : registry.engram_file.hint}
       </small>
       {draft.engram_file && (
         <ModelFileSelection

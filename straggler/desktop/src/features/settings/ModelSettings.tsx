@@ -1,6 +1,6 @@
 import ChangedSetting from './ChangedSetting';
-import SettingsField from '../../components/SettingsField';
-import TemplateSettings from './TemplateSettings';
+import LaunchField from './LaunchField';
+import { registry } from '../../domain/settingsRegistry';
 import { focusSettingsTarget } from './settingsNavigation';
 import type { SettingsController } from './useSettings';
 import FieldError from '../../components/FieldError';
@@ -11,28 +11,13 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
   const { config, draft, setSection, change, fieldError } = controller;
   const model = config.models.find((model) => model.path === draft.model);
   const { engramFile, engramOverride } = config.capabilities;
-  const efforts =
-    controller.server.model === draft.model ? (controller.serverDetails?.effortLevels ?? []) : [];
-  const effortOptions = [
-    { value: 'auto', label: 'Template default' },
-    ...(draft.chat_reasoning_effort !== 'auto' && !efforts.includes(draft.chat_reasoning_effort)
-      ? [
-          {
-            value: draft.chat_reasoning_effort,
-            label: `${draft.chat_reasoning_effort} (not listed by the model)`,
-            disabled: true,
-          },
-        ]
-      : []),
-    ...efforts.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) })),
-  ];
   return (
     <>
       <div id="setting-model" className="setting-field">
-        <label htmlFor="model-file">Model</label>
+        <label htmlFor="model-file">{registry.model.label}</label>
         <Select
           id="model-file"
-          aria-label="Model"
+          aria-label={registry.model.label}
           searchPlaceholder="Search models"
           alwaysSearch
           aria-invalid={fieldError('model') ? true : undefined}
@@ -41,7 +26,7 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           value={draft.model}
           onChange={(value) => change('model', value)}
           options={[
-            { value: '', label: 'Choose a model' },
+            { value: '', label: registry.model.hint },
             ...(draft.model && !model
               ? [{ value: draft.model, label: fileName(draft.model) }]
               : []),
@@ -73,24 +58,8 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           </div>
         </div>
       )}
-      <TemplateSettings controller={controller} />
-      <SettingsField
-        field="chat_reasoning_effort"
-        label="Default effort for this model"
-        hint="Levels come from the model’s chat template. A chat can change it from the message box."
-        error={fieldError('chat_reasoning_effort')}
-      >
-        {(accessibility) => (
-          <Select
-            {...accessibility}
-            aria-label="Default effort for this model"
-            disabled={!efforts.length}
-            value={draft.chat_reasoning_effort}
-            onChange={(value) => change('chat_reasoning_effort', value)}
-            options={effortOptions}
-          />
-        )}
-      </SettingsField>
+      <LaunchField controller={controller} field="chat_template_file" />
+      <LaunchField controller={controller} field="chat_reasoning_effort" />
     </>
   );
 }

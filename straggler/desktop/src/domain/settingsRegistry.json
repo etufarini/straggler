@@ -7,7 +7,10 @@
       "label": "Default system prompt",
       "term": "",
       "hint": "Used in every new chat. Leave empty for the model’s default.",
-      "overview": "prompt"
+      "overview": {
+        "title": "Default system prompt set",
+        "empty": "No default system prompt"
+      }
     },
     "chat_reasoning": {
       "visibility": "essential",
@@ -17,7 +20,23 @@
       "term": "",
       "hint": "Applies where the model supports it. Choose the effort per chat, or set a default for the model on this computer in Model settings.",
       "metadata": "reasoning",
-      "overview": "reasoning"
+      "overview": {
+        "detail": "Reasoning"
+      },
+      "options": [
+        {
+          "value": "auto",
+          "label": "Model default"
+        },
+        {
+          "value": "on",
+          "label": "On"
+        },
+        {
+          "value": "off",
+          "label": "Off"
+        }
+      ]
     },
     "chat_auto_compact": {
       "visibility": "advanced",
@@ -112,7 +131,10 @@
       "label": "Model",
       "term": "",
       "hint": "Choose a model",
-      "overview": "file"
+      "overview": {
+        "title": "filename",
+        "empty": "No model selected"
+      }
     },
     "chat_template_file": {
       "visibility": "advanced",
@@ -139,7 +161,11 @@
       "label": "Context size",
       "term": "",
       "hint": "Auto lets llama.cpp choose. Enter a token count, or 0 for the model maximum.",
-      "overview": "context"
+      "overview": {
+        "detail": "Context"
+      },
+      "presets": [4096, 8192, 16384, 24576, 32768, 49152, 65536, 131072, 262144],
+      "customLabel": "Custom size (tokens)"
     },
     "cache_type_k": {
       "visibility": "advanced",
@@ -167,7 +193,10 @@
       "term": "GPU layers",
       "hint": "Layers on the GPU: Auto, All, or a number. All may not fit in memory.",
       "section": "performance",
-      "overview": "gpu"
+      "overview": {
+        "detail": "GPU layers",
+        "cpuOnly": "CPU only"
+      }
     },
     "prompt_processing": {
       "visibility": "advanced",
@@ -176,7 +205,21 @@
       "label": "Reading your message",
       "term": "Prompt processing",
       "hint": "Larger values read long messages faster but use more memory. Replies aren’t faster.",
-      "section": "performance"
+      "section": "performance",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Default"
+        },
+        {
+          "value": "low-memory",
+          "label": "Low memory"
+        },
+        {
+          "value": "large-batch",
+          "label": "Large batch"
+        }
+      ]
     },
     "engram_file": {
       "visibility": "feature",
@@ -229,7 +272,9 @@
       "control": "select",
       "label": "Device",
       "term": "",
-      "hint": ""
+      "hint": "",
+      "customLabel": "Device names",
+      "customHint": "Auto, none, or device names separated by commas."
     },
     "threads": {
       "visibility": "advanced",

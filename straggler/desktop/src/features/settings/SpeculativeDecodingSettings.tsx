@@ -1,3 +1,4 @@
+import { registry } from '../../domain/settingsRegistry';
 import ChangedSetting from './ChangedSetting';
 import ModelFileSelection from './ModelFileSelection';
 import type { SettingsController } from './useSettings';
@@ -19,10 +20,10 @@ export default function SpeculativeDecodingSettings({
   const error = fieldError('mtp') || fieldError('mtp_file');
   return (
     <div id="setting-mtp" className="setting-field">
-      <label htmlFor="mtp">Speculative decoding</label>
+      <label htmlFor="mtp">{registry.mtp.label}</label>
       <Select
         id="mtp"
-        aria-label="Speculative decoding"
+        aria-label={registry.mtp.label}
         aria-describedby={error ? 'mtp-help mtp-error' : 'mtp-help'}
         aria-invalid={!!error}
         disabled={!!override}
@@ -43,7 +44,7 @@ export default function SpeculativeDecodingSettings({
         {override
           ? `Native environment overrides this setting: ${override}.`
           : mtp || dspark
-            ? 'May speed up replies with a compatible model. Changes take effect after restarting the server.'
+            ? registry.mtp.hint
             : 'This backend does not advertise a supported speculative decoding mode.'}
       </small>
       {draft.mtp === 'model' && (
@@ -52,7 +53,7 @@ export default function SpeculativeDecodingSettings({
       {(draft.mtp === 'file' || draft.mtp === 'dspark') && (
         <ModelFileSelection
           path={draft.mtp_file}
-          emptyHint="Choose a GGUF draft compatible with the selected model."
+          emptyHint={registry.mtp_file.hint}
           buttonLabel={draft.mtp_file ? `Change ${draftLabel} file…` : `Choose ${draftLabel} file…`}
           disabled={!!override || !draftSupported}
           onChoose={() => void chooseModelFile(draftKind)}

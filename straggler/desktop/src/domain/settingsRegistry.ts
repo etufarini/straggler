@@ -31,14 +31,19 @@ type Field = {
   flags: string[];
   capabilities?: (keyof Configuration['capabilities'])[];
   metadata?: string;
-  overview?: string;
+  overview?: { title: string; empty: string } | { detail: string; cpuOnly?: string };
+  options?: { value: string; label: string }[];
+  presets?: number[];
+  customLabel?: string;
+  customHint?: string;
 };
 
 function keys<T extends object>(fields: T) {
   return Object.keys(fields) as (keyof T)[];
 }
 export const samplingKeys = keys(sampling);
-export const generationKeys = [...samplingKeys, ...keys(generation)];
+export const otherGenerationKeys = keys(generation);
+export const generationKeys = [...samplingKeys, ...otherGenerationKeys];
 export const chatDefaultKeys = keys(groups.chat);
 export const scopeKeys = {
   chat: chatDefaultKeys,
@@ -53,7 +58,10 @@ const fields = {
   ...groups.model,
   ...groups.machine,
   ...groups.app,
-} satisfies Record<Key, object>;
+} satisfies Record<
+  Key,
+  Pick<Field, 'label' | 'hint' | 'term' | 'flags'> & { control: string; visibility: string }
+>;
 export const registry = Object.fromEntries(
   keys(groups).flatMap((scope) =>
     scopeKeys[scope].map((key) => [key, { scope, section: sections[scope], ...fields[key] }]),
