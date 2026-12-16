@@ -1,3 +1,4 @@
+import { scopeKeys } from '../domain/settingsRegistry';
 import { chatDefaults, chatDefaultKeys, generationKeys } from '../domain/chatDefaults';
 import { summaryInstruction } from '../domain/compaction';
 import type { SystemPromptPreset, PresetText } from '../domain/systemPrompts';
@@ -18,7 +19,7 @@ import type {
   ServerDetails,
   Attachment,
 } from '../domain/types';
-import { emptyServer, fileName } from '../domain/types';
+import { emptyServer, fileName, modelValueKeys, settingsForModel } from '../domain/types';
 import type { FileOperation } from '../domain/fileTools';
 import {
   approximatePromptTokens,
@@ -108,7 +109,17 @@ export function createFixture(scenario: Scenario) {
   const initialModel =
     localStorage.getItem('straggler-fixture-model') ??
     (scenario === 'empty' ? '' : defaultSettings.model);
-  let settings = { ...defaultSettings, model: initialModel };
+  const layersKey = `straggler-fixture-settings-v2-${scenario}`;
+  const stored = JSON.parse(localStorage.getItem(layersKey) || '{}');
+  const modelDefaults = Object.fromEntries(
+    modelValueKeys.map((key) => [key, defaultSettings[key]]),
+  ) as Configuration['modelDefaults'];
+  let modelOverrides: Configuration['modelOverrides'] = stored.models ?? {};
+  const initial = { ...defaultSettings, ...stored.global, model: '' };
+  let settings = settingsForModel(initial, stored.global?.model ?? initialModel, {
+    modelDefaults,
+    modelOverrides,
+  });
   settings = {
     ...settings,
     ...JSON.parse(localStorage.getItem(`straggler-fixture-chat-defaults-${scenario}`) || '{}'),
@@ -209,6 +220,8 @@ export function createFixture(scenario: Scenario) {
       fileToolMinimumContext:
         Number(localStorage.getItem('straggler-fixture-file-tool-minimum-context')) || 65536,
       settings: structuredClone(settings),
+      modelDefaults,
+      modelOverrides: structuredClone(modelOverrides),
       port: Number(settings.port),
       portStatus: `Port ${settings.port}: ${occupied ? 'IN USE' : 'FREE'}`,
       warning: '',
@@ -229,6 +242,9 @@ export function createFixture(scenario: Scenario) {
                 missingShard: !!localStorage.getItem('straggler-fixture-missing-shard'),
               },
             ]
+          : []),
+        ...(localStorage.getItem('straggler-fixture-second-model')
+          ? [{ path: '/fixture/models/second.gguf', label: 'second.gguf' }]
           : []),
         ...downloadedModels,
       ],
@@ -647,6 +663,16 @@ export function createFixture(scenario: Scenario) {
         // This is a fixture response; numeric validation belongs to the native configuration tests.
         if (next.threads === '0')
           throw { field: 'threads', message: 'CPU threads must be positive.' };
+        const models = { ...modelOverrides };
+        const changes = modelValueKeys.filter((key) => next[key] !== modelDefaults[key]);
+        if (next.model && changes.length)
+          models[next.model] = Object.fromEntries(changes.map((key) => [key, next[key]]));
+        else delete models[next.model];
+        const global = Object.fromEntries(
+          [...scopeKeys.machine, ...scopeKeys.app, 'model' as const].map((key) => [key, next[key]]),
+        );
+        localStorage.setItem(layersKey, JSON.stringify({ global, models }));
+        modelOverrides = models;
         settings = structuredClone(next);
         return configuration();
       }

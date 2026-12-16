@@ -17,7 +17,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { textFilter } from '../../domain/filter';
-import { fileName, modelFolder } from '../../domain/types';
+import { fileName, modelFolder, modelValue } from '../../domain/types';
 import { statusLabel } from '../../components/statusLabels';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import Feedback from '../../components/Feedback';
@@ -232,7 +232,11 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                             <MemoryBadge
                               bytes={model.sizeBytes}
                               memory={config?.memory}
-                              context={controller.draft?.context}
+                              context={
+                                selected === model.path
+                                  ? controller.draft?.context
+                                  : config && modelValue(config, model.path, 'context')
+                              }
                             />
                             {controller.server.model === model.path &&
                             controller.serverDetails?.visionSupported ? (

@@ -196,11 +196,7 @@ test('changing the model clears its sidecar files and speculative decoding choic
   await expect(engram).toHaveText('Use model’s table');
   await expect(loading).toHaveText('Auto (recommended)');
   await expect(page.getByText('engram.gguf', { exact: true })).toHaveCount(0);
-  await expect(
-    page.getByText(
-      'Model-specific files, Engram loading and speculative decoding reset for the selected model.',
-    ),
-  ).toBeVisible();
+  await expect(page.getByText('Model settings reset to inherited values.')).toBeVisible();
   await settingsSection(page, 'Model settings');
   await expect(
     page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
@@ -269,4 +265,52 @@ test('unsupported options and native overrides explain why activation is unavail
   await expect(
     page.getByText('Native environment overrides this setting: LLAMA_ARG_SPEC_TYPE.'),
   ).toBeVisible();
+});
+
+test('applied context, KV formats and GPU layers follow each GGUF across switches and reload', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-second-model', 'true'));
+  await page.goto('/?scenario=normal');
+  async function openSettings() {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await settingsSection(page, 'Model settings');
+  }
+  await openSettings();
+  const select = (name: string) => page.getByRole('combobox', { name, exact: true });
+  const gpu = page.getByRole('textbox', { name: 'Model on the GPU', exact: true });
+  const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
+  async function apply() {
+    await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+    await expect(page.getByText('Settings applied.', { exact: true })).toBeVisible();
+  }
+  await selectValue(select('Context size'), '8192');
+  await selectValue(select('Keys format'), 'f16');
+  await gpu.fill('7');
+  await threads.fill('3');
+  await apply();
+  await selectValue(select('Model'), '/fixture/models/second.gguf');
+  await expect(select('Context size')).toHaveText('Auto');
+  await expect(select('Keys format')).toHaveText('Q4_0');
+  await expect(gpu).toHaveValue('');
+  await expect(threads).toHaveValue('3');
+  await selectValue(select('Context size'), '32768');
+  await selectValue(select('Values format'), 'f16');
+  await gpu.fill('all');
+  await apply();
+  await page.reload();
+  await openSettings();
+  await expect(select('Model')).toHaveText('second.gguf');
+  await selectValue(select('Model'), '/fixture/models/example.gguf');
+  await expect(select('Context size')).toHaveText('8K');
+  await expect(select('Keys format')).toHaveText('F16');
+  await expect(select('Values format')).toHaveText('Q4_0');
+  await expect(gpu).toHaveValue('7');
+  await expect(threads).toHaveValue('3');
+  await selectValue(select('Model'), '/fixture/models/second.gguf');
+  await expect(select('Context size')).toHaveText('32K');
+  await expect(select('Keys format')).toHaveText('Q4_0');
+  await expect(select('Values format')).toHaveText('F16');
+  await expect(gpu).toHaveValue('all');
+  await expect(page.getByText('Unapplied changes', { exact: true })).toHaveCount(0);
 });

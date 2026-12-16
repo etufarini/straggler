@@ -1,5 +1,5 @@
 import { overviewSummary } from '../src/features/settings/overviewSummary';
-import type { Settings } from '../src/domain/types';
+import { settingsForModel, type Settings } from '../src/domain/types';
 import { expect, it } from 'vitest';
 import defaults from '../src-tauri/src/configuration/defaults.json';
 import { registry, scopeKeys, samplingKeys } from '../src/domain/settingsRegistry';
@@ -69,4 +69,40 @@ it('summarizes the applied settings without exposing prompt text or full paths',
     value: 'Default system prompt set',
     detail: 'Reasoning: auto · Replies: focused',
   });
+});
+
+it('resolves all model fields without changing edited machine, app or chat values', () => {
+  const draft = {
+    ...defaults,
+    model: '/a.gguf',
+    chat_system_prompt: 'private',
+    threads: '2',
+    port: '4040',
+    context: '4096',
+    gpu_layers: 'all',
+    cache_type_k: 'f16',
+    engram_file: '/old.gguf',
+    engram_loading: 'on',
+    chat_template_file: '/old.jinja',
+    mtp: 'file',
+    mtp_file: '/draft.gguf',
+    chat_reasoning_effort: 'high',
+  } as Settings;
+  const config = {
+    modelDefaults: { ...defaults, context: '8192' } as Settings,
+    modelOverrides: { '/b.gguf': { context: '32768', cache_type_v: 'f16' } },
+  };
+  expect(settingsForModel(draft, draft.model, config)).toBe(draft);
+  const changed = settingsForModel(draft, '/b.gguf', config);
+  expect(changed).toEqual({
+    ...defaults,
+    model: '/b.gguf',
+    chat_system_prompt: 'private',
+    threads: '2',
+    port: '4040',
+    context: '32768',
+    cache_type_v: 'f16',
+  });
+  expect(settingsForModel(changed, '/c.gguf', config).context).toBe('8192');
+  expect(draft.context).toBe('4096');
 });

@@ -12,7 +12,7 @@ export default function FolderSettings({ controller }: { controller: SettingsCon
         path={config.modelsDir}
         onConfigured={(value) => {
           controller.accept(value);
-          controller.setDraft(settingsForModel(controller.draft, value.settings.model));
+          controller.setDraft(settingsForModel(controller.draft, value.settings.model, value));
         }}
       />
       <p className="field-help">Subfolders are included. The folder can be empty.</p>

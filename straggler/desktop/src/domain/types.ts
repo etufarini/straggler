@@ -1,5 +1,4 @@
-import { samplingKeys, chatDefaultKeys } from './settingsRegistry';
-import nativeDefaults from '../../src-tauri/src/configuration/defaults.json';
+import { samplingKeys, chatDefaultKeys, scopeKeys } from './settingsRegistry';
 import type { WebSource, WebSearchTurn } from './webSearch';
 import type { FileOperation, FileToolActivity } from './fileTools';
 export interface Model {
@@ -60,6 +59,9 @@ export interface Confirmation {
   destructive?: boolean;
   alternative?: { label: string; action: () => Promise<void> };
 }
+export type ModelValues = Pick<Settings, Exclude<(typeof scopeKeys.model)[number], 'model'>>;
+export const modelValueKeys = scopeKeys.model.filter((key) => key !== 'model');
+
 export interface Configuration {
   llamaDir: string;
   modelsDir: string;
@@ -73,6 +75,8 @@ export interface Configuration {
   warning: string;
   models: Model[];
   settings: Settings;
+  modelDefaults: ModelValues;
+  modelOverrides: Record<string, Partial<ModelValues>>;
   generationPreset: string;
   presets: Record<string, string[]>;
   devices: { name: string; label: string }[];
@@ -217,17 +221,23 @@ export const fileName = (path: string) => path.split('/').pop() || path;
 export function modelFolder(model: Model) {
   return model.label.slice(0, model.label.lastIndexOf('/') + 1);
 }
-export function settingsForModel(settings: Settings, model: string): Settings {
+// Native discovery maps normalized identities back to the exact paths offered by the picker.
+type ModelLayers = Pick<Configuration, 'modelDefaults' | 'modelOverrides'>;
+export function modelValue<K extends keyof ModelValues>(
+  config: ModelLayers,
+  model: string,
+  key: K,
+) {
+  return config.modelOverrides[model]?.[key] ?? config.modelDefaults[key];
+}
+
+export function settingsForModel(settings: Settings, model: string, config: ModelLayers): Settings {
   if (settings.model === model) return settings;
-  return {
-    ...settings,
-    model,
-    engram_file: nativeDefaults.engram_file,
-    engram_loading: nativeDefaults.engram_loading as Settings['engram_loading'],
-    chat_template_file: nativeDefaults.chat_template_file,
-    mtp: nativeDefaults.mtp as Settings['mtp'],
-    mtp_file: nativeDefaults.mtp_file,
-  };
+  const next = { ...settings, model };
+  for (const key of modelValueKeys) {
+    Object.assign(next, { [key]: modelValue(config, model, key) });
+  }
+  return next;
 }
 
 export const equalSettings = (a: Settings, b: Settings) =>

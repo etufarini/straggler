@@ -54,7 +54,7 @@ export function useWorkspace() {
   const firstConfiguration = useRef(true);
   const selected = draft?.model || '';
   function setSelected(model: string) {
-    setDraft((current) => (current ? settingsForModel(current, model) : current));
+    setDraft((current) => (current && config ? settingsForModel(current, model, config) : current));
   }
   function acceptConfiguration(value: Configuration) {
     configRef.current = value;

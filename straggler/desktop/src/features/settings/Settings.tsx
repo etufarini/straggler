@@ -333,7 +333,7 @@ export default function Settings({
           onSelect={async (path) => {
             const value = await operation('set-path', ['llama', path]);
             accept(value);
-            setDraft(settingsForModel(draft, value.settings.model));
+            setDraft(settingsForModel(draft, value.settings.model, value));
           }}
         />
       )}

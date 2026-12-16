@@ -67,10 +67,12 @@ export function useSettings({
     !!server.runningSettings && !sameServerConfiguration(draft, server.runningSettings);
   const destination = settingsDestination(section);
   const change = (key: keyof Values, value: string) => {
-    setDraft(key === 'model' ? settingsForModel(draft, value) : { ...draft, [key]: value });
+    setDraft(key === 'model' ? settingsForModel(draft, value, config) : { ...draft, [key]: value });
     if (key === 'model' && draft.model !== value) {
       setMessage(
-        'Model-specific files, Engram loading and speculative decoding reset for the selected model.',
+        value
+          ? 'Loaded the applied settings for this model.'
+          : 'Model settings reset to inherited values.',
       );
     }
   };
