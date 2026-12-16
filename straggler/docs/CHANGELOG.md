@@ -3,6 +3,12 @@
 Review changes by Straggler version, including backend pins, compatibility, and
 published targets. **Unreleased** records changes awaiting a desktop release.
 
+## Unreleased
+
+- Desktop settings now share a registry for controls, validation destinations
+  and overview summaries. Existing settings, profiles, defaults and launch
+  behavior are unchanged.
+
 ## 1.2.0
 
 ### Downloads

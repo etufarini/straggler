@@ -29,6 +29,10 @@ configuration used by the running server:
 | Modified | Edited values differ from the associated saved configuration. | Save to that configuration, or save a new one, to keep the changes. |
 | Restart required | Server launch settings differ from the running configuration. | Stop and launch the server to use the new values. |
 
+**Overview** summarizes the applied settings. If you have edited the context
+size, check **Model settings → Memory** for the active context and the value
+for the next launch.
+
 When no saved configuration is associated, the heading reads **Custom settings**.
 The status tooltips explain the next action:
 

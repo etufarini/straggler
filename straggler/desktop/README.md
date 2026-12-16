@@ -255,6 +255,18 @@ identity, cancellation, storage recovery and streaming.
 The runtime suite runs Rust tests serially to isolate native socket probes and
 process fixtures. Tests of concurrent operations still run their own workers.
 
+The desktop reads [setting definitions](src/domain/settingsRegistry.json)
+through [the typed registry](src/domain/settingsRegistry.ts). The four scopes
+describe the controls and do not change storage. Preserve the order of the
+sampling group because preset values are positional. Flags describe launch
+arguments only. Request parameters have empty flag lists.
+
+The runtime test `desktop_registry_matches_native_launch_flags` compares the
+registry with native settings and launch flags, including alternative file
+flags. A UI test alone cannot detect a change to the Rust argument builder.
+The check uses in-memory values in the existing runtime suite and adds no
+runner job, backend process or hardware requirement.
+
 The native test copies the GUI away from the source tree and rejects Bash,
 Python-helper, curl and OS utility invocations by the app. Python is permitted
 only for the fake backend and the loopback Hub development fixture. The test

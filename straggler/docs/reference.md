@@ -15,6 +15,11 @@ used during the session. Overview displays the applied setup from known app
 state. Its cards open the corresponding sections. **Needs attention**
 identifies a missing local model or backend. The view makes no network requests.
 
+The **Chat defaults** card shows whether a system prompt is set without
+displaying the prompt. **Model settings** shows the GGUF filename, configuration,
+context and GPU layers. With **CPU only**, the card shows that choice even if a
+layer count is saved.
+
 After Overview, Settings has three groups, in this order:
 
 - **All models:** Chat defaults and System prompts.

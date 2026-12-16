@@ -196,6 +196,10 @@ example does not establish compatibility with every later version or model.
 4. Return to chat and select **Launch server**. Read the server log if startup
    fails or the expected device is unavailable.
 
+After a backend change, an existing device or cache format can remain visible
+even when the new build does not advertise it. Check the available choices
+before launch. Straggler validates the selection against the new backend.
+
 To use CPU inference with the selected backend, choose **CPU only** in Model
 settings and apply the change. To restore the package's original backend, stop
 the server and select **Use bundled version** in **Settings → llama.cpp**, confirm
