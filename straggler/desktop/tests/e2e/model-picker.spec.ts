@@ -75,9 +75,7 @@ test('local activation and in-use choices preserve controls, selection notes and
   await expect(dialog.locator('.model-consequence')).toContainText('Estimate');
   await dialog.getByRole('button', { name: 'Use model', exact: true }).click();
   await expect(page.locator('.local-badge')).toContainText('Ready');
-  await expect(page.locator('.model-switch small')).toHaveText(
-    'On this computer · Custom settings',
-  );
+  await expect(page.locator('.model-switch small')).toHaveText('On this computer');
   await page.getByRole('button', { name: /^Choose model ·/ }).click();
   await expect(dialog.locator('.model-consequence')).toHaveText('Already in use.');
   await expect(dialog.getByRole('button', { name: 'Stop server', exact: true })).toBeVisible();
@@ -103,7 +101,7 @@ test('settings destination groups retain accessible names and the approved order
   ).toEqual(['All models', 'On this computer', 'Cloud and web']);
   await expect(
     nav.getByRole('group', { name: 'All models', exact: true }).getByRole('button'),
-  ).toHaveText(['Chat defaults', 'System prompts']);
+  ).toHaveText(['Chat defaults', 'System prompts', 'Configurations']);
   await expect(
     nav.getByRole('group', { name: 'On this computer', exact: true }).getByRole('button'),
   ).toHaveText(['Model settings', 'llama.cpp', 'Model files']);

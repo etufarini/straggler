@@ -1,4 +1,4 @@
-import { loadSelectedConfiguration, manageConfigurations, settingsSection } from './settings';
+import { chooseConfiguration, openSave, settingsSection } from './settings';
 import { selectValue } from './select';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -315,22 +315,26 @@ test('settings retain generation and performance values through profile operatio
   await selectValue(page.getByRole('combobox', { name: /^Device/ }), 'none');
   await expect(page.getByRole('textbox', { name: 'Model on the GPU', exact: true })).toBeDisabled();
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('3');
-  await manageConfigurations(page);
+  const context = page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true });
+  await context.fill('8192');
+  await openSave(page);
   await page.getByRole('textbox', { name: 'New configuration name', exact: true }).fill('Writing');
   await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
   await settingsSection(page, 'Model settings');
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('4');
+  await expect(page.getByText('Modified', { exact: true })).toHaveCount(0);
+  await context.fill('4096');
   await expect(page.getByText('Modified', { exact: true })).toBeVisible();
-  await manageConfigurations(page);
-  await loadSelectedConfiguration(page);
-  await expect(page.getByRole('alertdialog')).toContainText('Replaces your unapplied changes.');
+  await chooseConfiguration(page, 'Writing');
+  await expect(page.getByRole('alertdialog')).toContainText('Context 4K → 8K');
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Load configuration', exact: true })
     .click();
   await settingsSection(page, 'Model settings');
-  await expect(page.getByRole('textbox', { name: /^CPU threads/ })).toHaveValue('3');
+  await expect(page.getByRole('textbox', { name: /^CPU threads/ })).toHaveValue('4');
+  await expect(context).toHaveValue('8192');
   await expect(page.locator('.local-badge')).toHaveText('Stopped');
   await settingsSection(page, 'Chat defaults');
   await expect(page.getByRole('textbox', { name: /^Seed/ })).toHaveValue('42');

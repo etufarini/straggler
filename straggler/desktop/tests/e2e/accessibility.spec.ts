@@ -220,17 +220,19 @@ test('Overview, unified settings and configuration management retain named targe
       );
     expect(shortTargets).toEqual([]);
   }
-  const manage = page.getByRole('button', { name: 'Manage configurations…', exact: true });
+  const manage = page.getByRole('combobox', { name: 'Configuration', exact: true });
   await manage.focus();
   await manage.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Manage configurations', exact: true });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Save as new configuration' });
   await expect(dialog).toHaveAttribute('aria-modal', 'true');
-  await expect(
-    dialog.getByRole('button', { name: 'Delete configuration', exact: true }),
-  ).not.toBeFocused();
-  await dialog.getByRole('button', { name: 'Done', exact: true }).focus();
+  const input = dialog.getByRole('textbox');
+  await expect(input).toBeFocused();
+  await input.fill('Keyboard');
+  await dialog.getByRole('button', { name: 'Save as new configuration' }).focus();
   await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('combobox', { name: 'Configuration', exact: true })).toBeFocused();
+  await expect(input).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(manage).toBeFocused();

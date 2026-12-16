@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { settingsSection, manageConfigurations } from './settings';
+import { settingsSection, openSave } from './settings';
 import { selectValue } from './select';
 
 const names = [
   'Overview',
   'Chat defaults',
   'System prompts',
+  'Configurations',
   'Model settings',
   'llama.cpp',
   'Model files',
@@ -78,18 +79,21 @@ test('one model draft retains changed-field notes, load review and configuration
 }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await manageConfigurations(page);
-  const dialog = page.getByRole('dialog', { name: 'Manage configurations', exact: true });
+  await openSave(page);
+  const dialog = page.getByRole('dialog', { name: 'Save as new configuration', exact: true });
   await dialog
     .getByRole('textbox', { name: 'New configuration name', exact: true })
     .fill('Review setup');
   await dialog.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
-  await expect(dialog.getByRole('status')).toHaveText('Configuration saved.');
+  await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
   await settingsSection(page, 'Model settings');
   await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(1);
   const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
   await threads.fill('3');
-  await expect(page.locator('#setting-threads')).toContainText('Changed · was auto');
+  await expect(page.getByText('Modified', { exact: true })).toHaveCount(0);
+  const context = page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true });
+  await context.fill('8192');
+  await expect(page.locator('#setting-context')).toContainText('Changed · was auto');
   await expect(page.getByRole('img', { name: 'Unapplied changes', exact: true })).toBeAttached();
   await expect(page.getByRole('textbox', { name: 'Port', exact: true })).toBeAttached();
   await selectValue(
@@ -97,7 +101,7 @@ test('one model draft retains changed-field notes, load review and configuration
     'Review setup',
   );
   const confirm = page.getByRole('alertdialog');
-  await expect(confirm).toContainText('Replaces your unapplied changes.');
+  await expect(confirm).toContainText('Context 8K → auto');
   await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(threads).toHaveValue('3');
   await selectValue(
@@ -109,17 +113,20 @@ test('one model draft retains changed-field notes, load review and configuration
   await expect(
     page.getByText('Configuration loaded for review. The server was not started.', { exact: true }),
   ).toBeVisible();
-  await expect(threads).toHaveValue('');
-  await manageConfigurations(page);
-  await dialog.getByRole('button', { name: 'Save to selected', exact: true }).click();
+  await expect(threads).toHaveValue('3');
+  await expect(context).toHaveValue('');
+  await context.fill('4096');
+  await page.getByRole('button', { name: 'Update configuration', exact: true }).click();
   await expect(confirm).toContainText('Replace “Review setup”');
   await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Delete configuration', exact: true }).click();
-  await expect(confirm).toContainText('Your current settings and chats won’t change.');
-  await confirm.getByRole('button', { name: 'Delete configuration', exact: true }).click();
-  await expect(dialog.getByRole('combobox', { name: 'Configuration', exact: true })).toHaveText(
-    'Choose a configuration',
-  );
+  await settingsSection(page, 'Configurations');
+  await page
+    .getByRole('article', { name: 'Review setup' })
+    .getByRole('button', { name: 'Delete' })
+    .click();
+  await expect(confirm).toContainText('Your chat defaults will be restored.');
+  await confirm.getByRole('button', { name: 'Delete configuration' }).click();
+  await expect(page.getByText(/No configurations yet/)).toBeVisible();
 });
 
 test('free ports hide stop actions and occupied port navigation focuses inside the fields viewport', async ({
@@ -249,8 +256,8 @@ test('configuration storage failure remains visible inside management and retry 
 }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await manageConfigurations(page);
-  const dialog = page.getByRole('dialog', { name: 'Manage configurations', exact: true });
+  await openSave(page);
+  const dialog = page.getByRole('dialog', { name: 'Save as new configuration', exact: true });
   const name = dialog.getByRole('textbox', { name: 'New configuration name', exact: true });
   await name.fill('Keep my edits');
   await page.evaluate(() => localStorage.setItem('straggler-fixture-profile-write-error', 'true'));
@@ -262,7 +269,7 @@ test('configuration storage failure remains visible inside management and retry 
   await expect(name).toHaveValue('Keep my edits');
   await page.evaluate(() => localStorage.removeItem('straggler-fixture-profile-write-error'));
   await dialog.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
-  await expect(dialog.getByRole('status')).toHaveText('Configuration saved.');
+  await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
 });
 
 test('workspace feedback shares the composer width when the assistant panel expands or collapses', async ({

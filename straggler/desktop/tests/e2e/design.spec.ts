@@ -1,4 +1,4 @@
-import { loadSelectedConfiguration, manageConfigurations, settingsSection } from './settings';
+import { chooseConfiguration, openSave, settingsSection } from './settings';
 import { selectValue } from './select';
 import { expect, test } from '@playwright/test';
 
@@ -88,7 +88,7 @@ test('chat defaults save with profiles and only server fields require restart', 
     )
     .toBe('Default instructions\nLiteral $(touch unsafe)');
   await expect(page.locator('.local-badge')).not.toContainText('Restart required');
-  await manageConfigurations(page);
+  await openSave(page);
   await page
     .getByRole('textbox', { name: 'New configuration name', exact: true })
     .fill('Chat defaults');
@@ -105,13 +105,12 @@ test('chat defaults save with profiles and only server fields require restart', 
             .chat_system_prompt,
       ),
     )
-    .toBe('Changed');
+    .toBe('Default instructions\nLiteral $(touch unsafe)');
   await settingsSection(page, 'Model settings');
   await expect(page.getByText('Modified', { exact: true })).toBeVisible();
   await expect(page.locator('.local-badge')).not.toContainText('Restart required');
-  await manageConfigurations(page);
-  await loadSelectedConfiguration(page);
-  await expect(page.getByRole('alertdialog')).toContainText('Also replaces your chat defaults.');
+  await chooseConfiguration(page, 'Chat defaults');
+  await expect(page.getByRole('alertdialog')).toContainText('System prompt changes');
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Load configuration', exact: true })

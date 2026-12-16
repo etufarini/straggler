@@ -6,8 +6,7 @@ describe('legacy settings destinations', () => {
     expect(settingsDestination('performance')).toEqual({ section: 'model', target: 'model-speed' });
     expect(settingsDestination('server')).toEqual({ section: 'model', target: 'model-server' });
     expect(settingsDestination('profiles')).toEqual({
-      section: 'model',
-      target: 'manage-configurations',
+      section: 'profiles',
     });
     expect(settingsDestination('folders')).toEqual({
       section: 'model-files',

@@ -312,6 +312,46 @@ try {
         ),
       'native configuration',
     );
+    const invokeNative = (command, args) =>
+      evaluate(
+        `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`,
+      );
+    // Exercise the real registry-to-Rust payload and temporary chat owner across IPC.
+    const original = await invokeNative('configuration', {});
+    await evaluate('document.querySelector(".setup-picker button").click()');
+    await until(
+      () => evaluate(`!!document.querySelector('[data-value=":save"]')`),
+      'configuration menu',
+    );
+    await evaluate(`document.querySelector('[data-value=":save"]').click()`);
+    await until(
+      () => evaluate('!!document.querySelector(".confirmation input:not([readonly])")'),
+      'configuration editor',
+    );
+    await fillField('.confirmation input', 'Native setup');
+    await evaluate('document.querySelector(".confirmation .primary-button").click()');
+    await until(
+      () => evaluate('document.querySelector(".model-name")?.textContent === "Native setup"'),
+      'save native configuration',
+    );
+    const edited = await invokeNative('save_chat_defaults', {
+      temporaryFor: 'Native setup',
+      values: { chat_system_prompt: 'Session instructions' },
+    });
+    assert.equal(edited.settings.chat_system_prompt, 'Session instructions');
+    assert.equal(edited.defaultChat.chat_system_prompt, original.settings.chat_system_prompt);
+    await evaluate('document.querySelector(".setup-picker button").click()');
+    await until(
+      () => evaluate(`!!document.querySelector('[data-value=""]')`),
+      'leave configuration option',
+    );
+    await evaluate(`document.querySelector('[data-value=""]').click()`);
+    await until(
+      () => evaluate('document.querySelector(".model-name")?.textContent === "test-model.gguf"'),
+      'leave native configuration',
+    );
+    assert.deepEqual((await invokeNative('configuration', {})).settings, original.settings);
+    await evaluate('document.querySelector(".setup-notice button").click()');
     await evaluate(
       'Array.from(document.querySelectorAll(".sidebar-bottom button")).find(button => button.textContent.trim() === "Settings").click()',
     );
@@ -424,10 +464,6 @@ try {
       messages: [],
       options: { systemPrompt: 'Native chat own prompt', reasoning: null, effort: null },
     };
-    const invokeNative = (command, args) =>
-      evaluate(
-        `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`,
-      );
     await exerciseNativeCloud({
       evaluate,
       until,

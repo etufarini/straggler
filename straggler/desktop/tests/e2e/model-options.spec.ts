@@ -1,4 +1,4 @@
-import { loadSelectedConfiguration, manageConfigurations, settingsSection } from './settings';
+import { chooseConfiguration, openSave, settingsSection } from './settings';
 import { expect, test } from '@playwright/test';
 import { selectValue } from './select';
 
@@ -70,7 +70,7 @@ for (const { mode, kind, label } of [
     );
     await selectValue(speculation, mode);
     await expect(page.getByText(`${kind}.gguf`, { exact: true })).toBeVisible();
-    await manageConfigurations(page);
+    await openSave(page);
     await page
       .getByRole('textbox', { name: 'New configuration name', exact: true })
       .fill('Draft setup');
@@ -79,9 +79,8 @@ for (const { mode, kind, label } of [
     await settingsSection(page, 'Model settings');
     await selectValue(speculation, 'off');
     await expect(page.getByText('Modified', { exact: true })).toBeVisible();
-    await manageConfigurations(page);
-    await loadSelectedConfiguration(page);
-    await expect(page.getByRole('alertdialog')).toContainText('Replaces your unapplied changes.');
+    await chooseConfiguration(page, 'Draft setup');
+    await expect(page.getByRole('alertdialog')).toContainText('Speculative decoding off →');
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: 'Load configuration', exact: true })
@@ -148,7 +147,7 @@ test('Engram recovery opens Speed and profiles restore Engram and MTP together',
   await selectValue(speculation, 'model');
   await expect(speculation).toHaveText("Use model's MTP");
   await expect(file).toBeVisible();
-  await manageConfigurations(page);
+  await openSave(page);
   await page.getByRole('textbox', { name: 'New configuration name', exact: true }).fill('Engram');
   await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
@@ -159,8 +158,7 @@ test('Engram recovery opens Speed and profiles restore Engram and MTP together',
   await selectValue(loading, 'off');
   await expect(loading).toHaveText('Keep in memory');
   await expect(file).toHaveCount(0);
-  await manageConfigurations(page);
-  await loadSelectedConfiguration(page);
+  await chooseConfiguration(page, 'Engram');
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Load configuration', exact: true })
