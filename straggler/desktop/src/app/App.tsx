@@ -5,7 +5,7 @@ import {
   ConfigurationPicker,
   ConfigurationEditor,
   UpdateConfiguration,
-} from '../features/settings/Configurations';
+} from '../features/settings/ConfigurationControls';
 import { useLayoutEffect, useState } from 'react';
 import PresencePanel from '../features/presence/PresencePanel';
 import { assistantState } from '../domain/presence';

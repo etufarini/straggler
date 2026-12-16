@@ -12,7 +12,7 @@ import type { WebSearchController } from '../websearch/useWebSearch';
 import FolderBrowser from '../../components/FolderBrowser';
 import { useSettings } from './useSettings';
 import type { SettingsProps } from './useSettings';
-import { ConfigurationsPage, UpdateConfiguration } from './Configurations';
+import { ConfigurationsPage, UpdateConfiguration } from './ConfigurationControls';
 import type { ConfigurationController } from './useConfigurations';
 import FolderSettings from './FolderSettings';
 import LlamaSettings from '../llama/LlamaSettings';
