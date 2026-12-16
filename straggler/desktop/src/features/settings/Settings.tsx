@@ -98,7 +98,8 @@ export default function Settings({
   useLayoutEffect(() => {
     const viewport = fieldsViewport.current;
     if (!viewport) return;
-    // Focus can move below the fold even when the status row keeps the same height.
+    // An edit may leave the field offscreen without resizing the status row.
+    // Wait for input so focusing a select label cannot move its popup anchor.
     const revealFocusedControl = () => {
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && focused !== viewport && viewport.contains(focused)) {
@@ -115,10 +116,10 @@ export default function Settings({
     };
     const resize = new ResizeObserver(revealFocusedControl);
     resize.observe(viewport);
-    viewport.addEventListener('focusin', revealFocusedControl);
+    viewport.addEventListener('input', revealFocusedControl);
     return () => {
       resize.disconnect();
-      viewport.removeEventListener('focusin', revealFocusedControl);
+      viewport.removeEventListener('input', revealFocusedControl);
     };
   }, [section]);
   useLayoutEffect(() => {
