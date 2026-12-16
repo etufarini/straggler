@@ -155,22 +155,7 @@ export default function LaunchField({
   if (control === 'select') {
     const choices = selectChoices(field, controller);
     return (
-      <SettingsField
-        field={field}
-        label={
-          <>
-            {label}
-            {term && (
-              <>
-                {' '}
-                <code className="tech-term">{term}</code>
-              </>
-            )}
-          </>
-        }
-        error={error}
-        hint={choices.hint}
-      >
+      <SettingsField field={field} label={label} term={term} error={error} hint={choices.hint}>
         {(accessibility) => (
           <Select
             {...accessibility}

@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Info } from 'lucide-react';
 import { InsertPreset } from '../prompts/PromptPresets';
 import NumberField from '../../components/NumberField';
-import FieldError from '../../components/FieldError';
+import SettingsField from '../../components/SettingsField';
 import Select from '../../components/Select';
 import Feedback from '../../components/Feedback';
 import { samplingKeys, samplingPreset } from '../../domain/types';
@@ -125,21 +125,19 @@ function ChatField({
   const onChange = (next: string, immediate = false) => change({ [field]: next }, immediate);
   if (control === 'textarea')
     return (
-      <label className="setting-field">
-        <span>{label}</span>
-        <textarea
-          className="settings-textarea"
-          aria-label={label}
-          aria-describedby={`${id}-prompt-help${error ? ` ${id}-prompt-error` : ''}`}
-          aria-invalid={!!error || undefined}
-          rows={4}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onBlur={flush}
-        />
-        <small id={`${id}-prompt-help`}>{hint}</small>
-        <FieldError id={`${id}-prompt-error`} message={error} />
-      </label>
+      <SettingsField label={label} hint={hint} error={error}>
+        {(accessibility) => (
+          <textarea
+            {...accessibility}
+            className="settings-textarea"
+            aria-label={label}
+            rows={4}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            onBlur={flush}
+          />
+        )}
+      </SettingsField>
     );
   if (control === 'switch')
     return (
