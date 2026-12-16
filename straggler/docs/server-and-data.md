@@ -31,7 +31,9 @@ configuration used by the running server:
 
 **Overview** summarizes the applied settings. If you have edited the context
 size, check **Model settings → Essentials** for the active context and the value
-for the next launch.
+for the next launch. The memory bars follow edits without reserving memory,
+saving telemetry or blocking launch. A running model can already occupy some
+of the reported capacity.
 
 The top bar shows the active configuration name or the model name. **Modified**
 tracks only the parts included in that configuration. For example, changing CPU

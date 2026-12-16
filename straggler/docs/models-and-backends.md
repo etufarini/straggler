@@ -31,6 +31,10 @@ and Model settings restore the applied values when you return. Switching
 discards unapplied edits to the previous model. The [scope table](reference.md#which-settings-follow-a-model)
 lists the shared settings.
 
+Check **Memory estimate** in Essentials as you change the context or KV formats.
+The [estimate details](reference.md#memory-estimate) explain partial results
+and how this differs from the model picker's preliminary file-size estimate.
+
 Straggler identifies each GGUF by its normalized absolute path. Two models
 with the same filename in different folders can have different settings.
 Moving or renaming a file gives it a new identity. Replacing a file at the

@@ -204,6 +204,26 @@ MiB values. Values follow device order. Tensor mode is experimental;
 margins are fitting targets, not allocation limits. CPU-only startup omits GPU
 distribution settings.
 
+### Memory estimate
+
+**Essentials** compares the GGUF size plus the estimated KV cache with available
+RAM and each device reporting free VRAM. A marker and the excess in bytes show
+where a requirement exceeds a pool. Unified memory is shared. Never add the
+figures together to predict placement.
+
+The KV estimate multiplies context tokens by the block count and the combined
+bytes for one row of keys and values. Each row uses the KV head count and its
+own head width. The reader can derive a missing width from embedding size
+divided by attention head count. The [GGML block layouts](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h)
+include quantization overhead. For example, 32 values in `q4_0` take 18 bytes.
+
+**Model maximum** uses the GGUF context length. **Auto** uses the active
+context only when the same model was launched on Auto. Unknown context, missing
+or inconsistent dimensions, per-layer arrays and unrecognized cache formats
+produce a partial estimate without the cache. An unknown file size prevents a
+total. Extra files, runtime buffers, layer placement and architecture-specific
+cache behavior can change actual use. llama.cpp decides fit at launch.
+
 Memory measurements are optional and approximate. **Unavailable** means a reading
 is missing, not that capacity is zero. Missing measurements never block server
 controls. Device support depends on the backend and drivers; a backend label does

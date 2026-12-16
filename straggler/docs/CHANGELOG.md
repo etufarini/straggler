@@ -5,6 +5,9 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
+- Model pages estimate model and KV cache memory against available RAM
+  and reported free VRAM, identifying incomplete estimates.
+
 - Browse local models, reset individual overrides and see options supported
   by the model and backend. Chat shares the local reasoning effort control.
   Hardware, backend and port settings now share a page.
