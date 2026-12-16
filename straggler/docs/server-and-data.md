@@ -33,19 +33,14 @@ configuration used by the running server:
 size, check **Model settings → Memory** for the active context and the value
 for the next launch.
 
-When no saved configuration is associated, the heading reads **Custom settings**.
-The status tooltips explain the next action:
-
-- **Modified:** “Differs from the saved configuration. Save it to keep these values.”
-- **Unapplied changes:** “Select Apply changes to use these values.”
-- **Restart required:** “Stop and launch the server to use the new values.”
+The top bar shows the active configuration name or the model name. **Modified**
+tracks only the parts included in that configuration. For example, changing CPU
+threads can leave unapplied changes without marking a configuration as modified.
 
 **Apply changes** saves the selected model, its overrides and shared launch
 settings across restarts. It leaves named configurations and the running
-server untouched.
-Saving a configuration also applies the edited server values. Chat defaults save
-automatically and apply from the next message, without restarting. Loading a configuration
-returns to **Model settings** for review; start the server when you are ready.
+server untouched. Saving a configuration captures edited values independently
+of Apply. Chat defaults normally save automatically for the next message.
 Folders are saved separately after you accept and validate a directory.
 
 ### Upgrading existing settings
@@ -64,28 +59,44 @@ It contains local paths.
 
 ## Saved configurations
 
-A saved configuration, also called a profile in the file format, stores the model,
-its settings on this computer and your chat defaults. It does not contain folders or conversations.
+From chat or any settings page, open the top bar configuration selector and
+choose **Save as new…**. Enter an unused name and include at least one part.
+Review the summary next to each checkbox before saving.
 
-To save a new configuration:
+| Part | Included values |
+| --- | --- |
+| Model | The selected local GGUF path |
+| Model settings | Context, GPU layers, KV formats, template, reasoning effort, prompt processing, Engram and speculative decoding |
+| Chat | System prompt, reasoning, automatic compaction, reply style, seed and reply limit |
 
-1. Review your edited settings.
-2. In **Model settings**, open **Manage configurations…** and enter a **New configuration name**.
-3. Select **Save as new configuration**. If the name already exists, review the
-   overwrite confirmation before replacing it.
+For example, save **Model settings** alone to try a memory setup with different
+GGUFs. Save **Chat** alone to reuse instructions across local and cloud models.
+Device, CPU threads, multi-device settings, port, folders, conversations and
+per-chat overrides stay separate.
 
-To reuse a configuration, choose its name from the configuration menu beside **Apply changes**. Confirm replacement when there are unapplied changes. This opens
-**Model settings** for review without starting or applying a server. When loading
-would change chat defaults, the confirmation says **Also replaces your chat defaults.**
-After confirmation, those defaults save immediately; server fields remain in the
-draft for **Apply changes**. Use **Save to selected**
-to replace a selected configuration after confirmation. **Delete configuration**
-also requires confirmation; current settings and conversations remain available.
+Saving activates the new configuration. To load one, choose its name and review
+the list of changes. Confirm **Load configuration** to replace only the included
+values. Model and model settings remain editable until applied or launched.
+Loading never starts a server. Choosing **Model** alone keeps the current
+model settings, including any edits.
 
-Names start with an alphanumeric character and accept letters, digits, spaces,
-dots, underscores and hyphens, up to 80 characters. Failed writes preserve the
-previous file and saved association. See [Profile compatibility](reference.md#profile-compatibility)
-for older files and missing-field defaults.
+**Chat** applies temporarily. **Chat defaults** links to the active configuration
+and lets you edit its temporary values. Select **Update configuration** there,
+in chat or in Model settings to save edits to the included parts after
+confirmation. You can also use **Update** in the top bar menu.
+**No configuration**, deleting the active configuration or switching to one
+without Chat restores your defaults. Switching to another Chat part uses its
+values over the same defaults. Closing the app ends the temporary selection.
+Existing chat-specific prompts and reasoning choices still take precedence.
+
+Open **Manage configurations…** or **Settings → Configurations** to review,
+load, rename, duplicate, delete, export or import. Deleting requires confirmation.
+Import creates a separate entry without activating it. Names start with an English
+letter or digit and accept English letters, digits, spaces, dots, underscores and
+hyphens, up to 80 characters. Failed writes preserve the previous library.
+Exported JSON can contain full local paths and prompt text in plain text.
+Inspect the file before sharing it. See [Profile compatibility](reference.md#profile-compatibility)
+for upgrade and import details.
 
 ## Update or remove the app
 

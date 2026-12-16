@@ -278,6 +278,23 @@ overrides and direct launch with a fake backend. The browser case took
 changed spec and full suite. The baseline smoke count and CI budgets stay
 unchanged. This local observation does not establish a CI timing trend.
 
+The configuration cases in `chat-defaults.spec.ts` exercise saving and updating
+from chat, switching parts, restoring the original prompt, and managing cards.
+The fixture stores the library in `straggler-fixture-configurations-<scenario>`
+and keeps temporary chat edits in memory. Import reads the last fixture export.
+Only browser tests exercise the focus, navigation and queued edits together.
+The two additional cases took about 12 seconds combined locally (0.2 worker
+minutes) in the changed spec and full suite. Existing smoke cases cover the new
+selector within the same baseline count.
+
+The native window also saves a setup and checks a temporary edit and restoration
+over Tauri IPC. This catches field casing and command registration errors that
+the browser fixture and direct Rust calls cannot detect. It reuses the running
+window before launch, adding a few local IPC round trips without an extra
+process, inference request or CI job. Rust tests use temporary files to check
+migration failure, validation and recovery from an unreadable library. These
+checks stay within the existing budgets. Local timings are not a CI trend.
+
 The native test copies the GUI away from the source tree and rejects Bash,
 Python-helper, curl and OS utility invocations by the app. Python is permitted
 only for the fake backend and the loopback Hub development fixture. The test

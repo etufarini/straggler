@@ -10,6 +10,11 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 - **Apply changes** remembers context, KV formats, GPU layers and other
   model settings by GGUF path. Device, thread and port settings are shared.
   Upgrades preserve existing launch defaults, chat defaults and profiles.
+- Save and update configurations from the top bar. Choose Model, Model
+  settings and Chat independently, preview changes and manage configurations
+  in Settings. Chat values apply temporarily and leave defaults intact.
+- Existing profiles migrate into a separate library with originals preserved.
+  Import accepts legacy profiles and versioned JSON exports.
 
 ## 1.2.0
 
