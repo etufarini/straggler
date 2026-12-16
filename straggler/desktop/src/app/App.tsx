@@ -282,13 +282,7 @@ export default function App() {
               )}
               {area !== 'settings' && <UpdateConfiguration library={library} />}
               {(library.failure || library.message) && (
-                <button
-                  className="text-button"
-                  onClick={() => {
-                    library.setFailure('');
-                    library.setMessage('');
-                  }}
-                >
+                <button className="text-button" onClick={library.dismiss}>
                   Dismiss
                 </button>
               )}

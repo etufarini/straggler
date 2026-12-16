@@ -28,6 +28,10 @@ export const parts = ['model', 'modelSettings', 'chat'] as const;
 export type Part = (typeof parts)[number];
 export const partLabels = { model: 'Model', modelSettings: 'Model settings', chat: 'Chat' };
 
+export function includedParts(setup: Setup) {
+  return parts.filter((part) => setup[part] !== undefined);
+}
+
 export function capture(settings: Settings, included: readonly Part[]): Setup {
   const setup: Setup = {};
   if (included.includes('model')) setup.model = settings.model;

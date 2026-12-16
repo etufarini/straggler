@@ -11,7 +11,7 @@ import {
 import {
   capture,
   differs,
-  parts,
+  includedParts,
   preview,
   selectedValues,
   type Setup,
@@ -51,10 +51,13 @@ export default function useConfigurations(workspace: WorkspaceController) {
     };
   }, [ready]);
 
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
+  function dismiss() {
     setFailure('');
     setMessage('');
+  }
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    dismiss();
     try {
       await action();
     } catch (error) {
@@ -107,10 +110,7 @@ export default function useConfigurations(workspace: WorkspaceController) {
     if (!name || !active) return;
     void run(async () => {
       const { values } = await snapshot();
-      const setup = capture(
-        values,
-        parts.filter((part) => active[part] !== undefined),
-      );
+      const setup = capture(values, includedParts(active));
       setConfirmation({
         title: 'Update configuration?',
         text: `Replace “${name}” with the current values of its included parts?`,
@@ -167,9 +167,8 @@ export default function useConfigurations(workspace: WorkspaceController) {
     editor,
     setEditor,
     failure,
-    setFailure,
     message,
-    setMessage,
+    dismiss,
     saveNew,
     load,
     update,

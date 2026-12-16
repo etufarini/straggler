@@ -81,7 +81,6 @@ export default function Settings({
     native,
     active,
     dirty,
-
     restart,
     apply,
     run,
@@ -221,7 +220,6 @@ export default function Settings({
                   <div className="configuration-choice">
                     <UpdateConfiguration library={library} />
                     <span>
-                      {' '}
                       {dirty && (
                         <b
                           role="note"
@@ -307,10 +305,7 @@ export default function Settings({
               )}
               {section === 'model' && (
                 <ChangedSettingsContext.Provider
-                  value={{
-                    draft,
-                    saved: library.active ? { ...draft, ...selectedValues(library.active) } : null,
-                  }}
+                  value={library.active ? { draft, saved: selectedValues(library.active) } : null}
                 >
                   <UnifiedModelSettings controller={controller} />
                 </ChangedSettingsContext.Provider>

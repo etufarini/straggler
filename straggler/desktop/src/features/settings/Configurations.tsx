@@ -5,7 +5,15 @@ import Feedback from '../../components/Feedback';
 import Select from '../../components/Select';
 import type { Configuration } from '../../domain/types';
 import { PresetDialogFocus } from '../prompts/PromptPresets';
-import { capture, parts, partLabels, summaries, type Part, type Setup } from './configurations';
+import {
+  capture,
+  includedParts,
+  parts,
+  partLabels,
+  summaries,
+  type Part,
+  type Setup,
+} from './configurations';
 import type { ConfigurationController, Editor } from './useConfigurations';
 
 type Props = { library: ConfigurationController; config: Configuration };
@@ -56,14 +64,12 @@ function Summary({ setup, config }: { setup: Setup; config: Configuration }) {
   const text = summaries(setup, config);
   return (
     <dl className="setup-summary">
-      {parts
-        .filter((part) => setup[part] !== undefined)
-        .map((part) => (
-          <div key={part}>
-            <dt>{partLabels[part]}</dt>
-            <dd>{text[part]}</dd>
-          </div>
-        ))}
+      {includedParts(setup).map((part) => (
+        <div key={part}>
+          <dt>{partLabels[part]}</dt>
+          <dd>{text[part]}</dd>
+        </div>
+      ))}
     </dl>
   );
 }

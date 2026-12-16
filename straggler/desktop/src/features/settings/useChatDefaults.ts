@@ -94,38 +94,35 @@ export default function useChatDefaults(controller: SettingsController) {
   flushLatest.current = flush;
   useEffect(() => () => flushLatest.current(), []);
 
-  useEffect(() => {
-    if (previousOwner.current === owner) return;
-    previousOwner.current = owner;
-    // Pending (including invalid) text belongs to the previous chat settings.
-    clearTimeout(timer.current);
-    pending.current.clear();
-    failedFields.current.clear();
-    saving.current.clear();
-    setFailure('');
-    setErrors({});
-    current.current = chatDefaults(controller.config.settings);
-    setValues(current.current);
-  }, [owner, controller.config.settings]);
-
-  // Parent state changes after a successful save; keep invalid or newer text in its field.
-  const accepted = useRef(chatDefaults(controller.config.settings));
+  const accepted = useRef(values);
   useEffect(() => {
     const saved = chatDefaults(controller.config.settings);
-    const next = { ...current.current };
-    for (const key of chatDefaultKeys) {
-      if (
-        current.current[key] === accepted.current[key] &&
-        !pending.current.has(key) &&
-        !saving.current.has(key)
-      ) {
-        Object.assign(next, { [key]: saved[key] });
+    const next = { ...saved };
+    if (previousOwner.current !== owner) {
+      // Pending text belongs to the previous chat settings.
+      previousOwner.current = owner;
+      clearTimeout(timer.current);
+      pending.current.clear();
+      failedFields.current.clear();
+      saving.current.clear();
+      setFailure('');
+      setErrors({});
+    } else {
+      // Preserve newer or invalid text while the parent accepts a save.
+      for (const key of chatDefaultKeys) {
+        if (
+          current.current[key] !== accepted.current[key] ||
+          pending.current.has(key) ||
+          saving.current.has(key)
+        ) {
+          Object.assign(next, { [key]: current.current[key] });
+        }
       }
     }
     accepted.current = saved;
     current.current = next;
     setValues(next);
-  }, [controller.config.settings]);
+  }, [owner, controller.config.settings]);
 
   return { values, errors, failure, change, flush };
 }

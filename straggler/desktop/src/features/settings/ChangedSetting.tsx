@@ -4,13 +4,14 @@ import { fileName } from '../../domain/types';
 
 export const ChangedSettingsContext = createContext<{
   draft: Settings;
-  saved: Settings | null;
+  saved: Partial<Settings>;
 } | null>(null);
 
 export default function ChangedSetting({ field }: { field?: keyof Settings }) {
   const values = useContext(ChangedSettingsContext);
-  if (!values?.saved || !field || values.draft[field] === values.saved[field]) return null;
+  if (!values || !field) return null;
   const previous = values.saved[field];
+  if (previous === undefined || previous === values.draft[field]) return null;
   const display = ['model', 'engram_file', 'chat_template_file', 'mtp_file'].includes(field)
     ? fileName(previous)
     : previous;
