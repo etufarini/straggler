@@ -4227,6 +4227,35 @@ fn configuration_migration_is_exclusive_and_imports_only_the_three_allowed_parts
         })
         .unwrap();
     assert_eq!(copy.entries["Copy"], setup);
+    let layers = fixture.environment.config.join("settings-v2.json");
+    let original_layers = fs::read(&layers).unwrap();
+    let load = || {
+        runtime.configuration_action(Action::Activate {
+            name: "Copy".into(),
+            setup: setup.clone(),
+        })
+    };
+    fs::write(&layers, b"external edit").unwrap();
+    assert!(load().is_err());
+    let unchanged = runtime.inspect().unwrap();
+    assert_eq!(unchanged.settings, list.configuration.settings);
+    assert_eq!(unchanged.current_profile, None);
+    assert_eq!(fs::read(&layers).unwrap(), b"external edit");
+    fs::write(&layers, original_layers).unwrap();
+    let applied = load().unwrap().configuration;
+    assert_eq!(applied.settings.context, "8192");
+    assert_eq!(
+        applied.settings.threads,
+        list.configuration.settings.threads
+    );
+    assert_eq!(applied.settings.chat_system_prompt, "Private");
+    drop(runtime);
+    let reopened = fixture.runtime().inspect().unwrap();
+    assert_eq!(reopened.settings.context, "8192");
+    assert_eq!(
+        reopened.settings.chat_system_prompt,
+        list.configuration.settings.chat_system_prompt
+    );
     assert!(!copy.entries.contains_key("Old"));
     assert_eq!(fs::read_to_string(path).unwrap(), original);
 }

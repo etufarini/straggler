@@ -390,6 +390,25 @@ impl Runtime {
         }
     }
 
+    pub(crate) fn commit_launch_settings(
+        &self,
+        workspace: &mut Workspace,
+        mut layers: Layers,
+        next: &mut Configuration,
+        applying: bool,
+    ) -> Result<()> {
+        if applying {
+            layers.apply(&next.settings)?;
+        }
+        next.model_overrides.clear();
+        layers.describe(next);
+        if applying && workspace.layers.as_ref() != Some(&layers) {
+            self.native.store.write_layers(&mut layers)?;
+        }
+        workspace.layers = Some(layers);
+        Ok(())
+    }
+
     fn configure_action(
         &self,
         action: &str,
@@ -402,7 +421,7 @@ impl Runtime {
             .clone()
             .unwrap_or_else(|| self.native.store.paths());
         let applying = settings.is_some();
-        let (mut layers, current) = match (&workspace.layers, &workspace.configuration) {
+        let (layers, current) = match (&workspace.layers, &workspace.configuration) {
             (Some(layers), Some(config)) => (layers.clone(), config.settings.clone()),
             _ => self.native.store.load_layers()?,
         };
@@ -520,14 +539,7 @@ impl Runtime {
         if resolve_model || (auto_select && !next.settings.model.is_empty()) {
             next.settings = layers.resolve(&next.settings, &next.settings.model)?;
         }
-        if applying {
-            layers.apply(&next.settings)?;
-        }
-        layers.describe(&mut next);
-        if applying && workspace.layers.as_ref() != Some(&layers) {
-            self.native.store.write_layers(&mut layers)?;
-        }
-        workspace.layers = Some(layers);
+        self.commit_launch_settings(&mut workspace, layers, &mut next, applying)?;
         match action {
             "load-profile" | "save-profile" => {
                 workspace.profile = arguments.first().cloned();

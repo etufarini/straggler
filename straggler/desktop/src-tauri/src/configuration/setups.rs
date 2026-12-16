@@ -263,6 +263,7 @@ impl Runtime {
         };
         let mut active = config.current_profile.clone();
         let mut change_chat = false;
+        let mut save_launch = false;
         let importing = matches!(action, Action::Import { .. });
         let rename = matches!(action, Action::Rename { .. });
         let replace = matches!(action, Action::Save { replace: true, .. });
@@ -290,6 +291,19 @@ impl Runtime {
                     return Err("The configuration changed. Review it again.".into());
                 }
                 setup.check_model(&config)?;
+                // Loading a named part leaves every unchecked part untouched.
+                save_launch = setup.model.is_some() || setup.model_settings.is_some();
+                if let Some(model) = setup.model {
+                    config.settings.model = model;
+                }
+                if let Some(fields) = setup.model_settings {
+                    if config.settings.model.is_empty() {
+                        return Err("Choose a local model before loading model settings.".into());
+                    }
+                    let mut values = config.settings.fields();
+                    values.extend(fields);
+                    config.settings = Settings::from_fields(values)?.validated()?;
+                }
                 active = Some(name);
                 change_chat = true;
                 false
@@ -335,6 +349,19 @@ impl Runtime {
                     .and_then(|name| entries.get(name))
                     .and_then(|setup| setup.chat.as_ref()),
             )?;
+        }
+        // Publish only after validating the temporary chat. A failed disk write
+        // must leave the previous selection and chat owner in memory.
+        if save_launch {
+            let layers = workspace.layers.clone().ok_or("Load settings first.")?;
+            let server = self.server.lock().map_err(|error| error.to_string())?;
+            config.restart_required = server.child.is_some()
+                && server
+                    .settings
+                    .as_ref()
+                    .is_some_and(|running| !running.same_server_configuration(&config.settings));
+            drop(server);
+            self.commit_launch_settings(&mut workspace, layers, &mut config, true)?;
         }
         if write {
             store.write_library(&entries, false)?;
