@@ -14,7 +14,9 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 - Desktop settings now share a registry for controls, validation destinations
   and overview summaries.
-- **Apply changes** remembers context, KV formats, GPU layers and other
+- Model, hardware and port settings save automatically after validation.
+  The top bar offers one restart action when saved launch values change.
+- Straggler remembers context, KV formats, GPU layers and other
   model settings by GGUF path. Device, thread and port settings are shared.
   Upgrades preserve existing launch defaults, chat defaults and profiles.
 - Save and update configurations from the top bar. Choose Model, Model

@@ -12,37 +12,33 @@ available for requests. Open the status badge to read the server log; it retains
 the latest 300 lines and can include local file paths, so review it before sharing.
 
 **Stop response** cancels generation while preserving partial text. **Stop server**
-shuts down the supervised backend. After changing launch settings, stop and launch
-it again to clear **Restart required** and use the new configuration.
+shuts down the supervised backend. When launch settings change, select **Settings changed · Restart**
+in the top bar and confirm to restart with the saved settings.
 
 Closing the app asks you to confirm cancellation, saving and cleanup of its own
 server. If saving fails, keep the window open and follow [storage recovery](troubleshooting.md#recover-from-storage-errors).
 
-## Apply, save and restart
+<a name="apply-save-and-restart"></a>
+## Save settings and restart
 
-Settings distinguish the values you are editing, the saved configuration and the
-configuration used by the running server:
+Model, computer and port choices save immediately. Text and numeric inputs
+save when they lose focus or after 600 ms without typing. Straggler validates
+each edit against the latest saved settings. If a save fails, correct the
+field, select **Retry save** or use **Discard edit**. Other fields can still save. Launching,
+restarting and closing wait for pending edits.
 
-| Label | Meaning | What to do |
-| --- | --- | --- |
-| Unapplied changes | Edited values differ from the applied settings. | Select **Apply changes** to validate and apply them. |
-| Modified | Edited values differ from the associated saved configuration. | Save to that configuration, or save a new one, to keep the changes. |
-| Restart required | Server launch settings differ from the running configuration. | Stop and launch the server to use the new values. |
+**Modified** compares the current values with the included parts of a named
+configuration. Use **Update configuration** to replace those parts.
+**Settings changed · Restart** compares saved launch values with the running
+server. For example, changing CPU threads requires a restart but leaves the
+named configuration unchanged. Chat defaults take effect on the next message.
 
-**Overview** summarizes the applied settings. If you have edited the context
+**Overview** summarizes the saved settings. If you have edited the context
 size, check **Model settings → Essentials** for the active context and the value
 for the next launch. The memory bars follow edits without reserving memory,
 saving telemetry or blocking launch. A running model can already occupy some
 of the reported capacity.
 
-The top bar shows the active configuration name or the model name. **Modified**
-tracks only the parts included in that configuration. For example, changing CPU
-threads can leave unapplied changes without marking a configuration as modified.
-
-**Apply changes** saves the selected model, its overrides and shared launch
-settings across restarts. It leaves named configurations and the running
-server untouched. Saving a configuration captures edited values independently
-of Apply. Chat defaults normally save automatically for the next message.
 Folders are saved separately after you accept and validate a directory.
 
 ### Upgrading existing settings
@@ -78,9 +74,9 @@ per-chat overrides stay separate.
 
 Saving activates the new configuration. To load one, choose its name and review
 the list of changes. Confirm **Load configuration** to replace only the included
-values. Model and model settings remain editable until applied or launched.
+values. Included model and model settings save on confirmation.
 Loading never starts a server. Choosing **Model** alone keeps the current
-model settings, including any edits.
+model settings.
 
 **Chat** applies temporarily. **General → Chat** links to the active configuration
 and lets you edit its temporary values. Select **Update configuration** there,

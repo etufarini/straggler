@@ -26,9 +26,8 @@ Models focuses **Search models**, and Escape closes the panel.
 ### Reuse settings for a GGUF
 
 Choose the GGUF in **Models → Local models**, set its context, cache formats and GPU
-layers, then select **Apply changes** before switching. Both the model picker
-and Model settings restore the applied values when you return. Switching
-discards unapplied edits to the previous model. The [scope table](reference.md#which-settings-follow-a-model)
+layers. These save automatically. Both the model picker and Model settings
+restore saved values when you return. The [scope table](reference.md#which-settings-follow-a-model)
 lists the shared settings.
 
 Check **Memory estimate** in Essentials as you change the context or KV formats.
@@ -215,7 +214,7 @@ example does not establish compatibility with every later version or model.
    folder containing `build/bin/llama-server`, rather than the executable itself.
    A packaged external build containing `bin/llama-server` is also accepted.
 3. Review the backend details. In **llama.cpp and hardware**, choose from its advertised
-   devices and options, then select **Apply changes**.
+   devices and options. Changes save automatically.
 4. Return to chat and select **Launch server**. Read the server log if startup
    fails or the expected device is unavailable.
 
@@ -223,8 +222,8 @@ After a backend change, an existing device or cache format can remain visible
 even when the new build does not advertise it. Check the available choices
 before launch. Straggler validates the selection against the new backend.
 
-To use CPU inference with the selected backend, choose **CPU only** in Model
-settings and apply the change. To restore the package's original backend, stop
+To use CPU inference with the selected backend, choose **CPU only** in
+**llama.cpp and hardware** and wait for validation. To restore the package's original backend, stop
 the server and select **Use bundled version** in **Settings → llama.cpp and hardware**, confirm
 with **Use bundled version**, then review Model settings before restarting. On
 Ubuntu this restores the backend included in the installed DEB.

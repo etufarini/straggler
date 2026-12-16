@@ -11,7 +11,7 @@ application steps, see the [task index](guide.md).
 ## Settings reference
 
 Settings opens **Overview** the first time and reopens the last section
-used during the session. Overview displays the applied setup from known app
+used during the session. Overview displays the saved setup from known app
 state. Its cards open the corresponding sections. **Needs attention**
 identifies a missing local model or backend. The view makes no network requests.
 
@@ -27,7 +27,7 @@ After Overview, Settings has four groups.
 - **This computer** includes llama.cpp and hardware, plus File recovery where available.
 - **Cloud and web** includes Cloud models and Web search.
 
-See [Apply, save and restart](server-and-data.md#apply-save-and-restart) for
+See [Save settings and restart](server-and-data.md#apply-save-and-restart) for
 state labels and [Saved configurations](server-and-data.md#saved-configurations)
 for configuration actions.
 
@@ -43,10 +43,10 @@ and the chat template. **Model features** shows supported options for the GGUF
 and any automatically paired vision projector.
 
 **Inherited** means the field matches the shared launch default. **Reset to
-inherited** removes a model change when applied. **Changed · was ‹value›**
-compares the draft with the active configuration independently. The navigation
-dot marks unapplied edits. **Apply changes** covers the entire launch draft,
-including device, threads, multi-device options and port under **This computer →
+inherited** removes the override immediately. **Changed · was ‹value›**
+compares the field with the active configuration. Choices save immediately.
+Typing saves on blur or after 600 ms of inactivity. The same rules cover
+device, threads, multi-device options and port under **This computer →
 llama.cpp and hardware**.
 
 Open **Model** or start typing with the control focused to filter local GGUFs.
@@ -75,9 +75,9 @@ backend-reported capabilities.
 
 The **Model settings** part includes template, Engram and speculative decoding
 selections. Changes to these values can require a restart. Selecting a different
-model in the model picker restores its applied values. A saved configuration
-can load the model and its settings independently for review. Stop and launch the server to
-apply changes. Editing a file's contents outside Straggler also requires a
+model in the model picker restores its saved values. A saved configuration
+can load the model and its settings independently for review. Select **Settings changed · Restart** to
+use the new launch values. Editing a file's contents outside Straggler also requires a
 restart; content changes are not tracked by these indicators. Saved configurations
 reference external files rather than copying or embedding their contents.
 
@@ -90,7 +90,7 @@ environment through unchanged.
 | --- | --- |
 | Context size | **Auto** lets llama.cpp choose. **Model maximum** stores `0` and requests full model context, which may need more memory. A positive token count requests an explicit size. The active server’s capacity and any change for the next launch appear separately. |
 | Keys format / Values format | K/V cache formats default to `q4_0`. Choices come from the selected server's help. Quantized V may require Flash Attention; llama.cpp reports model/backend restrictions. |
-| Default effort for this model | Levels come from the loaded model’s chat template. The default is **Template default**. Apply changes saves this local default without requiring restart; a chat can override it from the message box. Cloud effort is chosen per chat. |
+| Default effort for this model | Levels come from the loaded model’s chat template. The default is **Template default**. This local default saves automatically without restarting. A chat can override it from the message box. Cloud effort is chosen per chat. |
 
 ## Chat defaults
 
@@ -104,8 +104,7 @@ is shared with the selected local model’s Essentials.
 Choices save immediately. Text and numeric fields save when they lose focus and
 after 600ms without typing. Invalid text stays visible with its validation error
 and is not saved. Storage failures keep the edit and provide **Technical details**.
-Auto-save preserves unapplied model, performance and port changes and never
-restarts the server. With a [Chat part](server-and-data.md#saved-configurations)
+Chat saves leave launch settings and the running server alone. With a [Chat part](server-and-data.md#saved-configurations)
 active, these edits stay in memory until you update the configuration or save
 a new one. The chat defaults file remains unchanged.
 
@@ -307,8 +306,7 @@ The default port is **9931**; valid ports range from 1 to 65535. Supervised serv
 listen on `127.0.0.1`, so connections stay on this computer, and starting a server
 does not open a browser.
 
-To change the port, enter a value and select **Check again** to apply settings
-and refresh listener details. If the server is running, restart it to use the new
+Saving a port checks availability. Select **Check again** to refresh listener details. If the server is running, restart it to use the new
 port. Any occupied port blocks startup, even when its listener cannot be
 identified. See [Resolve an occupied port](troubleshooting.md#resolve-an-occupied-port) before
 stopping another program.
@@ -374,7 +372,7 @@ packages use these paths on Linux and macOS:
 | Data | Location |
 | --- | --- |
 | Saved folders | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/paths.conf` |
-| Applied launch settings and model overrides | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/settings-v2.json` |
+| Saved launch settings and model overrides | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/settings-v2.json` |
 | Chat defaults | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/chat-defaults.conf` |
 | Saved configurations | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/configurations-v1.json` |
 | Preserved legacy profiles | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/profiles/*.conf` |

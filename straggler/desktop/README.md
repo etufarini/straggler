@@ -271,12 +271,20 @@ runner job, backend process or hardware requirement.
 The two-model test in `model-options.spec.ts` enables
 `straggler-fixture-second-model` to exercise both GGUF selections and reload.
 The browser fixture stores launch values under a scenario-specific key.
-Only WebKit exercises the picker, Apply and reload together. Rust tests use
+Only WebKit exercises the picker, autosave and reload together. Rust tests use
 temporary directories to verify exclusive creation, legacy files, invalid
 overrides and direct launch with a fake backend. The browser case took
 6.3 seconds on one local worker (about 0.1 worker minutes). It runs with the
 changed spec and full suite. The baseline smoke count and CI budgets stay
 unchanged. This local observation does not establish a CI timing trend.
+
+The existing validation case edits the port while CPU threads are invalid.
+Only the UI exercises blur, the debounce timer and the resulting listener
+status together. The restart case now confirms a restart and checks that the
+notice disappears. The native smoke case reads back corrected threads over IPC.
+The validation and restart flows took 4.1 and 4.9 seconds locally (0.15
+worker minutes combined). They replace manual save steps within the same
+jobs and budgets.
 
 The settings navigation cases open a local model card before exercising its
 controls. The first fixture model advertises PLE, draft support and a projector.

@@ -84,8 +84,8 @@ compilation or tool installation.
 1. Open **Settings → Model files**. Select **Choose existing folder** for your
    GGUFs or **Create models folder** to start with an empty folder in the app's
    data directory. To get a model, open **Models** and select **Download models…**.
-2. In **Models → Local models**, choose your model and review its settings. Select
-   **Apply changes**, then **Back to chat**. Set reply preferences separately
+2. In **Models → Local models**, choose your model and review its settings. Changes
+   save automatically. Select **Back to chat**. Set reply preferences separately
    in **General → Chat**.
 3. Select **Launch server** and wait for **Ready**. Type a message and select
    **Send message**. Select **Stop response** to keep the text received so far
