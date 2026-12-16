@@ -1,7 +1,7 @@
 //! Named configurations contain only the selected sections. The chat overlay is session state.
 use super::{
     chat_defaults,
-    layers::{model_identity, MODEL_FIELDS},
+    layers::{model_fields, model_identity, Fields, MODEL_FIELDS},
     storage::{profile_name, readable_model, Store},
 };
 use crate::{
@@ -10,7 +10,6 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io::Read, path::Path};
 
-type Fields = BTreeMap<String, String>;
 type Entries = BTreeMap<String, Setup>;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -25,7 +24,10 @@ pub struct Setup {
 }
 
 pub(crate) fn chat_values(settings: &Settings) -> Fields {
-    let values = settings.fields();
+    select_chat(&settings.fields())
+}
+
+fn select_chat(values: &Fields) -> Fields {
     chat_default_fields()
         .map(|key| (key.into(), values[key].clone()))
         .collect()
@@ -36,13 +38,8 @@ impl Setup {
         let values = settings.fields();
         Self {
             model: Some(settings.model.clone()),
-            model_settings: Some(
-                MODEL_FIELDS
-                    .iter()
-                    .map(|&key| (key.into(), values[key].clone()))
-                    .collect(),
-            ),
-            chat: Some(chat_values(settings)),
+            model_settings: Some(model_fields(&values)),
+            chat: Some(select_chat(&values)),
         }
     }
 
@@ -148,9 +145,11 @@ pub fn read_import(path: &Path) -> Result<Transfer> {
     Ok(transfer)
 }
 
+const LIBRARY_FILE: &str = "configurations-v1.json";
+
 impl Store {
     fn library(&self) -> Result<Entries> {
-        let path = self.environment.config.join("configurations-v1.json");
+        let path = self.environment.config.join(LIBRARY_FILE);
         match path.symlink_metadata() {
             Ok(_) => {
                 let entries: Entries = serde_json::from_slice(&read_file(&path, MAX_LIBRARY)?)
@@ -183,7 +182,7 @@ impl Store {
         if bytes.len() as u64 > MAX_LIBRARY {
             return Err("Configuration library is too large.".into());
         }
-        let path = self.environment.config.join("configurations-v1.json");
+        let path = self.environment.config.join(LIBRARY_FILE);
         if !create {
             return write_atomic(&path, &bytes);
         }
@@ -264,12 +263,11 @@ impl Runtime {
         };
         let mut active = config.current_profile.clone();
         let mut change_chat = false;
-        let mut write = false;
         let importing = matches!(action, Action::Import { .. });
         let rename = matches!(action, Action::Rename { .. });
         let replace = matches!(action, Action::Save { replace: true, .. });
-        match action {
-            Action::List => {}
+        let write = match action {
+            Action::List => false,
             Action::Save { name, setup, .. } | Action::Import { name, setup } => {
                 check_name(&name)?;
                 setup.validate()?;
@@ -285,7 +283,7 @@ impl Runtime {
                     change_chat = true;
                 }
                 entries.insert(name, setup);
-                write = true;
+                true
             }
             Action::Activate { name, setup } => {
                 if entries.get(&name) != Some(&setup) {
@@ -294,28 +292,29 @@ impl Runtime {
                 setup.check_model(&config)?;
                 active = Some(name);
                 change_chat = true;
+                false
             }
             Action::Leave => {
                 active = None;
                 change_chat = true;
+                false
             }
             Action::Rename { name, target } | Action::Duplicate { name, target } => {
                 check_name(&target)?;
                 if entries.contains_key(&target) {
                     return Err("Choose an unused configuration name.".into());
                 }
-                let setup = entries
-                    .get(&name)
-                    .ok_or("Configuration not found.")?
-                    .clone();
-                if rename {
-                    entries.remove(&name);
-                    if active.as_ref() == Some(&name) {
-                        active = Some(target.clone());
-                    }
+                let setup = if rename {
+                    entries.remove(&name)
+                } else {
+                    entries.get(&name).cloned()
+                }
+                .ok_or("Configuration not found.")?;
+                if rename && active.as_ref() == Some(&name) {
+                    active = Some(target.clone());
                 }
                 entries.insert(target, setup);
-                write = true;
+                true
             }
             Action::Delete { name, confirmed } => {
                 if !confirmed {
@@ -326,9 +325,9 @@ impl Runtime {
                     active = None;
                     change_chat = true;
                 }
-                write = true;
+                true
             }
-        }
+        };
         if change_chat {
             config.switch_chat(
                 active

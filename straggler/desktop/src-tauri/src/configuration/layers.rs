@@ -11,7 +11,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-type Fields = BTreeMap<String, String>;
+pub(super) type Fields = BTreeMap<String, String>;
 
 // The selected path identifies an override record. It cannot itself be overridden.
 pub(super) const MODEL_FIELDS: &[&str] = &[
@@ -51,7 +51,7 @@ pub(super) fn model_identity(path: &str) -> Result<String> {
     Ok(key.into_owned())
 }
 
-fn model_fields(fields: &Fields) -> Fields {
+pub(super) fn model_fields(fields: &Fields) -> Fields {
     fields
         .iter()
         .filter(|(key, _)| MODEL_FIELDS.contains(&key.as_str()))
@@ -215,17 +215,12 @@ impl Store {
             }
             write_atomic(&path, &bytes)?;
         } else {
-            self.create_layers(&bytes)?;
+            super::storage::publish_new(&path, &bytes).map_err(|error| {
+                format!("Cannot initialize launch settings. Original files were kept: {error}")
+            })?;
         }
         layers.revision = Some(Sha256::digest(&bytes).into());
         Ok(())
-    }
-
-    fn create_layers(&self, bytes: &[u8]) -> Result<()> {
-        let path = self.layers_path();
-        super::storage::publish_new(&path, bytes).map_err(|error| {
-            format!("Cannot initialize launch settings. Original files were kept: {error}")
-        })
     }
 }
 
