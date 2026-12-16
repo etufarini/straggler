@@ -3967,3 +3967,69 @@ fn reviewing_a_profile_saves_only_chat_defaults_and_preserves_the_server_review(
     assert_eq!(runtime.preview_profile("Review example").unwrap(), profile);
     assert_eq!(runtime.inspect().unwrap().settings.context, initial.context);
 }
+
+#[tokio::test]
+async fn model_layers_restore_after_reopening_and_direct_launch_keeps_applied_state() {
+    let fixture = Fixture::new();
+    let second = PathBuf::from(&fixture.model).with_file_name("second.gguf");
+    fs::write(&second, []).unwrap();
+    let second = second.to_str().unwrap();
+    let runtime = fixture.runtime();
+    let initial = runtime.inspect().unwrap();
+    assert!(initial.model_overrides.is_empty());
+    let mut first = initial.settings.clone();
+    first.model = fixture.model.clone();
+    first.context = "8192".into();
+    first.cache_type_k = "f16".into();
+    first.cache_type_v = "f16".into();
+    first.gpu_layers = "7".into();
+    first.chat_reasoning_effort = "high".into();
+    first.threads = "3".into();
+    let applied = runtime.configure(first.clone()).unwrap();
+    assert_eq!(applied.model_overrides[&first.model]["context"], "8192");
+    assert!(!applied.model_overrides[&first.model].contains_key("threads"));
+    let mut other = initial.settings;
+    other.model = second.replace("/second.gguf", "/sub/../second.gguf");
+    other.context = "32768".into();
+    other.gpu_layers = "all".into();
+    other.threads = first.threads.clone();
+    let changed = runtime.configure(other.clone()).unwrap();
+    assert_eq!(changed.model_overrides[second]["context"], "32768");
+    assert_eq!(changed.model_overrides.len(), 2);
+    other.model = second.into();
+    runtime.configure(other.clone()).unwrap();
+    drop(runtime);
+    let reopened = fixture.runtime();
+    assert_eq!(reopened.inspect().unwrap().settings, other);
+    fixture.ready(&reopened).await;
+    assert_eq!(
+        reopened.status().await.unwrap().running_settings,
+        Some(first.clone())
+    );
+    let viewed = reopened.inspect().unwrap();
+    assert_eq!(viewed.settings, other);
+    assert!(viewed.restart_required);
+    reopened.stop().unwrap();
+    first.context = viewed.model_defaults["context"].clone();
+    let reset = reopened.configure(first.clone()).unwrap();
+    assert!(!reset.model_overrides[&first.model].contains_key("context"));
+    assert_eq!(reset.model_overrides[second]["context"], "32768");
+}
+
+#[test]
+fn replacing_layer_file_cannot_overwrite_external_data_or_commit_a_failed_apply() {
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    let initial = runtime.inspect().unwrap().settings;
+    let path = fixture.environment.config.join("settings-v2.json");
+    let other = r#"{"global":{"threads":"4"},"models":{}}"#;
+    fs::write(&path, other).unwrap();
+    let mut changed = initial.clone();
+    changed.context = "8192".into();
+    assert!(runtime
+        .configure(changed)
+        .unwrap_err()
+        .contains("changed on disk"));
+    assert_eq!(runtime.inspect().unwrap().settings, initial);
+    assert_eq!(fs::read_to_string(path).unwrap(), other);
+}

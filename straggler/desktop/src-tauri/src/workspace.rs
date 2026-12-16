@@ -1,5 +1,6 @@
 use crate::{
     configuration::{
+        layers::Layers,
         models,
         storage::{executable, server_path, Paths},
     },
@@ -52,17 +53,6 @@ fn default_engram_loading() -> String {
 }
 
 impl Settings {
-    pub fn select_model(&mut self, model: String) {
-        if self.model != model {
-            self.engram_file.clear();
-            self.engram_loading = default_engram_loading();
-            self.chat_template_file.clear();
-            self.mtp = "off".into();
-            self.mtp_file.clear();
-            self.model = model;
-        }
-    }
-
     pub fn same_server_configuration(&self, other: &Self) -> bool {
         let left = self.fields();
         let right = other.fields();
@@ -144,6 +134,10 @@ pub struct Configuration {
     pub port_status: String,
     pub warning: String,
     pub settings: Settings,
+    #[serde(default)]
+    pub model_defaults: BTreeMap<String, String>,
+    #[serde(default)]
+    pub model_overrides: BTreeMap<String, BTreeMap<String, String>>,
     pub generation_preset: String,
     pub models: Vec<Model>,
     pub devices: Vec<Device>,
@@ -170,6 +164,7 @@ pub(crate) struct Workspace {
     saved: Option<Settings>,
     term_targets: BTreeMap<u32, String>,
     paths: Option<Paths>,
+    pub(crate) layers: Option<Layers>,
 }
 
 impl Runtime {
@@ -374,15 +369,20 @@ impl Runtime {
             .paths
             .clone()
             .unwrap_or_else(|| self.native.store.paths());
-        let mut settings = match settings.or_else(|| {
-            workspace
-                .configuration
-                .as_ref()
-                .map(|configuration| configuration.settings.clone())
-        }) {
-            Some(settings) => settings.validated()?,
-            None => self.native.store.initial_settings()?,
+        let applying = settings.is_some();
+        let (mut layers, current) = match (&workspace.layers, &workspace.configuration) {
+            (Some(layers), Some(config)) => (layers.clone(), config.settings.clone()),
+            _ => self.native.store.load_layers()?,
         };
+        let mut resolve_model = !applying && workspace.configuration.is_none();
+        let mut settings = settings.unwrap_or(current).validated()?;
+        if resolve_model
+            && !settings.model.is_empty()
+            && !std::path::Path::new(&settings.model).starts_with(&paths.models)
+        {
+            // A folder change can outlive the last applied selection.
+            settings.model.clear();
+        }
         let mut model_scan = None;
         match action {
             "inspect" => {
@@ -395,6 +395,7 @@ impl Runtime {
                     return Err("Choose a saved configuration.".into());
                 };
                 settings = self.native.store.load_profile(name)?;
+                resolve_model = false;
             }
             "save-profile" => {
                 let [name, confirmation] = arguments else {
@@ -449,7 +450,8 @@ impl Runtime {
                         }
                         let scan = models::scan(&directory)?;
                         if !scan.models.iter().any(|model| model.path == settings.model) {
-                            settings.select_model(models::default_model_path(&scan.models));
+                            settings.model = models::default_model_path(&scan.models);
+                            resolve_model = true;
                         }
                         model_scan = Some(scan);
                         paths.models = value;
@@ -479,9 +481,21 @@ impl Runtime {
             }
             _ => return Err("Unknown configuration operation.".into()),
         }
+        let auto_select = settings.model.is_empty();
         let mut next = self
             .native
             .snapshot_with_scan(&paths, settings, model_scan)?;
+        if resolve_model || (auto_select && !next.settings.model.is_empty()) {
+            next.settings = layers.resolve(&next.settings, &next.settings.model)?;
+        }
+        if applying {
+            layers.apply(&next.settings)?;
+        }
+        layers.describe(&mut next);
+        if applying && workspace.layers.as_ref() != Some(&layers) {
+            self.native.store.write_layers(&mut layers)?;
+        }
+        workspace.layers = Some(layers);
         match action {
             "load-profile" | "save-profile" => {
                 workspace.profile = arguments.first().cloned();

@@ -528,3 +528,83 @@ fn generation_defaults_do_not_change_server_identity_or_launch_arguments() {
     };
     assert!(!initial.same_server_configuration(&changed));
 }
+
+#[test]
+fn layered_upgrade_keeps_legacy_sources_and_does_not_import_profiles_as_overrides() {
+    let work = tempfile::tempdir().unwrap();
+    let env = environment(
+        work.path(),
+        &[("STRAGGLER_CTX_SIZE", "8192"), ("MIR_THREADS", "3")],
+    );
+    let config = env.config.clone();
+    let model = work.path().join("literal $(touch unsafe).gguf");
+    fs::write(&model, []).unwrap();
+    fs::create_dir_all(config.join("profiles")).unwrap();
+    let profile = format!("model={}\ncontext=2048\n", model.display());
+    let originals = [
+        ("profiles/Old.conf", profile.as_str()),
+        (
+            "chat-defaults.conf",
+            "chat_system_prompt=\"Private prompt\"\ntop_k=20\n",
+        ),
+        ("paths.conf", "llama_dir=/old\nmodels_dir=/models\n"),
+    ];
+    for (name, data) in originals {
+        fs::write(config.join(name), data).unwrap();
+    }
+    let store = Store::new(env).unwrap();
+    let settings = store.initial_settings().unwrap();
+    assert_eq!(settings.context, "8192");
+    assert_eq!(settings.threads, "3");
+    assert_eq!(settings.chat_system_prompt, "Private prompt");
+    assert_eq!(settings.top_k, "20");
+    assert_eq!(store.load_profile("Old").unwrap().context, "2048");
+    let file = config.join("settings-v2.json");
+    let bytes = fs::read_to_string(&file).unwrap();
+    assert!(!bytes.contains("Private prompt"));
+    let data: serde_json::Value = serde_json::from_str(&bytes).unwrap();
+    assert_eq!(data["models"], serde_json::json!({}));
+    assert_eq!(data["global"]["context"], "8192");
+    let reopened = Store::new(environment(work.path(), &[])).unwrap();
+    assert_eq!(reopened.initial_settings().unwrap(), settings);
+    assert_eq!(fs::read_to_string(file).unwrap(), bytes);
+    for (name, data) in originals {
+        assert_eq!(fs::read_to_string(config.join(name)).unwrap(), data);
+    }
+}
+
+#[test]
+fn failed_upgrade_and_invalid_existing_layers_leave_originals_alone() {
+    let work = tempfile::tempdir().unwrap();
+    let store = Store::new(environment(work.path(), &[])).unwrap();
+    let config = &store.environment.config;
+    fs::create_dir_all(config.join("profiles")).unwrap();
+    let original = config.join("chat-defaults.conf");
+    let profile = config.join("profiles/Old.conf");
+    fs::write(&profile, "model=/old.gguf\n").unwrap();
+    fs::write(&original, "seed=wrong\n").unwrap();
+    let path = config.join("settings-v2.json");
+    assert!(store.initial_settings().is_err());
+    assert!(!path.exists());
+    assert_eq!(fs::read_to_string(&original).unwrap(), "seed=wrong\n");
+    fs::write(&original, "seed=12\n").unwrap();
+    for invalid in [
+        r#"{"global":{},"models":{"/a.gguf":{"port":"9999"}}}"#,
+        r#"{"global":{},"models":{"/a.gguf":{"chat_system_prompt":"private text"}}}"#,
+        r#"{"global":{},"models":{"../a.gguf":{"context":"4096"}}}"#,
+        r#"{"global":{},"models":{"/a.gguf":{"gpu_layers":"-99"}}}"#,
+        r#"{"global":{"threads":"0"},"models":{}}"#,
+        r#"{"global":{},"models":{},"private text":1}"#,
+        "private text",
+    ] {
+        fs::write(&path, invalid).unwrap();
+        let error = store.initial_settings().unwrap_err();
+        assert!(!error.contains("private text"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
+    }
+    fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink(&original, &path).unwrap();
+    assert!(store.initial_settings().is_err());
+    assert_eq!(fs::read_to_string(&original).unwrap(), "seed=12\n");
+    assert_eq!(fs::read_to_string(profile).unwrap(), "model=/old.gguf\n");
+}

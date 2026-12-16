@@ -261,6 +261,8 @@ impl NativeConfiguration {
             warning: warnings.join("\n").trim().into(),
             generation_preset: settings.generation_preset(),
             settings,
+            model_defaults: Default::default(),
+            model_overrides: Default::default(),
             models: scan.models,
             devices: discovery.devices.clone(),
             listeners: inspected.listeners,
