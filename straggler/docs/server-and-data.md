@@ -30,7 +30,7 @@ configuration used by the running server:
 | Restart required | Server launch settings differ from the running configuration. | Stop and launch the server to use the new values. |
 
 **Overview** summarizes the applied settings. If you have edited the context
-size, check **Model settings → Memory** for the active context and the value
+size, check **Model settings → Essentials** for the active context and the value
 for the next launch.
 
 The top bar shows the active configuration name or the model name. **Modified**
@@ -80,7 +80,7 @@ values. Model and model settings remain editable until applied or launched.
 Loading never starts a server. Choosing **Model** alone keeps the current
 model settings, including any edits.
 
-**Chat** applies temporarily. **Chat defaults** links to the active configuration
+**Chat** applies temporarily. **General → Chat** links to the active configuration
 and lets you edit its temporary values. Select **Update configuration** there,
 in chat or in Model settings to save edits to the included parts after
 confirmation. You can also use **Update** in the top bar menu.
@@ -101,7 +101,7 @@ for upgrade and import details.
 ## Update or remove the app
 
 Close Straggler before replacing its package. Application updates include backend
-updates; you can also select an existing external build in **Settings → llama.cpp**.
+updates; you can also select an existing external build in **Settings → llama.cpp and hardware**.
 Remove the app through the operating system. Personal settings, conversations,
 models and external backends are separate from the application payload. See
 [Back up your data](#back-up-your-data) before moving or removing personal files.

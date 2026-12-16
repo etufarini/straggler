@@ -25,7 +25,7 @@ Models focuses **Search models**, and Escape closes the panel.
 
 ### Reuse settings for a GGUF
 
-Choose the GGUF in **Model settings**, set its context, cache formats and GPU
+Choose the GGUF in **Models → Local models**, set its context, cache formats and GPU
 layers, then select **Apply changes** before switching. Both the model picker
 and Model settings restore the applied values when you return. Switching
 discards unapplied edits to the previous model. The [scope table](reference.md#which-settings-follow-a-model)
@@ -132,7 +132,7 @@ inference. The 1.2.0 packages include llama.cpp `b12977`, source commit
 | Ubuntu x86-64 · Vulkan | CPU and Vulkan | Install a compatible Vulkan driver for your GPU. |
 | Ubuntu x86-64 · CUDA 12.8 | CPU and CUDA | Install a compatible NVIDIA driver, CUDA 12.8 runtime and cuBLAS. |
 
-In **Model settings → Speed**, **CPU only** disables GPU layers.
+In **llama.cpp and hardware**, **CPU only** disables GPU layers.
 **Auto** lets llama.cpp choose from its available devices. Device availability,
 model compatibility and performance depend on the selected backend, model and
 hardware. Automated application and packaging checks verify contracts, resources
@@ -205,12 +205,12 @@ example does not establish compatibility with every later version or model.
 
 ## Select the backend in Straggler
 
-1. Stop the current server, then open **Settings → llama.cpp**.
+1. Stop the current server, then open **Settings → llama.cpp and hardware**.
 2. Select **Choose external build** and browse to `llama.cpp-cuda` or
    `llama.cpp-vulkan`, then accept with **Use this folder**. Choose the root
    folder containing `build/bin/llama-server`, rather than the executable itself.
    A packaged external build containing `bin/llama-server` is also accepted.
-3. Review the backend details. In **Model settings**, choose from its advertised
+3. Review the backend details. In **llama.cpp and hardware**, choose from its advertised
    devices and options, then select **Apply changes**.
 4. Return to chat and select **Launch server**. Read the server log if startup
    fails or the expected device is unavailable.
@@ -221,7 +221,7 @@ before launch. Straggler validates the selection against the new backend.
 
 To use CPU inference with the selected backend, choose **CPU only** in Model
 settings and apply the change. To restore the package's original backend, stop
-the server and select **Use bundled version** in **Settings → llama.cpp**, confirm
+the server and select **Use bundled version** in **Settings → llama.cpp and hardware**, confirm
 with **Use bundled version**, then review Model settings before restarting. On
 Ubuntu this restores the backend included in the installed DEB.
 
@@ -232,11 +232,11 @@ or `bin/llama-server`. When both are present, the source build takes precedence.
 
 ## Check the backend version and release date
 
-Open **Settings → llama.cpp** to identify the selected backend. The included
+Open **Settings → llama.cpp and hardware** to identify the selected backend. The included
 backend shows its version, build number, and release date from packaged metadata.
 Its updates arrive with the app.
 External version/build/commit come from `llama-server --version`, including its
-stderr output. Opening **Settings → llama.cpp** checks the public GitHub API for
+stderr output. Opening **Settings → llama.cpp and hardware** checks the public GitHub API for
 the corresponding upstream release. Its publication date is shown only when the
 release tag resolves to the commit reported by the binary, including abbreviated
 commit hashes and annotated tags. Build-number tags are checked first; stable
