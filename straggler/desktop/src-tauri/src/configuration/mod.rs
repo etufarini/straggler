@@ -8,6 +8,7 @@ pub mod model_files;
 pub mod models;
 pub mod native;
 pub mod settings;
+pub mod setups;
 pub mod speculation;
 pub mod storage;
 pub mod templates;

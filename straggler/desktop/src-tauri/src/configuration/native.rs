@@ -293,6 +293,7 @@ impl NativeConfiguration {
             },
             presets: settings::presets(),
             current_profile: None,
+            default_chat: None,
             modified: false,
             restart_required: false,
             saved_settings: None,

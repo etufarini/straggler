@@ -3937,7 +3937,7 @@ async fn saved_chat_defaults_reach_requests_without_restarting_or_applying_serve
 }
 
 #[test]
-fn reviewing_a_profile_saves_only_chat_defaults_and_preserves_the_server_review() {
+fn reviewing_a_profile_temporarily_changes_chat_and_preserves_the_server_review() {
     let fixture = Fixture::new();
     let runtime = fixture.runtime();
     let initial = runtime.inspect().unwrap().settings;
@@ -4032,4 +4032,167 @@ fn replacing_layer_file_cannot_overwrite_external_data_or_commit_a_failed_apply(
         .contains("changed on disk"));
     assert_eq!(runtime.inspect().unwrap().settings, initial);
     assert_eq!(fs::read_to_string(path).unwrap(), other);
+}
+
+#[tokio::test]
+async fn configuration_chat_is_temporary_for_edits_and_generation_and_does_not_replace_defaults() {
+    use straggler_desktop::configuration::setups::{Action, Setup};
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    fixture.ready(&runtime).await;
+    runtime.inspect().unwrap();
+    let initial = runtime
+        .save_chat_defaults(std::collections::BTreeMap::from([(
+            "chat_system_prompt".into(),
+            "Original".into(),
+        )]))
+        .unwrap();
+    let file = fixture.environment.config.join("chat-defaults.conf");
+    let bytes = fs::read(&file).unwrap();
+    let mut chat = initial.settings.fields();
+    chat.retain(|key, _| {
+        straggler_desktop::generation::chat_default_fields().any(|field| field == key)
+    });
+    chat.insert("chat_system_prompt".into(), "Temporary".into());
+    chat.insert("seed".into(), "42".into());
+    let name = "Writing".to_string();
+    let setup = Setup {
+        chat: Some(chat),
+        ..Default::default()
+    };
+    runtime
+        .configuration_action(Action::Save {
+            name: name.clone(),
+            setup: setup.clone(),
+            replace: false,
+        })
+        .unwrap();
+    let patch = std::collections::BTreeMap::from([("chat_system_prompt".into(), "Edited".into())]);
+    assert!(runtime.save_chat_defaults(patch.clone()).is_err());
+    let edited = runtime
+        .save_chat_values(patch.clone(), Some(name.clone()))
+        .unwrap();
+    assert_eq!(edited.settings.chat_system_prompt, "Edited");
+    runtime.configure(edited.settings).unwrap();
+    runtime
+        .generate(request(Uuid::new_v4(), "test"), |_| Ok(()))
+        .await
+        .unwrap();
+    let recorded: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert_eq!(recorded["seed"], 42);
+    let restored = runtime.configuration_action(Action::Leave).unwrap();
+    assert_eq!(restored.configuration.settings, initial.settings);
+    assert!(runtime.save_chat_values(patch, Some(name.clone())).is_err());
+    let loaded = runtime
+        .configuration_action(Action::Activate {
+            name: name.clone(),
+            setup,
+        })
+        .unwrap();
+    assert_eq!(
+        loaded.configuration.settings.chat_system_prompt,
+        "Temporary"
+    );
+    let deleted = runtime
+        .configuration_action(Action::Delete {
+            name,
+            confirmed: true,
+        })
+        .unwrap();
+    assert_eq!(deleted.configuration.settings, initial.settings);
+    assert_eq!(fs::read(file).unwrap(), bytes);
+    runtime.stop().unwrap();
+}
+
+#[test]
+fn configuration_migration_is_exclusive_and_imports_only_the_three_allowed_parts() {
+    use straggler_desktop::configuration::setups::{read_import, Action, Setup, Transfer};
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    runtime.inspect().unwrap();
+    let folder = fixture.environment.config.join("profiles");
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("Old.conf");
+    let original = format!(
+        "model={}\ncontext=8192\nthreads=7\nport=8181\nchat_system_prompt=\"Private\"\n",
+        fixture.model
+    );
+    fs::write(&path, &original).unwrap();
+    let bad = folder.join("Invalid.conf");
+    fs::write(&bad, "model=/missing.gguf\ncontext=no\n").unwrap();
+    assert!(runtime.configuration_action(Action::List).is_err());
+    assert!(!fixture
+        .environment
+        .config
+        .join("configurations-v1.json")
+        .exists());
+    fs::remove_file(bad).unwrap();
+    let list = runtime.configuration_action(Action::List).unwrap();
+    let setup = list.entries["Old"].clone();
+    assert_eq!(setup.model.as_ref().unwrap(), &fixture.model);
+    let fields = setup.model_settings.as_ref().unwrap();
+    assert_eq!(fields["context"], "8192");
+    assert!(!fields.contains_key("threads") && !fields.contains_key("port"));
+    assert_eq!(
+        setup.chat.as_ref().unwrap()["chat_system_prompt"],
+        "Private"
+    );
+    let json = fixture.environment.config.join("export.json");
+    fs::write(
+        &json,
+        serde_json::to_vec(&Transfer {
+            version: 1,
+            name: "Old".into(),
+            setup: setup.clone(),
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(read_import(&json).unwrap().setup, setup);
+    assert_eq!(read_import(&path).unwrap().setup, setup);
+    for value in [
+        r#"{"version":1,"name":"X","setup":{"chat":{"port":"9931"}}}"#,
+        r#"{"version":1,"name":"X","setup":{"model":"../test.gguf"}}"#,
+        r#"{"version":1,"name":"X","setup":{"private text":1}}"#,
+    ] {
+        fs::write(&json, value).unwrap();
+        assert!(!read_import(&json).err().unwrap().contains("private text"));
+    }
+    for action in [
+        Action::Import {
+            name: "Old".into(),
+            setup: setup.clone(),
+        },
+        Action::Import {
+            name: "../escape".into(),
+            setup: setup.clone(),
+        },
+        Action::Save {
+            name: "Empty".into(),
+            setup: Setup::default(),
+            replace: false,
+        },
+        Action::Delete {
+            name: "Old".into(),
+            confirmed: false,
+        },
+    ] {
+        assert!(runtime.configuration_action(action).is_err());
+    }
+    runtime
+        .configuration_action(Action::Rename {
+            name: "Old".into(),
+            target: "New".into(),
+        })
+        .unwrap();
+    let copy = runtime
+        .configuration_action(Action::Duplicate {
+            name: "New".into(),
+            target: "Copy".into(),
+        })
+        .unwrap();
+    assert_eq!(copy.entries["Copy"], setup);
+    assert!(!copy.entries.contains_key("Old"));
+    assert_eq!(fs::read_to_string(path).unwrap(), original);
 }

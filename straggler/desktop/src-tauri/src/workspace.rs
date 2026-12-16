@@ -150,6 +150,8 @@ pub struct Configuration {
     #[serde(default)]
     pub current_profile: Option<String>,
     #[serde(default)]
+    pub default_chat: Option<BTreeMap<String, String>>,
+    #[serde(default)]
     pub modified: bool,
     #[serde(default)]
     pub restart_required: bool,
@@ -160,8 +162,8 @@ pub struct Configuration {
 #[derive(Default)]
 pub(crate) struct Workspace {
     pub(crate) configuration: Option<Configuration>,
-    profile: Option<String>,
-    saved: Option<Settings>,
+    pub(crate) profile: Option<String>,
+    pub(crate) saved: Option<Settings>,
     term_targets: BTreeMap<u32, String>,
     paths: Option<Paths>,
     pub(crate) layers: Option<Layers>,
@@ -218,13 +220,30 @@ impl Runtime {
     }
 
     pub fn save_chat_defaults(&self, patch: BTreeMap<String, String>) -> Result<Configuration> {
+        self.save_chat_values(patch, None)
+    }
+
+    pub fn save_chat_values(
+        &self,
+        patch: BTreeMap<String, String>,
+        temporary_for: Option<String>,
+    ) -> Result<Configuration> {
         let mut workspace = self.workspace.lock().map_err(|error| error.to_string())?;
         let mut configuration = workspace
             .configuration
             .clone()
             .ok_or("Load Settings before saving chat defaults.")?;
         let settings = crate::configuration::chat_defaults::merge(&configuration.settings, patch)?;
-        self.native.store.save_chat_defaults(&settings)?;
+        let owner = configuration
+            .default_chat
+            .as_ref()
+            .and(configuration.current_profile.as_ref());
+        if owner != temporary_for.as_ref() {
+            return Err("The active configuration changed. Review the chat settings again.".into());
+        }
+        if owner.is_none() {
+            self.native.store.save_chat_defaults(&settings)?;
+        }
         configuration.settings = settings;
         configuration.generation_preset = configuration.settings.generation_preset();
         configuration.modified = workspace
@@ -242,14 +261,7 @@ impl Runtime {
             .configuration
             .clone()
             .ok_or("Load Settings before reviewing a configuration.")?;
-        let fields = profile.fields();
-        let patch = crate::generation::chat_default_fields()
-            .map(|field| (field.into(), fields[field].clone()))
-            .collect();
-        let settings = crate::configuration::chat_defaults::merge(&next.settings, patch)?;
-        self.native.store.save_chat_defaults(&settings)?;
-        next.settings = settings;
-        next.generation_preset = next.settings.generation_preset();
+        next.switch_chat(Some(&crate::configuration::setups::chat_values(&profile)))?;
         workspace.profile = Some(name.into());
         workspace.saved = Some(profile.clone());
         next.current_profile = workspace.profile.clone();
@@ -507,7 +519,20 @@ impl Runtime {
             }
             _ => {}
         }
+        next.default_chat = workspace
+            .configuration
+            .as_ref()
+            .and_then(|current| current.default_chat.clone());
+        if action == "load-profile" && next.default_chat.is_none() {
+            next.default_chat = workspace
+                .configuration
+                .as_ref()
+                .map(|current| crate::configuration::setups::chat_values(&current.settings));
+        }
         next.current_profile = workspace.profile.clone();
+        if next.current_profile.is_none() && next.default_chat.is_some() {
+            next.switch_chat(None)?;
+        }
         next.saved_settings = workspace.saved.clone();
         next.modified = workspace
             .saved

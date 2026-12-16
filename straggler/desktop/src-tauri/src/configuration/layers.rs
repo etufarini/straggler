@@ -8,14 +8,13 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
     path::{Component, Path, PathBuf},
 };
 
 type Fields = BTreeMap<String, String>;
 
 // The selected path identifies an override record. It cannot itself be overridden.
-const MODEL_FIELDS: &[&str] = &[
+pub(super) const MODEL_FIELDS: &[&str] = &[
     "chat_template_file",
     "chat_reasoning_effort",
     "context",
@@ -29,7 +28,7 @@ const MODEL_FIELDS: &[&str] = &[
     "mtp_file",
 ];
 
-fn model_identity(path: &str) -> Result<String> {
+pub(super) fn model_identity(path: &str) -> Result<String> {
     let source = Path::new(path);
     if !literal(path) || !source.is_absolute() {
         return Err("A model must have an absolute path.".into());
@@ -224,17 +223,7 @@ impl Store {
 
     fn create_layers(&self, bytes: &[u8]) -> Result<()> {
         let path = self.layers_path();
-        let stage = || -> std::io::Result<()> {
-            fs::create_dir_all(&self.environment.config)?;
-            let mut temporary = tempfile::NamedTempFile::new_in(&self.environment.config)?;
-            temporary.write_all(bytes)?;
-            temporary.as_file().sync_all()?;
-            temporary
-                .persist_noclobber(path)
-                .map_err(|error| error.error)?;
-            Ok(())
-        };
-        stage().map_err(|error| {
+        super::storage::publish_new(&path, bytes).map_err(|error| {
             format!("Cannot initialize launch settings. Original files were kept: {error}")
         })
     }
