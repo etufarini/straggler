@@ -50,7 +50,7 @@ it('preserves positional sampling preset interpretation', () => {
   ]);
 });
 
-it('summarizes the applied settings without exposing prompt text or full paths', () => {
+it('summarizes the saved settings without exposing prompt text or full paths', () => {
   const config = {
     settings: {
       ...defaults,
@@ -63,7 +63,11 @@ it('summarizes the applied settings without exposing prompt text or full paths',
   };
   expect(overviewSummary(config, 'model')).toEqual({
     value: 'test.gguf',
-    detail: 'Custom settings · Context: auto · GPU layers: CPU only',
+    detail: 'Context: auto · GPU layers: CPU only',
+  });
+  expect(overviewSummary({ ...config, currentProfile: 'Writing' }, 'model')).toEqual({
+    value: 'test.gguf',
+    detail: 'Writing · Context: auto · GPU layers: CPU only',
   });
   expect(overviewSummary(config, 'chat')).toEqual({
     value: 'Default system prompt set',

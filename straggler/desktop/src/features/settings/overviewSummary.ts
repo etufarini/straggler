@@ -7,7 +7,8 @@ export function overviewSummary(
 ) {
   const { settings } = config;
   let value = '';
-  const details: string[] = scope === 'model' ? [config.currentProfile || 'Custom settings'] : [];
+  const details: string[] =
+    scope === 'model' && config.currentProfile ? [config.currentProfile] : [];
   for (const key of scopeKeys[scope]) {
     const { overview } = registry[key];
     if (!overview) continue;
