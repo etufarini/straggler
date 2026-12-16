@@ -317,13 +317,15 @@ fn desktop_registry_matches_native_launch_flags() {
         .into_keys()
         .map(|key| (key, vec![]))
         .collect();
-    for pair in args.chunks_exact(2) {
-        let key = match pair[1].as_str() {
+    let (pairs, remainder) = args.as_chunks::<2>();
+    assert!(remainder.is_empty(), "Expected flag and value pairs");
+    for [flag, value] in pairs {
+        let key = match value.as_str() {
             "127.0.0.1" => continue,
             "512" | "128" => "prompt_processing",
             key => key,
         };
-        expected.get_mut(key).unwrap().push(&pair[0]);
+        expected.get_mut(key).unwrap().push(flag);
     }
     expected
         .get_mut("engram_file")
