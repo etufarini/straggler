@@ -400,6 +400,13 @@ impl Runtime {
         if applying {
             layers.apply(&next.settings)?;
         }
+        let server = self.server.lock().map_err(|error| error.to_string())?;
+        next.restart_required = server.child.is_some()
+            && server
+                .settings
+                .as_ref()
+                .is_some_and(|running| !running.same_server_configuration(&next.settings));
+        drop(server);
         next.model_overrides.clear();
         layers.describe(next);
         if applying && workspace.layers.as_ref() != Some(&layers) {
@@ -570,12 +577,6 @@ impl Runtime {
             .saved
             .as_ref()
             .is_some_and(|saved| saved != &next.settings);
-        let server = self.server.lock().map_err(|error| error.to_string())?;
-        next.restart_required = server.child.is_some()
-            && server
-                .settings
-                .as_ref()
-                .is_some_and(|running| !running.same_server_configuration(&next.settings));
         workspace.paths = Some(paths);
         workspace.configuration = Some(next.clone());
         Ok(next)

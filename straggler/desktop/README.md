@@ -252,6 +252,12 @@ and local HTTP/SSE fixtures. Native defaults in
 `src-tauri/src/configuration/defaults.json` are shared with frontend fixtures.
 Rust checks cover legacy profiles and migration, literal serialization, process
 identity, cancellation, storage recovery and streaming.
+A runtime test changes a linked preset between preview and activation. It checks
+both JSON files because checking only the returned settings would miss a second
+write that could fail after saving the model. It uses the existing desktop
+fixture and adds no CI job or window launch. The initial local regression run
+took about 0.25 seconds (0.004 runner minutes). CI timing and queue comparisons
+require ten comparable successful runs.
 The runtime suite runs Rust tests serially to isolate native socket probes and
 process fixtures. Tests of concurrent operations still run their own workers.
 

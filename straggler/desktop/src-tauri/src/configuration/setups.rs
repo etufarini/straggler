@@ -263,12 +263,61 @@ impl Configuration {
 }
 
 impl Runtime {
+    fn check_prompt(&self, id: uuid::Uuid, text: &str) -> Result<()> {
+        if !self
+            .system_prompts
+            .list()?
+            .iter()
+            .any(|p| p.id == id && p.content.prompt == text)
+        {
+            return Err("Preset changed. Review it again.".into());
+        }
+        Ok(())
+    }
+
+    // Refresh portable copies while listing. Activation must only write launch settings.
+    fn sync_prompts(&self, entries: &mut Entries, config: &mut Configuration) -> Result<bool> {
+        if !entries.values().any(|entry| entry.prompt_id.is_some()) {
+            return Ok(false);
+        }
+        let mut synced = false;
+        let presets = self.system_prompts.list()?;
+        for (name, entry) in entries {
+            let Some(id) = entry.prompt_id else { continue };
+            let Some(preset) = presets.iter().find(|p| p.id == id) else {
+                entry.prompt_id = None;
+                synced = true;
+                continue;
+            };
+            let text = entry
+                .chat
+                .as_mut()
+                .and_then(|chat| chat.get_mut("chat_system_prompt"))
+                .ok_or("Missing Chat prompt.")?;
+            if text != &preset.content.prompt {
+                // Preserve temporary edits to the active chat.
+                if config.current_profile.as_ref() == Some(name)
+                    && config.settings.chat_system_prompt == *text
+                {
+                    config
+                        .settings
+                        .chat_system_prompt
+                        .clone_from(&preset.content.prompt);
+                }
+                text.clone_from(&preset.content.prompt);
+                synced = true;
+            }
+        }
+        Ok(synced)
+    }
+
     pub fn configuration_action(&self, action: Action) -> Result<Library> {
         let mut workspace = self.workspace.lock().map_err(|error| error.to_string())?;
-        let mut config = workspace
+        let current = workspace
             .configuration
-            .clone()
+            .as_ref()
             .ok_or("Load settings first.")?;
+        let mut config = current.clone();
         let store = &self.native.store;
         // A damaged library must never trap the user in a temporary chat.
         let (mut entries, warning) = match store.library() {
@@ -282,42 +331,8 @@ impl Runtime {
         let importing = matches!(action, Action::Import { .. });
         let rename = matches!(action, Action::Rename { .. });
         let replace = matches!(action, Action::Save { replace: true, .. });
-        let mut refresh_prompt = false;
-        // Keep a portable text snapshot. Do not overwrite an unsaved Chat override
-        // when a linked preset changes. Missing presets become independent copies.
-        let mut synced = false;
-        if matches!(action, Action::List | Action::Activate { .. })
-            && entries.values().any(|entry| entry.prompt_id.is_some())
-        {
-            let presets = self.system_prompts.list()?;
-            for (name, entry) in &mut entries {
-                let Some(id) = entry.prompt_id else { continue };
-                let Some(preset) = presets.iter().find(|p| p.id == id) else {
-                    entry.prompt_id = None;
-                    synced = true;
-                    continue;
-                };
-                let text = entry
-                    .chat
-                    .as_mut()
-                    .and_then(|chat| chat.get_mut("chat_system_prompt"))
-                    .ok_or("Missing Chat prompt.")?;
-                if text != &preset.content.prompt {
-                    if active.as_ref() == Some(name) && config.settings.chat_system_prompt == *text
-                    {
-                        config
-                            .settings
-                            .chat_system_prompt
-                            .clone_from(&preset.content.prompt);
-                        refresh_prompt = true;
-                    }
-                    text.clone_from(&preset.content.prompt);
-                    synced = true;
-                }
-            }
-        }
         let write = match action {
-            Action::List => false,
+            Action::List => self.sync_prompts(&mut entries, &mut config)?,
             Action::Prompt {
                 name,
                 expected,
@@ -329,14 +344,7 @@ impl Runtime {
                     return Err("Configuration changed. Review it again.".into());
                 }
                 if let Some(id) = preset {
-                    if !self
-                        .system_prompts
-                        .list()?
-                        .iter()
-                        .any(|p| p.id == id && p.content.prompt == text)
-                    {
-                        return Err("Preset changed. Review it again.".into());
-                    }
+                    self.check_prompt(id, &text)?;
                 }
                 let adding_chat = entry.chat.is_none();
                 let chat = entry.chat.get_or_insert_with(|| {
@@ -353,7 +361,6 @@ impl Runtime {
                         change_chat = true;
                     } else {
                         config.settings.chat_system_prompt = text;
-                        refresh_prompt = true;
                     }
                 }
                 true
@@ -393,6 +400,14 @@ impl Runtime {
                     return Err("The configuration changed. Review it again.".into());
                 }
                 setup.check_model(&config)?;
+                if let Some(id) = setup.prompt_id {
+                    let text = setup
+                        .chat
+                        .as_ref()
+                        .and_then(|chat| chat.get("chat_system_prompt"))
+                        .ok_or("Missing Chat prompt.")?;
+                    self.check_prompt(id, text)?;
+                }
                 // Loading a named part leaves every unchecked part untouched.
                 save_launch = setup.model.is_some() || setup.model_settings.is_some();
                 if let Some(model) = setup.model {
@@ -452,20 +467,12 @@ impl Runtime {
                     .and_then(|setup| setup.chat.as_ref()),
             )?;
         }
-        // Publish only after validating the temporary chat. A failed disk write
-        // must leave the previous selection and chat owner in memory.
+        let refresh_prompt =
+            current.settings.chat_system_prompt != config.settings.chat_system_prompt;
         if save_launch {
             let layers = workspace.layers.clone().ok_or("Load settings first.")?;
-            let server = self.server.lock().map_err(|error| error.to_string())?;
-            config.restart_required = server.child.is_some()
-                && server
-                    .settings
-                    .as_ref()
-                    .is_some_and(|running| !running.same_server_configuration(&config.settings));
-            drop(server);
             self.commit_launch_settings(&mut workspace, layers, &mut config, true)?;
-        }
-        if write || synced {
+        } else if write {
             store.write_library(&entries, false)?;
         }
         if refresh_prompt || change_chat || active != config.current_profile {

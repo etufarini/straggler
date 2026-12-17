@@ -99,6 +99,10 @@ If the configuration has no Chat part, this adds Chat with your defaults.
 Changing this selection does not load an inactive configuration. Use **Edit preset**
 to update every linked configuration. Temporary edits to a different prompt
 remain in place until you reload or update the configuration.
+Opening the configuration list refreshes the saved prompt copies. If the
+selected preset changes or disappears after preview, review the configuration
+again before loading it. Loading a model leaves other saved configurations
+untouched.
 
 **Use custom text** creates an independent copy after confirmation. You can
 also select **No system prompt**. Saving changed prompt text with **Update

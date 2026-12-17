@@ -4356,3 +4356,71 @@ fn linked_configuration_refreshes_without_replacing_chat_edits_or_importing_loca
         assert_eq!(setup.chat.as_ref().unwrap()["chat_system_prompt"], "Third");
     }
 }
+
+#[test]
+fn activating_a_model_does_not_publish_unrelated_prompt_updates() {
+    use straggler_desktop::{configuration::setups::Action, system_prompts::PresetText};
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    let initial = runtime.inspect().unwrap();
+    let folder = fixture.environment.config.join("profiles");
+    fs::create_dir_all(&folder).unwrap();
+    for name in ["Model", "Linked"] {
+        fs::write(
+            folder.join(format!("{name}.conf")),
+            format!("model={}\ncontext=8192\n", fixture.model),
+        )
+        .unwrap();
+    }
+    let entries = runtime.configuration_action(Action::List).unwrap().entries;
+    let preset = |text: &str| PresetText {
+        name: "Writing".into(),
+        description: String::new(),
+        prompt: text.into(),
+    };
+    let id = runtime.system_prompts.save(None, preset("First")).unwrap()[0].id;
+    let linked = runtime
+        .configuration_action(Action::Prompt {
+            name: "Linked".into(),
+            expected: entries["Linked"].clone(),
+            preset: Some(id),
+            text: "First".into(),
+        })
+        .unwrap();
+    let library = fixture.environment.config.join("configurations-v1.json");
+    let launch = fixture.environment.config.join("settings-v2.json");
+    let before = fs::read(&library).unwrap();
+    let previous = fs::read(&launch).unwrap();
+    runtime
+        .system_prompts
+        .save(Some(id), preset("Second"))
+        .unwrap();
+    let activate = |name: &str| {
+        runtime.configuration_action(Action::Activate {
+            name: name.into(),
+            setup: linked.entries[name].clone(),
+        })
+    };
+    assert!(activate("Linked").is_err());
+    assert_eq!(runtime.inspect().unwrap().settings, initial.settings);
+    assert_eq!(fs::read(&launch).unwrap(), previous);
+    let loaded = activate("Model").unwrap().configuration;
+    assert_eq!(loaded.settings.context, "8192");
+    assert_ne!(fs::read(&launch).unwrap(), previous);
+    assert!(
+        fs::read(&library).unwrap() == before,
+        "activation rewrote the library"
+    );
+    let refreshed = runtime.configuration_action(Action::List).unwrap();
+    let activate_refreshed = || {
+        runtime.configuration_action(Action::Activate {
+            name: "Linked".into(),
+            setup: refreshed.entries["Linked"].clone(),
+        })
+    };
+    let active = activate_refreshed().unwrap().configuration;
+    assert_eq!(active.settings.chat_system_prompt, "Second");
+    runtime.system_prompts.delete(id).unwrap();
+    assert!(activate_refreshed().is_err());
+    assert_eq!(runtime.inspect().unwrap().settings, active.settings);
+}
