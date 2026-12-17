@@ -135,6 +135,11 @@
   --ui-holo-soft: linear-gradient(var(--ui-control-border), var(--ui-control-border));
 }
 body[data-area='settings'] {
+  --ui-list-surface: var(--gnd-2);
+  --ui-control-border: var(--gnd-line);
+  --ui-control-hover: var(--gnd-line-strong);
+  --settings-header-height: 56px;
+  --settings-control-height: 40px;
   --ui-edge: var(--gnd-line);
   --ui-list-hover: var(--gnd-line-strong);
   --ui-select-active: var(--gnd-select);
@@ -4479,12 +4484,6 @@ input:focus-visible {
 }
 
 /* Prompt presets use the same surfaces and controls as saved configurations. */
-.preset-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 16px 0;
-}
 .preset-list {
   list-style: none;
   padding: 0;
@@ -5023,8 +5022,7 @@ body {
     .sampling-details,
     .setting-switch,
     .field-grid,
-    .scope-note,
-    .web-search-settings-group
+    .scope-note
   ) {
   max-inline-size: 78ch;
 }
@@ -5226,8 +5224,8 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
-  .setup-summary {
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  .configuration-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .overview-group .overview-cards > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
@@ -5723,30 +5721,126 @@ body {
   flex: 1;
   min-width: 0;
 }
-.setup-card summary small {
-  max-width: 44%;
+.configuration-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ui-space-1);
+  max-width: 48%;
+}
+.configuration-badges small {
+  padding: 2px 8px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-elev-3);
+}
+.configuration-details,
+.configuration-prompt {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--ui-space-3);
+}
+.configuration-details {
+  padding: var(--ui-space-4);
+  gap: var(--ui-space-6);
+}
+.configuration-prompt > *,
+.setup-summary {
+  margin: 0;
+  min-width: 0;
+}
+.configuration-prompt .ss {
+  max-width: 100%;
+}
+.setup-summary {
+  align-content: start;
+}
+.setup-summary > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 36%) minmax(0, 1fr);
+  gap: var(--ui-space-3);
+  align-items: center;
+}
+.setup-summary > div > dt {
+  display: flex;
+  gap: var(--ui-space-2);
+  align-items: center;
+}
+.setup-summary dt svg {
+  flex-shrink: 0;
+}
+.configuration-actions {
+  border-top: 1px solid var(--ui-border);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  justify-content: space-between;
+}
+.settings-section .configuration-actions .chat-menu-button {
+  padding: 0;
+  width: 40px;
+  height: 40px;
+}
+.settings-section
+  :is(.primary-button, .secondary-button, .danger-button, .row-actions button, .ss-button) {
+  min-height: var(--settings-control-height);
+}
+.settings-section :is(.model-panel, .cloud-provider, .setup-card details) > summary,
+.settings-section :is(.overview-card, .preset-card) {
+  min-height: var(--settings-header-height);
+}
+.settings-section :is(.model-panel, .cloud-provider) {
+  padding: 0;
+}
+.settings-section :is(.model-panel, .cloud-provider) > summary {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-4);
+}
+.settings-section :is(.model-panel, .cloud-provider)[open] {
+  padding: 0 var(--ui-space-4) var(--ui-space-4);
+  gap: var(--ui-space-4);
+}
+.settings-section :is(.model-panel, .cloud-provider)[open] > summary {
+  margin-inline: calc(-1 * var(--ui-space-4));
+  border-bottom: 1px solid var(--ui-border);
+}
+.settings-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  padding-top: var(--ui-space-4);
+}
+.settings-panel-body > * {
+  margin-block: 0;
+  min-width: 0;
+}
+.settings-section .model-panel[open] {
+  gap: 0;
+}
+.configuration-prompt .row-actions {
+  align-items: center;
+}
+.settings-section .secondary-button {
+  align-self: flex-start;
+}
+.chat-columns .settings-textarea {
+  width: 100%;
+  max-inline-size: none;
+}
+.chat-columns .model-controls,
+.chat-columns .model-panel {
+  min-width: 0;
+}
+.chat-columns .sampling-details {
+  background: var(--ui-elev-1);
 }
 .setup-card .status-chip {
   align-self: center;
 }
 .settings-section .setup-card details[open] {
-  gap: var(--ui-space-3);
-  padding-bottom: var(--ui-space-4);
-}
-.setup-card :is(.setup-summary, .row-actions) {
-  padding-inline: var(--ui-space-4);
+  gap: 0;
 }
 .setup-card details[open] summary {
   border-bottom: 1px solid var(--ui-border);
 }
-.settings-section .model-panel[open] {
-  gap: var(--ui-space-4);
-}
-.model-panel > summary {
-  margin: calc(-1 * var(--ui-space-2));
-  padding: var(--ui-space-2);
-}
-
 .setup-card small,
 .setup-summary dt,
 .setup-parts small {
@@ -5761,7 +5855,7 @@ body {
   gap: 12px;
 }
 .setup-summary dd {
-  margin: 3px 0 0;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 .setup-parts label {

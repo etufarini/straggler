@@ -4259,3 +4259,100 @@ fn configuration_migration_is_exclusive_and_imports_only_the_three_allowed_parts
     assert!(!copy.entries.contains_key("Old"));
     assert_eq!(fs::read_to_string(path).unwrap(), original);
 }
+
+#[test]
+fn linked_configuration_refreshes_without_replacing_chat_edits_or_importing_local_ids() {
+    use straggler_desktop::{
+        configuration::setups::{read_import, Action, Setup},
+        system_prompts::PresetText,
+    };
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    runtime.inspect().unwrap();
+    let preset = |text: &str| PresetText {
+        name: "Writing".into(),
+        description: String::new(),
+        prompt: text.into(),
+    };
+    let id = runtime.system_prompts.save(None, preset("First")).unwrap()[0].id;
+    let name = "Linked".to_owned();
+    let setup = Setup {
+        model: Some("/missing.gguf".into()),
+        ..Default::default()
+    };
+    runtime
+        .configuration_action(Action::Import {
+            name: name.clone(),
+            setup: setup.clone(),
+        })
+        .unwrap();
+    let link = |text: &str| Action::Prompt {
+        name: name.clone(),
+        expected: setup.clone(),
+        preset: Some(id),
+        text: text.into(),
+    };
+    assert!(runtime.configuration_action(link("Stale")).is_err());
+    let saved = runtime.configuration_action(link("First")).unwrap();
+    let linked = saved.entries[&name].clone();
+    assert!(runtime.configuration_action(link("First")).is_err());
+    assert!(runtime
+        .configuration_action(Action::Import {
+            name: "Unsafe".into(),
+            setup: linked.clone()
+        })
+        .is_err());
+    let path = fixture.environment.config.join("import.json");
+    fs::write(
+        &path,
+        serde_json::json!({"version":1,"name":"Copy","setup":linked}).to_string(),
+    )
+    .unwrap();
+    assert!(read_import(&path).is_err());
+    let active = Setup {
+        chat: linked.chat.clone(),
+        ..Default::default()
+    };
+    runtime
+        .configuration_action(Action::Save {
+            name: "Active".into(),
+            setup: active.clone(),
+            replace: false,
+        })
+        .unwrap();
+    runtime
+        .configuration_action(Action::Prompt {
+            name: "Active".into(),
+            expected: active,
+            preset: Some(id),
+            text: "First".into(),
+        })
+        .unwrap();
+    runtime
+        .system_prompts
+        .save(Some(id), preset("Second"))
+        .unwrap();
+    let refreshed = runtime.configuration_action(Action::List).unwrap();
+    assert_eq!(
+        refreshed.configuration.settings.chat_system_prompt,
+        "Second"
+    );
+    runtime
+        .save_chat_values(
+            std::collections::BTreeMap::from([("chat_system_prompt".into(), "Draft".into())]),
+            Some("Active".into()),
+        )
+        .unwrap();
+    runtime
+        .system_prompts
+        .save(Some(id), preset("Third"))
+        .unwrap();
+    let edited = runtime.configuration_action(Action::List).unwrap();
+    assert_eq!(edited.configuration.settings.chat_system_prompt, "Draft");
+    runtime.system_prompts.delete(id).unwrap();
+    let detached = runtime.configuration_action(Action::List).unwrap();
+    for setup in detached.entries.values() {
+        assert!(setup.prompt_id.is_none());
+        assert_eq!(setup.chat.as_ref().unwrap()["chat_system_prompt"], "Third");
+    }
+}

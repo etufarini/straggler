@@ -37,8 +37,7 @@ const scopes: Partial<Record<Section, string>> = {
   overview: 'Review your current setup and choose a section to edit.',
   'chat-defaults':
     'For every model, on this computer and in the cloud. A chat can change its system prompt and reasoning from the message box.',
-  prompts:
-    'Reusable system prompts for every model. Insert a copy in chat defaults, a project or a chat.',
+  prompts: 'Link a preset in Configurations or insert a copy in Chat or a project.',
   models: 'Select a local GGUF to view its settings.',
   model: 'Changes save automatically for this model.',
   llama: 'Hardware settings save automatically. Stop the server before changing its build.',
@@ -181,11 +180,11 @@ export default function Settings({
                 <p className="autosave-note">
                   {config.defaultChat ? (
                     <>
-                      Using temporary chat settings from{' '}
+                      Editing{' '}
                       <button className="text-button" onClick={library.manage}>
                         {library.name}
                       </button>
-                      . Edits leave your defaults unchanged.
+                      · Your defaults stay unchanged.
                     </>
                   ) : (
                     'Changes are saved automatically and apply from the next message.'

@@ -724,14 +724,52 @@ export function createFixture(scenario: Scenario) {
           localStorage.getItem('straggler-fixture-profile-write-error')
         )
           throw new Error('Configuration folder is not writable.');
+        const presets: SystemPromptPreset[] = JSON.parse(
+          localStorage.getItem('straggler-fixture-presets') || '[]',
+        );
         switch (action.kind) {
+          case 'list':
+            for (const [name, entry] of Object.entries(entries)) {
+              if (!entry.promptId || !entry.chat) continue;
+              const selected = presets.find((p) => p.id === entry.promptId);
+              if (!selected) delete entry.promptId;
+              else {
+                if (
+                  currentProfile === name &&
+                  settings.chat_system_prompt === entry.chat.chat_system_prompt
+                )
+                  settings.chat_system_prompt = selected.prompt;
+                entry.chat.chat_system_prompt = selected.prompt;
+              }
+            }
+            break;
+          case 'prompt': {
+            const entry = entries[action.name];
+            const adding = !entry.chat;
+            entry.chat ??= structuredClone(defaultChat ?? chatDefaults(settings));
+            entry.chat.chat_system_prompt = action.text;
+            if (action.preset) entry.promptId = action.preset;
+            else delete entry.promptId;
+            if (currentProfile === action.name) {
+              if (adding) activate(action.name);
+              else settings.chat_system_prompt = action.text;
+            }
+            break;
+          }
           case 'save':
-          case 'import':
+          case 'import': {
             if (Object.hasOwn(entries, action.name) !== (action.kind === 'save' && action.replace))
               throw new Error('Choose an unused configuration name.');
+            const old = entries[action.name];
             entries[action.name] = structuredClone(action.setup);
+            if (
+              old?.promptId &&
+              old.chat?.chat_system_prompt === action.setup.chat?.chat_system_prompt
+            )
+              entries[action.name].promptId = old.promptId;
             if (action.kind === 'save') activate(action.name);
             break;
+          }
           case 'activate':
             if (action.setup.model || action.setup.modelSettings)
               persistLaunch({

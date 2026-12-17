@@ -316,6 +316,8 @@ unreadable preset file and reports the error. Reload after resolving it.
 Choose a preset under **This chat** in the **System prompt** menu, or select
 **Insert preset** in **General → Chat** or **Project instructions**. These
 actions copy the text so chats and projects keep their own instructions.
+To follow future edits, open **Settings → Configurations**, expand a configuration
+and choose a preset under **System prompt**. Confirm **Save prompt**.
 **Save as preset** uses the text currently shown in the chat prompt editor.
 
 Export one preset or all presets as version 1 `straggler.system-prompts` JSON.

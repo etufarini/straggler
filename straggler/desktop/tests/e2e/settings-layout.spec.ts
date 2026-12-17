@@ -140,8 +140,9 @@ test('one model draft retains changed-field notes, load review and configuration
   await settingsSection(page, 'Configurations');
   await page
     .getByRole('article', { name: 'Review setup' })
-    .getByRole('button', { name: 'Delete' })
+    .getByRole('button', { name: 'Options for Review setup' })
     .click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
   await expect(confirm).toContainText('Your chat defaults will be restored.');
   await confirm.getByRole('button', { name: 'Delete configuration' }).click();
   await expect(page.getByText(/No configurations yet/)).toBeVisible();

@@ -294,7 +294,9 @@ change-file button replaces the draft. Changes apply when the server restarts.
 
 Speculative decoding can improve generation speed and can use additional memory.
 Each mode requires backend support. A positive GGUF `nextn_predict_layers`
-count enables embedded MTP. Straggler recognizes these models and Gemma 4
+count suggests embedded MTP. You can also try **Use model's MTP** when
+metadata is inconclusive. A model without the required components can fail to
+start. Straggler recognizes these models and Gemma 4
 targets as potential external MTP matches. DSpark discovery looks for a dedicated DFlash or DSpark
 draft header in an adjacent `Target-DSpark*.gguf` file matching the target
 stem or its hyphen-delimited prefix. Other naming schemes may go undetected.

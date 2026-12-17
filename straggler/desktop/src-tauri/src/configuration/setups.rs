@@ -21,6 +21,8 @@ pub struct Setup {
     pub model_settings: Option<Fields>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chat: Option<Fields>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_id: Option<uuid::Uuid>,
 }
 
 pub(crate) fn chat_values(settings: &Settings) -> Fields {
@@ -40,6 +42,7 @@ impl Setup {
             model: Some(settings.model.clone()),
             model_settings: Some(model_fields(&values)),
             chat: Some(select_chat(&values)),
+            prompt_id: None,
         }
     }
 
@@ -55,6 +58,9 @@ impl Setup {
     }
 
     fn validate(&self) -> Result<()> {
+        if self.prompt_id.is_some() && self.chat.is_none() {
+            return Err("A linked prompt requires Chat settings.".into());
+        }
         if self == &Self::default() {
             return Err("Include at least one configuration part.".into());
         }
@@ -141,6 +147,9 @@ pub fn read_import(path: &Path) -> Result<Transfer> {
     if transfer.version != 1 {
         return Err("Unsupported configuration version.".into());
     }
+    if transfer.setup.prompt_id.is_some() {
+        return Err("Imported configurations cannot reference local presets.".into());
+    }
     transfer.setup.validate()?;
     Ok(transfer)
 }
@@ -196,6 +205,12 @@ impl Store {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
     List,
+    Prompt {
+        name: String,
+        expected: Setup,
+        preset: Option<uuid::Uuid>,
+        text: String,
+    },
     Save {
         name: String,
         setup: Setup,
@@ -267,11 +282,98 @@ impl Runtime {
         let importing = matches!(action, Action::Import { .. });
         let rename = matches!(action, Action::Rename { .. });
         let replace = matches!(action, Action::Save { replace: true, .. });
+        let mut refresh_prompt = false;
+        // Keep a portable text snapshot. Do not overwrite an unsaved Chat override
+        // when a linked preset changes. Missing presets become independent copies.
+        let mut synced = false;
+        if matches!(action, Action::List | Action::Activate { .. })
+            && entries.values().any(|entry| entry.prompt_id.is_some())
+        {
+            let presets = self.system_prompts.list()?;
+            for (name, entry) in &mut entries {
+                let Some(id) = entry.prompt_id else { continue };
+                let Some(preset) = presets.iter().find(|p| p.id == id) else {
+                    entry.prompt_id = None;
+                    synced = true;
+                    continue;
+                };
+                let text = entry
+                    .chat
+                    .as_mut()
+                    .and_then(|chat| chat.get_mut("chat_system_prompt"))
+                    .ok_or("Missing Chat prompt.")?;
+                if text != &preset.content.prompt {
+                    if active.as_ref() == Some(name) && config.settings.chat_system_prompt == *text
+                    {
+                        config
+                            .settings
+                            .chat_system_prompt
+                            .clone_from(&preset.content.prompt);
+                        refresh_prompt = true;
+                    }
+                    text.clone_from(&preset.content.prompt);
+                    synced = true;
+                }
+            }
+        }
         let write = match action {
             Action::List => false,
+            Action::Prompt {
+                name,
+                expected,
+                preset,
+                text,
+            } => {
+                let entry = entries.get_mut(&name).ok_or("Configuration not found.")?;
+                if entry != &expected {
+                    return Err("Configuration changed. Review it again.".into());
+                }
+                if let Some(id) = preset {
+                    if !self
+                        .system_prompts
+                        .list()?
+                        .iter()
+                        .any(|p| p.id == id && p.content.prompt == text)
+                    {
+                        return Err("Preset changed. Review it again.".into());
+                    }
+                }
+                let adding_chat = entry.chat.is_none();
+                let chat = entry.chat.get_or_insert_with(|| {
+                    config
+                        .default_chat
+                        .clone()
+                        .unwrap_or_else(|| chat_values(&config.settings))
+                });
+                chat.insert("chat_system_prompt".into(), text.clone());
+                entry.prompt_id = preset;
+                entry.validate()?;
+                if active.as_ref() == Some(&name) {
+                    if adding_chat {
+                        change_chat = true;
+                    } else {
+                        config.settings.chat_system_prompt = text;
+                        refresh_prompt = true;
+                    }
+                }
+                true
+            }
             Action::Save { name, setup, .. } | Action::Import { name, setup } => {
                 check_name(&name)?;
+                if setup.prompt_id.is_some() {
+                    return Err("Use the prompt selector to link a local preset.".into());
+                }
+                let mut setup = setup;
                 setup.validate()?;
+                if replace {
+                    if let Some(previous) = entries.get(&name) {
+                        if previous.chat.as_ref().map(|c| &c["chat_system_prompt"])
+                            == setup.chat.as_ref().map(|c| &c["chat_system_prompt"])
+                        {
+                            setup.prompt_id = previous.prompt_id;
+                        }
+                    }
+                }
                 if entries.contains_key(&name) != replace {
                     return Err(
                         "Choose a new name or confirm replacement of an existing configuration."
@@ -363,10 +465,10 @@ impl Runtime {
             drop(server);
             self.commit_launch_settings(&mut workspace, layers, &mut config, true)?;
         }
-        if write {
+        if write || synced {
             store.write_library(&entries, false)?;
         }
-        if change_chat || active != config.current_profile {
+        if refresh_prompt || change_chat || active != config.current_profile {
             workspace.profile = active.clone();
             workspace.saved = None;
             config.current_profile = active;

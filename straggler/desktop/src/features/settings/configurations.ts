@@ -11,13 +11,19 @@ import {
   type Settings,
 } from '../../domain/types';
 
-export type Setup = { model?: string; modelSettings?: ModelValues; chat?: ChatDefaultValues };
+export type Setup = {
+  promptId?: string;
+  model?: string;
+  modelSettings?: ModelValues;
+  chat?: ChatDefaultValues;
+};
 export type Library = {
   warning?: string;
   entries: Record<string, Setup>;
   configuration: Configuration;
 };
 export type SetupAction =
+  | { kind: 'prompt'; name: string; expected: Setup; preset: string | null; text: string }
   | { kind: 'list' | 'leave' }
   | { kind: 'save'; name: string; setup: Setup; replace: boolean }
   | { kind: 'activate' | 'import'; name: string; setup: Setup }
@@ -55,7 +61,7 @@ export function differs(setup: Setup, settings: Settings) {
   );
 }
 
-function context(value: string) {
+export function context(value: string) {
   return value === '0'
     ? 'model maximum'
     : Number(value) > 0 && Number(value) % 1024 === 0
@@ -64,7 +70,7 @@ function context(value: string) {
 }
 
 const formatCache = (value: string) => value.toUpperCase().replace(/_0$/, '');
-function cacheLabel(model: ModelValues) {
+export function cacheLabel(model: ModelValues) {
   return [...new Set([model.cache_type_k, model.cache_type_v].map(formatCache))].join('/');
 }
 
@@ -75,15 +81,10 @@ function featureLabels(model: ModelValues) {
   ];
 }
 
-export function compactSummary(setup: Setup) {
+export function configurationBadges(setup: Setup) {
   const model = setup.modelSettings;
-  if (!model)
-    return includedParts(setup)
-      .map((part) => partLabels[part])
-      .join(' · ');
-  return [context(model.context), cacheLabel(model), ...featureLabels(model)]
-    .filter(Boolean)
-    .join(' · ');
+  if (!model) return includedParts(setup).map((part) => partLabels[part]);
+  return [context(model.context), cacheLabel(model), ...featureLabels(model)].filter(Boolean);
 }
 
 export function summaries(setup: Setup, config: Configuration) {

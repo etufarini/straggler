@@ -90,7 +90,22 @@ Existing chat-specific prompts and reasoning choices still take precedence.
 
 Open **Manage configurations…** or **Settings → Configurations** to review,
 load, rename, duplicate, delete, export or import. Expand a configuration to see
-its details and actions. The active entry opens by default. Deleting requires confirmation.
+its details. Opening one closes the previous one. The active entry opens by
+default. Use **Load** to apply it or the **…** menu to rename, duplicate,
+export or delete it. Deleting requires confirmation.
+
+Under **System prompt**, select a saved preset and confirm **Save prompt**.
+If the configuration has no Chat part, this adds Chat with your defaults.
+Changing this selection does not load an inactive configuration. Use **Edit preset**
+to update every linked configuration. Temporary edits to a different prompt
+remain in place until you reload or update the configuration.
+
+**Use custom text** creates an independent copy after confirmation. You can
+also select **No system prompt**. Saving changed prompt text with **Update
+configuration** replaces a link with custom text. Deleting a preset keeps the
+last saved text. Configuration exports include the text without the local
+preset identifier. Imported copies can be linked again.
+
 Import creates a separate entry without activating it. Names start with an English
 letter or digit and accept English letters, digits, spaces, dots, underscores and
 hyphens, up to 80 characters. Failed writes preserve the previous library.

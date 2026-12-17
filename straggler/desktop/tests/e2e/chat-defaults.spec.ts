@@ -318,9 +318,10 @@ test('save and update Chat from the chat screen, switch configurations and resto
   const picker = page.getByRole('combobox', { name: 'Configuration', exact: true });
   await expect(picker).toHaveText('Writing');
   await settings.click();
-  await expect(page.getByText(/Using temporary chat settings/)).toBeVisible();
-  await prompt.fill('Temporary');
-  await prompt.blur();
+  await expect(page.getByText(/Your defaults stay unchanged/)).toBeVisible();
+  const temporary = page.getByRole('textbox', { name: 'Configuration system prompt' });
+  await temporary.fill('Temporary');
+  await temporary.blur();
   const update = page.getByRole('button', { name: 'Update configuration', exact: true });
   await expect(update).toBeVisible();
   await back.click();
@@ -334,10 +335,10 @@ test('save and update Chat from the chat screen, switch configurations and resto
   const review = page.getByRole('alertdialog');
   await expect(review).toContainText('System prompt changes');
   await review.getByRole('button', { name: 'Load configuration' }).click();
-  await expect(prompt).toHaveValue('Temporary');
+  await expect(temporary).toHaveValue('Temporary');
   await page.getByRole('button', { name: 'Writing', exact: true }).click();
   const card = page.getByRole('article', { name: 'Writing', exact: true });
-  await expect(card.locator('dt')).toHaveText(['Chat']);
+  await expect(card.locator('dt')).toHaveText(['Reasoning', 'Reply style']);
   await expect(card).toContainText('Temporary');
   await openSave(page);
   await editor.getByRole('textbox').fill('Local');
@@ -363,16 +364,20 @@ test('configuration cards duplicate, rename, export and import without replacing
   };
   await page.getByRole('button', { name: 'Save as new…' }).click();
   await edit('Save as new configuration', 'Original');
-  await card('Original').getByRole('button', { name: 'Rename' }).click();
+  await card('Original').getByRole('button', { name: 'Options for Original' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
   await edit('Rename configuration', 'Renamed');
   await expect(page.getByRole('combobox', { name: 'Configuration', exact: true })).toHaveText(
     'Renamed',
   );
-  await card('Renamed').getByRole('button', { name: 'Duplicate' }).click();
+  await card('Renamed').getByRole('button', { name: 'Options for Renamed' }).click();
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click();
   await edit('Duplicate configuration', 'Copy');
   await expect(card('Copy').locator('details')).not.toHaveAttribute('open', '');
   await card('Copy').locator('summary').press('Enter');
-  await card('Copy').getByRole('button', { name: 'Export' }).click();
+  await expect(card('Renamed').locator('details')).not.toHaveAttribute('open', '');
+  await card('Copy').getByRole('button', { name: 'Options for Copy' }).click();
+  await page.getByRole('menuitem', { name: 'Export' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Export configuration' }).click();
   await expect(page.getByText('Configuration exported.')).toBeVisible();
   await page.getByRole('button', { name: 'Import…' }).click();
@@ -380,9 +385,73 @@ test('configuration cards duplicate, rename, export and import without replacing
     page.getByRole('dialog').getByRole('button', { name: 'Import configuration' }),
   ).toBeDisabled();
   await edit('Import configuration', 'Imported');
-  await expect(card('Imported').locator('dt')).toHaveText(['Model', 'Model settings', 'Chat']);
+  await expect(card('Imported').locator('dt')).toHaveText([
+    'Model',
+    'Context',
+    'GPU layers',
+    'KV cache',
+    'Reasoning',
+    'Reply style',
+  ]);
   await expect(page.getByRole('article')).toHaveCount(3);
   await page.reload();
   await chooseConfiguration(page, ':manage');
   await expect(page.getByRole('article')).toHaveCount(3);
+});
+
+test('linked system prompts follow edits, export as text and survive preset deletion', async ({
+  page,
+}) => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  await page.addInitScript(
+    (id) =>
+      localStorage.setItem(
+        'straggler-fixture-presets',
+        JSON.stringify([
+          {
+            id,
+            name: 'Italiano',
+            description: '',
+            prompt: 'In Italian.',
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ]),
+      ),
+    id,
+  );
+  await page.goto('/?scenario=normal');
+  await chooseConfiguration(page, ':manage');
+  await page.getByRole('button', { name: 'Save as new…' }).click();
+  const editor = page.getByRole('dialog', { name: 'Save as new configuration' });
+  await editor.getByRole('textbox').fill('Writing');
+  await editor.getByRole('checkbox', { name: 'Chat' }).uncheck();
+  await editor.getByRole('button', { name: 'Save as new configuration' }).click();
+  const card = page.getByRole('article', { name: 'Writing' });
+  const selector = card.getByRole('combobox', { name: 'System prompt' });
+  await selectValue(selector, id);
+  await expect(page.getByRole('alertdialog')).toContainText('adds Chat');
+  await page.getByRole('button', { name: 'Save prompt' }).click();
+  await expect(selector).toHaveText('Italiano');
+  await card.getByRole('button', { name: 'Edit preset' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit preset' });
+  await edit.getByRole('textbox', { name: 'System prompt' }).fill('Italian only.');
+  await edit.getByRole('button', { name: 'Save preset' }).click();
+  await expect(card).toContainText('Italian only.');
+  await card.getByRole('button', { name: 'Options for Writing' }).click();
+  await page.getByRole('menuitem', { name: 'Export' }).click();
+  await page.getByRole('button', { name: 'Export configuration' }).click();
+  await expect(page.getByText('Configuration exported.')).toBeVisible();
+  const exported = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('straggler-fixture-export')!),
+  );
+  expect(exported.setup.promptId).toBeUndefined();
+  expect(exported.setup.chat.chat_system_prompt).toBe('Italian only.');
+  await settingsSection(page, 'System prompts');
+  await page.getByRole('button', { name: 'Options for Italiano' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete preset' }).click();
+  await settingsSection(page, 'Configurations');
+  await expect(selector).toHaveText('Custom text');
+  await expect(card).toContainText('Italian only.');
 });

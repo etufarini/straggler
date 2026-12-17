@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { WorkspaceController } from '../../app/useWorkspace';
 
+import { usePromptPresets } from '../prompts/PromptPresets';
 import { errorDetail } from '../../domain/errors';
 import type { Settings } from '../../domain/types';
 import {
@@ -36,6 +37,7 @@ export default function useConfigurations(workspace: WorkspaceController) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [failure, setFailure] = useState('');
   const [message, setMessage] = useState('');
+  const { presets } = usePromptPresets();
   const ready = !!config && workspace.native;
   const name = config?.currentProfile;
   const active = name ? entries[name] : undefined;
@@ -46,7 +48,11 @@ export default function useConfigurations(workspace: WorkspaceController) {
     let current = true;
     configurationAction({ kind: 'list' }).then(
       (result) => {
-        if (current) setEntries(result.entries);
+        if (current) {
+          setEntries(result.entries);
+          const refreshed = result.configuration;
+          if (refreshed.defaultChat) acceptChatDefaults(refreshed);
+        }
       },
       (error) => {
         if (current) setFailure(errorDetail(error).message);
@@ -55,7 +61,7 @@ export default function useConfigurations(workspace: WorkspaceController) {
     return () => {
       current = false;
     };
-  }, [ready]);
+  }, [ready, presets, acceptChatDefaults]);
 
   function dismiss() {
     setFailure('');
@@ -117,12 +123,35 @@ export default function useConfigurations(workspace: WorkspaceController) {
       const setup = capture(values, includedParts(active));
       setConfirmation({
         title: 'Update configuration?',
-        text: `Replace “${name}” with the current values of its included parts?`,
+        text:
+          `Replace “${name}” with the current values of its included parts?` +
+          (active.promptId && setup.chat?.chat_system_prompt !== active.chat?.chat_system_prompt
+            ? ' Editing the prompt replaces the preset link with custom text.'
+            : ''),
         actionLabel: 'Update configuration',
         destructive: true,
         action: () =>
           commit({ kind: 'save', name, replace: true, setup }, 'Configuration updated.'),
       });
+    });
+  }
+  function setPrompt(target: string, preset: string | null, text: string) {
+    const expected = entries[target];
+    const adding = !expected.chat;
+    setConfirmation({
+      title: 'Update system prompt?',
+      text: [
+        adding && 'This adds Chat with your default chat settings.',
+        preset
+          ? 'Future edits to this preset will apply automatically.'
+          : 'The configuration will use an independent copy of the text.',
+        'Replace the system prompt in “' + target + '”?',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      actionLabel: 'Save prompt',
+      action: () =>
+        commit({ kind: 'prompt', name: target, expected, preset, text }, 'System prompt saved.'),
     });
   }
   function remove(target: string) {
@@ -176,6 +205,7 @@ export default function useConfigurations(workspace: WorkspaceController) {
     saveNew,
     load,
     update,
+    setPrompt,
     remove,
     share,
     importFile,

@@ -57,7 +57,8 @@ export default function SpeculativeDecodingSettings({
           <>
             {!config.capabilities.mtp
               ? ' This backend does not advertise MTP.'
-              : !model.mtp && ' No embedded MTP detected.'}
+              : !model.mtp &&
+                ' Embedded MTP was not detected. You can try it manually, but startup may fail.'}
             {config.capabilities.mtp &&
               !config.capabilities.mtpFile &&
               ' This backend does not advertise external MTP files.'}

@@ -21,7 +21,7 @@ export default function ServerSettings({ controller }: { controller: SettingsCon
             .replace(/Port (\d+): IN USE/, 'Port $1 is in use')}
         </StatusChip>
         <button
-          className="text-button"
+          className="secondary-button"
           disabled={busy || !native}
           onClick={() => void run(recheckPort)}
         >

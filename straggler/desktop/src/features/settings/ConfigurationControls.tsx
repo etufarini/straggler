@@ -1,5 +1,7 @@
+import ActionMenu from '../../components/ActionMenu';
+import ConfigurationDetails from './ConfigurationDetails';
 import StatusChip from '../../components/StatusChip';
-import { Save, ChevronDown, BookMarked } from 'lucide-react';
+import { Save, ChevronDown, BookMarked, Pencil, Copy, Download, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ConfirmationFrame } from '../../app/ConfirmationDialog';
@@ -9,13 +11,13 @@ import type { Configuration } from '../../domain/types';
 import { PresetDialogFocus } from '../prompts/PromptPresets';
 import {
   capture,
-  compactSummary,
+  configurationBadges,
   includedParts,
+  type Setup,
   parts,
   partLabels,
   summaries,
   type Part,
-  type Setup,
 } from './configurations';
 import type { ConfigurationController, Editor } from './useConfigurations';
 
@@ -83,6 +85,9 @@ function Summary({ setup, config }: { setup: Setup; config: Configuration }) {
 
 export function ConfigurationsPage({ library, config }: Props) {
   const { busy, entries, name } = library;
+  const [expanded, setExpanded] = useState<string | null | undefined>();
+  const open =
+    expanded === undefined || (expanded && !Object.hasOwn(entries, expanded)) ? name : expanded;
   return (
     <>
       <div className="row-actions">
@@ -101,41 +106,74 @@ export function ConfigurationsPage({ library, config }: Props) {
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([target, setup]) => (
             <article className="setup-card" key={target} aria-label={target}>
-              <details open={target === name || undefined}>
-                <summary>
-                  <BookMarked size={16} aria-hidden="true" />
+              <details open={target === open}>
+                <summary
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setExpanded(open === target ? null : target);
+                  }}
+                >
+                  <BookMarked size={18} aria-hidden="true" />
                   <strong>{target}</strong>
                   {target === name && <StatusChip tone="positive">Active</StatusChip>}
-                  <small>{compactSummary(setup)}</small>
+                  {target !== open && (
+                    <span className="configuration-badges">
+                      {configurationBadges(setup).map((label, i) => (
+                        <small key={i}>{label}</small>
+                      ))}
+                    </span>
+                  )}
                   <ChevronDown size={16} aria-hidden="true" />
                 </summary>
-                <Summary setup={setup} config={config} />
-                <div className="row-actions">
-                  <button disabled={busy} onClick={() => library.load(target)}>
+                <ConfigurationDetails
+                  target={target}
+                  setup={setup}
+                  config={config}
+                  library={library}
+                />
+                <div className="row-actions configuration-actions">
+                  <button
+                    className="primary-button"
+                    disabled={busy}
+                    onClick={() => library.load(target)}
+                  >
                     Load
                   </button>
-                  <button
+                  <ActionMenu
+                    label={'Options for ' + target}
+                    title="Configuration options"
+                    controlId={'setup-options-' + target}
                     disabled={busy}
-                    onClick={() => library.setEditor({ kind: 'rename', name: target, setup })}
-                  >
-                    Rename
-                  </button>
-                  <button
-                    disabled={busy}
-                    onClick={() => library.setEditor({ kind: 'duplicate', name: target, setup })}
-                  >
-                    Duplicate
-                  </button>
-                  <button disabled={busy} onClick={() => library.share(target)}>
-                    Export
-                  </button>
-                  <button
-                    disabled={busy}
-                    className="danger-button"
-                    onClick={() => library.remove(target)}
-                  >
-                    Delete
-                  </button>
+                    items={[
+                      {
+                        label: 'Rename',
+                        icon: <Pencil size={16} />,
+                        controlId: 'setup-rename',
+                        onSelect: () => library.setEditor({ kind: 'rename', name: target, setup }),
+                      },
+                      {
+                        label: 'Duplicate',
+                        icon: <Copy size={16} />,
+                        controlId: 'setup-duplicate',
+                        onSelect: () =>
+                          library.setEditor({ kind: 'duplicate', name: target, setup }),
+                      },
+                      {
+                        label: 'Export',
+                        icon: <Download size={16} />,
+                        controlId: 'setup-export',
+                        onSelect: () => library.share(target),
+                      },
+                      {
+                        label: 'Delete',
+                        icon: <Trash2 size={16} />,
+                        controlId: 'setup-delete',
+                        destructive: true,
+                        separatorBefore: true,
+                        onSelect: () => library.remove(target),
+                      },
+                    ]}
+                  />
                 </div>
               </details>
             </article>

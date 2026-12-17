@@ -1,14 +1,5 @@
-import type { ReactNode } from 'react';
-import {
-  ChevronDown,
-  Cpu,
-  MemoryStick,
-  Zap,
-  Database,
-  FileText,
-  Gauge,
-  type LucideIcon,
-} from 'lucide-react';
+import SettingsPanel from './SettingsPanel';
+import { Cpu, MemoryStick, Zap, Database, FileText, Gauge } from 'lucide-react';
 import { fileName } from '../../domain/types';
 import { registry } from '../../domain/settingsRegistry';
 import ModelSettings from './ModelSettings';
@@ -18,34 +9,6 @@ import EngramSettings from './EngramSettings';
 import SpeculativeDecodingSettings from './SpeculativeDecodingSettings';
 import type { SettingsController } from './useSettings';
 
-function ModelPanel({
-  title,
-  icon: Icon,
-  description,
-  children,
-  expanded,
-}: {
-  title: string;
-  icon: LucideIcon;
-  description: string;
-  children: ReactNode;
-  expanded?: boolean;
-}) {
-  return (
-    <details className="model-panel" open={expanded || undefined}>
-      <summary>
-        <Icon size={18} aria-hidden="true" />
-        <span className="row-description">
-          <strong>{title}</strong>
-          <small>{description}</small>
-        </span>
-        <ChevronDown size={16} aria-hidden="true" />
-      </summary>
-      {children}
-    </details>
-  );
-}
-
 export default function UnifiedModelSettings({ controller }: { controller: SettingsController }) {
   const { config, draft, launchEdits, fieldError } = controller;
   const model = config.models.find((item) => item.path === draft.model);
@@ -54,7 +17,7 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
   const table = !!model && caps.engramFile;
   const loading = !!model && caps.lazyMode;
   const modes = {
-    model: !!model?.mtp && caps.mtp,
+    model: !!model && caps.mtp,
     file: !!model && caps.mtp && caps.mtpFile,
     dspark: !!model && caps.dspark,
   };
@@ -98,19 +61,19 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
       )}
       <div className="model-columns">
         <div className="model-controls">
-          <ModelPanel title="Context & GPU" icon={Cpu} expanded description={context}>
+          <SettingsPanel title="Context & GPU" icon={Cpu} expanded description={context}>
             <MemorySettings controller={controller} />
             <ModelField controller={controller} field="chat_reasoning_effort" />
-          </ModelPanel>
-          <ModelPanel
+          </SettingsPanel>
+          <SettingsPanel
             title="Memory & KV cache"
             icon={MemoryStick}
             description={`Keys ${draft.cache_type_k.toUpperCase()} · Values ${draft.cache_type_v.toUpperCase()}`}
             expanded={!!(fieldError('cache_type_k') || fieldError('cache_type_v'))}
           >
             <CacheSettings controller={controller} />
-          </ModelPanel>
-          <ModelPanel
+          </SettingsPanel>
+          <SettingsPanel
             title="Prompt processing"
             icon={Gauge}
             description={
@@ -121,33 +84,33 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
             expanded={!!fieldError('prompt_processing')}
           >
             <ModelField controller={controller} field="prompt_processing" />
-          </ModelPanel>
+          </SettingsPanel>
         </div>
         <section className="model-features" aria-label="Model features">
-          <ModelPanel
+          <SettingsPanel
             title="Speculative decoding"
             icon={Zap}
             description={`MTP · DSpark · ${modes.file || modes.model || modes.dspark ? draftMode : unsupported}`}
             expanded={!!(fieldError('mtp') || fieldError('mtp_file'))}
           >
             <SpeculativeDecodingSettings controller={controller} modes={modes} model={model} />
-          </ModelPanel>
-          <ModelPanel
+          </SettingsPanel>
+          <SettingsPanel
             title="Engram"
             icon={Database}
             description={`Alternative table · RAM / SSD · ${table || loading ? storage : unsupported}${draft.engram_file ? ' · Custom file' : ''}`}
             expanded={!!(fieldError('engram_file') || fieldError('engram_loading'))}
           >
             <EngramSettings controller={controller} model={model} />
-          </ModelPanel>
-          <ModelPanel
+          </SettingsPanel>
+          <SettingsPanel
             title="Chat template"
             icon={FileText}
             description={draft.chat_template_file ? 'Custom file' : 'Default'}
             expanded={!!fieldError('chat_template_file')}
           >
             <ModelField controller={controller} field="chat_template_file" />
-          </ModelPanel>
+          </SettingsPanel>
         </section>
       </div>
       {(unavailable || staleFile || staleLoading) && (

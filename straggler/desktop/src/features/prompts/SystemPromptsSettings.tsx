@@ -34,7 +34,7 @@ export default function SystemPromptsSettings({
   }
   return (
     <>
-      <div className="preset-toolbar">
+      <div className="row-actions">
         <button className="primary-button" disabled={!ready} onClick={() => controller.edit()}>
           New preset
         </button>
@@ -115,7 +115,7 @@ export default function SystemPromptsSettings({
                   onSelect: () =>
                     confirm({
                       title: `Delete “${preset.name}”?`,
-                      text: 'Chats and projects that used this preset keep their copied instructions.',
+                      text: 'Linked configurations keep a copy of the prompt. Chats and projects keep their copied instructions.',
                       actionLabel: 'Delete preset',
                       destructive: true,
                       action: () => controller.remove(preset.id),

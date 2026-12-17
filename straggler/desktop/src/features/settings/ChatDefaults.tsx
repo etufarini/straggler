@@ -1,6 +1,7 @@
 import ModelField from './ModelField';
 import { useId, useState } from 'react';
-import { Info } from 'lucide-react';
+import SettingsPanel from './SettingsPanel';
+import { Info, MessageSquare, FileText, Brain, SlidersHorizontal } from 'lucide-react';
 import { InsertPreset } from '../prompts/PromptPresets';
 import NumberField from '../../components/NumberField';
 import SettingsField from '../../components/SettingsField';
@@ -37,75 +38,115 @@ export default function ChatDefaults({
           Your edits are kept. Try again.
         </Feedback>
       )}
-      <h3>System prompt</h3>
-      <InsertPreset onInsert={(text) => change({ chat_system_prompt: text }, true)} />
-      <ChatField field="chat_system_prompt" defaults={defaults} />
-      <ChatField field="chat_auto_compact" defaults={defaults} />
-      <ChatField field="chat_reasoning" defaults={defaults} />
-      <ModelField field="chat_reasoning_effort" controller={controller} />
-      <h3>Replies</h3>
-      <label className="setting-field">
-        <span>
-          Reply style <code className="tech-term">Sampling preset</code>
-        </span>
-        <Select
-          aria-label="Reply style"
-          aria-describedby={`${id}-preset-help`}
-          value={preset}
-          onChange={(value) => {
-            if (value === 'custom') setExpanded(true);
-            const selected = controller.config.presets[value];
-            if (selected)
-              change(
-                Object.fromEntries(samplingKeys.map((key, index) => [key, selected[index]])),
-                true,
-              );
-          }}
-          options={['default', 'focused', 'exploratory', 'min-p', 'custom'].map((value) => ({
-            value,
-            label: value === 'min-p' ? 'Min-P' : value.charAt(0).toUpperCase() + value.slice(1),
-          }))}
-        />
-        <small id={`${id}-preset-help`}>
-          Presets for the values below. Seed, reply length, context and performance don’t change.
-        </small>
-      </label>
-      <details
-        className="sampling-details"
-        onToggle={(event) => setExpanded(event.currentTarget.open)}
-        open={expanded || samplingKeys.some((key) => errors[key]) ? true : undefined}
-      >
-        <summary>Fine-tune reply style</summary>
-        <p className="field-help">Leave a field empty to use the model’s default.</p>
-        {samplingKeys.map((key) => (
-          <ChatField
-            key={key}
-            field={key}
-            defaults={defaults}
-            scope={fieldScope(key, cloud.status)}
-          />
-        ))}
-      </details>
-      <div className="field-grid related-fields">
-        {otherGenerationKeys.map((key) => (
-          <ChatField
-            key={key}
-            field={key}
-            defaults={defaults}
-            scope={fieldScope(key, cloud.status)}
-          />
-        ))}
+      <div className="model-columns chat-columns">
+        <div className="model-controls">
+          <SettingsPanel
+            expanded
+            title="System prompt"
+            icon={FileText}
+            description={controller.config.defaultChat ? 'For this configuration' : 'For new chats'}
+          >
+            <InsertPreset onInsert={(text) => change({ chat_system_prompt: text }, true)} />
+            <ChatField
+              field="chat_system_prompt"
+              defaults={defaults}
+              temporary={!!controller.config.defaultChat}
+            />
+          </SettingsPanel>
+          <SettingsPanel
+            expanded
+            title="Conversation"
+            icon={MessageSquare}
+            description={
+              values.chat_auto_compact === 'on' ? 'Automatic summaries' : 'Automatic summaries off'
+            }
+          >
+            <ChatField field="chat_auto_compact" defaults={defaults} />
+          </SettingsPanel>
+        </div>
+        <div className="model-controls">
+          <SettingsPanel
+            expanded
+            title="Reasoning"
+            icon={Brain}
+            description={values.chat_reasoning === 'auto' ? 'Model default' : values.chat_reasoning}
+          >
+            <ChatField field="chat_reasoning" defaults={defaults} />
+            <ModelField field="chat_reasoning_effort" controller={controller} />
+          </SettingsPanel>
+          <SettingsPanel
+            expanded
+            title="Generation"
+            icon={SlidersHorizontal}
+            description={'Reply style · ' + preset}
+          >
+            <label className="setting-field">
+              <span>
+                Reply style <code className="tech-term">Sampling preset</code>
+              </span>
+              <Select
+                aria-label="Reply style"
+                aria-describedby={`${id}-preset-help`}
+                value={preset}
+                onChange={(value) => {
+                  if (value === 'custom') setExpanded(true);
+                  const selected = controller.config.presets[value];
+                  if (selected)
+                    change(
+                      Object.fromEntries(samplingKeys.map((key, index) => [key, selected[index]])),
+                      true,
+                    );
+                }}
+                options={['default', 'focused', 'exploratory', 'min-p', 'custom'].map((value) => ({
+                  value,
+                  label:
+                    value === 'min-p' ? 'Min-P' : value.charAt(0).toUpperCase() + value.slice(1),
+                }))}
+              />
+              <small id={`${id}-preset-help`}>
+                Presets for the values below. Seed, reply length, context and performance don’t
+                change.
+              </small>
+            </label>
+            <details
+              className="sampling-details"
+              onToggle={(event) => setExpanded(event.currentTarget.open)}
+              open={expanded || samplingKeys.some((key) => errors[key]) ? true : undefined}
+            >
+              <summary>Fine-tune reply style</summary>
+              <p className="field-help">Leave a field empty to use the model’s default.</p>
+              {samplingKeys.map((key) => (
+                <ChatField
+                  key={key}
+                  field={key}
+                  defaults={defaults}
+                  scope={fieldScope(key, cloud.status)}
+                />
+              ))}
+            </details>
+            <div className="field-grid related-fields">
+              {otherGenerationKeys.map((key) => (
+                <ChatField
+                  key={key}
+                  field={key}
+                  defaults={defaults}
+                  scope={fieldScope(key, cloud.status)}
+                />
+              ))}
+            </div>
+            <p className="scope-note">
+              <Info size={16} aria-hidden="true" />
+              <span>
+                <strong>Sent with every message.</strong> A value a service doesn’t accept isn’t
+                sent; the field says which.
+                {cloud.status.providers.some(
+                  (provider) => provider.saved && provider.kind === 'deepseek',
+                ) && ' DeepSeek ignores temperature and penalties while thinking.'}
+              </span>
+            </p>
+          </SettingsPanel>
+        </div>
       </div>
-      <p className="scope-note">
-        <Info size={16} aria-hidden="true" />
-        <span>
-          <strong>Sent with every message.</strong> A value a service doesn’t accept isn’t sent; the
-          field says which.
-          {cloud.status.providers.some(
-            (provider) => provider.saved && provider.kind === 'deepseek',
-          ) && ' DeepSeek ignores temperature and penalties while thinking.'}
-        </span>
-      </p>
     </>
   );
 }
@@ -114,13 +155,19 @@ function ChatField({
   field,
   defaults,
   scope,
+  temporary,
 }: {
+  temporary?: boolean;
   field: ChatDefaultKey;
   defaults: ReturnType<typeof useChatDefaults>;
   scope?: string;
 }) {
   const id = useId();
-  const { control, label, hint, options = [] } = registry[field];
+  const { control, options = [] } = registry[field];
+  const label = temporary ? 'Configuration system prompt' : registry[field].label;
+  const hint = temporary
+    ? 'Update the configuration to keep changes. Manage linked presets in Configurations.'
+    : registry[field].hint;
   const { values, errors, change, flush } = defaults;
   const value = values[field];
   const error = errors[field];

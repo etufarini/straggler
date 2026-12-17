@@ -525,7 +525,11 @@ export async function exportConfiguration(name: string, setup: Setup) {
   if (!path) return false;
   await invoke('write_export', {
     path,
-    contents: JSON.stringify({ version: 1, name, setup }, null, 2),
+    contents: JSON.stringify(
+      { version: 1, name, setup: { ...setup, promptId: undefined } },
+      null,
+      2,
+    ),
   });
   return true;
 }

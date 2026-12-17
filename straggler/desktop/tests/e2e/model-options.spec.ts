@@ -387,9 +387,7 @@ test('library search and manual files work without metadata matches', async ({ p
 
   await expect(select('Engram loading')).toHaveText('On demand (SSD)');
   await expect(page.getByText('engram.gguf', { exact: true })).toBeVisible();
-  await select('Speculative decoding').click();
-  await expect(page.getByRole('option', { name: "Use model's MTP" })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
+  await selectValue(select('Speculative decoding'), 'model');
+  await expect(select('Speculative decoding')).toHaveText("Use model's MTP");
+  await expect(page.getByText(/Embedded MTP was not detected/)).toBeVisible();
 });
