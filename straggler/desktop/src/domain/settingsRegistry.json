@@ -226,8 +226,7 @@
       "label": "Engram table",
       "term": "",
       "hint": "Choose a compatible GGUF that contains only the Engram table. Changes apply after restarting the server.",
-      "capabilities": ["engramFile"],
-      "metadata": "engramOrMissingShard"
+      "capabilities": ["engramFile"]
     },
     "engram_loading": {
       "visibility": "feature",
@@ -236,8 +235,7 @@
       "label": "Engram loading",
       "term": "",
       "hint": "Let the backend decide whether to read Engram rows on demand.",
-      "capabilities": ["lazyMode"],
-      "metadata": "engramOrMissingShard"
+      "capabilities": ["lazyMode"]
     },
     "mtp": {
       "visibility": "feature",
@@ -247,7 +245,7 @@
       "term": "",
       "hint": "May speed up replies with a compatible model. Changes take effect after restarting the server.",
       "capabilities": ["mtp", "dspark"],
-      "metadata": "embeddedMtpOrDraft"
+      "metadata": "embeddedMtp"
     },
     "mtp_file": {
       "visibility": "feature",
@@ -256,8 +254,7 @@
       "label": "Draft file",
       "term": "",
       "hint": "Choose a GGUF draft compatible with the selected model.",
-      "capabilities": ["mtpFile", "dspark"],
-      "metadata": "compatibleDraft"
+      "capabilities": ["mtpFile", "dspark"]
     }
   },
   "machine": {

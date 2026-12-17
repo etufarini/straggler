@@ -4,6 +4,7 @@ import {
   MessageSquare,
   FileText,
   Cpu,
+  SlidersHorizontal,
   Server,
   Folder,
   Cloud,
@@ -47,6 +48,7 @@ const sectionGroups: { label: string; icon: LucideIcon; sections: Entry[] }[] = 
     label: 'Models',
     icon: Cpu,
     sections: [
+      { id: 'model', label: 'Model settings', icon: SlidersHorizontal },
       { id: 'models', label: 'Local models', icon: Cpu },
       { id: 'model-files', label: 'Model files', icon: Folder },
     ],

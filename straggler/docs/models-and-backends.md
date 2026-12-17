@@ -26,12 +26,13 @@ Models focuses **Search models**, and Escape closes the panel.
 
 ### Reuse settings for a GGUF
 
-Choose the GGUF in **Models → Local models**, set its context, cache formats and GPU
-layers. These save automatically. Both the model picker and Model settings
+Open **Models → Model settings** for the selected GGUF, or search for another
+one in **Models → Local models**. Set its context, cache formats and GPU layers.
+These save automatically. Both the model picker and Model settings
 restore saved values when you return. The [scope table](reference.md#which-settings-follow-a-model)
 lists the shared settings.
 
-Check **Memory estimate** in Essentials as you change the context or KV formats.
+Check **Memory estimate** in **Context & GPU** as you change the context or KV formats.
 The [estimate details](reference.md#memory-estimate) explain partial results
 and how this differs from the model picker's preliminary file-size estimate.
 

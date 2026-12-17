@@ -451,7 +451,7 @@ test('fatal OOM stays visible through polling, preserves partial text and suppor
   await failure.getByRole('button', { name: 'Review settings' }).click();
   await selectValue(page.getByRole('combobox', { name: 'Context size', exact: true }), '4096');
   await settingsSection(page, 'Model settings');
-  await page.locator('.model-advanced > summary').click();
+  await page.locator('.model-panel > summary').filter({ hasText: 'Prompt processing' }).click();
   await selectValue(page.getByRole('combobox', { name: /^Reading your message/ }), 'low-memory');
   await page.getByRole('button', { name: 'Launch server', exact: true }).last().click();
   await expect(page.locator('.local-badge')).toHaveText('Ready');

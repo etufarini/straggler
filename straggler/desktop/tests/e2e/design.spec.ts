@@ -54,7 +54,7 @@ test('settings keep the server launch action visible and per-item pages have the
     .poll(() => page.locator('.settings-section').evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: 'Launch server', exact: true })).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Local models', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Model settings', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   );

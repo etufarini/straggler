@@ -292,13 +292,16 @@ The validation and restart flows took 4.1 and 4.9 seconds locally (0.15
 worker minutes combined). They replace manual save steps within the same
 jobs and budgets.
 
-The settings navigation cases open a local model card before exercising its
-controls. The first fixture model advertises PLE, draft support and a projector.
-The second advertises none. The existing switch and reload case checks both
-feature hiding and reset, which depend on the rendered controls and the draft
-surviving page changes. This replaces equivalent navigation steps without new
-jobs or smoke cases. It took 10.7 seconds locally during native compilation,
-about 0.18 worker minutes. CI budgets are unchanged.
+Settings tests open **Model settings** directly. The first fixture model
+advertises PLE, draft support and a projector. The second advertises none.
+The library search case filters **Local models** and chooses external Engram,
+MTP and DSpark files for the second model. It also checks SSD loading and
+disabled embedded MTP. Only the rendered controls show whether discovery
+incorrectly blocks the picker. This case took 8.4 seconds locally (0.14
+worker minutes) in the changed spec. Direct navigation removes the extra model
+selection from the other settings flows. There is no new job or baseline smoke
+case. The merge wait and runner budgets stay unchanged. CI timing trends require
+ten comparable runs with queue time measured separately.
 
 The memory fixture uses a 4 GiB model with 32 blocks, eight KV heads and
 128-wide keys and values. The second model omits KV dimensions. The multiple

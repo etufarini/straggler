@@ -1,3 +1,6 @@
+import { textFilter } from '../../domain/filter';
+import { useState } from 'react';
+import StatusChip from '../../components/StatusChip';
 import ChangedSetting from './ChangedSetting';
 
 import { registry } from '../../domain/settingsRegistry';
@@ -5,7 +8,7 @@ import { focusSettingsTarget } from './settingsNavigation';
 import type { SettingsController } from './useSettings';
 import FieldError from '../../components/FieldError';
 import Select from '../../components/Select';
-import { Folder } from 'lucide-react';
+import { Folder, Cpu, ChevronRight } from 'lucide-react';
 import { fileName, modelFolder } from '../../domain/types';
 export default function ModelSettings({ controller }: { controller: SettingsController }) {
   const { config, draft, setSection, change, fieldError } = controller;
@@ -64,27 +67,54 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
 
 export function LocalModels({ controller }: { controller: SettingsController }) {
   const { config, draft, change, setSection } = controller;
+  const [query, setQuery] = useState('');
   if (!config.models.length) return <ModelSettings controller={controller} />;
+  const filter = textFilter(query);
+  const matches = config.models.filter((model) => filter(model.label));
+  const selected = matches.find((model) => model.path === draft.model);
+  const rows = selected ? [selected, ...matches.filter((model) => model !== selected)] : matches;
   return (
-    <div className="overview-cards">
-      {config.models.map((model) => (
-        <button
-          className="overview-card"
-          key={model.path}
-          aria-current={model.path === draft.model ? 'true' : undefined}
-          onClick={() => {
-            change('model', model.path);
-            setSection('model');
-          }}
-        >
-          <strong>{fileName(model.path)}</strong>
-          {modelFolder(model) && <small>{modelFolder(model)}</small>}
-          {model.missingShard && <small>Missing GGUF part</small>}
-          <span className="overview-card-link">
-            {model.path === draft.model ? 'Selected · ' : ''}Edit model settings →
-          </span>
-        </button>
-      ))}
-    </div>
+    <>
+      <input
+        type="search"
+        aria-label="Search local models"
+        placeholder="Search by model or folder"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {!rows.length && <p role="status">No models match your search.</p>}
+      <div className="overview-cards">
+        {rows.map((model) => (
+          <button
+            className="overview-card"
+            key={model.path}
+            aria-current={model === selected ? 'true' : undefined}
+            onClick={() => {
+              if (model !== selected) change('model', model.path);
+              setSection('model');
+            }}
+          >
+            <Cpu size={18} aria-hidden="true" />
+            <span className="row-description">
+              <strong>{fileName(model.path)}</strong>
+              {modelFolder(model) && <small>{modelFolder(model)}</small>}
+              <small>
+                {[
+                  model.missingShard && 'Missing GGUF part',
+                  model.mtp && 'MTP',
+                  model.dspark && 'DSpark draft',
+                  model.engram && 'Engram',
+                  model.projector && 'Vision',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </span>
+            {model === selected && <StatusChip tone="positive">Selected</StatusChip>}
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

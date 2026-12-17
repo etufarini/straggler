@@ -34,7 +34,7 @@ import FileRecoverySettings from './FileRecoverySettings';
 
 const scopes: Partial<Record<Section, string>> = {
   profiles: 'Choose which parts to load. Chat settings apply only while a configuration is active.',
-  overview: 'What Straggler uses now. Select a card to change it.',
+  overview: 'Review your current setup and choose a section to edit.',
   'chat-defaults':
     'For every model, on this computer and in the cloud. A chat can change its system prompt and reasoning from the message box.',
   prompts:
@@ -85,10 +85,9 @@ export default function Settings({
   } = controller;
   usePagePrimaryAction(section === 'websearch' ? null : false, onPrimaryActionChange);
   const sectionGroups = availableSectionGroups(config.fileRecoveryAvailable);
-  const current = section === 'model' ? 'models' : section;
-  const group = sectionGroups.find((group) => group.sections.some((entry) => entry.id === current));
-  const entry = group?.sections.find((entry) => entry.id === current) ?? overviewEntry;
-  const title = section === 'model' ? 'Model settings' : entry.label;
+  const group = sectionGroups.find((group) => group.sections.some((entry) => entry.id === section));
+  const entry = group?.sections.find((entry) => entry.id === section) ?? overviewEntry;
+  const title = entry.label;
   useLayoutEffect(() => {
     const viewport = fieldsViewport.current;
     if (!viewport) return;
@@ -130,9 +129,9 @@ export default function Settings({
     return (
       <button
         key={item.id}
-        className={current === item.id ? 'selected' : ''}
+        className={section === item.id ? 'selected' : ''}
         aria-label={item.label}
-        aria-current={current === item.id ? 'page' : undefined}
+        aria-current={section === item.id ? 'page' : undefined}
         onClick={() => {
           setSection(item.id);
           fieldsViewport.current?.scrollTo({ top: 0 });
@@ -190,8 +189,7 @@ export default function Settings({
                     </>
                   ) : (
                     'Changes are saved automatically and apply from the next message.'
-                  )}{' '}
-                  <UpdateConfiguration library={library} />
+                  )}
                 </p>
               )}
               {section === 'cloud' && (
@@ -203,7 +201,7 @@ export default function Settings({
               {['prompts', 'websearch'].includes(section) && (
                 <p className="autosave-note">Changes are saved automatically.</p>
               )}
-              {section === 'model' && <UpdateConfiguration library={library} />}
+              <UpdateConfiguration library={library} />
             </SettingsHeader>
             <div
               ref={fieldsViewport}
@@ -263,7 +261,9 @@ export default function Settings({
               {section === 'model-files' && (
                 <>
                   <FolderSettings controller={controller} />
-                  <HuggingFaceSettings tokenStatus={tokenStatus} />
+                  <div className="model-settings-block">
+                    <HuggingFaceSettings tokenStatus={tokenStatus} />
+                  </div>
                 </>
               )}
               {section === 'llama' && (

@@ -7,6 +7,7 @@ const names = [
   'Chat',
   'System prompts',
   'Configurations',
+  'Model settings',
   'Local models',
   'Model files',
   'llama.cpp and hardware',
@@ -34,7 +35,7 @@ test('Overview opens first, summarizes known state without external requests and
     'page',
   );
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Local models Stopped/ })).toContainText(
+  await expect(page.getByRole('button', { name: /example.gguf.*Stopped/ })).toContainText(
     'example.gguf',
   );
   await expect(page.getByRole('button', { name: /System prompts No presets yet/ })).toBeVisible();
@@ -175,7 +176,10 @@ test('free ports hide stop actions and occupied port navigation focuses inside t
   await models.press('Enter');
   await page.locator('.overview-card[aria-current]').press('Enter');
   await expect(page.getByRole('combobox', { name: 'Context size', exact: true })).toBeVisible();
-  await expect(models).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'Model settings', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await hardware.press('Enter');
   await expect(hardware).toHaveAttribute('aria-current', 'page');
 });

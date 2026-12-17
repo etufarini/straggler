@@ -42,7 +42,7 @@ test('model settings show the active window separately from a pending context ch
   ).toBeVisible();
   await expect(active).toBeVisible();
   await expect(estimate).toContainText('KV cache 1.13 GiB');
-  await page.locator('.model-advanced > summary').click();
+  await page.locator('.model-panel > summary').filter({ hasText: 'Memory & KV cache' }).click();
   await selectValue(page.getByRole('combobox', { name: 'Keys format' }), 'f16');
   await expect(estimate).toContainText('KV cache 2.56 GiB');
 });

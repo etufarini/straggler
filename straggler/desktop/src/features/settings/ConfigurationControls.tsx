@@ -1,3 +1,4 @@
+import { Save } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ConfirmationFrame } from '../../app/ConfirmationDialog';
@@ -54,9 +55,13 @@ export function ConfigurationPicker({
 export function UpdateConfiguration({ library }: { library: ConfigurationController }) {
   if (!library.modified) return null;
   return (
-    <button className="text-button" disabled={library.busy} onClick={library.update}>
-      Update configuration
-    </button>
+    <div className="configuration-update">
+      <strong title={library.name ?? undefined}>{library.name}</strong>
+      <button className="primary-button" disabled={library.busy} onClick={library.update}>
+        <Save size={16} aria-hidden="true" />
+        Update configuration
+      </button>
+    </div>
   );
 }
 
@@ -101,7 +106,6 @@ export function ConfigurationsPage({ library, config }: Props) {
               <button disabled={busy} onClick={() => library.load(target)}>
                 Load
               </button>
-              {target === name && <UpdateConfiguration library={library} />}
               <button
                 disabled={busy}
                 onClick={() => library.setEditor({ kind: 'rename', name: target, setup })}

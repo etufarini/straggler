@@ -34,7 +34,7 @@ server. For example, changing CPU threads requires a restart but leaves the
 named configuration unchanged. Chat defaults take effect on the next message.
 
 **Overview** summarizes the saved settings. If you have edited the context
-size, check **Model settings → Essentials** for the active context and the value
+size, check **Model settings → Context & GPU** for the active context and the value
 for the next launch. The memory bars follow edits without reserving memory,
 saving telemetry or blocking launch. A running model can already occupy some
 of the reported capacity.
@@ -73,7 +73,7 @@ Device, CPU threads, multi-device settings, port, folders, conversations and
 per-chat overrides stay separate.
 
 Saving activates the new configuration. Its name appears in the top bar and
-alongside the GGUF in **Overview → Local models**, even when the configuration
+alongside the GGUF in **Overview → Current setup**, even when the configuration
 only includes Chat. To load one, choose its name and review
 the list of changes. Confirm **Load configuration** to replace only the included
 values. Included model and model settings save on confirmation.
@@ -81,9 +81,9 @@ Loading never starts a server. Choosing **Model** alone keeps the current
 model settings.
 
 **Chat** applies temporarily. **General → Chat** links to the active configuration
-and lets you edit its temporary values. Select **Update configuration** there,
-in chat or in Model settings to save edits to the included parts after
-confirmation. You can also use **Update** in the top bar menu.
+and lets you edit its temporary values. When included values change, **Update configuration** appears
+beside the configuration name in the Settings header. It stays visible as you
+scroll. Select it there or in chat and confirm to replace the saved values. You can also use **Update** in the top bar menu.
 **No configuration**, deleting the active configuration or switching to one
 without Chat restores your defaults. Switching to another Chat part uses its
 values over the same defaults. Closing the app ends the temporary selection.

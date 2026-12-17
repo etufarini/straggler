@@ -138,7 +138,7 @@ test('disabled controls stay unavailable and no native select remains', async ({
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
-  await page.locator('.model-advanced > summary').click();
+  await page.locator('.model-panel > summary').filter({ hasText: 'Chat template' }).click();
   const template = page.getByRole('combobox', { name: 'Chat template', exact: true });
   await expect(template).toBeDisabled();
   await template.dispatchEvent('click');

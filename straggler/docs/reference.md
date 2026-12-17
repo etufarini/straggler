@@ -12,18 +12,18 @@ application steps, see the [task index](guide.md).
 
 Settings opens **Overview** the first time and reopens the last section
 used during the session. Overview displays the saved setup from known app
-state. Its cards open the corresponding sections. **Needs attention**
+state. Its rows open the corresponding sections. **Needs attention**
 identifies a missing local model or backend. The view makes no network requests.
 
-The **Chat** card shows whether a system prompt is set without
-displaying the prompt. **Local models** shows the GGUF filename, context
-and GPU layers. It includes the configuration name only when one is active. With **CPU only**, the card shows that choice even if a
+The **Chat** row shows whether a system prompt is set without
+displaying the prompt. **Current setup** shows the GGUF filename, context
+and GPU layers. It includes the configuration name only when one is active. With **CPU only**, the summary shows that choice even if a
 layer count is saved.
 
 After Overview, Settings has four groups.
 
 - **General** includes Chat, System prompts and Configurations.
-- **Models** includes Local models and Model files.
+- **Models** includes Model settings, Local models and Model files.
 - **This computer** includes llama.cpp and hardware, plus File recovery where available.
 - **Cloud and web** includes Cloud models and Web search.
 
@@ -35,12 +35,22 @@ for configuration actions.
 
 [<img src="screenshots/desktop-settings.png" alt="Straggler 1.0.0 model settings before choosing a GGUF" width="960">](screenshots/desktop-settings.png)
 
-Open **Models → Local models** and select a GGUF. **Essentials** shows
-context and GPU layers. Default effort appears here and in **General → Chat**
-when the running server reports levels for that model. Both controls edit
-the same model value. Expand **Advanced** for KV formats, prompt processing
-and the chat template. **Model features** shows supported options for the GGUF
-and any automatically paired vision projector.
+Open **Models → Model settings** to edit the selected GGUF directly.
+To switch models, use **Local models**. Search by filename or relative folder.
+The selected model appears first when it matches the filter. Rows show detected
+features and any missing GGUF part. Filtering leaves the selection unchanged.
+
+**Context & GPU** shows context and GPU layers. Default effort appears here
+and in **General → Chat** when the running server reports levels for that model.
+Both controls edit the same model value. Expand **Memory & KV cache**,
+**Speculative decoding**, **Engram**, **Prompt processing** or **Chat template**
+to review each setting. A paired vision projector appears near the model selector.
+
+Straggler checks the selected backend’s `--help` output. If several controls
+are unavailable at once, check for a server inspection warning and review the
+build under **llama.cpp and hardware**. The panels explain missing support and
+environment overrides. Choosing an external file does not establish compatibility.
+An incompatible draft or table may prevent startup.
 
 **Inherited** means the field matches the shared launch default. **Reset to
 inherited** removes the override immediately. **Changed · was ‹value›**
@@ -99,7 +109,7 @@ reasoning, reply style, seven sampling values, seed and longest reply apply to
 models on this computer and in the cloud. New chats inherit the default system
 prompt. Chats can override system prompt and reasoning from the message box.
 Reasoning applies only when the model advertises it. Default reasoning effort
-is shared with the selected local model’s Essentials.
+is shared with the selected local model’s **Context & GPU** panel.
 
 Choices save immediately. Text and numeric fields save when they lose focus and
 after 600ms without typing. Invalid text stays visible with its validation error
@@ -205,7 +215,7 @@ distribution settings.
 
 ### Memory estimate
 
-**Essentials** compares the GGUF size plus the estimated KV cache with available
+**Context & GPU** compares the GGUF size plus the estimated KV cache with available
 RAM and each device reporting free VRAM. A marker and the excess in bytes show
 where a requirement exceeds a pool. Unified memory is shared. Never add the
 figures together to predict placement.
@@ -231,8 +241,9 @@ not establish hardware identity or guarantee a model will fit.
 ### Alternative Engram table
 
 For a model with a per-layer embedding table, such as Qwen4-35B-A3B, open
-**Model settings → Model features → Engram table** and choose **Use alternative file…**.
-Select a compatible `.gguf` or `.gguf_file` that contains only the Engram table.
+**Model settings → Engram → Engram table** and choose **Use alternative file…**.
+If the backend supports it, you can select a table even when the model scan
+did not detect Engram. Select a compatible `.gguf` or `.gguf_file` that contains only the Engram table.
 Choose **Use model’s table** to return to the table distributed with the model.
 Canceling the picker keeps the current choice. The Engram table and speculative
 decoding can be set independently in the same configuration.
@@ -246,7 +257,7 @@ that the remaining parts and the table match the model.
 
 ### Engram loading
 
-In **Model settings → Model features**, choose how the backend reads the original or
+In **Model settings → Engram**, choose how the backend reads the original or
 alternative table. This setting does not move files. To use an SSD, keep the
 GGUF containing the table on that drive.
 
@@ -268,7 +279,7 @@ An existing `LLAMA_ARG_LAZY_MODE` overrides only the loading control.
 
 ### Speculative decoding
 
-**Model settings → Model features → Speculative decoding** offers these choices.
+**Model settings → Speculative decoding** offers these choices.
 
 | Choice | Behavior |
 | --- | --- |
@@ -284,10 +295,12 @@ change-file button replaces the draft. Changes apply when the server restarts.
 
 Speculative decoding can improve generation speed and can use additional memory.
 Each mode requires backend support. A positive GGUF `nextn_predict_layers`
-count enables embedded MTP. External MTP is offered for these models and
-Gemma 4 targets. DSpark discovery looks for a dedicated DFlash or DSpark
+count enables embedded MTP. Straggler recognizes these models and Gemma 4
+targets as potential external MTP matches. DSpark discovery looks for a dedicated DFlash or DSpark
 draft header in an adjacent `Target-DSpark*.gguf` file matching the target
 stem or its hyphen-delimited prefix. Other naming schemes may go undetected.
+When the backend supports the corresponding mode and draft flag, you can
+choose an external MTP or DSpark GGUF manually even without a match.
 The draft still requires explicit selection. llama.cpp
 validates the model and draft pair and determines device placement and other
 defaults. If a draft fails to initialize, check the server log for the backend's
