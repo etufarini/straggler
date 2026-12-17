@@ -1,5 +1,3 @@
-import MemoryBadge from '../../components/MemoryBadge';
-import { memoryEstimateNote } from '../../domain/memory';
 import { useEffect, useId, useState } from 'react';
 import FilterInput from '../../components/FilterInput';
 import { textFilter } from '../../domain/filter';
@@ -231,14 +229,6 @@ export default function HuggingFaceBrowser({
               Lets this model read images in chat. Saved next to the model and loaded with it.
             </small>
           </label>
-          {selected && (
-            <MemoryBadge
-              bytes={selected.size}
-              memory={config?.memory}
-              context={config?.settings.context}
-            />
-          )}
-          <p className="field-help">{memoryEstimateNote}</p>
           <p className="field-help">
             Download: {formatBytes(bytes)}. Free disk space:{' '}
             {info?.freeBytes == null ? 'Unavailable' : formatBytes(info.freeBytes)}.

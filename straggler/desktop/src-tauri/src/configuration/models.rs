@@ -34,6 +34,11 @@ impl Dimensions {
             return;
         };
         let destination = match name {
+            // A uniform KV row per block overcounts hybrid and compressed attention.
+            "attention.recurrent_layers" | "attention.compress_ratios" | "ssm.state_size" => {
+                self.invalid = true;
+                return;
+            }
             "block_count" => &mut self.blocks,
             "attention.head_count_kv" => &mut self.kv_heads,
             "attention.key_length" => &mut self.key_length,

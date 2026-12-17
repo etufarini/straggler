@@ -215,10 +215,9 @@ distribution settings.
 
 ### Memory estimate
 
-**Context & GPU** compares the GGUF size plus the estimated KV cache with available
-RAM and each device reporting free VRAM. A marker and the excess in bytes show
-where a requirement exceeds a pool. Unified memory is shared. Never add the
-figures together to predict placement.
+**Context & GPU** shows the selected GGUF's file size when known. A separate
+**Estimated KV cache** value follows edits to context size and cache formats.
+Neither value predicts total memory use or GPU placement.
 
 The KV estimate multiplies context tokens by the block count and the combined
 bytes for one row of keys and values. Each row uses the KV head count and its
@@ -228,9 +227,9 @@ include quantization overhead. For example, 32 values in `q4_0` take 18 bytes.
 
 **Model maximum** uses the GGUF context length. **Auto** uses the active
 context only when the same model was launched on Auto. Unknown context, missing
-or inconsistent dimensions, per-layer arrays and unrecognized cache formats
-produce a partial estimate without the cache. An unknown file size prevents a
-total. Extra files, runtime buffers, layer placement and architecture-specific
+or inconsistent dimensions, per-layer arrays, hybrid or compressed
+attention and unrecognized cache formats suppress the cache estimate. An
+unknown file size hides the whole summary. Extra files, runtime buffers, layer placement and architecture-specific
 cache behavior can change actual use. llama.cpp decides fit at launch.
 
 Memory measurements are optional and approximate. **Unavailable** means a reading

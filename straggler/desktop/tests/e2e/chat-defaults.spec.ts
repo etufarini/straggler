@@ -370,6 +370,8 @@ test('configuration cards duplicate, rename, export and import without replacing
   );
   await card('Renamed').getByRole('button', { name: 'Duplicate' }).click();
   await edit('Duplicate configuration', 'Copy');
+  await expect(card('Copy').locator('details')).not.toHaveAttribute('open', '');
+  await card('Copy').locator('summary').press('Enter');
   await card('Copy').getByRole('button', { name: 'Export' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Export configuration' }).click();
   await expect(page.getByText('Configuration exported.')).toBeVisible();

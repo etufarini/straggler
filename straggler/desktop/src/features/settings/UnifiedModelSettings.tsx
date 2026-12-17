@@ -71,6 +71,11 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
   ]
     .filter(Boolean)
     .join(' · ');
+  const unsupported = !model
+    ? 'Select a model'
+    : !config.serverAvailable
+      ? 'Check llama.cpp'
+      : 'Backend support missing';
   const projector = caps.projector && model?.projector;
   const unavailable = draft.mtp !== 'off' && !modes[draft.mtp];
   const staleFile = !table && !!draft.engram_file;
@@ -81,56 +86,70 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
         <ModelSettings controller={controller} />
         {projector && <p className="field-help">Vision projector · {fileName(projector)}</p>}
       </section>
-      <ModelPanel title="Context & GPU" icon={Cpu} expanded description={context}>
-        <MemorySettings controller={controller} />
-        <ModelField controller={controller} field="chat_reasoning_effort" />
-      </ModelPanel>
-      <ModelPanel
-        title="Memory & KV cache"
-        icon={MemoryStick}
-        description={`Keys ${draft.cache_type_k.toUpperCase()} · Values ${draft.cache_type_v.toUpperCase()}`}
-        expanded={!!(fieldError('cache_type_k') || fieldError('cache_type_v'))}
-      >
-        <CacheSettings controller={controller} />
-      </ModelPanel>
-      <section className="model-features" aria-label="Model features">
-        <ModelPanel
-          title="Speculative decoding"
-          icon={Zap}
-          description={`MTP · DSpark · ${modes.file || modes.model || modes.dspark ? draftMode : 'Unavailable'}`}
-          expanded={!!(fieldError('mtp') || fieldError('mtp_file'))}
-        >
-          <SpeculativeDecodingSettings controller={controller} modes={modes} model={model} />
-        </ModelPanel>
-        <ModelPanel
-          title="Engram"
-          icon={Database}
-          description={`Alternative table · RAM / SSD · ${table || loading ? storage : 'Unavailable'}${draft.engram_file ? ' · Custom file' : ''}`}
-          expanded={!!(fieldError('engram_file') || fieldError('engram_loading'))}
-        >
-          <EngramSettings controller={controller} model={model} />
-        </ModelPanel>
-      </section>
-      <ModelPanel
-        title="Prompt processing"
-        icon={Gauge}
-        description={
-          registry.prompt_processing.options?.find(
-            (option) => option.value === draft.prompt_processing,
-          )?.label ?? draft.prompt_processing
-        }
-        expanded={!!fieldError('prompt_processing')}
-      >
-        <ModelField controller={controller} field="prompt_processing" />
-      </ModelPanel>
-      <ModelPanel
-        title="Chat template"
-        icon={FileText}
-        description={draft.chat_template_file ? 'Custom file' : 'Default'}
-        expanded={!!fieldError('chat_template_file')}
-      >
-        <ModelField controller={controller} field="chat_template_file" />
-      </ModelPanel>
+      {model && !table && !loading && !caps.mtp && !caps.dspark && (
+        <div className="settings-note-group">
+          <small>
+            {config.serverAvailable ? caps.buildNote : 'No working llama-server found.'}
+          </small>
+          <button className="text-button" onClick={() => controller.setSection('llama')}>
+            Review llama.cpp and hardware
+          </button>
+        </div>
+      )}
+      <div className="model-columns">
+        <div className="model-controls">
+          <ModelPanel title="Context & GPU" icon={Cpu} expanded description={context}>
+            <MemorySettings controller={controller} />
+            <ModelField controller={controller} field="chat_reasoning_effort" />
+          </ModelPanel>
+          <ModelPanel
+            title="Memory & KV cache"
+            icon={MemoryStick}
+            description={`Keys ${draft.cache_type_k.toUpperCase()} · Values ${draft.cache_type_v.toUpperCase()}`}
+            expanded={!!(fieldError('cache_type_k') || fieldError('cache_type_v'))}
+          >
+            <CacheSettings controller={controller} />
+          </ModelPanel>
+          <ModelPanel
+            title="Prompt processing"
+            icon={Gauge}
+            description={
+              registry.prompt_processing.options?.find(
+                (option) => option.value === draft.prompt_processing,
+              )?.label ?? draft.prompt_processing
+            }
+            expanded={!!fieldError('prompt_processing')}
+          >
+            <ModelField controller={controller} field="prompt_processing" />
+          </ModelPanel>
+        </div>
+        <section className="model-features" aria-label="Model features">
+          <ModelPanel
+            title="Speculative decoding"
+            icon={Zap}
+            description={`MTP · DSpark · ${modes.file || modes.model || modes.dspark ? draftMode : unsupported}`}
+            expanded={!!(fieldError('mtp') || fieldError('mtp_file'))}
+          >
+            <SpeculativeDecodingSettings controller={controller} modes={modes} model={model} />
+          </ModelPanel>
+          <ModelPanel
+            title="Engram"
+            icon={Database}
+            description={`Alternative table · RAM / SSD · ${table || loading ? storage : unsupported}${draft.engram_file ? ' · Custom file' : ''}`}
+            expanded={!!(fieldError('engram_file') || fieldError('engram_loading'))}
+          >
+            <EngramSettings controller={controller} model={model} />
+          </ModelPanel>
+          <ModelPanel
+            title="Chat template"
+            icon={FileText}
+            description={draft.chat_template_file ? 'Custom file' : 'Default'}
+            expanded={!!fieldError('chat_template_file')}
+          >
+            <ModelField controller={controller} field="chat_template_file" />
+          </ModelPanel>
+        </section>
+      </div>
       {(unavailable || staleFile || staleLoading) && (
         <div className="settings-note-group">
           <p>

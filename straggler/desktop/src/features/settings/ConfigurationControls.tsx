@@ -1,4 +1,5 @@
-import { Save } from 'lucide-react';
+import StatusChip from '../../components/StatusChip';
+import { Save, ChevronDown, BookMarked } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ConfirmationFrame } from '../../app/ConfirmationDialog';
@@ -8,6 +9,7 @@ import type { Configuration } from '../../domain/types';
 import { PresetDialogFocus } from '../prompts/PromptPresets';
 import {
   capture,
+  compactSummary,
   includedParts,
   parts,
   partLabels,
@@ -94,43 +96,51 @@ export function ConfigurationsPage({ library, config }: Props) {
       {!Object.keys(entries).length && (
         <p>No configurations yet. Save a setup from here or the top bar.</p>
       )}
-      {Object.entries(entries)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([target, setup]) => (
-          <article className="setup-card" key={target} aria-label={target}>
-            <h3>
-              {target} {target === name && <small>Active</small>}
-            </h3>
-            <Summary setup={setup} config={config} />
-            <div className="row-actions">
-              <button disabled={busy} onClick={() => library.load(target)}>
-                Load
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => library.setEditor({ kind: 'rename', name: target, setup })}
-              >
-                Rename
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => library.setEditor({ kind: 'duplicate', name: target, setup })}
-              >
-                Duplicate
-              </button>
-              <button disabled={busy} onClick={() => library.share(target)}>
-                Export
-              </button>
-              <button
-                disabled={busy}
-                className="danger-button"
-                onClick={() => library.remove(target)}
-              >
-                Delete
-              </button>
-            </div>
-          </article>
-        ))}
+      <div className="setup-list">
+        {Object.entries(entries)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([target, setup]) => (
+            <article className="setup-card" key={target} aria-label={target}>
+              <details open={target === name || undefined}>
+                <summary>
+                  <BookMarked size={16} aria-hidden="true" />
+                  <strong>{target}</strong>
+                  {target === name && <StatusChip tone="positive">Active</StatusChip>}
+                  <small>{compactSummary(setup)}</small>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </summary>
+                <Summary setup={setup} config={config} />
+                <div className="row-actions">
+                  <button disabled={busy} onClick={() => library.load(target)}>
+                    Load
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => library.setEditor({ kind: 'rename', name: target, setup })}
+                  >
+                    Rename
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => library.setEditor({ kind: 'duplicate', name: target, setup })}
+                  >
+                    Duplicate
+                  </button>
+                  <button disabled={busy} onClick={() => library.share(target)}>
+                    Export
+                  </button>
+                  <button
+                    disabled={busy}
+                    className="danger-button"
+                    onClick={() => library.remove(target)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </details>
+            </article>
+          ))}
+      </div>
     </>
   );
 }

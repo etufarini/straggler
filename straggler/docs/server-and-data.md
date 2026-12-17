@@ -35,9 +35,8 @@ named configuration unchanged. Chat defaults take effect on the next message.
 
 **Overview** summarizes the saved settings. If you have edited the context
 size, check **Model settings → Context & GPU** for the active context and the value
-for the next launch. The memory bars follow edits without reserving memory,
-saving telemetry or blocking launch. A running model can already occupy some
-of the reported capacity.
+for the next launch. The optional [KV cache estimate](reference.md#memory-estimate)
+follows edits without reserving memory or blocking launch.
 
 Folders are saved separately after you accept and validate a directory.
 
@@ -90,7 +89,8 @@ values over the same defaults. Closing the app ends the temporary selection.
 Existing chat-specific prompts and reasoning choices still take precedence.
 
 Open **Manage configurations…** or **Settings → Configurations** to review,
-load, rename, duplicate, delete, export or import. Deleting requires confirmation.
+load, rename, duplicate, delete, export or import. Expand a configuration to see
+its details and actions. The active entry opens by default. Deleting requires confirmation.
 Import creates a separate entry without activating it. Names start with an English
 letter or digit and accept English letters, digits, spaces, dots, underscores and
 hyphens, up to 80 characters. Failed writes preserve the previous library.

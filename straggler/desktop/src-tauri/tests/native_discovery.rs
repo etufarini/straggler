@@ -263,6 +263,18 @@ fn kv_dimensions_use_one_architecture_and_reject_invalid_widths() {
     ])
     .unwrap();
     assert_eq!((inferred.key_length, inferred.value_length), (128, 128));
+    for key in [
+        "attention.recurrent_layers",
+        "attention.compress_ratios",
+        "ssm.state_size",
+    ] {
+        assert!(inspect(&[
+            ("test.attention.key_length", 256),
+            ("test.attention.value_length", 256),
+            (&format!("test.{key}"), 1),
+        ])
+        .is_none());
+    }
     for heads in [0, 3] {
         assert!(inspect(&[
             ("test.embedding_length", 4096),
@@ -490,4 +502,85 @@ fn uppercase_multipart_requires_all_parts_and_counts_their_bytes() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].label, first);
     assert_eq!(found[0].size_bytes, Some(9));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn external_server_library_lookup_is_scoped_to_the_selected_binary() {
+    use std::ffi::OsStr;
+    let work = tempfile::tempdir().unwrap();
+    let mut env = isolated_environment(work.path(), None);
+    let key = OsStr::new("LD_LIBRARY_PATH");
+    let lookup = |env: &Environment, server: &std::path::Path| {
+        env.command(server)
+            .get_envs()
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, v)| v.map(OsStr::to_owned))
+    };
+    for name in [
+        "build with spaces",
+        "bad:dir",
+        "bad;dir",
+        "$ORIGIN",
+        "writable",
+    ] {
+        let bin = work.path().join(name);
+        fs::create_dir(&bin).unwrap();
+        let server = bin.join("llama-server");
+        fs::write(&server, []).unwrap();
+        assert_eq!(lookup(&env, &server), None);
+        fs::write(bin.join("libllama-server-impl.so"), []).unwrap();
+        if name == "writable" {
+            fs::set_permissions(&bin, fs::Permissions::from_mode(0o777)).unwrap();
+        }
+        if name != "build with spaces" {
+            assert_eq!(lookup(&env, &server), None);
+            continue;
+        }
+        assert_eq!(lookup(&env, &server).as_deref(), Some(bin.as_os_str()));
+        assert_eq!(lookup(&env, &bin.join("another-tool")), None);
+        let bundled = isolated_environment(work.path(), Some(server.clone()));
+        assert_eq!(lookup(&bundled, &server), None);
+        env.variables.insert(key.into(), "/existing".into());
+        assert_eq!(
+            lookup(&env, &server).unwrap(),
+            std::env::join_paths([bin.as_path(), std::path::Path::new("/existing")]).unwrap()
+        );
+        assert_eq!(env.value("LD_LIBRARY_PATH").as_deref(), Some("/existing"));
+        env.variables.remove(key);
+    }
+}
+
+#[test]
+fn hybrid_gguf_retains_engram_and_mtp_without_a_uniform_cache_estimate() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut data = gguf("model", 0, false);
+    data[16..24].copy_from_slice(&10_u64.to_le_bytes());
+    data.extend(20_u64.to_le_bytes());
+    data.extend(b"general.architecture");
+    data.extend(8_u32.to_le_bytes());
+    data.extend(8_u64.to_le_bytes());
+    data.extend(b"qwen4exp");
+    for (field, value) in [
+        ("block_count", 41u32),
+        ("attention.head_count_kv", 2),
+        ("attention.key_length", 256),
+        ("attention.value_length", 256),
+        ("ssm.state_size", 128),
+        ("nextn_predict_layers", 1),
+        ("embedding_length_per_layer_input", 128),
+    ] {
+        let key = format!("qwen4exp.{field}");
+        data.extend((key.len() as u64).to_le_bytes());
+        data.extend(key.as_bytes());
+        data.extend(4_u32.to_le_bytes());
+        data.extend(value.to_le_bytes());
+    }
+    fs::write(dir.path().join("no_engram.gguf"), data).unwrap();
+    let model = models::discover(dir.path()).unwrap().remove(0);
+    assert!(model.mtp && model.engram && model.kv.is_none());
+    assert!(capabilities::summary("", &[])["buildNote"]
+        .as_str()
+        .unwrap()
+        .contains("--help"));
 }

@@ -304,12 +304,10 @@ case. The merge wait and runner budgets stay unchanged. CI timing trends require
 ten comparable runs with queue time measured separately.
 
 The memory fixture uses a 4 GiB model with 32 blocks, eight KV heads and
-128-wide keys and values. The second model omits KV dimensions. The multiple
-device scenario reports two pools with 4096 MiB free each. Existing WebKit
-flows verify that the bars follow the edited context and format, and that
-missing dimensions and multiple pools reach the UI. The memory flow took
-4.8 seconds locally (0.08 worker minutes). Pure tests cover block sizes,
-overflow, header validation and fallback widths without a GGUF download.
+128-wide keys and values. The second model omits KV dimensions. WebKit checks that the
+cache estimate follows the edited context and format and disappears when
+switching to a model with missing dimensions. Pure tests cover block sizes,
+overflow, hybrid layers, header validation and fallback widths without a GGUF download.
 These checks reuse existing jobs and keep the smoke count and budgets unchanged.
 
 The WebKit typeahead case also places the pointer inside the list before

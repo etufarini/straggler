@@ -4,10 +4,9 @@ import { selectValue } from './select';
 test('memory summary uses actual context and opens the context setting', async ({ page }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: /^Choose model · / }).click();
-  await expect(page.locator('.model-list')).toContainText('Memory unknown');
-  await expect(
-    page.getByText('Estimate from the file size and detected memory;', { exact: false }),
-  ).toBeVisible();
+  await expect(page.locator('.model-list')).toContainText('4.00 GiB');
+  await expect(page.locator('.model-list')).not.toContainText('Memory unknown');
+  await expect(page.locator('.model-consequence')).toHaveCount(0);
   await page.getByRole('button', { name: 'Use model', exact: true }).click();
   await expect(page.locator('.local-badge')).toHaveText('Ready');
   await page.locator('.local-badge').click();

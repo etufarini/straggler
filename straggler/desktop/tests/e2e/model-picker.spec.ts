@@ -68,11 +68,12 @@ test('local activation and in-use choices preserve controls, selection notes and
   await page.goto('/?scenario=cloud-ready');
   await page.getByRole('button', { name: /^Choose model ·/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Models', exact: true });
-  await dialog
+  const localModel = dialog
     .getByRole('group', { name: 'On this computer', exact: true })
-    .getByRole('button', { name: /example.gguf/ })
-    .click();
-  await expect(dialog.locator('.model-consequence')).toContainText('Estimate');
+    .getByRole('button', { name: /example.gguf/ });
+  await localModel.click();
+  await expect(dialog.locator('.model-consequence')).toHaveCount(0);
+  await expect(localModel).toContainText('4.00 GiB');
   await dialog.getByRole('button', { name: 'Use model', exact: true }).click();
   await expect(page.locator('.local-badge')).toContainText('Ready');
   await expect(page.locator('.model-switch small')).toHaveText('On this computer');

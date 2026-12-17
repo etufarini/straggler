@@ -63,20 +63,41 @@ function context(value: string) {
       : value;
 }
 
+const formatCache = (value: string) => value.toUpperCase().replace(/_0$/, '');
+function cacheLabel(model: ModelValues) {
+  return [...new Set([model.cache_type_k, model.cache_type_v].map(formatCache))].join('/');
+}
+
+function featureLabels(model: ModelValues) {
+  return [
+    model.engram_file && 'Engram',
+    model.mtp !== 'off' && (model.mtp === 'dspark' ? 'DSpark' : 'MTP'),
+  ];
+}
+
+export function compactSummary(setup: Setup) {
+  const model = setup.modelSettings;
+  if (!model)
+    return includedParts(setup)
+      .map((part) => partLabels[part])
+      .join(' · ');
+  return [context(model.context), cacheLabel(model), ...featureLabels(model)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function summaries(setup: Setup, config: Configuration) {
   const model = setup.modelSettings;
   const chat = setup.chat;
-  const format = (value: string) => value.toUpperCase().replace(/_0$/, '');
   return {
     model: setup.model ? fileName(setup.model) : 'No GGUF selected',
     modelSettings: model
       ? [
           `Context ${context(model.context)}`,
           `GPU: ${model.gpu_layers === 'all' ? 'all layers' : model.gpu_layers}`,
-          `KV ${[...new Set([model.cache_type_k, model.cache_type_v].map(format))].join('/')}`,
+          `KV ${cacheLabel(model)}`,
           model.chat_template_file && fileName(model.chat_template_file),
-          model.engram_file && 'Engram',
-          model.mtp !== 'off' && (model.mtp === 'dspark' ? 'DSpark' : 'MTP'),
+          ...featureLabels(model),
         ]
           .filter(Boolean)
           .join(' · ')

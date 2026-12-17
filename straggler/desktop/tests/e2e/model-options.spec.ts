@@ -305,8 +305,8 @@ test('saved context, KV formats and GPU layers follow each GGUF across switches 
   await expect(select('Context size')).toHaveText('Auto');
   await expect(select('Keys format')).toHaveText('Q4_0');
   await expect(gpu).toHaveValue('');
-  await expect(page.getByRole('region', { name: 'Memory estimate' })).toContainText(
-    'Partial estimate, KV cache unavailable',
+  await expect(page.getByRole('region', { name: 'Memory estimate' })).toHaveText(
+    'Model file 2.00 GiB',
   );
   await expect(page.getByRole('region', { name: 'Model features' })).toBeVisible();
   await settingsSection(page, 'llama.cpp and hardware');

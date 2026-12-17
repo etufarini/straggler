@@ -142,7 +142,6 @@ export default function LaunchField({
               { value: 'custom', label: 'Custom' },
             ]}
           />
-          <ChangedSetting field={field} />
         </label>
         <NumberField
           field={field}

@@ -18,8 +18,7 @@ The **Models** panel has one searchable list, grouped by destination. Search fil
 only models and services already loaded. Both here and in **Model settings**,
 local files show their relative folder below the filename. Search for words in
 any order, such as `q4 v1.3`, to match both the filename and folders.
-The current model says **In use**. The
-note below explains the selected model’s destination or memory estimate.
+The current model says **In use**. Local files show their size when known.
 **Download models…** opens Hugging Face in a secondary view; **Back to models**
 returns focus to that action. Downloads remain visible in either view. Opening
 Models focuses **Search models**, and Escape closes the panel.
@@ -32,9 +31,9 @@ These save automatically. Both the model picker and Model settings
 restore saved values when you return. The [scope table](reference.md#which-settings-follow-a-model)
 lists the shared settings.
 
-Check **Memory estimate** in **Context & GPU** as you change the context or KV formats.
-The [estimate details](reference.md#memory-estimate) explain partial results
-and how this differs from the model picker's preliminary file-size estimate.
+**Context & GPU** shows the model file size and, when supported, the
+[estimated KV cache](reference.md#memory-estimate). For hybrid models such
+as Swift Qwen4-35B-A3B, only the file size appears.
 
 Straggler identifies each GGUF by its normalized absolute path. Two models
 with the same filename in different folders can have different settings.
@@ -89,8 +88,8 @@ keeps the selected file even when it falls outside the results. Check the
 selection before downloading. Downloading a projector makes the file available locally. Image
 input still requires a compatible model and a backend that reports vision.
 **Repository revision** allows a branch, tag or commit; downloads pin the resolved
-commit. File-size memory estimates are approximate: context, cache and device
-placement affect actual use. Unknown RAM does not block downloads.
+commit. File sizes indicate download size. Actual memory use depends on context,
+cache and device placement.
 
 Review the publisher’s model card and license. Gated repositories may require
 license acceptance or approval in your browser plus an authorized read token.
@@ -219,6 +218,12 @@ example does not establish compatibility with every later version or model.
    devices and options. Changes save automatically.
 4. Return to chat and select **Launch server**. Read the server log if startup
    fails or the expected device is unavailable.
+
+Choose only a trusted build. On Linux, if the external `llama-server` has
+`libllama-server-impl.so` beside it, Straggler prepends that directory to
+`LD_LIBRARY_PATH` for backend checks and server launch only. It skips directories
+writable by everyone and paths containing loader separators or dynamic tokens.
+If backend checks fail, review **llama.cpp and hardware** before changing model options.
 
 After a backend change, an existing device or cache format can remain visible
 even when the new build does not advertise it. Check the available choices

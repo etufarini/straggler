@@ -167,7 +167,11 @@ pub fn summary(help: &str, devices: &[Device]) -> Value {
     json!({
         "cacheTypesK": cache_types(help, "--cache-type-k"), "cacheTypesV": cache_types(help, "--cache-type-v"),
         "splitModes": split_modes(help), "multipleDevices": devices.iter().map(|device| &device.name).collect::<BTreeSet<_>>().len() >= 2,
-        "buildNote": "Available features are advertised by the selected llama-server.",
+        "buildNote": if help.trim().is_empty() {
+            "Could not read llama-server --help. Check the selected build and its shared libraries in llama.cpp and hardware."
+        } else {
+            "Available features are advertised by the selected llama-server."
+        },
     })
 }
 
