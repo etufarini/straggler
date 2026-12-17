@@ -100,8 +100,9 @@ test('chat defaults save with profiles and only server fields require restart', 
   await page.getByRole('button', { name: 'Save as new configuration' }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
   await settingsSection(page, 'Chat');
-  await prompt.fill('Changed');
-  await prompt.blur();
+  const temporary = page.getByRole('textbox', { name: 'Configuration system prompt', exact: true });
+  await temporary.fill('Changed');
+  await temporary.blur();
   await expect
     .poll(() =>
       page.evaluate(
@@ -121,7 +122,7 @@ test('chat defaults save with profiles and only server fields require restart', 
     .getByRole('button', { name: 'Load configuration', exact: true })
     .click();
   await settingsSection(page, 'Chat');
-  await expect(prompt).toHaveValue('Default instructions\nLiteral $(touch unsafe)');
+  await expect(temporary).toHaveValue('Default instructions\nLiteral $(touch unsafe)');
 });
 
 test('system prompt popover restores focus, dismisses outside, and persists a chat override', async ({
