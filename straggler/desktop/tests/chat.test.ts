@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { contextWindowUsage, replyTargetTokens, resolveChatOptions } from '../src/domain/chat';
 import { chatDefaults } from '../src/domain/chatDefaults';
-import { sameServerConfiguration, equalSettings, generationKeys } from '../src/domain/types';
+import { sameServerConfiguration, generationKeys } from '../src/domain/types';
 import { defaultSettings } from '../src/services/fixtures';
 
 test('request defaults and overrides are independent of server restart comparisons', () => {
@@ -25,14 +25,14 @@ test('request defaults and overrides are independent of server restart compariso
     reasoning: 'on',
     effort: 'auto',
   });
-  expect(equalSettings(defaultSettings, settings)).toBe(false);
+  expect(settings).not.toEqual(defaultSettings);
   expect(sameServerConfiguration(defaultSettings, settings)).toBe(true);
   expect(chatDefaults(settings)).toHaveProperty('chat_auto_compact', 'on');
   expect(chatDefaults(settings)).not.toHaveProperty('chat_reasoning_effort');
   for (const key of generationKeys) {
     const changed = { ...settings, [key]: '1' };
     expect(sameServerConfiguration(settings, changed)).toBe(true);
-    expect(equalSettings(settings, changed)).toBe(false);
+    expect(changed[key]).not.toBe(settings[key]);
   }
   expect(sameServerConfiguration(defaultSettings, { ...settings, context: '8192' })).toBe(false);
 });

@@ -4,7 +4,7 @@ import { fileName } from '../../domain/types';
 import { registry } from '../../domain/settingsRegistry';
 import ModelSettings from './ModelSettings';
 import MemorySettings, { CacheSettings } from './MemorySettings';
-import ModelField, { effortLevels } from './ModelField';
+import ModelField from './ModelField';
 import EngramSettings from './EngramSettings';
 import SpeculativeDecodingSettings from './SpeculativeDecodingSettings';
 import type { SettingsController } from './useSettings';
@@ -30,7 +30,7 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
   const context = [
     `Context ${draft.context}`,
     draft.device === 'none' ? 'CPU only' : `GPU layers ${draft.gpu_layers || 'auto'}`,
-    effortLevels(controller).length > 0 && `Reasoning effort ${draft.chat_reasoning_effort}`,
+    controller.effortLevels.length > 0 && `Reasoning effort ${draft.chat_reasoning_effort}`,
   ]
     .filter(Boolean)
     .join(' · ');

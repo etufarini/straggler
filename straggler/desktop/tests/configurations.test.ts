@@ -41,13 +41,13 @@ it('summarizes selected parts and previews the restart without exposing the prom
   expect(summary.modelSettings).toContain('Context 32K');
   expect(summary.chat).toContain('First line');
   expect(summary.chat).not.toContain('Hidden');
-  expect(preview(setup, settings, config, settings)).toEqual([
+  expect(preview(setup, config, settings)).toEqual([
     'Context 8K → 32K',
     'System prompt changes',
     'Chat settings apply temporarily. Your defaults are kept.',
     'Server restart required',
   ]);
   expect(
-    preview({ model: settings.model }, settings, { ...config, defaultChat: setup.chat! }, settings),
+    preview({ model: settings.model }, { ...config, defaultChat: setup.chat! }, settings),
   ).toEqual(['System prompt changes', 'Restores chat defaults']);
 });
