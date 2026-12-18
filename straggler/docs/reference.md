@@ -40,7 +40,7 @@ To switch models, use **Local models**. Search by filename or relative folder.
 The selected model appears first when it matches the filter. Rows show detected
 features and any missing GGUF part. Filtering leaves the selection unchanged.
 
-**Context & GPU** shows context and GPU layers. Default effort appears here
+**Context & GPU** shows context, GPU layers and [SSD offload](#ssd-offload). Default effort appears here
 and in **General → Chat** when the running server reports levels for that model.
 Both controls edit the same model value. Expand **Memory & KV cache**,
 **Speculative decoding**, **Engram**, **Prompt processing** or **Chat template**
@@ -212,6 +212,27 @@ proportions with at least one positive value. Margins accept nonnegative integer
 MiB values. Values follow device order. Tensor mode is experimental;
 margins are fitting targets, not allocation limits. CPU-only startup omits GPU
 distribution settings.
+
+### SSD offload
+
+For a large Mixture of Experts (MoE) model, keep the GGUF and all its parts
+on a fast SSD, preferably NVMe. [Choose an external backend](models-and-backends.md#select-the-backend-in-straggler)
+that advertises `--moe-cache-fit`. The bundled b12977 build lacks this option.
+Select the model, enable **Model settings → Context & GPU → SSD offload**,
+then launch or restart the server. Leave GPU layers on **Auto** to start.
+
+The switch asks llama.cpp to size a GPU cache for frequently used experts.
+The backend can read other experts from the GGUF as needed. It decides how
+much to cache at startup and may skip the cache if the model fits on the GPU
+or has no experts. Straggler never moves the file or reserves disk space.
+A model can still exceed available memory, and disk reads may slow replies.
+Check the server log for the backend's decisions.
+
+The setting defaults to off and follows the selected GGUF. CPU only, zero GPU
+layers and tensor split mode prevent enabling it. An existing
+`LLAMA_ARG_MOE_CACHE_FIT` takes precedence. If you switch to a backend without
+the flag, turn off the saved option or use **Clear unavailable options** before
+launching. [Engram loading](#engram-loading) remains independent.
 
 ### Memory estimate
 
@@ -471,7 +492,7 @@ value inherits future changes to that value.
 | Scope | Values |
 | --- | --- |
 | Chat defaults | System prompt, reasoning, automatic compaction, reply style, seed and maximum reply length |
-| Selected GGUF | Template, default reasoning effort, context, both KV formats, GPU layers, prompt processing, Engram table and loading mode, speculative decoding mode and draft file |
+| Selected GGUF | Template, default reasoning effort, context, both KV formats, GPU layers, SSD offload, prompt processing, Engram table and loading mode, speculative decoding mode and draft file |
 | This computer | Device, threads, split mode, device proportions and memory margins |
 | Application | Server port |
 
@@ -505,7 +526,7 @@ Individual sampling controls use `STRAGGLER_TEMPERATURE`, `STRAGGLER_TOP_P`,
 `STRAGGLER_PRESENCE_PENALTY`, `STRAGGLER_FREQUENCY_PENALTY`, `STRAGGLER_SEED` and
 `STRAGGLER_MAX_TOKENS`, with corresponding legacy `LLAMA_*` aliases.
 
-Native `LLAMA_ARG_*` variables pass through unchanged. Template, Engram and
+Native `LLAMA_ARG_*` variables pass through unchanged. Template, Engram, SSD offload and
 speculative decoding overrides disable their GUI controls as described above. Other explicit GUI
 launch arguments take precedence according to llama.cpp's parser. Requests can
 override server sampling defaults without changing another client's stored preferences.
