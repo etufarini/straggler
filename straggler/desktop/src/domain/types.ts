@@ -35,6 +35,7 @@ export interface Settings {
   port: string;
   device: string;
   threads: string;
+  ssd_offload: 'on' | 'off';
   gpu_layers: string;
   prompt_processing: string;
   cache_type_k: string;
@@ -111,6 +112,8 @@ export interface Configuration {
     cacheTypesV: string[];
     splitModes: string[];
     multipleDevices: boolean;
+    moeCacheFit: boolean;
+    moeCacheFitOverride: boolean;
     lazyMode: boolean;
     lazyModeOverride: boolean;
     engramFile: boolean;

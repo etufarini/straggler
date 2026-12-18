@@ -22,6 +22,7 @@ use std::{
 };
 
 pub(super) const TEMPLATE_FILE: &str = "--chat-template-file";
+pub(super) const MOE_CACHE_FIT: &str = "--moe-cache-fit";
 pub(super) const LAZY_MODE: &str = "--lazy-mode";
 pub(super) const ENGRAM_FLAGS: [&str; 2] = ["--shard", "--ple"];
 
@@ -92,6 +93,13 @@ impl NativeConfiguration {
         .iter()
         .all(|name| self.store.environment.value(name).is_none())
             && capabilities::supports(help, "--mmproj")
+    }
+
+    fn moe_cache_fit_overridden(&self) -> bool {
+        self.store
+            .environment
+            .value("LLAMA_ARG_MOE_CACHE_FIT")
+            .is_some()
     }
 
     fn lazy_mode_overridden(&self) -> bool {
@@ -282,6 +290,9 @@ impl NativeConfiguration {
             profiles: self.store.profiles()?,
             capabilities: {
                 let mut capabilities = capabilities::summary(&discovery.help, &discovery.devices);
+                capabilities["moeCacheFit"] =
+                    json!(capabilities::supports(&discovery.help, MOE_CACHE_FIT));
+                capabilities["moeCacheFitOverride"] = json!(self.moe_cache_fit_overridden());
                 capabilities["lazyMode"] =
                     json!(capabilities::supports(&discovery.help, LAZY_MODE));
                 capabilities["lazyModeOverride"] = json!(self.lazy_mode_overridden());
@@ -345,6 +356,12 @@ impl NativeConfiguration {
                 .then_some(discovery.devices.as_slice()),
             &self.store.environment,
         )?;
+        if settings.ssd_offload == "on" && !self.moe_cache_fit_overridden() {
+            if !capabilities::supports(&discovery.help, MOE_CACHE_FIT) {
+                return Err(settings::field_error("ssd_offload", "This llama-server does not advertise --moe-cache-fit. Turn off SSD offload or select a supported build."));
+            }
+            args.push(MOE_CACHE_FIT.into());
+        }
         if settings.engram_loading != "auto" && !self.lazy_mode_overridden() {
             if !capabilities::supports(&discovery.help, LAZY_MODE) {
                 return Err(settings::field_error("engram_loading", "This llama-server does not advertise --lazy-mode. Set Engram loading to Auto or choose a supported build."));

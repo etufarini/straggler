@@ -20,6 +20,7 @@ pub(super) const MODEL_FIELDS: &[&str] = &[
     "context",
     "cache_type_k",
     "cache_type_v",
+    "ssd_offload",
     "gpu_layers",
     "prompt_processing",
     "engram_file",

@@ -197,6 +197,15 @@
         "cpuOnly": "CPU only"
       }
     },
+    "ssd_offload": {
+      "visibility": "feature",
+      "flags": ["--moe-cache-fit"],
+      "control": "switch",
+      "label": "SSD offload",
+      "term": "MoE",
+      "hint": "Let llama.cpp cache frequently used experts on the GPU and read others from the model file as needed. Keep the model on a fast SSD. Replies may be slower.",
+      "capabilities": ["moeCacheFit"]
+    },
     "prompt_processing": {
       "visibility": "advanced",
       "flags": ["--batch-size", "--ubatch-size"],

@@ -30,6 +30,8 @@ pub struct Settings {
     pub port: String,
     pub device: String,
     pub threads: String,
+    #[serde(default = "default_ssd_offload")]
+    pub ssd_offload: String,
     pub gpu_layers: String,
     pub prompt_processing: String,
     pub cache_type_k: String,
@@ -46,6 +48,10 @@ pub struct Settings {
     pub frequency_penalty: String,
     pub seed: String,
     pub max_tokens: String,
+}
+
+fn default_ssd_offload() -> String {
+    "off".into()
 }
 
 fn default_engram_loading() -> String {

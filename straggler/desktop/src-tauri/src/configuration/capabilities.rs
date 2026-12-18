@@ -332,6 +332,10 @@ fn desktop_registry_matches_native_launch_flags() {
         expected.get_mut(key).unwrap().push(flag);
     }
     expected
+        .get_mut("ssd_offload")
+        .unwrap()
+        .push(native::MOE_CACHE_FIT);
+    expected
         .get_mut("engram_file")
         .unwrap()
         .extend(native::ENGRAM_FLAGS);

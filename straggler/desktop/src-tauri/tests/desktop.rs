@@ -4424,3 +4424,57 @@ fn activating_a_model_does_not_publish_unrelated_prompt_updates() {
     assert!(activate_refreshed().is_err());
     assert_eq!(runtime.inspect().unwrap().settings, active.settings);
 }
+
+#[tokio::test]
+async fn ssd_offload_is_opt_in_and_respects_the_backend_environment() {
+    for (mode, native, expected) in [
+        ("off", None, false),
+        ("on", None, true),
+        ("on", Some("0"), false),
+    ] {
+        let mut fixture = Fixture::new();
+        if let Some(value) = native {
+            fixture
+                .environment
+                .variables
+                .insert("LLAMA_ARG_MOE_CACHE_FIT".into(), value.into());
+        }
+        let runtime = fixture.runtime();
+        let config = runtime.inspect().unwrap();
+        assert_eq!(config.capabilities["moeCacheFit"], true);
+        assert_eq!(config.capabilities["moeCacheFitOverride"], native.is_some());
+        let mut settings = config.settings;
+        settings.ssd_offload = mode.into();
+        runtime.configure(settings.clone()).unwrap();
+        fixture.ready(&runtime).await;
+        let launch: serde_json::Value = serde_json::from_slice(
+            &fs::read(fixture._directory.path().join("launch.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(launch["moe_cache_fit"], expected);
+        if expected {
+            settings.ssd_offload = "off".into();
+            assert!(runtime.configure(settings).unwrap().restart_required);
+        }
+    }
+}
+
+#[test]
+fn unavailable_ssd_offload_stops_before_launch() {
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("TEST_NO_MOE_CACHE_FIT".into(), "1".into());
+    let runtime = fixture.runtime();
+    let config = runtime.inspect().unwrap();
+    assert_eq!(config.capabilities["moeCacheFit"], false);
+    let mut settings = config.settings;
+    settings.ssd_offload = "on".into();
+    runtime.configure(settings).unwrap();
+    assert!(runtime
+        .start(fixture.model.clone())
+        .unwrap_err()
+        .contains("--moe-cache-fit"));
+    assert!(!fixture._directory.path().join("launch.json").exists());
+}
