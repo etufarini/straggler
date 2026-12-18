@@ -92,17 +92,19 @@ export default function useConfigurations(workspace: WorkspaceController) {
     await launchEdits.finish();
     const result = await configurationAction({ kind: 'list' });
     setEntries(result.entries);
-    return { ...result, values: result.configuration.settings };
+    return result;
   }
   function saveNew() {
-    void run(async () => setEditor({ kind: 'new', settings: (await snapshot()).values }));
+    void run(async () =>
+      setEditor({ kind: 'new', settings: (await snapshot()).configuration.settings }),
+    );
   }
   function load(target: string) {
     void run(async () => {
-      const { values, entries, configuration } = await snapshot();
+      const { entries, configuration } = await snapshot();
       const setup = entries[target];
       if (!setup) throw new Error('Configuration not found.');
-      const changes = preview(setup, values, configuration, server.runningSettings);
+      const changes = preview(setup, configuration, server.runningSettings);
       if (!changes.length) changes.push('The included values already match.');
       setConfirmation({
         title: `Load “${target}”?`,
@@ -119,8 +121,8 @@ export default function useConfigurations(workspace: WorkspaceController) {
   function update() {
     if (!name || !active) return;
     void run(async () => {
-      const { values } = await snapshot();
-      const setup = capture(values, includedParts(active));
+      const { configuration } = await snapshot();
+      const setup = capture(configuration.settings, includedParts(active));
       setConfirmation({
         title: 'Update configuration?',
         text:

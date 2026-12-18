@@ -26,19 +26,13 @@ export function Inheritance({ controller, field }: Props) {
   );
 }
 
-export function effortLevels({ server, serverDetails, draft }: SettingsController) {
-  return server.model === draft.model && server.runId === serverDetails?.runId
-    ? (serverDetails?.effortLevels ?? [])
-    : [];
-}
-
 export default function ModelField({
   field,
   controller,
 }: Props & {
   field: Exclude<keyof ModelValues, 'mtp' | 'mtp_file' | 'engram_file' | 'engram_loading'>;
 }) {
-  if (field === 'chat_reasoning_effort' && !effortLevels(controller).length) return null;
+  if (field === 'chat_reasoning_effort' && !controller.effortLevels.length) return null;
   return (
     <div className="model-field">
       <LaunchField controller={controller} field={field} />

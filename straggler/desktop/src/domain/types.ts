@@ -243,25 +243,16 @@ export function modelFolder(model: Model) {
 }
 // Native discovery maps normalized identities back to the exact paths offered by the picker.
 type ModelLayers = Pick<Configuration, 'modelDefaults' | 'modelOverrides'>;
-export function modelValue<K extends keyof ModelValues>(
-  config: ModelLayers,
-  model: string,
-  key: K,
-) {
-  return config.modelOverrides[model]?.[key] ?? config.modelDefaults[key];
-}
-
 export function settingsForModel(settings: Settings, model: string, config: ModelLayers): Settings {
   if (settings.model === model) return settings;
+  const overrides = config.modelOverrides[model];
   const next = { ...settings, model };
   for (const key of modelValueKeys) {
-    Object.assign(next, { [key]: modelValue(config, model, key) });
+    Object.assign(next, { [key]: overrides?.[key] ?? config.modelDefaults[key] });
   }
   return next;
 }
 
-export const equalSettings = (a: Settings, b: Settings) =>
-  Object.keys(a).every((key) => a[key as keyof Settings] === b[key as keyof Settings]);
 export { samplingKeys, generationKeys, chatDefaultKeys } from './settingsRegistry';
 export const sameServerConfiguration = (a: Settings, b: Settings) =>
   Object.keys(a).every(

@@ -53,10 +53,7 @@ function selectChoices(field: LaunchKey, controller: SettingsController) {
       };
     }
     case 'chat_reasoning_effort': {
-      const efforts =
-        controller.server.model === draft.model
-          ? (controller.serverDetails?.effortLevels ?? [])
-          : [];
+      const efforts = controller.effortLevels;
       const effortOptions = [
         { value: 'auto', label: 'Template default' },
         ...(value !== 'auto' && !efforts.includes(value)

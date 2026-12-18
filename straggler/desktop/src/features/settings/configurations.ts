@@ -114,12 +114,8 @@ export function summaries(setup: Setup, config: Configuration) {
   };
 }
 
-export function preview(
-  setup: Setup,
-  draft: Settings,
-  config: Configuration,
-  running?: Settings | null,
-) {
+export function preview(setup: Setup, config: Configuration, running?: Settings | null) {
+  const draft = config.settings;
   const next = { ...draft, ...(config.defaultChat ?? {}), ...selectedValues(setup) };
   const changes: string[] = [];
   if (next.model !== draft.model)

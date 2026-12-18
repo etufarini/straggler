@@ -132,6 +132,10 @@ export function useSettings({
   return {
     chooseModelFile,
     serverDetails,
+    effortLevels:
+      server.model === draft.model && server.runId === serverDetails?.runId
+        ? (serverDetails?.effortLevels ?? [])
+        : [],
     config,
     draft,
     launchEdits,
