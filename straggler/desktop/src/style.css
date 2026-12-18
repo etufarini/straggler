@@ -5424,6 +5424,12 @@ body {
 .web-search-engine-list .setting-switch + .setting-switch {
   border-block-start: 1px solid var(--ui-section-line);
 }
+.model-field .toggle-switch {
+  height: 24px;
+}
+.model-field .toggle-switch::after {
+  top: 5px;
+}
 .setting-switch {
   display: grid;
   grid-template-columns: 1fr auto;

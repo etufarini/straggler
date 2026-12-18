@@ -41,6 +41,7 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
       : 'Backend support missing';
   const projector = caps.projector && model?.projector;
   const unavailable = draft.mtp !== 'off' && !modes[draft.mtp];
+  const staleOffload = !caps.moeCacheFit && !caps.moeCacheFitOverride && draft.ssd_offload === 'on';
   const staleFile = !table && !!draft.engram_file;
   const staleLoading = !loading && draft.engram_loading !== 'auto';
   return (
@@ -113,19 +114,21 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
           </SettingsPanel>
         </section>
       </div>
-      {(unavailable || staleFile || staleLoading) && (
+      {(unavailable || staleFile || staleLoading || staleOffload) && (
         <div className="settings-note-group">
           <p>
             Some saved options are unavailable for this model or backend.{' '}
             {fieldError('mtp') ||
               fieldError('mtp_file') ||
               fieldError('engram_file') ||
-              fieldError('engram_loading')}
+              fieldError('engram_loading') ||
+              fieldError('ssd_offload')}
           </p>
           <button
             onClick={() =>
               launchEdits.editLaunch({
                 ...(unavailable && { mtp: 'off', mtp_file: '' }),
+                ...(staleOffload && { ssd_offload: 'off' }),
                 ...(staleFile && { engram_file: '' }),
                 ...(staleLoading && { engram_loading: 'auto' }),
               })

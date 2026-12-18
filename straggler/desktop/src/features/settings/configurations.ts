@@ -76,6 +76,7 @@ export function cacheLabel(model: ModelValues) {
 
 function featureLabels(model: ModelValues) {
   return [
+    model.ssd_offload === 'on' && 'SSD offload',
     model.engram_file && 'Engram',
     model.mtp !== 'off' && (model.mtp === 'dspark' ? 'DSpark' : 'MTP'),
   ];

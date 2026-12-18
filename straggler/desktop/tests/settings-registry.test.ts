@@ -84,6 +84,7 @@ it('resolves all model fields without changing edited machine, app or chat value
     port: '4040',
     context: '4096',
     gpu_layers: 'all',
+    ssd_offload: 'on',
     cache_type_k: 'f16',
     engram_file: '/old.gguf',
     engram_loading: 'on',

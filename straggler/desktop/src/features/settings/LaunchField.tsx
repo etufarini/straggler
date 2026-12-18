@@ -109,6 +109,44 @@ export default function LaunchField({
         )}
       </SettingsField>
     );
+  if (field === 'ssd_offload') {
+    const { moeCacheFit, moeCacheFitOverride } = config.capabilities;
+    const enabled = value === 'on';
+    let reason = '';
+    if (moeCacheFitOverride)
+      reason = 'Controlled by LLAMA_ARG_MOE_CACHE_FIT in the backend environment.';
+    else if (!moeCacheFit)
+      reason = 'Choose a backend with MoE cache fitting (--moe-cache-fit) to use SSD offload.';
+    else if (draft.device === 'none' || draft.gpu_layers === '0')
+      reason = 'Enable GPU layers to use SSD offload.';
+    else if (draft.split_mode === 'tensor')
+      reason = 'SSD offload is unavailable with tensor split mode.';
+    return (
+      <div id="setting-ssd_offload">
+        <div className="setting-switch">
+          <div className="settings-note-group">
+            <label htmlFor="ssd-offload">{label}</label>
+            <p className="field-help" id="ssd-offload-help">
+              {reason || hint}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="toggle-switch"
+            id="ssd-offload"
+            role="switch"
+            aria-checked={enabled}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'ssd-offload-help ssd-offload-error' : 'ssd-offload-help'}
+            disabled={moeCacheFitOverride || (!!reason && !enabled)}
+            onClick={() => onChange(enabled ? 'off' : 'on')}
+          />
+        </div>
+        <ChangedSetting field={field} />
+        <FieldError id="ssd-offload-error" message={error} />
+      </div>
+    );
+  }
   if (control === 'number') {
     const disabled = field === 'gpu_layers' && draft.device === 'none';
     return (
