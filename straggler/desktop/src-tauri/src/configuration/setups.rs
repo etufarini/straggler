@@ -46,6 +46,16 @@ impl Setup {
         }
     }
 
+    // Version 1 libraries and exports predate SSD offload. Fill only that field
+    // on disk reads so incomplete new IPC submissions still fail validation.
+    fn restore_legacy_defaults(&mut self) {
+        if let Some(fields) = &mut self.model_settings {
+            fields
+                .entry("ssd_offload".into())
+                .or_insert_with(|| Settings::default().ssd_offload);
+        }
+    }
+
     fn check_model(&self, config: &Configuration) -> Result<()> {
         if let Some(model) = &self.model {
             if !config.models.iter().any(|entry| &entry.path == model) || !readable_model(model) {
@@ -126,7 +136,7 @@ const MAX_LIBRARY: u64 = 64 * MAX_TRANSFER;
 
 pub fn read_import(path: &Path) -> Result<Transfer> {
     let bytes = read_file(path, MAX_TRANSFER)?;
-    let transfer: Transfer = if path
+    let mut transfer: Transfer = if path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("conf"))
     {
@@ -150,6 +160,7 @@ pub fn read_import(path: &Path) -> Result<Transfer> {
     if transfer.setup.prompt_id.is_some() {
         return Err("Imported configurations cannot reference local presets.".into());
     }
+    transfer.setup.restore_legacy_defaults();
     transfer.setup.validate()?;
     Ok(transfer)
 }
@@ -161,10 +172,11 @@ impl Store {
         let path = self.environment.config.join(LIBRARY_FILE);
         match path.symlink_metadata() {
             Ok(_) => {
-                let entries: Entries = serde_json::from_slice(&read_file(&path, MAX_LIBRARY)?)
+                let mut entries: Entries = serde_json::from_slice(&read_file(&path, MAX_LIBRARY)?)
                     .map_err(|_| "Cannot parse the configuration library. The file was kept.")?;
-                for (name, setup) in &entries {
+                for (name, setup) in &mut entries {
                     check_name(name)?;
+                    setup.restore_legacy_defaults();
                     setup.validate()?;
                 }
                 Ok(entries)

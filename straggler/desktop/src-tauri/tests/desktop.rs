@@ -4157,6 +4157,29 @@ fn configuration_migration_is_exclusive_and_imports_only_the_three_allowed_parts
     .unwrap();
     assert_eq!(read_import(&json).unwrap().setup, setup);
     assert_eq!(read_import(&path).unwrap().setup, setup);
+    assert_eq!(fields["ssd_offload"], "off");
+    let mut legacy: serde_json::Value = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
+    legacy["setup"]["modelSettings"]
+        .as_object_mut()
+        .unwrap()
+        .remove("ssd_offload");
+    fs::write(&json, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    assert_eq!(read_import(&json).unwrap().setup, setup);
+    let library_path = fixture.environment.config.join("configurations-v1.json");
+    let original_library =
+        serde_json::to_vec(&serde_json::json!({"Old": legacy["setup"]})).unwrap();
+    fs::write(&library_path, &original_library).unwrap();
+    assert_eq!(
+        runtime.configuration_action(Action::List).unwrap().entries["Old"],
+        setup
+    );
+    assert_eq!(fs::read(&library_path).unwrap(), original_library);
+    legacy["setup"]["modelSettings"]
+        .as_object_mut()
+        .unwrap()
+        .remove("context");
+    fs::write(&json, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    assert!(read_import(&json).is_err());
     let link = fixture.environment.config.join("link.conf");
     std::os::unix::fs::symlink(&path, &link).unwrap();
     assert!(read_import(&link).is_err());
