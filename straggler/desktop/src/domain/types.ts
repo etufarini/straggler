@@ -1,4 +1,4 @@
-import nativeDefaults from '../../src-tauri/src/configuration/defaults.json';
+import { samplingKeys, chatDefaultKeys, scopeKeys } from './settingsRegistry';
 import type { WebSource, WebSearchTurn } from './webSearch';
 import type { FileOperation, FileToolActivity } from './fileTools';
 export interface Model {
@@ -7,7 +7,18 @@ export interface Model {
   template?: string | null;
   projector?: string | null;
   sizeBytes?: number | null;
+  kv?: {
+    blocks: number;
+    kvHeads: number;
+    keyLength: number;
+    valueLength: number;
+    contextLength: number | null;
+  };
   missingShard?: boolean;
+  engram?: boolean;
+  mtp?: boolean;
+  externalMtp?: boolean;
+  dspark?: boolean;
 }
 export interface Settings {
   chat_system_prompt: string;
@@ -59,6 +70,13 @@ export interface Confirmation {
   destructive?: boolean;
   alternative?: { label: string; action: () => Promise<void> };
 }
+export const modelValueKeys = scopeKeys.model.filter((key) => key !== 'model');
+export type ModelValues = Pick<Settings, (typeof modelValueKeys)[number]>;
+
+export function pickSettings<K extends keyof Settings>(settings: Settings, keys: readonly K[]) {
+  return Object.fromEntries(keys.map((key) => [key, settings[key]])) as Pick<Settings, K>;
+}
+
 export interface Configuration {
   llamaDir: string;
   modelsDir: string;
@@ -72,6 +90,8 @@ export interface Configuration {
   warning: string;
   models: Model[];
   settings: Settings;
+  modelDefaults: ModelValues;
+  modelOverrides: Record<string, Partial<ModelValues>>;
   generationPreset: string;
   presets: Record<string, string[]>;
   devices: { name: string; label: string }[];
@@ -99,12 +119,14 @@ export interface Configuration {
     mtp: boolean;
     mtpFile: boolean;
     dspark: boolean;
+    projector: boolean;
     templateOverride: string;
     mtpOverride: string;
     buildNote: string;
   };
   profiles: string[];
   currentProfile: string | null;
+  defaultChat: import('./chatDefaults').ChatDefaultValues | null;
   savedSettings: Settings | null;
   modified: boolean;
   restartRequired: boolean;
@@ -216,37 +238,19 @@ export const fileName = (path: string) => path.split('/').pop() || path;
 export function modelFolder(model: Model) {
   return model.label.slice(0, model.label.lastIndexOf('/') + 1);
 }
-export function settingsForModel(settings: Settings, model: string): Settings {
+// Native discovery maps normalized identities back to the exact paths offered by the picker.
+type ModelLayers = Pick<Configuration, 'modelDefaults' | 'modelOverrides'>;
+export function settingsForModel(settings: Settings, model: string, config: ModelLayers): Settings {
   if (settings.model === model) return settings;
-  return {
-    ...settings,
-    model,
-    engram_file: nativeDefaults.engram_file,
-    engram_loading: nativeDefaults.engram_loading as Settings['engram_loading'],
-    chat_template_file: nativeDefaults.chat_template_file,
-    mtp: nativeDefaults.mtp as Settings['mtp'],
-    mtp_file: nativeDefaults.mtp_file,
-  };
+  const overrides = config.modelOverrides[model];
+  const next = { ...settings, model };
+  for (const key of modelValueKeys) {
+    Object.assign(next, { [key]: overrides?.[key] ?? config.modelDefaults[key] });
+  }
+  return next;
 }
 
-export const equalSettings = (a: Settings, b: Settings) =>
-  Object.keys(a).every((key) => a[key as keyof Settings] === b[key as keyof Settings]);
-export const samplingKeys = [
-  'temperature',
-  'top_p',
-  'top_k',
-  'min_p',
-  'repeat_penalty',
-  'presence_penalty',
-  'frequency_penalty',
-] as const;
-export const generationKeys = [...samplingKeys, 'seed', 'max_tokens'] as const;
-export const chatDefaultKeys = [
-  'chat_system_prompt',
-  'chat_reasoning',
-  'chat_auto_compact',
-  ...generationKeys,
-] as const;
+export { samplingKeys, generationKeys, chatDefaultKeys } from './settingsRegistry';
 export const sameServerConfiguration = (a: Settings, b: Settings) =>
   Object.keys(a).every(
     (key) =>

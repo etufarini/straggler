@@ -122,7 +122,7 @@ still sends its messages to the selected service.
 
 ## Compact a long chat
 
-Turn on **Summarize long chats automatically** under **Settings → Chat defaults**.
+Turn on **Summarize long chats automatically** under **Settings → General → Chat**.
 The option is off by default. When you send at 75% of estimated context capacity
 or above, Straggler can summarize earlier turns before sending. This also applies
 to chats already above the threshold when you enable it. Capacity must be known.
@@ -314,8 +314,10 @@ name and an optional description. Straggler saves changes automatically in
 unreadable preset file and reports the error. Reload after resolving it.
 
 Choose a preset under **This chat** in the **System prompt** menu, or select
-**Insert preset** in **Chat defaults** or **Project instructions**. These
+**Insert preset** in **General → Chat** or **Project instructions**. These
 actions copy the text so chats and projects keep their own instructions.
+To follow future edits, open **Settings → Configurations**, expand a configuration
+and choose a preset under **System prompt**. Confirm **Save prompt**.
 **Save as preset** uses the text currently shown in the chat prompt editor.
 
 Export one preset or all presets as version 1 `straggler.system-prompts` JSON.

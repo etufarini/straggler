@@ -1,4 +1,4 @@
-import { chatDefaultKeys, generationKeys } from './types';
+import { chatDefaultKeys, generationKeys, pickSettings } from './types';
 export { chatDefaultKeys, generationKeys } from './types';
 import type { Settings } from './types';
 import type { CloudProvider, CloudStatus } from './cloudModels';
@@ -8,9 +8,7 @@ export type ChatDefaultKey = (typeof chatDefaultKeys)[number];
 export type ChatDefaultValues = Pick<Settings, ChatDefaultKey>;
 
 export function chatDefaults(settings: Settings): ChatDefaultValues {
-  return Object.fromEntries(
-    chatDefaultKeys.map((key) => [key, settings[key]]),
-  ) as ChatDefaultValues;
+  return pickSettings(settings, chatDefaultKeys);
 }
 
 export function fieldScope(field: GenerationKey, status: CloudStatus): string | undefined {

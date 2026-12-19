@@ -171,7 +171,11 @@ impl Settings {
     }
 
     pub fn from_environment(environment: &Environment) -> Result<Self> {
-        let mut fields = Self::default().fields();
+        Self::default().with_environment(environment)
+    }
+
+    pub(super) fn with_environment(self, environment: &Environment) -> Result<Self> {
+        let mut fields = self.fields();
         let preset = environment.control(
             "GENERATION_PRESET",
             environment

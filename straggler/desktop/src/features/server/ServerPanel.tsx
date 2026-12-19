@@ -1,6 +1,5 @@
 import CloudModels from '../cloud/CloudModels';
-import MemoryBadge from '../../components/MemoryBadge';
-import { memoryEstimateNote } from '../../domain/memory';
+import { memorySize } from '../../domain/memory';
 import ServerMemory from './ServerMemory';
 import {
   X,
@@ -95,8 +94,9 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
       return `Messages go to ${selectedProvider?.name ?? 'the selected service'}.`;
     }
     if (active) return 'Stop the server to choose another model on this computer.';
-    return memoryEstimateNote;
+    return null;
   }
+  const consequence = selectionConsequence();
   async function useSelectedModel() {
     if (selection.kind === 'local') await start();
     else {
@@ -211,41 +211,40 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                       </div>
                     )}
                     <div className="model-list">
-                      {localModels.map((model) => (
-                        <button
-                          key={model.path}
-                          data-in-use={(active && server.model === model.path) || undefined}
-                          aria-pressed={selection.kind === 'local' && selected === model.path}
-                          className={`model-option ${selection.kind === 'local' && selected === model.path ? 'chosen' : ''}`}
-                          disabled={(active && server.model !== model.path) || unavailable}
-                          onClick={() => {
-                            setSelected(model.path);
-                            setModelChoice('local');
-                          }}
-                        >
-                          <HardDrive size={20} />
-                          <span>
-                            {fileName(model.path)}
-                            {modelFolder(model) && <small>{modelFolder(model)}</small>}
-                            {active && server.model === model.path && <small>In use</small>}
-                            {model.missingShard && <small>Missing GGUF part</small>}
-                            <MemoryBadge
-                              bytes={model.sizeBytes}
-                              memory={config?.memory}
-                              context={controller.draft?.context}
-                            />
-                            {controller.server.model === model.path &&
-                            controller.serverDetails?.visionSupported ? (
-                              <small>Vision</small>
-                            ) : model.projector ? (
-                              <small>Vision · restart to enable</small>
-                            ) : null}
-                          </span>
-                          {selection.kind === 'local' && selected === model.path && (
-                            <Check size={17} />
-                          )}
-                        </button>
-                      ))}
+                      {localModels.map((model) => {
+                        const size = memorySize(model.sizeBytes);
+                        return (
+                          <button
+                            key={model.path}
+                            data-in-use={(active && server.model === model.path) || undefined}
+                            aria-pressed={selection.kind === 'local' && selected === model.path}
+                            className={`model-option ${selection.kind === 'local' && selected === model.path ? 'chosen' : ''}`}
+                            disabled={(active && server.model !== model.path) || unavailable}
+                            onClick={() => {
+                              setSelected(model.path);
+                              setModelChoice('local');
+                            }}
+                          >
+                            <HardDrive size={20} />
+                            <span>
+                              {fileName(model.path)}
+                              {modelFolder(model) && <small>{modelFolder(model)}</small>}
+                              {active && server.model === model.path && <small>In use</small>}
+                              {model.missingShard && <small>Missing GGUF part</small>}
+                              {size && <small>{size}</small>}
+                              {controller.server.model === model.path &&
+                              controller.serverDetails?.visionSupported ? (
+                                <small>Vision</small>
+                              ) : config?.capabilities.projector && model.projector ? (
+                                <small>Vision · restart to enable</small>
+                              ) : null}
+                            </span>
+                            {selection.kind === 'local' && selected === model.path && (
+                              <Check size={17} />
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <div className="model-group-actions">
@@ -276,10 +275,12 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                   onSelect={setModelChoice}
                   query={needle}
                 />
-                <p className="model-consequence">
-                  <Info size={15} aria-hidden="true" />
-                  {selectionConsequence()}
-                </p>
+                {consequence && (
+                  <p className="model-consequence">
+                    <Info size={15} aria-hidden="true" />
+                    {consequence}
+                  </p>
+                )}
                 {controller.generating && (
                   <p className="field-help">Available when the response ends.</p>
                 )}

@@ -24,7 +24,11 @@ export default function CloudSettings({ controller }: { controller: CloudControl
           <ProviderSettings key={provider.id} provider={provider} controller={controller} />
         ))}
       </div>
-      <button className="text-button" disabled={controller.busy} onClick={() => setAdding(!adding)}>
+      <button
+        className="secondary-button"
+        disabled={controller.busy}
+        onClick={() => setAdding(!adding)}
+      >
         <Plus size={15} />
         Add custom provider
       </button>
@@ -200,7 +204,7 @@ function ProviderSettings({
             <div className="project-section-head">
               <h3>Models to show</h3>
               <button
-                className="text-button"
+                className="secondary-button"
                 disabled={controller.busy}
                 onClick={() => void controller.refresh(provider.id).catch(() => {})}
               >

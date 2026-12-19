@@ -1,4 +1,4 @@
-import { loadSelectedConfiguration, manageConfigurations, settingsSection } from './settings';
+import { chooseConfiguration, openSave, settingsSection } from './settings';
 import { expect, test } from '@playwright/test';
 import { selectValue } from './select';
 
@@ -15,6 +15,8 @@ test('template suggestion needs activation and picker cancellation preserves sel
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await expect(page.locator('.model-panel[open]')).toHaveCount(1);
+  await page.locator('.model-panel > summary').filter({ hasText: 'Chat template' }).click();
   const template = page.getByRole('combobox', { name: 'Chat template', exact: true });
   await expect(template).toHaveText('Default');
   await selectValue(template, 'custom');
@@ -51,8 +53,12 @@ for (const { mode, kind, label } of [
     await page.goto('/?scenario=normal');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await settingsSection(page, 'Model settings');
+    await page.locator('.model-panel > summary').filter({ hasText: 'Chat template' }).click();
+    await page
+      .locator('.model-panel > summary')
+      .filter({ hasText: 'Speculative decoding' })
+      .click();
     await selectValue(page.getByRole('combobox', { name: 'Chat template', exact: true }), 'custom');
-    await settingsSection(page, 'Model settings');
     const speculation = page.getByRole('combobox', { name: 'Speculative decoding', exact: true });
     await page.evaluate(
       (kind) => localStorage.setItem(`straggler-fixture-${kind}-choice`, 'cancel'),
@@ -70,52 +76,48 @@ for (const { mode, kind, label } of [
     );
     await selectValue(speculation, mode);
     await expect(page.getByText(`${kind}.gguf`, { exact: true })).toBeVisible();
-    await manageConfigurations(page);
+    await openSave(page);
     await page
       .getByRole('textbox', { name: 'New configuration name', exact: true })
       .fill('Draft setup');
     await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
     await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
-    await settingsSection(page, 'Model settings');
     await selectValue(speculation, 'off');
     await expect(page.getByText('Modified', { exact: true })).toBeVisible();
-    await manageConfigurations(page);
-    await loadSelectedConfiguration(page);
-    await expect(page.getByRole('alertdialog')).toContainText('Replaces your unapplied changes.');
+    await chooseConfiguration(page, 'Draft setup');
+    await expect(page.getByRole('alertdialog')).toContainText('Speculative decoding off →');
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: 'Load configuration', exact: true })
       .click();
     await expect(page.locator('.local-badge')).toHaveText('Stopped');
-    await settingsSection(page, 'Model settings');
     await expect(speculation).toHaveText(label);
     await expect(page.getByText(`${kind}.gguf`, { exact: true })).toBeVisible();
-    await settingsSection(page, 'Model settings');
     await expect(page.getByText('custom.jinja', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Back to chat', exact: true }).click();
     await page.getByRole('button', { name: /^Choose model · / }).click();
     await page.getByRole('button', { name: 'Use model', exact: true }).click();
     await expect(page.locator('.local-badge')).toHaveText('Ready');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await settingsSection(page, 'Model settings');
+    await page
+      .locator('.model-panel > summary')
+      .filter({ hasText: 'Speculative decoding' })
+      .click();
     await selectValue(speculation, 'off');
-    await expect(
-      page
-        .getByRole('region', { name: 'Settings', exact: true })
-        .getByText('Restart required', { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toBeVisible();
   });
 }
 
-test('Engram recovery opens Speed and profiles restore Engram and MTP together', async ({
+test('Engram recovery opens Model features and profiles restore Engram and MTP together', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('straggler-fixture-missing-shard', 'true'));
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Speculative decoding' }).click();
   const model = page.getByRole('region', { name: 'Model', exact: true });
-  const speed = page.getByRole('region', { name: 'Speed', exact: true });
+  const speed = page.getByRole('region', { name: 'Model features', exact: true });
   const engram = speed.getByRole('combobox', { name: 'Engram table', exact: true });
   const speculation = speed.getByRole('combobox', { name: 'Speculative decoding', exact: true });
   await expect(model.getByRole('combobox', { name: 'Model', exact: true })).toContainText(
@@ -148,7 +150,7 @@ test('Engram recovery opens Speed and profiles restore Engram and MTP together',
   await selectValue(speculation, 'model');
   await expect(speculation).toHaveText("Use model's MTP");
   await expect(file).toBeVisible();
-  await manageConfigurations(page);
+  await openSave(page);
   await page.getByRole('textbox', { name: 'New configuration name', exact: true }).fill('Engram');
   await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
@@ -159,8 +161,7 @@ test('Engram recovery opens Speed and profiles restore Engram and MTP together',
   await selectValue(loading, 'off');
   await expect(loading).toHaveText('Keep in memory');
   await expect(file).toHaveCount(0);
-  await manageConfigurations(page);
-  await loadSelectedConfiguration(page);
+  await chooseConfiguration(page, 'Engram');
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Load configuration', exact: true })
@@ -177,6 +178,8 @@ test('changing the model clears its sidecar files and speculative decoding choic
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Engram' }).click();
+  await page.locator('.model-panel > summary').filter({ hasText: 'Chat template' }).click();
   const engram = page.getByRole('combobox', { name: 'Engram table', exact: true });
   await selectValue(engram, 'alternate');
   const loading = page.getByRole('combobox', { name: 'Engram loading', exact: true });
@@ -184,6 +187,7 @@ test('changing the model clears its sidecar files and speculative decoding choic
   await expect(page.getByText('engram.gguf', { exact: true })).toBeVisible();
   await selectValue(page.getByRole('combobox', { name: 'Chat template', exact: true }), 'custom');
   await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Speculative decoding' }).click();
   await selectValue(
     page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
     'dspark',
@@ -193,33 +197,31 @@ test('changing the model clears its sidecar files and speculative decoding choic
   await expect(page.getByRole('combobox', { name: 'Chat template', exact: true })).toHaveText(
     'Default',
   );
-  await expect(engram).toHaveText('Use model’s table');
-  await expect(loading).toHaveText('Auto (recommended)');
+  await expect(engram).toBeDisabled();
+  await expect(loading).toBeDisabled();
   await expect(page.getByText('engram.gguf', { exact: true })).toHaveCount(0);
-  await expect(
-    page.getByText(
-      'Model-specific files, Engram loading and speculative decoding reset for the selected model.',
-    ),
-  ).toBeVisible();
-  await settingsSection(page, 'Model settings');
+  await expect(page.getByText('Model settings reset to inherited values.')).toBeVisible();
   await expect(
     page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
-  ).toHaveText('Off');
+  ).toBeDisabled();
   await expect(page.getByText('dspark.gguf', { exact: true })).toHaveCount(0);
 });
 
 test('unsupported options and native overrides explain why activation is unavailable', async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem('straggler-fixture-unsupported-model-options', 'true'),
-  );
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('straggler-fixture-lazy-mode-override'))
+      localStorage.setItem('straggler-fixture-unsupported-model-options', 'true');
+  });
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Engram' }).click();
+  await page.locator('.model-panel > summary').filter({ hasText: 'Chat template' }).click();
   const loading = page.getByRole('combobox', { name: 'Engram loading', exact: true });
-  await expect(loading).toHaveCount(0);
-  await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toHaveCount(0);
+  await expect(loading).toBeDisabled();
+  await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toBeDisabled();
   await expect(
     page.getByText('This backend does not advertise custom chat template support.'),
   ).toBeVisible();
@@ -230,20 +232,13 @@ test('unsupported options and native overrides explain why activation is unavail
   );
   await page.keyboard.press('Escape');
   await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Speculative decoding' }).click();
   await expect(
-    page.getByText('This backend does not advertise a supported speculative decoding mode.'),
-  ).toBeVisible();
-  await page.getByRole('combobox', { name: 'Speculative decoding', exact: true }).click();
-  await expect(page.getByRole('option', { name: "Use model's MTP" })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
-  await expect(page.getByRole('option', { name: 'DSpark draft file…' })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
-  await page.keyboard.press('Escape');
+    page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByRole('region', { name: 'Model features' })).toBeVisible();
   await page.evaluate(() => {
+    localStorage.removeItem('straggler-fixture-unsupported-model-options');
     localStorage.setItem('straggler-fixture-lazy-mode-override', 'true');
     localStorage.setItem('straggler-fixture-engram-override', 'true');
     localStorage.setItem('straggler-fixture-template-override', 'LLAMA_ARG_CHAT_TEMPLATE');
@@ -252,6 +247,8 @@ test('unsupported options and native overrides explain why activation is unavail
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Engram' }).click();
+  await page.locator('.model-panel > summary').filter({ hasText: 'Chat template' }).click();
   await expect(loading).toBeDisabled();
   await expect(page.getByText(/LLAMA_ARG_LAZY_MODE/)).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toBeDisabled();
@@ -263,10 +260,134 @@ test('unsupported options and native overrides explain why activation is unavail
     page.getByText('Native environment overrides this setting: LLAMA_ARG_CHAT_TEMPLATE.'),
   ).toBeVisible();
   await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Speculative decoding' }).click();
   await expect(
     page.getByRole('combobox', { name: 'Speculative decoding', exact: true }),
   ).toBeDisabled();
   await expect(
     page.getByText('Native environment overrides this setting: LLAMA_ARG_SPEC_TYPE.'),
   ).toBeVisible();
+});
+
+test('saved context, KV formats and GPU layers follow each GGUF across switches and reload', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-second-model', 'true'));
+  await page.goto('/?scenario=normal');
+  async function openSettings() {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await settingsSection(page, 'Model settings');
+    await page.locator('.model-panel > summary').filter({ hasText: 'Memory & KV cache' }).click();
+  }
+  await openSettings();
+  const select = (name: string) => page.getByRole('combobox', { name, exact: true });
+  const gpu = page.getByRole('textbox', { name: 'Model on the GPU', exact: true });
+  const threads = page.getByRole('textbox', { name: 'CPU threads', exact: true });
+
+  await selectValue(select('Context size'), '8192');
+  await selectValue(select('Keys format'), 'f16');
+  await gpu.fill('7');
+  await settingsSection(page, 'llama.cpp and hardware');
+  await threads.fill('3');
+  await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Memory & KV cache' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').models?.[
+            '/fixture/models/example.gguf'
+          ]?.gpu_layers,
+      ),
+    )
+    .toBe('7');
+  await selectValue(select('Model'), '/fixture/models/second.gguf');
+  await expect(select('Context size')).toHaveText('Auto');
+  await expect(select('Keys format')).toHaveText('Q4_0');
+  await expect(gpu).toHaveValue('');
+  await expect(page.getByRole('region', { name: 'Memory estimate' })).toHaveText(
+    'Model file 2.00 GiB',
+  );
+  await expect(page.getByRole('region', { name: 'Model features' })).toBeVisible();
+  await settingsSection(page, 'llama.cpp and hardware');
+  await expect(threads).toHaveValue('3');
+  await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Memory & KV cache' }).click();
+  await selectValue(select('Context size'), '32768');
+  await selectValue(select('Values format'), 'f16');
+  await gpu.fill('all');
+  await gpu.blur();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').models?.[
+            '/fixture/models/second.gguf'
+          ]?.gpu_layers,
+      ),
+    )
+    .toBe('all');
+  await page.reload();
+  await openSettings();
+  await expect(select('Model')).toHaveText('second.gguf');
+  await selectValue(select('Model'), '/fixture/models/example.gguf');
+  await expect(select('Context size')).toHaveText('8K');
+  await expect(select('Keys format')).toHaveText('F16');
+  await expect(select('Values format')).toHaveText('Q4_0');
+  await expect(gpu).toHaveValue('7');
+  await expect(page.getByText('Vision projector · mmproj.gguf')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset to inherited · Model on the GPU' }).click();
+  await expect(gpu).toHaveValue('');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').models?.[
+            '/fixture/models/example.gguf'
+          ]?.gpu_layers,
+      ),
+    )
+    .toBe(undefined);
+  await expect(page.locator('.model-field').filter({ has: gpu })).toContainText('Inherited');
+  await settingsSection(page, 'llama.cpp and hardware');
+  await expect(threads).toHaveValue('3');
+  await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Memory & KV cache' }).click();
+  await selectValue(select('Model'), '/fixture/models/second.gguf');
+  await expect(select('Context size')).toHaveText('32K');
+  await expect(select('Keys format')).toHaveText('Q4_0');
+  await expect(select('Values format')).toHaveText('F16');
+  await expect(gpu).toHaveValue('all');
+  await expect(page.getByText('Unapplied changes', { exact: true })).toHaveCount(0);
+});
+
+test('library search and manual files work without metadata matches', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-second-model', 'true'));
+  await page.goto('/?scenario=normal');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Local models');
+  const search = page.getByRole('searchbox', { name: 'Search local models' });
+  await search.fill('missing');
+  await expect(page.getByText('No models match your search.')).toBeVisible();
+  await search.fill('GGUF second');
+  await expect(page.locator('.overview-card')).toHaveCount(1);
+  await page.locator('.overview-card').press('Enter');
+  const select = (name: string) => page.getByRole('combobox', { name, exact: true });
+  await expect(select('Model')).toHaveText('second.gguf');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Engram' }).click();
+  await expect(page.getByText(/Engram was not detected/)).toBeVisible();
+  await selectValue(select('Engram table'), 'alternate');
+  await selectValue(select('Engram loading'), 'on');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Speculative decoding' }).click();
+  await expect(page.getByText(/No matching DSpark/)).toBeVisible();
+  await selectValue(select('Speculative decoding'), 'file');
+  await expect(page.getByText('mtp.gguf', { exact: true })).toBeVisible();
+  await selectValue(select('Speculative decoding'), 'dspark');
+  await expect(page.getByText('dspark.gguf', { exact: true })).toBeVisible();
+
+  await expect(select('Engram loading')).toHaveText('On demand (SSD)');
+  await expect(page.getByText('engram.gguf', { exact: true })).toBeVisible();
+  await selectValue(select('Speculative decoding'), 'model');
+  await expect(select('Speculative decoding')).toHaveText("Use model's MTP");
+  await expect(page.getByText(/Embedded MTP was not detected/)).toBeVisible();
 });

@@ -5,7 +5,7 @@ import backendManifest from '../../packaging/llama-runtime.json' with { type: 'j
 
 async function openBackend(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'llama.cpp');
+  await settingsSection(page, 'llama.cpp and hardware');
 }
 
 test('only opening llama.cpp requests a release date and reports the verified publication', async ({

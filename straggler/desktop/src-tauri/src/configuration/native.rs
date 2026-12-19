@@ -21,8 +21,12 @@ use std::{
     },
 };
 
+pub(super) const TEMPLATE_FILE: &str = "--chat-template-file";
+pub(super) const LAZY_MODE: &str = "--lazy-mode";
+pub(super) const ENGRAM_FLAGS: [&str; 2] = ["--shard", "--ple"];
+
 fn engram_flag(help: &str) -> Option<&'static str> {
-    ["--shard", "--ple"]
+    ENGRAM_FLAGS
         .into_iter()
         .find(|flag| capabilities::supports(help, flag))
 }
@@ -77,6 +81,17 @@ impl NativeConfiguration {
 
     pub(crate) fn engram_overridden(&self) -> bool {
         self.store.environment.value("LLAMA_ARG_SHARD").is_some()
+    }
+
+    fn automatic_projector(&self, help: &str) -> bool {
+        [
+            "LLAMA_ARG_MMPROJ",
+            "LLAMA_ARG_MMPROJ_URL",
+            "LLAMA_ARG_MMPROJ_AUTO",
+        ]
+        .iter()
+        .all(|name| self.store.environment.value(name).is_none())
+            && capabilities::supports(help, "--mmproj")
     }
 
     fn lazy_mode_overridden(&self) -> bool {
@@ -257,6 +272,8 @@ impl NativeConfiguration {
             warning: warnings.join("\n").trim().into(),
             generation_preset: settings.generation_preset(),
             settings,
+            model_defaults: Default::default(),
+            model_overrides: Default::default(),
             models: scan.models,
             devices: discovery.devices.clone(),
             listeners: inspected.listeners,
@@ -266,15 +283,16 @@ impl NativeConfiguration {
             capabilities: {
                 let mut capabilities = capabilities::summary(&discovery.help, &discovery.devices);
                 capabilities["lazyMode"] =
-                    json!(capabilities::supports(&discovery.help, "--lazy-mode"));
+                    json!(capabilities::supports(&discovery.help, LAZY_MODE));
                 capabilities["lazyModeOverride"] = json!(self.lazy_mode_overridden());
                 capabilities["engramFile"] = json!(engram_flag(&discovery.help).is_some());
                 capabilities["engramOverride"] = json!(self.engram_overridden());
                 capabilities["chatTemplateFile"] = json!(
                     capabilities::supports(&discovery.help, "--jinja")
-                        && capabilities::supports(&discovery.help, "--chat-template-file")
+                        && capabilities::supports(&discovery.help, TEMPLATE_FILE)
                 );
                 let draft_file = speculation::file_flag(&discovery.help).is_some();
+                capabilities["projector"] = json!(self.automatic_projector(&discovery.help));
                 capabilities["mtp"] = json!(speculation::supported(&discovery.help, "draft-mtp"));
                 capabilities["mtpFile"] = json!(draft_file);
                 capabilities["dspark"] =
@@ -287,6 +305,7 @@ impl NativeConfiguration {
             },
             presets: settings::presets(),
             current_profile: None,
+            default_chat: None,
             modified: false,
             restart_required: false,
             saved_settings: None,
@@ -327,10 +346,10 @@ impl NativeConfiguration {
             &self.store.environment,
         )?;
         if settings.engram_loading != "auto" && !self.lazy_mode_overridden() {
-            if !capabilities::supports(&discovery.help, "--lazy-mode") {
+            if !capabilities::supports(&discovery.help, LAZY_MODE) {
                 return Err(settings::field_error("engram_loading", "This llama-server does not advertise --lazy-mode. Set Engram loading to Auto or choose a supported build."));
             }
-            args.extend(["--lazy-mode".into(), settings.engram_loading.clone()]);
+            args.extend([LAZY_MODE.into(), settings.engram_loading.clone()]);
         }
         if !settings.engram_file.is_empty() && !self.engram_overridden() {
             let flag = engram_flag(&discovery.help).ok_or_else(|| {
@@ -382,22 +401,14 @@ impl NativeConfiguration {
                 );
             }
             args.extend([
-                "--chat-template-file".into(),
+                TEMPLATE_FILE.into(),
                 template
                     .to_str()
                     .ok_or("The chat template path must be valid UTF-8.")?
                     .into(),
             ]);
         }
-        if [
-            "LLAMA_ARG_MMPROJ",
-            "LLAMA_ARG_MMPROJ_URL",
-            "LLAMA_ARG_MMPROJ_AUTO",
-        ]
-        .iter()
-        .all(|name| self.store.environment.value(name).is_none())
-            && capabilities::supports(&discovery.help, "--mmproj")
-        {
+        if self.automatic_projector(&discovery.help) {
             if let Some(projector) = super::models::projector_candidate(&model) {
                 let resolved = Path::new(&projector)
                     .canonicalize()

@@ -1,3 +1,5 @@
+import type { Setup, SetupAction } from '../features/settings/configurations';
+import { scopeKeys } from '../domain/settingsRegistry';
 import { chatDefaults, chatDefaultKeys, generationKeys } from '../domain/chatDefaults';
 import { summaryInstruction } from '../domain/compaction';
 import type { SystemPromptPreset, PresetText } from '../domain/systemPrompts';
@@ -18,7 +20,13 @@ import type {
   ServerDetails,
   Attachment,
 } from '../domain/types';
-import { emptyServer, fileName } from '../domain/types';
+import {
+  emptyServer,
+  fileName,
+  modelValueKeys,
+  pickSettings,
+  settingsForModel,
+} from '../domain/types';
 import type { FileOperation } from '../domain/fileTools';
 import {
   approximatePromptTokens,
@@ -108,7 +116,15 @@ export function createFixture(scenario: Scenario) {
   const initialModel =
     localStorage.getItem('straggler-fixture-model') ??
     (scenario === 'empty' ? '' : defaultSettings.model);
-  let settings = { ...defaultSettings, model: initialModel };
+  const layersKey = `straggler-fixture-settings-v2-${scenario}`;
+  const stored = JSON.parse(localStorage.getItem(layersKey) || '{}');
+  const modelDefaults = pickSettings(defaultSettings, modelValueKeys);
+  let modelOverrides: Configuration['modelOverrides'] = stored.models ?? {};
+  const initial = { ...defaultSettings, ...stored.global, model: '' };
+  let settings = settingsForModel(initial, stored.global?.model ?? initialModel, {
+    modelDefaults,
+    modelOverrides,
+  });
   settings = {
     ...settings,
     ...JSON.parse(localStorage.getItem(`straggler-fixture-chat-defaults-${scenario}`) || '{}'),
@@ -118,8 +134,9 @@ export function createFixture(scenario: Scenario) {
   const bundledAvailable = scenario !== 'empty';
   let modelsDir = scenario === 'empty' ? '' : '/fixture/models';
   let currentProfile: string | null = null;
-  let savedSettings: Settings | null = null;
-  const profiles = new Map<string, Settings>();
+  let defaultChat: Configuration['defaultChat'] = null;
+  const libraryKey = `straggler-fixture-configurations-${scenario}`;
+  const entries: Record<string, Setup> = JSON.parse(localStorage.getItem(libraryKey) ?? '{}');
   const historyKey = `straggler-fixture-${scenario}`;
   const history: Conversation[] = JSON.parse(localStorage.getItem(historyKey) || '[]');
   let failedWrites = scenario === 'save-error' ? 2 : 0;
@@ -209,6 +226,8 @@ export function createFixture(scenario: Scenario) {
       fileToolMinimumContext:
         Number(localStorage.getItem('straggler-fixture-file-tool-minimum-context')) || 65536,
       settings: structuredClone(settings),
+      modelDefaults,
+      modelOverrides: structuredClone(modelOverrides),
       port: Number(settings.port),
       portStatus: `Port ${settings.port}: ${occupied ? 'IN USE' : 'FREE'}`,
       warning: '',
@@ -226,7 +245,29 @@ export function createFixture(scenario: Scenario) {
                 path: initialModel,
                 label: fileName(initialModel),
                 template: localStorage.getItem('straggler-fixture-template-candidate'),
+                sizeBytes: 4 * 1024 ** 3,
+                kv: {
+                  blocks: 32,
+                  kvHeads: 8,
+                  keyLength: 128,
+                  valueLength: 128,
+                  contextLength: 131072,
+                },
+                engram: true,
+                mtp: true,
+                externalMtp: true,
+                dspark: true,
+                projector: '/fixture/models/mmproj.gguf',
                 missingShard: !!localStorage.getItem('straggler-fixture-missing-shard'),
+              },
+            ]
+          : []),
+        ...(localStorage.getItem('straggler-fixture-second-model')
+          ? [
+              {
+                path: '/fixture/models/second.gguf',
+                label: 'second.gguf',
+                sizeBytes: 2 * 1024 ** 3,
               },
             ]
           : []),
@@ -236,7 +277,11 @@ export function createFixture(scenario: Scenario) {
       listeners: occupied
         ? [{ pid: 12345, identity: 'fixture-process', details: '12345 fixture Example listener' }]
         : [],
-      memory: { availableRamMiB: scenario === 'unknown-memory' ? null : 8192, devices: [] },
+      memory: {
+        availableRamMiB: scenario === 'unknown-memory' ? null : 8192,
+        devices:
+          scenario === 'multiple' ? devices.map(({ name }) => ({ name, availableMiB: 4096 })) : [],
+      },
       capabilities: {
         cacheTypesK: ['q4_0', 'f16'],
         cacheTypesV: ['q4_0', 'f16'],
@@ -250,6 +295,7 @@ export function createFixture(scenario: Scenario) {
         mtp: modelOptionsSupported,
         mtpFile: modelOptionsSupported,
         dspark: modelOptionsSupported,
+        projector: modelOptionsSupported,
         templateOverride: localStorage.getItem('straggler-fixture-template-override') || '',
         mtpOverride: localStorage.getItem('straggler-fixture-mtp-override') || '',
         buildNote: 'Available features are advertised by the selected llama-server.',
@@ -274,12 +320,29 @@ export function createFixture(scenario: Scenario) {
                 commit: 'abc1234',
                 releaseDate: null,
               },
-      profiles: [...profiles.keys()],
+      profiles: Object.keys(entries),
       currentProfile,
-      savedSettings,
-      modified: savedSettings ? JSON.stringify(settings) !== JSON.stringify(savedSettings) : false,
+      defaultChat,
+      savedSettings: null,
+      modified: false,
       restartRequired: false,
     };
+  }
+
+  function persistLaunch(next: Settings) {
+    // This is a fixture response; numeric validation belongs to the native configuration tests.
+    if (next.threads === '0') throw { field: 'threads', message: 'CPU threads must be positive.' };
+    if (!/^\d+$/.test(next.port) || Number(next.port) < 1 || Number(next.port) > 65535)
+      throw { field: 'port', message: 'Choose a valid port.' };
+    const models = { ...modelOverrides };
+    const changes = modelValueKeys.filter((key) => next[key] !== modelDefaults[key]);
+    if (next.model && changes.length)
+      models[next.model] = Object.fromEntries(changes.map((key) => [key, next[key]]));
+    else delete models[next.model];
+    const global = pickSettings(next, [...scopeKeys.machine, ...scopeKeys.app, 'model']);
+    localStorage.setItem(layersKey, JSON.stringify({ global, models }));
+    modelOverrides = models;
+    settings = structuredClone(next);
   }
 
   function persistHistory() {
@@ -633,21 +696,112 @@ export function createFixture(scenario: Scenario) {
               message: `Invalid STRAGGLER_${field.toUpperCase()}. Use auto or a valid generation value.`,
             };
         }
+        if ((defaultChat ? currentProfile : null) !== args.temporaryFor)
+          throw new Error('Configuration changed.');
         settings = { ...settings, ...patch };
-        localStorage.setItem(
-          `straggler-fixture-chat-defaults-${scenario}`,
-          JSON.stringify(chatDefaults(settings)),
-        );
+        if (!defaultChat)
+          localStorage.setItem(
+            `straggler-fixture-chat-defaults-${scenario}`,
+            JSON.stringify(chatDefaults(settings)),
+          );
         return configuration();
       }
-      case 'preview_profile':
-        return structuredClone(profiles.get(String(args.name))!);
+      case 'choose_configuration_import': {
+        if (!chooseImportPath()) return null;
+        return JSON.parse(localStorage.getItem('straggler-fixture-export') ?? 'null');
+      }
+      case 'configuration_action': {
+        const action = args.action as SetupAction;
+        const activate = (name: string | null) => {
+          const base = defaultChat ?? chatDefaults(settings);
+          const chat = name ? entries[name]?.chat : undefined;
+          defaultChat = chat ? base : null;
+          currentProfile = name;
+          settings = { ...settings, ...(chat ?? base) };
+        };
+        if (
+          !['list', 'activate', 'leave'].includes(action.kind) &&
+          localStorage.getItem('straggler-fixture-profile-write-error')
+        )
+          throw new Error('Configuration folder is not writable.');
+        const presets: SystemPromptPreset[] = JSON.parse(
+          localStorage.getItem('straggler-fixture-presets') || '[]',
+        );
+        switch (action.kind) {
+          case 'list':
+            for (const [name, entry] of Object.entries(entries)) {
+              if (!entry.promptId || !entry.chat) continue;
+              const selected = presets.find((p) => p.id === entry.promptId);
+              if (!selected) delete entry.promptId;
+              else {
+                if (
+                  currentProfile === name &&
+                  settings.chat_system_prompt === entry.chat.chat_system_prompt
+                )
+                  settings.chat_system_prompt = selected.prompt;
+                entry.chat.chat_system_prompt = selected.prompt;
+              }
+            }
+            break;
+          case 'prompt': {
+            const entry = entries[action.name];
+            const adding = !entry.chat;
+            entry.chat ??= structuredClone(defaultChat ?? chatDefaults(settings));
+            entry.chat.chat_system_prompt = action.text;
+            if (action.preset) entry.promptId = action.preset;
+            else delete entry.promptId;
+            if (currentProfile === action.name) {
+              if (adding) activate(action.name);
+              else settings.chat_system_prompt = action.text;
+            }
+            break;
+          }
+          case 'save':
+          case 'import': {
+            if (Object.hasOwn(entries, action.name) !== (action.kind === 'save' && action.replace))
+              throw new Error('Choose an unused configuration name.');
+            const old = entries[action.name];
+            entries[action.name] = structuredClone(action.setup);
+            if (
+              old?.promptId &&
+              old.chat?.chat_system_prompt === action.setup.chat?.chat_system_prompt
+            )
+              entries[action.name].promptId = old.promptId;
+            if (action.kind === 'save') activate(action.name);
+            break;
+          }
+          case 'activate':
+            if (action.setup.model || action.setup.modelSettings)
+              persistLaunch({
+                ...settings,
+                model: action.setup.model ?? settings.model,
+                ...action.setup.modelSettings,
+              });
+            activate(action.name);
+            break;
+          case 'leave':
+            activate(null);
+            break;
+          case 'rename':
+          case 'duplicate':
+            if (Object.hasOwn(entries, action.target))
+              throw new Error('Choose an unused configuration name.');
+            entries[action.target] = structuredClone(entries[action.name]);
+            if (action.kind === 'rename') {
+              delete entries[action.name];
+              if (currentProfile === action.name) currentProfile = action.target;
+            }
+            break;
+          case 'delete':
+            if (!action.confirmed) throw new Error('Confirm configuration deletion.');
+            if (currentProfile === action.name) activate(null);
+            delete entries[action.name];
+        }
+        localStorage.setItem(libraryKey, JSON.stringify(entries));
+        return { entries: structuredClone(entries), configuration: configuration() };
+      }
       case 'apply_settings': {
-        const next = args.settings as Settings;
-        // This is a fixture response; numeric validation belongs to the native configuration tests.
-        if (next.threads === '0')
-          throw { field: 'threads', message: 'CPU threads must be positive.' };
-        settings = structuredClone(next);
+        persistLaunch(args.settings as Settings);
         return configuration();
       }
       case 'server_details':
@@ -723,36 +877,6 @@ export function createFixture(scenario: Scenario) {
         const values = (args.arguments || []) as string[];
         const name = values[0];
         switch (action) {
-          case 'save-profile':
-            if (localStorage.getItem('straggler-fixture-profile-write-error'))
-              throw new Error('Configuration folder is not writable.');
-            profiles.set(name, structuredClone(settings));
-            currentProfile = name;
-            savedSettings = structuredClone(settings);
-            break;
-          case 'review-profile': {
-            const loaded = profiles.get(name)!;
-            settings = { ...settings, ...chatDefaults(loaded) };
-            localStorage.setItem(
-              `straggler-fixture-chat-defaults-${scenario}`,
-              JSON.stringify(chatDefaults(settings)),
-            );
-            currentProfile = name;
-            savedSettings = structuredClone(loaded);
-            break;
-          }
-          case 'load-profile':
-            settings = structuredClone(profiles.get(name)!);
-            currentProfile = name;
-            savedSettings = structuredClone(settings);
-            break;
-          case 'delete-profile':
-            profiles.delete(name);
-            if (currentProfile === name) {
-              currentProfile = null;
-              savedSettings = null;
-            }
-            break;
           case 'set-path':
             if (name === 'models') modelsDir = values[1];
             else llamaDir = values[1];

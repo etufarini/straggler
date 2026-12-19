@@ -37,7 +37,7 @@ setting, or work on the app and its packages.
 - <a name="use-an-optional-cloud-model"></a>[Configure optional cloud models](cloud-and-web-search.md#use-an-optional-cloud-model)
 - <a name="web-search"></a>[Search the web](cloud-and-web-search.md#web-search)
 - <a name="start-stop-and-inspect-the-server"></a>[Start, stop and inspect the server](server-and-data.md#start-stop-and-inspect-the-server)
-- <a name="apply-save-and-restart"></a>[Apply settings and restart](server-and-data.md#apply-save-and-restart) ·
+- <a name="apply-save-and-restart"></a>[Save settings and restart](server-and-data.md#apply-save-and-restart) ·
   <a name="saved-configurations"></a>[Save configurations](server-and-data.md#saved-configurations)
 - <a name="update-or-remove-the-app"></a>[Update or remove the app](server-and-data.md#update-or-remove-the-app) ·
   <a name="data-backups-and-compatibility"></a><a name="back-up-your-data"></a>[Back up or restore data](server-and-data.md#back-up-your-data)

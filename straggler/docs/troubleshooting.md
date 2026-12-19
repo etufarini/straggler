@@ -6,7 +6,7 @@ log when a fallback or restart needs more context.
 
 ## Resolve an occupied port
 
-1. Open **Settings → Model settings → Server** and inspect the available listener details.
+1. Open **Settings → llama.cpp and hardware → Server** and inspect the available listener details.
 2. Prefer another available port if the existing program needs to keep running.
    Enter the new port and select **Check again**.
 3. If you intend to stop the unrelated program, select **Close programs using it**

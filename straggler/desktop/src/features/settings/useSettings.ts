@@ -1,11 +1,7 @@
+import type { LaunchEdits } from './useLaunchEdits';
 import { useEffect, useState } from 'react';
-import { applySettings, invoke, isTauri } from '../../services/desktop';
-import {
-  equalSettings,
-  settingsForModel,
-  sameServerConfiguration,
-  serverActive,
-} from '../../domain/types';
+import { readSettings, invoke, isTauri } from '../../services/desktop';
+import { serverActive } from '../../domain/types';
 import type { SettingsFailure } from '../../domain/errors';
 import { settingsDestination } from './sections';
 import type { Section } from './sections';
@@ -20,7 +16,7 @@ import type {
 export function useSettings({
   config,
   draft,
-  setDraft,
+  launchEdits,
   server,
   accept,
   acceptChatDefaults,
@@ -37,7 +33,7 @@ export function useSettings({
   config: Configuration;
   serverDetails: ServerDetails | null;
   draft: Values;
-  setDraft: (value: Values) => void;
+  launchEdits: LaunchEdits;
   server: ServerStatus;
   accept: (value: Configuration) => void;
   acceptChatDefaults: (value: Configuration) => void;
@@ -52,8 +48,6 @@ export function useSettings({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [profile, setProfile] = useState(config.currentProfile || config.profiles[0] || '');
-  const [name, setName] = useState('');
   const [folder, setFolder] = useState(false);
   const [forceTargets, setForceTargets] = useState<Listener[]>([]);
   useEffect(() => {
@@ -61,18 +55,17 @@ export function useSettings({
   }, [draft.port]);
   const native = isTauri();
   const active = serverActive(server);
-  const dirty = !equalSettings(draft, config.settings);
-  const modified = config.savedSettings ? !equalSettings(draft, config.savedSettings) : false;
-  const restart =
-    !!server.runningSettings && !sameServerConfiguration(draft, server.runningSettings);
   const destination = settingsDestination(section);
-  const change = (key: keyof Values, value: string) => {
-    setDraft(key === 'model' ? settingsForModel(draft, value) : { ...draft, [key]: value });
-    if (key === 'model' && draft.model !== value) {
+  const change = (key: keyof Values, value: string, defer = false) => {
+    if (failure?.field === key) onClearError();
+    void launchEdits.editLaunch({ [key]: value }, defer).then((saved) => {
+      if (!saved || key !== 'model' || draft.model === value) return;
       setMessage(
-        'Model-specific files, Engram loading and speculative decoding reset for the selected model.',
+        value
+          ? 'Loaded the saved settings for this model.'
+          : 'Model settings reset to inherited values.',
       );
-    }
+    });
   };
 
   async function chooseModelFile(kind: 'engram' | 'template' | 'mtp' | 'dspark') {
@@ -81,16 +74,16 @@ export function useSettings({
       if (path === null) return;
       if (kind === 'engram') change('engram_file', path);
       else if (kind === 'template') change('chat_template_file', path);
-      else setDraft({ ...draft, mtp: kind === 'dspark' ? 'dspark' : 'file', mtp_file: path });
+      else launchEdits.editLaunch({ mtp: kind === 'dspark' ? 'dspark' : 'file', mtp_file: path });
     });
   }
   const fieldError = (key: keyof Values) =>
-    failure?.field === key && failure.value === draft[key] ? failure.message : undefined;
+    launchEdits.fieldError(key) ??
+    (failure?.field === key && failure.value === draft[key] ? failure.message : undefined);
 
-  async function apply() {
-    const value = await applySettings(draft);
-    accept(value);
-    return value;
+  async function recheckPort() {
+    launchEdits.flush();
+    accept(await readSettings());
   }
 
   async function run(action: () => Promise<void>) {
@@ -107,28 +100,8 @@ export function useSettings({
   }
 
   async function operation(action: string, args: string[] = [], targets: Listener[] = []) {
+    await launchEdits.finish();
     return invoke<Configuration>('workspace_action', { action, arguments: args, targets });
-  }
-
-  async function saveProfile(profileName: string, replace: boolean) {
-    await apply();
-    const value = await operation('save-profile', [profileName, replace ? 'replace' : 'new']);
-    accept(value);
-    setProfile(profileName);
-    setMessage('Configuration saved.');
-  }
-
-  function requestSave() {
-    const target = name.trim();
-    if (config.profiles.includes(target))
-      confirm({
-        title: 'Replace configuration?',
-        actionLabel: 'Replace configuration',
-        destructive: true,
-        text: `Replace “${target}” with the current settings?`,
-        action: () => saveProfile(target, true),
-      });
-    else void run(() => saveProfile(target, false));
   }
 
   function stopListeners(force: boolean) {
@@ -159,9 +132,13 @@ export function useSettings({
   return {
     chooseModelFile,
     serverDetails,
+    effortLevels:
+      server.model === draft.model && server.runId === serverDetails?.runId
+        ? (serverDetails?.effortLevels ?? [])
+        : [],
     config,
     draft,
-    setDraft,
+    launchEdits,
     server,
     accept,
     acceptChatDefaults,
@@ -172,25 +149,15 @@ export function useSettings({
     setSection,
     busy,
     message,
-    setMessage,
-    profile,
-    setProfile,
-    name,
-    setName,
     folder,
     setFolder,
     forceTargets,
     native,
     active,
-    dirty,
-    modified,
-    restart,
     change,
-    apply,
+    recheckPort,
     run,
     operation,
-    saveProfile,
-    requestSave,
     stopListeners,
     failure,
     fieldError,

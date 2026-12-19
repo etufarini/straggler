@@ -167,7 +167,11 @@ pub fn summary(help: &str, devices: &[Device]) -> Value {
     json!({
         "cacheTypesK": cache_types(help, "--cache-type-k"), "cacheTypesV": cache_types(help, "--cache-type-v"),
         "splitModes": split_modes(help), "multipleDevices": devices.iter().map(|device| &device.name).collect::<BTreeSet<_>>().len() >= 2,
-        "buildNote": "Available features are advertised by the selected llama-server.",
+        "buildNote": if help.trim().is_empty() {
+            "Could not read llama-server --help. Check the selected build and its shared libraries in llama.cpp and hardware."
+        } else {
+            "Available features are advertised by the selected llama-server."
+        },
     })
 }
 
@@ -274,4 +278,78 @@ pub fn arguments(
     }
     arguments.extend(["--host".into(), "127.0.0.1".into()]);
     Ok(arguments)
+}
+
+#[test]
+fn desktop_registry_matches_native_launch_flags() {
+    use super::{native, speculation};
+    use std::collections::BTreeMap;
+
+    let registry: Value =
+        serde_json::from_str(include_str!("../../../src/domain/settingsRegistry.json")).unwrap();
+    let mut declared = BTreeMap::new();
+    for group in ["chat", "model", "machine", "app"] {
+        for (key, field) in registry[group].as_object().unwrap() {
+            if group == "chat" && matches!(key.as_str(), "generation" | "sampling") {
+                for (name, entry) in field.as_object().unwrap() {
+                    assert!(declared.insert(name, &entry["flags"]).is_none());
+                }
+            } else {
+                assert!(declared.insert(key, &field["flags"]).is_none());
+            }
+        }
+    }
+
+    // Exercise the real argument builder with distinguishable values. File options
+    // are added later, after access checks, so compare their native constants.
+    let environment = Environment {
+        variables: BTreeMap::new(),
+        home: Default::default(),
+        config: Default::default(),
+        data: Default::default(),
+        bundled_server: None,
+    };
+    let mut fields = Settings::default().fields();
+    for (key, value) in &mut fields {
+        value.clone_from(key);
+    }
+    fields.insert("prompt_processing".into(), "low-memory".into());
+    let settings = Settings::from_fields(fields).unwrap();
+    let args = arguments(&settings, "", None, &environment).unwrap();
+    let mut expected: BTreeMap<_, Vec<&str>> = settings
+        .fields()
+        .into_keys()
+        .map(|key| (key, vec![]))
+        .collect();
+    let (pairs, remainder) = args.as_chunks::<2>();
+    assert!(remainder.is_empty(), "Expected flag and value pairs");
+    for [flag, value] in pairs {
+        let key = match value.as_str() {
+            "127.0.0.1" => continue,
+            "512" | "128" => "prompt_processing",
+            key => key,
+        };
+        expected.get_mut(key).unwrap().push(flag);
+    }
+    expected
+        .get_mut("engram_file")
+        .unwrap()
+        .extend(native::ENGRAM_FLAGS);
+    expected
+        .get_mut("engram_loading")
+        .unwrap()
+        .push(native::LAZY_MODE);
+    expected
+        .get_mut("chat_template_file")
+        .unwrap()
+        .push(native::TEMPLATE_FILE);
+    expected
+        .get_mut("mtp")
+        .unwrap()
+        .push(speculation::SPEC_TYPE);
+    expected
+        .get_mut("mtp_file")
+        .unwrap()
+        .extend(speculation::DRAFT_FLAGS);
+    assert_eq!(json!(declared), json!(expected));
 }

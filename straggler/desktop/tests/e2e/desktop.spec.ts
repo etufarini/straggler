@@ -1,4 +1,4 @@
-import { loadSelectedConfiguration, manageConfigurations, settingsSection } from './settings';
+import { chooseConfiguration, openSave, settingsSection } from './settings';
 import { selectValue } from './select';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -292,7 +292,7 @@ test('empty setup gives a usable message and keeps launch disabled @smoke', asyn
   await expect(page.getByRole('heading', { name: 'Needs attention', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Select a llama.cpp build', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Choose external build…' })).toBeVisible();
-  await settingsSection(page, 'Model settings');
+  await settingsSection(page, 'Local models');
   await expect(page.getByText('No GGUF models found', { exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Launch server', exact: true }).last(),
@@ -305,34 +305,42 @@ test('settings retain generation and performance values through profile operatio
   await mockDesktop(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await page.getByRole('textbox', { name: /^Seed/ }).fill('42');
   await page.getByRole('textbox', { name: /^Longest reply/ }).fill('512');
   await selectValue(page.getByRole('combobox', { name: 'Reply style' }), 'focused');
   await expect(page.getByRole('textbox', { name: /^Seed/ })).toHaveValue('42');
   await expect(page.getByRole('textbox', { name: /^Longest reply/ })).toHaveValue('512');
-  await settingsSection(page, 'Model settings');
+  await settingsSection(page, 'llama.cpp and hardware');
   await selectValue(page.getByRole('combobox', { name: /^Device/ }), 'none');
-  await expect(page.getByRole('textbox', { name: 'Model on the GPU', exact: true })).toBeDisabled();
+
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('3');
-  await manageConfigurations(page);
+  await settingsSection(page, 'Model settings');
+  await expect(page.getByRole('textbox', { name: 'Model on the GPU', exact: true })).toBeDisabled();
+  const context = page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true });
+  await context.fill('8192');
+  await openSave(page);
   await page.getByRole('textbox', { name: 'New configuration name', exact: true }).fill('Writing');
   await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
   await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
-  await settingsSection(page, 'Model settings');
+  await settingsSection(page, 'llama.cpp and hardware');
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('4');
+  await expect(page.getByText('Modified', { exact: true })).toHaveCount(0);
+  await settingsSection(page, 'Model settings');
+  await context.fill('4096');
   await expect(page.getByText('Modified', { exact: true })).toBeVisible();
-  await manageConfigurations(page);
-  await loadSelectedConfiguration(page);
-  await expect(page.getByRole('alertdialog')).toContainText('Replaces your unapplied changes.');
+  await chooseConfiguration(page, 'Writing');
+  await expect(page.getByRole('alertdialog')).toContainText('Context 4K → 8K');
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Load configuration', exact: true })
     .click();
+  await settingsSection(page, 'llama.cpp and hardware');
+  await expect(page.getByRole('textbox', { name: /^CPU threads/ })).toHaveValue('4');
   await settingsSection(page, 'Model settings');
-  await expect(page.getByRole('textbox', { name: /^CPU threads/ })).toHaveValue('3');
+  await expect(context).toHaveValue('8192');
   await expect(page.locator('.local-badge')).toHaveText('Stopped');
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await expect(page.getByRole('textbox', { name: /^Seed/ })).toHaveValue('42');
   await expect(page.getByRole('combobox', { name: 'Reply style' })).toHaveText('Focused');
 });
@@ -344,7 +352,7 @@ test('folder selection separates browsing, hidden directories, cancel and confir
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
-  await settingsSection(page, 'llama.cpp');
+  await settingsSection(page, 'llama.cpp and hardware');
   await page.getByRole('button', { name: 'Choose external build…', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Choose folder' })).toBeVisible();
   await page.getByRole('checkbox', { name: 'Show hidden folders' }).check();
@@ -368,9 +376,9 @@ test('invalid settings preserve the draft and display validation feedback', asyn
   await mockDesktop(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Model settings');
+  await settingsSection(page, 'llama.cpp and hardware');
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('0');
-  await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+  await page.getByRole('textbox', { name: /^CPU threads/ }).blur();
   await expect(page.getByRole('alert')).toContainText('CPU threads must be positive');
   await expect(page.getByRole('textbox', { name: /^CPU threads/ })).toHaveValue('0');
   await expect(page.getByRole('textbox', { name: /^CPU threads/ })).toHaveAttribute(
@@ -378,8 +386,18 @@ test('invalid settings preserve the draft and display validation feedback', asyn
     'true',
   );
   await expect(page.locator('.workspace-feedback')).toHaveCount(0);
+  const port = page.getByRole('textbox', { name: 'Port', exact: true });
+  await port.fill('8123');
+  await port.blur();
+  await expect(page.getByText('Port 8123 is free', { exact: true })).toBeVisible();
+  const saved = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').global,
+    );
+  expect(await saved()).toMatchObject({ port: '8123', threads: expect.not.stringMatching(/^0$/) });
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('2');
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect.poll(saved).toMatchObject({ threads: '2', port: '8123' });
 });
 
 test('fatal OOM stays visible through polling, preserves partial text and supports reviewed recovery @smoke', async ({
@@ -433,6 +451,7 @@ test('fatal OOM stays visible through polling, preserves partial text and suppor
   await failure.getByRole('button', { name: 'Review settings' }).click();
   await selectValue(page.getByRole('combobox', { name: 'Context size', exact: true }), '4096');
   await settingsSection(page, 'Model settings');
+  await page.locator('.model-panel > summary').filter({ hasText: 'Prompt processing' }).click();
   await selectValue(page.getByRole('combobox', { name: /^Reading your message/ }), 'low-memory');
   await page.getByRole('button', { name: 'Launch server', exact: true }).last().click();
   await expect(page.locator('.local-badge')).toHaveText('Ready');
@@ -513,7 +532,7 @@ test('history and backend errors use their own context and recovery actions', as
   await page.goto('/?scenario=backend-error');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
-  await settingsSection(page, 'llama.cpp');
+  await settingsSection(page, 'llama.cpp and hardware');
   await page.getByRole('button', { name: 'Use bundled version', exact: true }).click();
   await page
     .getByRole('alertdialog')
@@ -536,8 +555,8 @@ test('hardware scenarios preserve generic controls and unknown memory', async ({
   for (const scenario of ['cpu', 'multiple', 'unknown-memory']) {
     await page.goto(`/?scenario=${scenario}`);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await settingsSection(page, 'Chat defaults');
-    await settingsSection(page, 'Model settings');
+    await settingsSection(page, 'Chat');
+    await settingsSection(page, 'llama.cpp and hardware');
     await expect(
       page.getByText('Auto lets llama.cpp choose for your hardware.', { exact: false }),
     ).toBeVisible();
@@ -550,9 +569,19 @@ test('hardware scenarios preserve generic controls and unknown memory', async ({
         page.getByText('Advanced: several devices · 4 settings', { exact: true }),
       ).toHaveCount(0);
     }
+    if (scenario === 'multiple') {
+      await settingsSection(page, 'Model settings');
+      const estimate = page.getByRole('region', { name: 'Memory estimate' });
+      await expect(estimate).toHaveText('Model file 4.00 GiB');
+      await expect(estimate.locator('.memory-track')).toHaveCount(0);
+      await selectValue(page.getByRole('combobox', { name: 'Context size', exact: true }), '8192');
+      await expect(estimate).toContainText('Estimated KV cache 288 MiB');
+    }
     if (scenario === 'unknown-memory') {
       await settingsSection(page, 'Model settings');
-      await expect(page.getByText('Available RAM: Unavailable')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Memory estimate' })).toHaveText(
+        'Model file 4.00 GiB',
+      );
     }
   }
 });
@@ -562,7 +591,7 @@ test('occupying listeners require separate normal and force confirmations @smoke
 }) => {
   await page.goto('/?scenario=occupied');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Model settings');
+  await settingsSection(page, 'llama.cpp and hardware');
   await expect(page.getByRole('button', { name: 'Force quit', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Close programs using it', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toContainText('SIGTERM');

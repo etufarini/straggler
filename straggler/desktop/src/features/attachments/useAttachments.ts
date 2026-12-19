@@ -5,11 +5,11 @@ import {
   downloadAttachment,
   estimateTextTokens,
   removeAttachment,
-  watchAttachmentDrop,
   isTauri,
   invoke,
 } from '../../services/desktop';
-import type { DragDropEvent, TokenEstimate } from '../../services/desktop';
+import { useAttachmentDrop } from './useAttachmentDrop';
+import type { TokenEstimate } from '../../services/desktop';
 import {
   approximateTokens,
   pendingAttachmentRow,
@@ -40,7 +40,6 @@ export function useAttachments(
   } | null>(null);
   const current = useRef(conversation);
   current.current = conversation;
-  const onDrop = useRef<(event: DragDropEvent) => void>(() => {});
   const disabled = !isTauri() || conversation.chatOptionsDisabled || readOnly;
   const stored = conversation.chat.attachments ?? [];
   const textKey = JSON.stringify(stored.map((attachment) => [attachment.id, attachment.text]));
@@ -162,38 +161,25 @@ export function useAttachments(
       setError(errorDetail(failure).message);
     }
   }
-  onDrop.current = (event) => {
-    if (!visible || readOnly) return;
-    if (event.type === 'leave') {
+  useAttachmentDrop(
+    (event) => {
+      if (!visible || readOnly) return;
+      if (event.type === 'leave') {
+        setDragged([]);
+        return;
+      }
+      if (event.type === 'over') return;
+      if (event.type === 'enter') {
+        if (!disabled) setDragged(event.paths);
+        return;
+      }
       setDragged([]);
-      return;
-    }
-    if (event.type === 'over') return;
-    if (event.type === 'enter') {
-      if (!disabled) setDragged(event.paths);
-      return;
-    }
-    setDragged([]);
-    void addFiles(event.paths);
-  };
-  useEffect(() => {
-    if (!isTauri()) return;
-    let disposed = false;
-    let unsubscribe: (() => void) | undefined;
-    void watchAttachmentDrop((event) => onDrop.current(event))
-      .then((unlisten) => {
-        if (disposed) unlisten();
-        else unsubscribe = unlisten;
-      })
-      .catch((failure) => {
-        if (!disposed)
-          setError(`Native file drops are unavailable: ${errorDetail(failure).message}`);
-      });
-    return () => {
-      disposed = true;
-      unsubscribe?.();
-    };
-  }, []);
+      void addFiles(event.paths);
+    },
+    (failure) => {
+      setError(`Native file drops are unavailable: ${errorDetail(failure).message}`);
+    },
+  );
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 3500);

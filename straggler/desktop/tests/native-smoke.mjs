@@ -288,13 +288,11 @@ try {
     );
     await until(() => evaluate('!!document.querySelector(".settings-nav")'), 'settings page');
     await evaluate(
-      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Model settings").click()',
+      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Local models").click()',
     );
     await until(
       () =>
-        evaluate(
-          'document.querySelector(".settings-content h2")?.textContent === "Model settings"',
-        ),
+        evaluate('document.querySelector(".settings-content h2")?.textContent === "Local models"'),
       'model settings',
     );
     await capture('desktop-settings.png');
@@ -312,19 +310,58 @@ try {
         ),
       'native configuration',
     );
+    const invokeNative = (command, args) =>
+      evaluate(
+        `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`,
+      );
+    // Exercise the real registry-to-Rust payload and temporary chat owner across IPC.
+    const original = await invokeNative('configuration', {});
+    await evaluate('document.querySelector(".setup-picker button").click()');
+    await until(
+      () => evaluate(`!!document.querySelector('[data-value=":save"]')`),
+      'configuration menu',
+    );
+    await evaluate(`document.querySelector('[data-value=":save"]').click()`);
+    await until(
+      () => evaluate('!!document.querySelector(".confirmation input:not([readonly])")'),
+      'configuration editor',
+    );
+    await fillField('.confirmation input', 'Native setup');
+    await evaluate('document.querySelector(".confirmation .primary-button").click()');
+    await until(
+      () => evaluate('document.querySelector(".model-name")?.textContent === "Native setup"'),
+      'save native configuration',
+    );
+    const edited = await invokeNative('save_chat_defaults', {
+      temporaryFor: 'Native setup',
+      values: { chat_system_prompt: 'Session instructions' },
+    });
+    assert.equal(edited.settings.chat_system_prompt, 'Session instructions');
+    assert.equal(edited.defaultChat.chat_system_prompt, original.settings.chat_system_prompt);
+    await evaluate('document.querySelector(".setup-picker button").click()');
+    await until(
+      () => evaluate(`!!document.querySelector('[data-value=""]')`),
+      'leave configuration option',
+    );
+    await evaluate(`document.querySelector('[data-value=""]').click()`);
+    await until(
+      () => evaluate('document.querySelector(".model-name")?.textContent === "test-model.gguf"'),
+      'leave native configuration',
+    );
+    assert.deepEqual((await invokeNative('configuration', {})).settings, original.settings);
+    await evaluate('document.querySelector(".setup-notice button").click()');
     await evaluate(
       'Array.from(document.querySelectorAll(".sidebar-bottom button")).find(button => button.textContent.trim() === "Settings").click()',
     );
     await until(() => evaluate('!!document.querySelector(".settings-nav")'), 'settings navigation');
     await evaluate(
-      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent.trim() === "Model settings").click()',
+      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent.trim() === "llama.cpp and hardware").click()',
     );
     await until(
       () => evaluate('!!document.querySelector("input[aria-label^=CPU]")'),
       'performance fields',
     );
     await fillField('input[aria-label="CPU threads"]', '0');
-    await evaluate('document.querySelector(".configuration-heading .primary-button").click()');
     await until(
       () =>
         evaluate(
@@ -337,16 +374,16 @@ try {
       /positive integer/,
     );
     await fillField('input[aria-label="CPU threads"]', '2');
-    await evaluate('document.querySelector(".configuration-heading .primary-button").click()');
     await until(
-      () =>
-        evaluate(
-          'Array.from(document.querySelectorAll(".status-chip")).some(chip => chip.textContent.trim() === "Settings applied.")',
-        ),
+      async () =>
+        (await invokeNative('configuration', {})).settings.threads === '2' &&
+        (await evaluate(
+          'document.querySelector("input[aria-label^=CPU]")?.getAttribute("aria-invalid") !== "true"',
+        )),
       'corrected settings',
     );
     await evaluate('document.querySelector(".settings-heading button").click()');
-    await evaluate('document.querySelector(".model-switch").click()');
+    await evaluate('document.querySelector(".model-picker-trigger").click()');
     await until(
       () => evaluate('!!document.querySelector(".panel .primary-button:not(:disabled)")'),
       'model selection',
@@ -424,10 +461,6 @@ try {
       messages: [],
       options: { systemPrompt: 'Native chat own prompt', reasoning: null, effort: null },
     };
-    const invokeNative = (command, args) =>
-      evaluate(
-        `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`,
-      );
     await exerciseNativeCloud({
       evaluate,
       until,
@@ -560,7 +593,7 @@ try {
     const credential = await invokeNative('hf_token_save', { token: 'hf_native_fixture' });
     assert.deepEqual(Object.keys(credential).sort(), ['available', 'error', 'saved']);
     assert.equal(credential.saved, true);
-    await evaluate('document.querySelector(".model-switch").click()');
+    await evaluate('document.querySelector(".model-picker-trigger").click()');
     await evaluate(
       'Array.from(document.querySelectorAll(".model-group-actions button")).find(button => button.textContent === "Download models…").click()',
     );
@@ -865,7 +898,7 @@ try {
       'completed stop confirmation',
     );
     await evaluate('document.querySelector(".panel-heading button").click()');
-    await evaluate('document.querySelector(".model-switch").click()');
+    await evaluate('document.querySelector(".model-picker-trigger").click()');
     await evaluate('document.querySelector(".panel .primary-button").click()');
     await until(
       () => evaluate('document.querySelector(".local-badge")?.textContent === "Ready"'),

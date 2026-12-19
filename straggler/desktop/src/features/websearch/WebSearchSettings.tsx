@@ -274,7 +274,7 @@ export default function WebSearchSettings({
           </p>
         </section>
       )}
-      <fieldset className="choice-group">
+      <fieldset className="choice-group" aria-describedby="search-limit-help">
         <legend>Searches per message</legend>
         <div className="segmented">
           {[1, 2, 3, 4, 5].map((n) => (
@@ -294,8 +294,11 @@ export default function WebSearchSettings({
           ))}
         </div>
       </fieldset>
-      <p className="field-help">
-        Maximum searches per message. Tavily uses credits for uncached searches.
+      <p className="field-help" id="search-limit-help">
+        Maximum searches per message.
+        {status?.selected === 'direct' &&
+          ' Direct search counts a query and its fallback engines as one search.'}
+        {status?.selected === 'tavily' && ' Tavily uses credits for uncached searches.'}
       </p>
     </>
   );

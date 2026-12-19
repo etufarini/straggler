@@ -167,7 +167,7 @@ fn profiles_preserve_options_and_model_changes_reset_only_model_specific_fields(
     loaded.select_model("/other.gguf".into());
     let expected = Settings {
         model: "/other.gguf".into(),
-        context: "8192".into(),
+        context: "auto".into(),
         ..Settings::default()
     };
     assert_eq!(loaded, expected);

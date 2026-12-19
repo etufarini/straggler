@@ -1,87 +1,140 @@
-import { useEffect, useRef, useState } from 'react';
+import SettingsPanel from './SettingsPanel';
+import { Cpu, MemoryStick, Zap, Database, FileText, Gauge } from 'lucide-react';
+import { fileName } from '../../domain/types';
+import { registry } from '../../domain/settingsRegistry';
 import ModelSettings from './ModelSettings';
-import MemorySettings from './MemorySettings';
-import PerformanceSettings from './PerformanceSettings';
-import ServerSettings from './ServerSettings';
-import { focusSettingsTarget } from './settingsNavigation';
+import MemorySettings, { CacheSettings } from './MemorySettings';
+import ModelField from './ModelField';
+import EngramSettings from './EngramSettings';
+import SpeculativeDecodingSettings from './SpeculativeDecodingSettings';
 import type { SettingsController } from './useSettings';
 
-const blocks = [
-  { id: 'model-model', label: 'Model', Component: ModelSettings },
-  { id: 'model-memory', label: 'Memory', Component: MemorySettings },
-  { id: 'model-speed', label: 'Speed', Component: PerformanceSettings },
-  { id: 'model-server', label: 'Server', Component: ServerSettings },
-];
-export default function UnifiedModelSettings({
-  controller,
-  onManage,
-}: {
-  controller: SettingsController;
-  onManage: () => void;
-}) {
-  const root = useRef<HTMLDivElement>(null);
-  const [current, setCurrent] = useState(blocks[0].id);
-  useEffect(() => {
-    const viewport = root.current?.closest('.settings-section');
-    if (!viewport) return;
-    const updateCurrent = () => {
-      const viewportBounds = viewport.getBoundingClientRect();
-      let visible = blocks[0].id;
-      let largestVisibleHeight = 0;
-      for (const block of blocks) {
-        const bounds = document.getElementById(block.id)?.getBoundingClientRect();
-        if (!bounds) continue;
-        const visibleHeight = Math.max(
-          0,
-          Math.min(bounds.bottom, viewportBounds.bottom) - Math.max(bounds.top, viewportBounds.top),
-        );
-        if (visibleHeight > largestVisibleHeight) {
-          largestVisibleHeight = visibleHeight;
-          visible = block.id;
-        }
-      }
-      setCurrent(visible);
-    };
-    viewport.addEventListener('scroll', updateCurrent, { passive: true });
-    const resize = new ResizeObserver(updateCurrent);
-    resize.observe(viewport);
-    updateCurrent();
-    return () => {
-      viewport.removeEventListener('scroll', updateCurrent);
-      resize.disconnect();
-    };
-  }, []);
+export default function UnifiedModelSettings({ controller }: { controller: SettingsController }) {
+  const { config, draft, launchEdits, fieldError } = controller;
+  const model = config.models.find((item) => item.path === draft.model);
+  const caps = config.capabilities;
+  // Discovery can suggest sidecars, but cannot rule out a file chosen elsewhere.
+  const table = !!model && caps.engramFile;
+  const loading = !!model && caps.lazyMode;
+  const modes = {
+    model: !!model && caps.mtp,
+    file: !!model && caps.mtp && caps.mtpFile,
+    dspark: !!model && caps.dspark,
+  };
+  const draftMode = { off: 'Off', model: 'Embedded MTP', file: 'External MTP', dspark: 'DSpark' }[
+    draft.mtp
+  ];
+  const storage = { auto: 'Auto', on: 'On demand (SSD)', off: 'Keep in memory' }[
+    draft.engram_loading
+  ];
+  const context = [
+    `Context ${draft.context}`,
+    draft.device === 'none' ? 'CPU only' : `GPU layers ${draft.gpu_layers || 'auto'}`,
+    controller.effortLevels.length > 0 && `Reasoning effort ${draft.chat_reasoning_effort}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const unsupported = !model
+    ? 'Select a model'
+    : !config.serverAvailable
+      ? 'Check llama.cpp'
+      : 'Backend support missing';
+  const projector = caps.projector && model?.projector;
+  const unavailable = draft.mtp !== 'off' && !modes[draft.mtp];
+  const staleFile = !table && !!draft.engram_file;
+  const staleLoading = !loading && draft.engram_loading !== 'auto';
   return (
-    <div ref={root} className="unified-model-settings">
-      <nav className="model-settings-index" aria-label="Model settings sections">
-        {blocks.map((block) => (
-          <a
-            key={block.id}
-            href={`#${block.id}`}
-            aria-current={current === block.id ? 'location' : undefined}
-            onClick={(event) => {
-              event.preventDefault();
-              focusSettingsTarget(block.id);
-            }}
+    <div className="unified-model-settings">
+      <section id="model-model" aria-label="Model">
+        <ModelSettings controller={controller} />
+        {projector && <p className="field-help">Vision projector · {fileName(projector)}</p>}
+      </section>
+      {model && !table && !loading && !caps.mtp && !caps.dspark && (
+        <div className="settings-note-group">
+          <small>
+            {config.serverAvailable ? caps.buildNote : 'No working llama-server found.'}
+          </small>
+          <button className="text-button" onClick={() => controller.setSection('llama')}>
+            Review llama.cpp and hardware
+          </button>
+        </div>
+      )}
+      <div className="model-columns">
+        <div className="model-controls">
+          <SettingsPanel title="Context & GPU" icon={Cpu} expanded description={context}>
+            <MemorySettings controller={controller} />
+            <ModelField controller={controller} field="chat_reasoning_effort" />
+          </SettingsPanel>
+          <SettingsPanel
+            title="Memory & KV cache"
+            icon={MemoryStick}
+            description={`Keys ${draft.cache_type_k.toUpperCase()} · Values ${draft.cache_type_v.toUpperCase()}`}
+            expanded={!!(fieldError('cache_type_k') || fieldError('cache_type_v'))}
           >
-            {block.label}
-          </a>
-        ))}
-        <button id="manage-configurations" className="text-button" onClick={onManage}>
-          Manage configurations…
-        </button>
-      </nav>
-      {blocks.map(({ id, label, Component }) => (
-        <section key={id} id={id} className="model-settings-block" aria-label={label} tabIndex={-1}>
-          <div className="settings-note-group">
-            <h3>{label}</h3>
-            {id === 'model-speed' && (
-              <p className="field-help">Auto lets llama.cpp choose for your hardware.</p>
-            )}
-          </div>
-          <Component controller={controller} />
+            <CacheSettings controller={controller} />
+          </SettingsPanel>
+          <SettingsPanel
+            title="Prompt processing"
+            icon={Gauge}
+            description={
+              registry.prompt_processing.options?.find(
+                (option) => option.value === draft.prompt_processing,
+              )?.label ?? draft.prompt_processing
+            }
+            expanded={!!fieldError('prompt_processing')}
+          >
+            <ModelField controller={controller} field="prompt_processing" />
+          </SettingsPanel>
+        </div>
+        <section className="model-features" aria-label="Model features">
+          <SettingsPanel
+            title="Speculative decoding"
+            icon={Zap}
+            description={`MTP · DSpark · ${modes.file || modes.model || modes.dspark ? draftMode : unsupported}`}
+            expanded={!!(fieldError('mtp') || fieldError('mtp_file'))}
+          >
+            <SpeculativeDecodingSettings controller={controller} modes={modes} model={model} />
+          </SettingsPanel>
+          <SettingsPanel
+            title="Engram"
+            icon={Database}
+            description={`Alternative table · RAM / SSD · ${table || loading ? storage : unsupported}${draft.engram_file ? ' · Custom file' : ''}`}
+            expanded={!!(fieldError('engram_file') || fieldError('engram_loading'))}
+          >
+            <EngramSettings controller={controller} model={model} />
+          </SettingsPanel>
+          <SettingsPanel
+            title="Chat template"
+            icon={FileText}
+            description={draft.chat_template_file ? 'Custom file' : 'Default'}
+            expanded={!!fieldError('chat_template_file')}
+          >
+            <ModelField controller={controller} field="chat_template_file" />
+          </SettingsPanel>
         </section>
-      ))}
+      </div>
+      {(unavailable || staleFile || staleLoading) && (
+        <div className="settings-note-group">
+          <p>
+            Some saved options are unavailable for this model or backend.{' '}
+            {fieldError('mtp') ||
+              fieldError('mtp_file') ||
+              fieldError('engram_file') ||
+              fieldError('engram_loading')}
+          </p>
+          <button
+            onClick={() =>
+              launchEdits.editLaunch({
+                ...(unavailable && { mtp: 'off', mtp_file: '' }),
+                ...(staleFile && { engram_file: '' }),
+                ...(staleLoading && { engram_loading: 'auto' }),
+              })
+            }
+          >
+            Clear unavailable options
+          </button>
+        </div>
+      )}
     </div>
   );
 }

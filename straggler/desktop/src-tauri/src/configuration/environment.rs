@@ -85,7 +85,51 @@ impl Environment {
     pub fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
         let mut command = Command::new(program);
         command.env_clear().envs(&self.variables);
+        #[cfg(target_os = "linux")]
+        self.external_backend_libraries(&mut command);
         command
+    }
+
+    #[cfg(target_os = "linux")]
+    fn external_backend_libraries(&self, command: &mut Command) {
+        use std::{os::unix::fs::PermissionsExt, path::Path};
+
+        // Some external builds omit the runpath to their sibling server library.
+        // Apply the same lookup to probes and launch, never to the desktop process.
+        let server = Path::new(command.get_program());
+        if self.bundled_server.as_deref() == Some(server)
+            || server.file_name().is_none_or(|name| name != "llama-server")
+            || !server.is_absolute()
+        {
+            return;
+        }
+        let Ok(resolved) = server.canonicalize() else {
+            return;
+        };
+        let Some(bin) = resolved.parent() else { return };
+        // The loader interprets separators and dynamic tokens even without a shell.
+        if bin
+            .as_os_str()
+            .as_encoded_bytes()
+            .iter()
+            .any(|b| matches!(b, b':' | b';' | b'$'))
+            || !bin
+                .metadata()
+                .is_ok_and(|m| m.permissions().mode() & 0o002 == 0)
+            || !bin.join("libllama-server-impl.so").is_file()
+        {
+            return;
+        }
+        let mut paths = bin.as_os_str().to_owned();
+        if let Some(previous) = self
+            .variables
+            .get(std::ffi::OsStr::new("LD_LIBRARY_PATH"))
+            .filter(|v| !v.is_empty())
+        {
+            paths.push(":");
+            paths.push(previous);
+        }
+        command.env("LD_LIBRARY_PATH", paths);
     }
 }
 

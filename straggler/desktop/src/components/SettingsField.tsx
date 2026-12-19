@@ -11,14 +11,18 @@ type FieldAccessibility = {
 
 export default function SettingsField({
   label,
+  term,
   field,
+  secondary,
   hint,
   scope,
   error,
   children,
 }: {
   field?: keyof Settings;
+  secondary?: boolean;
   label: ReactNode;
+  term?: string;
   hint?: ReactNode;
   scope?: string;
   error?: string;
@@ -30,8 +34,11 @@ export default function SettingsField({
       .filter(Boolean)
       .join(' ') || undefined;
   return (
-    <label id={field ? `setting-${field}` : undefined} className="setting-field">
-      <span>{label}</span>
+    <label id={field && !secondary ? `setting-${field}` : undefined} className="setting-field">
+      <span>
+        {label}
+        {term && <code className="tech-term">{term}</code>}
+      </span>
       {children({ 'aria-describedby': description, 'aria-invalid': error ? true : undefined })}
       {hint && <small id={`${id}-hint`}>{hint}</small>}
       {scope && !error && (

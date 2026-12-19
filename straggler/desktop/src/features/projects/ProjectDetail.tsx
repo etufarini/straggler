@@ -29,7 +29,7 @@ import ConversationMenu from '../../app/ConversationMenu';
 import ProjectMenu from './ProjectMenu';
 import { projectActions, relativeTime } from './ProjectsPage';
 import { controlSlug } from '../../components/ActionMenu';
-import { watchAttachmentDrop } from '../../services/desktop';
+import { useAttachmentDrop } from '../attachments/useAttachmentDrop';
 
 export default function ProjectDetail({
   controller,
@@ -72,33 +72,17 @@ export default function ProjectDetail({
   const pendingFiles = projects.pendingFiles[project.id] ?? [];
   useEffect(() => {
     if (controller.reviewFiles) {
-      filesHeading.current?.focus();
-      filesHeading.current?.scrollIntoView({ block: 'start' });
+      reviewFiles();
       controller.setReviewFiles(false);
     } else pageHeading.current?.focus();
   }, [project.id, controller.reviewFiles, controller.setReviewFiles]);
-  const onDrop = useRef((paths: string[]) => {
-    void projects.addFiles(project.id, paths).catch(() => {});
-  });
-  onDrop.current = (paths) => {
-    if (!project.archived) void projects.addFiles(project.id, paths).catch(() => {});
-  };
-  useEffect(() => {
-    let disposed = false;
-    let cleanup: (() => void) | undefined;
-    void watchAttachmentDrop((event) => {
-      if (event.type === 'drop') onDrop.current(event.paths);
-    })
-      .then((unlisten) => {
-        if (disposed) unlisten();
-        else cleanup = unlisten;
-      })
-      .catch((error) => projects.setError(String(error)));
-    return () => {
-      disposed = true;
-      cleanup?.();
-    };
-  }, [projects.setError]);
+  useAttachmentDrop(
+    (event) => {
+      if (event.type === 'drop' && !project.archived)
+        void projects.addFiles(project.id, event.paths).catch(() => {});
+    },
+    (error) => projects.setError(String(error)),
+  );
   const canStartChat =
     !!draft.trim() &&
     !project.archived &&
@@ -113,6 +97,13 @@ export default function ProjectDetail({
     filesHeading.current?.focus();
     filesHeading.current?.scrollIntoView({ block: 'start' });
   }
+  const limitFeedback = !project.archived && (
+    <ProjectLimitFeedback
+      context={context}
+      onReviewFiles={reviewFiles}
+      onChangeContext={() => controller.reviewSettings('model', 'context-size')}
+    />
+  );
   return (
     <section className="settings-page project-page project-detail" aria-labelledby="project-title">
       <button
@@ -157,13 +148,7 @@ export default function ProjectDetail({
       )}
       <div className="project-detail-layout">
         <div className="project-detail-main">
-          {!project.archived && !context.search && (
-            <ProjectLimitFeedback
-              context={context}
-              onReviewFiles={reviewFiles}
-              onChangeContext={() => controller.reviewSettings('model', 'context-size')}
-            />
-          )}
+          {!context.search && limitFeedback}
           <form
             className="composer project-start"
             ref={composerRef}
@@ -354,13 +339,7 @@ export default function ProjectDetail({
               )}
             </div>
             <ProjectCapacity context={context} serverRunning={controller.modelReady} />
-            {context.search && !project.archived && (
-              <ProjectLimitFeedback
-                context={context}
-                onReviewFiles={reviewFiles}
-                onChangeContext={() => controller.reviewSettings('model', 'context-size')}
-              />
-            )}
+            {context.search && limitFeedback}
             {context.level === 'high' && !project.archived && (
               <Feedback severity="warning" title="Close to the limit">
                 Long chats in this project will run out of room sooner. Exclude files you do not

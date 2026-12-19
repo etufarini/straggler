@@ -215,6 +215,82 @@ fn gguf(kind: &str, split: u16, big_endian: bool) -> Vec<u8> {
 }
 
 #[test]
+fn kv_dimensions_use_one_architecture_and_reject_invalid_widths() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.gguf");
+    let inspect = |extra: &[(&str, u32)]| {
+        let mut data = gguf("model", 0, false);
+        data[16..24].copy_from_slice(&(6 + extra.len() as u64).to_le_bytes());
+        for (key, value) in [
+            ("test.block_count", 32u32),
+            ("test.attention.head_count_kv", 8),
+            ("test.context_length", 8192),
+        ]
+        .iter()
+        .chain(extra)
+        {
+            data.extend((key.len() as u64).to_le_bytes());
+            data.extend(key.as_bytes());
+            data.extend(4_u32.to_le_bytes());
+            data.extend(value.to_le_bytes());
+        }
+        data.extend(20_u64.to_le_bytes());
+        data.extend(b"general.architecture");
+        data.extend(8_u32.to_le_bytes());
+        data.extend(4_u64.to_le_bytes());
+        data.extend(b"test");
+        fs::write(&path, data).unwrap();
+        models::discover(dir.path()).unwrap().remove(0).kv
+    };
+    let kv = inspect(&[
+        ("test.attention.key_length", 64),
+        ("test.attention.value_length", 128),
+    ])
+    .unwrap();
+    assert_eq!(
+        (
+            kv.blocks,
+            kv.kv_heads,
+            kv.key_length,
+            kv.value_length,
+            kv.context_length
+        ),
+        (32, 8, 64, 128, Some(8192))
+    );
+    let inferred = inspect(&[
+        ("test.embedding_length", 4096),
+        ("test.attention.head_count", 32),
+    ])
+    .unwrap();
+    assert_eq!((inferred.key_length, inferred.value_length), (128, 128));
+    for key in [
+        "attention.recurrent_layers",
+        "attention.compress_ratios",
+        "ssm.state_size",
+    ] {
+        assert!(inspect(&[
+            ("test.attention.key_length", 256),
+            ("test.attention.value_length", 256),
+            (&format!("test.{key}"), 1),
+        ])
+        .is_none());
+    }
+    for heads in [0, 3] {
+        assert!(inspect(&[
+            ("test.embedding_length", 4096),
+            ("test.attention.head_count", heads)
+        ])
+        .is_none());
+    }
+    assert!(inspect(&[
+        ("other.embedding_length", 4096),
+        ("test.attention.head_count", 32)
+    ])
+    .is_none());
+    assert!(inspect(&[]).is_none());
+}
+
+#[test]
 fn model_discovery_uses_metadata_recurses_and_preserves_unknown_files() {
     let work = tempfile::tempdir().unwrap();
     let root = work.path();
@@ -233,7 +309,7 @@ fn model_discovery_uses_metadata_recurses_and_preserves_unknown_files() {
     let mut vocab = gguf("model", 0, false);
     vocab[8..16].fill(0);
     fs::write(nested.join("renamed.gguf"), vocab).unwrap();
-    for architecture in ["gemma4-assistant", "dflash", "future"] {
+    for architecture in ["gemma4-assistant", "dflash", "future", "dspark"] {
         let mut data = gguf("model", 0, false);
         data[16..24].copy_from_slice(&3_u64.to_le_bytes());
         data.extend(20_u64.to_le_bytes());
@@ -241,12 +317,28 @@ fn model_discovery_uses_metadata_recurses_and_preserves_unknown_files() {
         data.extend(8_u32.to_le_bytes());
         data.extend((architecture.len() as u64).to_le_bytes());
         data.extend(architecture.as_bytes());
+        if architecture == "dspark" {
+            fs::write(nested.join("future-DSpark.gguf"), data).unwrap();
+            continue;
+        }
+        if architecture == "future" {
+            data[16..24].copy_from_slice(&4_u64.to_le_bytes());
+            let key = b"future.nextn_predict_layers";
+            data.extend((key.len() as u64).to_le_bytes());
+            data.extend(key);
+            data.extend(4_u32.to_le_bytes());
+            data.extend(1_u32.to_le_bytes());
+        }
         fs::write(nested.join(format!("{architecture}.gguf")), data).unwrap();
     }
     fs::write(root.join("unknown.gguf"), b"Unknown metadata").unwrap();
     fs::write(root.join("._resource.gguf"), []).unwrap();
     std::os::unix::fs::symlink(root, root.join("directory-cycle")).unwrap();
     let models = models::discover(root).unwrap();
+    for model in &models {
+        assert_eq!(model.mtp, model.label.ends_with("future.gguf"));
+        assert_eq!(model.dspark, model.label.ends_with("future.gguf"));
+    }
     assert_eq!(
         models
             .iter()
@@ -410,4 +502,85 @@ fn uppercase_multipart_requires_all_parts_and_counts_their_bytes() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].label, first);
     assert_eq!(found[0].size_bytes, Some(9));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn external_server_library_lookup_is_scoped_to_the_selected_binary() {
+    use std::ffi::OsStr;
+    let work = tempfile::tempdir().unwrap();
+    let mut env = isolated_environment(work.path(), None);
+    let key = OsStr::new("LD_LIBRARY_PATH");
+    let lookup = |env: &Environment, server: &std::path::Path| {
+        env.command(server)
+            .get_envs()
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, v)| v.map(OsStr::to_owned))
+    };
+    for name in [
+        "build with spaces",
+        "bad:dir",
+        "bad;dir",
+        "$ORIGIN",
+        "writable",
+    ] {
+        let bin = work.path().join(name);
+        fs::create_dir(&bin).unwrap();
+        let server = bin.join("llama-server");
+        fs::write(&server, []).unwrap();
+        assert_eq!(lookup(&env, &server), None);
+        fs::write(bin.join("libllama-server-impl.so"), []).unwrap();
+        if name == "writable" {
+            fs::set_permissions(&bin, fs::Permissions::from_mode(0o777)).unwrap();
+        }
+        if name != "build with spaces" {
+            assert_eq!(lookup(&env, &server), None);
+            continue;
+        }
+        assert_eq!(lookup(&env, &server).as_deref(), Some(bin.as_os_str()));
+        assert_eq!(lookup(&env, &bin.join("another-tool")), None);
+        let bundled = isolated_environment(work.path(), Some(server.clone()));
+        assert_eq!(lookup(&bundled, &server), None);
+        env.variables.insert(key.into(), "/existing".into());
+        assert_eq!(
+            lookup(&env, &server).unwrap(),
+            std::env::join_paths([bin.as_path(), std::path::Path::new("/existing")]).unwrap()
+        );
+        assert_eq!(env.value("LD_LIBRARY_PATH").as_deref(), Some("/existing"));
+        env.variables.remove(key);
+    }
+}
+
+#[test]
+fn hybrid_gguf_retains_engram_and_mtp_without_a_uniform_cache_estimate() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut data = gguf("model", 0, false);
+    data[16..24].copy_from_slice(&10_u64.to_le_bytes());
+    data.extend(20_u64.to_le_bytes());
+    data.extend(b"general.architecture");
+    data.extend(8_u32.to_le_bytes());
+    data.extend(8_u64.to_le_bytes());
+    data.extend(b"qwen4exp");
+    for (field, value) in [
+        ("block_count", 41u32),
+        ("attention.head_count_kv", 2),
+        ("attention.key_length", 256),
+        ("attention.value_length", 256),
+        ("ssm.state_size", 128),
+        ("nextn_predict_layers", 1),
+        ("embedding_length_per_layer_input", 128),
+    ] {
+        let key = format!("qwen4exp.{field}");
+        data.extend((key.len() as u64).to_le_bytes());
+        data.extend(key.as_bytes());
+        data.extend(4_u32.to_le_bytes());
+        data.extend(value.to_le_bytes());
+    }
+    fs::write(dir.path().join("no_engram.gguf"), data).unwrap();
+    let model = models::discover(dir.path()).unwrap().remove(0);
+    assert!(model.mtp && model.engram && model.kv.is_none());
+    assert!(capabilities::summary("", &[])["buildNote"]
+        .as_str()
+        .unwrap()
+        .contains("--help"));
 }

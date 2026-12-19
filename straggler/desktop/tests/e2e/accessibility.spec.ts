@@ -9,8 +9,9 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
   for (const area of ['chat', 'cloud', 'settings']) {
     if (area === 'cloud') await page.goto('/?scenario=cloud-ready');
     if (area === 'settings') {
+      await page.goto('/?scenario=normal');
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
-      await settingsSection(page, 'Chat defaults');
+      await settingsSection(page, 'Chat');
     }
     const palette = await page.locator('body').evaluate((node) => {
       const style = getComputedStyle(node);
@@ -60,10 +61,10 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
     }
   }
   await settingsSection(page, 'Model settings');
-  const apply = page.getByRole('button', { name: 'Apply changes', exact: true });
+  const launch = page.getByRole('button', { name: 'Launch server', exact: true });
   for (const hovered of [false, true]) {
-    if (hovered) await apply.hover();
-    const colors = await apply.evaluate((button) => {
+    if (hovered) await launch.hover();
+    const colors = await launch.evaluate((button) => {
       const style = getComputedStyle(button);
       const context = document.createElement('canvas').getContext('2d')!;
       function hex(color: string) {
@@ -150,7 +151,7 @@ test('sampling shares its default hint while retaining each field description', 
 }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await page.getByText('Fine-tune reply style', { exact: true }).click();
   const group = page.locator('.sampling-details');
   await expect(group.locator('summary + .field-help')).toHaveText(
@@ -220,17 +221,19 @@ test('Overview, unified settings and configuration management retain named targe
       );
     expect(shortTargets).toEqual([]);
   }
-  const manage = page.getByRole('button', { name: 'Manage configurations…', exact: true });
+  const manage = page.getByRole('combobox', { name: 'Configuration', exact: true });
   await manage.focus();
   await manage.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Manage configurations', exact: true });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Save as new configuration' });
   await expect(dialog).toHaveAttribute('aria-modal', 'true');
-  await expect(
-    dialog.getByRole('button', { name: 'Delete configuration', exact: true }),
-  ).not.toBeFocused();
-  await dialog.getByRole('button', { name: 'Done', exact: true }).focus();
+  const input = dialog.getByRole('textbox');
+  await expect(input).toBeFocused();
+  await input.fill('Keyboard');
+  await dialog.getByRole('button', { name: 'Save as new configuration' }).focus();
   await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('combobox', { name: 'Configuration', exact: true })).toBeFocused();
+  await expect(input).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(manage).toBeFocused();

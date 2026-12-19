@@ -1,5 +1,6 @@
 use crate::{
     configuration::{
+        layers::Layers,
         models,
         storage::{executable, server_path, Paths},
     },
@@ -52,17 +53,6 @@ fn default_engram_loading() -> String {
 }
 
 impl Settings {
-    pub fn select_model(&mut self, model: String) {
-        if self.model != model {
-            self.engram_file.clear();
-            self.engram_loading = default_engram_loading();
-            self.chat_template_file.clear();
-            self.mtp = "off".into();
-            self.mtp_file.clear();
-            self.model = model;
-        }
-    }
-
     pub fn same_server_configuration(&self, other: &Self) -> bool {
         let left = self.fields();
         let right = other.fields();
@@ -105,7 +95,19 @@ impl From<String> for ConfigurationError {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KvDimensions {
+    pub blocks: u32,
+    pub kv_heads: u32,
+    pub key_length: u32,
+    pub value_length: u32,
+    pub context_length: Option<u32>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Model {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv: Option<KvDimensions>,
     #[serde(default, rename = "sizeBytes")]
     pub size_bytes: Option<u64>,
     pub path: String,
@@ -115,6 +117,14 @@ pub struct Model {
     pub projector: Option<String>,
     #[serde(default, rename = "missingShard")]
     pub missing_shard: bool,
+    #[serde(default)]
+    pub engram: bool,
+    #[serde(default)]
+    pub mtp: bool,
+    #[serde(default, rename = "externalMtp")]
+    pub external_mtp: bool,
+    #[serde(default)]
+    pub dspark: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Device {
@@ -144,6 +154,10 @@ pub struct Configuration {
     pub port_status: String,
     pub warning: String,
     pub settings: Settings,
+    #[serde(default)]
+    pub model_defaults: BTreeMap<String, String>,
+    #[serde(default)]
+    pub model_overrides: BTreeMap<String, BTreeMap<String, String>>,
     pub generation_preset: String,
     pub models: Vec<Model>,
     pub devices: Vec<Device>,
@@ -156,6 +170,8 @@ pub struct Configuration {
     #[serde(default)]
     pub current_profile: Option<String>,
     #[serde(default)]
+    pub default_chat: Option<BTreeMap<String, String>>,
+    #[serde(default)]
     pub modified: bool,
     #[serde(default)]
     pub restart_required: bool,
@@ -166,10 +182,11 @@ pub struct Configuration {
 #[derive(Default)]
 pub(crate) struct Workspace {
     pub(crate) configuration: Option<Configuration>,
-    profile: Option<String>,
-    saved: Option<Settings>,
+    pub(crate) profile: Option<String>,
+    pub(crate) saved: Option<Settings>,
     term_targets: BTreeMap<u32, String>,
     paths: Option<Paths>,
+    pub(crate) layers: Option<Layers>,
 }
 
 impl Runtime {
@@ -223,13 +240,30 @@ impl Runtime {
     }
 
     pub fn save_chat_defaults(&self, patch: BTreeMap<String, String>) -> Result<Configuration> {
+        self.save_chat_values(patch, None)
+    }
+
+    pub fn save_chat_values(
+        &self,
+        patch: BTreeMap<String, String>,
+        temporary_for: Option<String>,
+    ) -> Result<Configuration> {
         let mut workspace = self.workspace.lock().map_err(|error| error.to_string())?;
         let mut configuration = workspace
             .configuration
             .clone()
             .ok_or("Load Settings before saving chat defaults.")?;
         let settings = crate::configuration::chat_defaults::merge(&configuration.settings, patch)?;
-        self.native.store.save_chat_defaults(&settings)?;
+        let owner = configuration
+            .default_chat
+            .as_ref()
+            .and(configuration.current_profile.as_ref());
+        if owner != temporary_for.as_ref() {
+            return Err("The active configuration changed. Review the chat settings again.".into());
+        }
+        if owner.is_none() {
+            self.native.store.save_chat_defaults(&settings)?;
+        }
         configuration.settings = settings;
         configuration.generation_preset = configuration.settings.generation_preset();
         configuration.modified = workspace
@@ -247,14 +281,7 @@ impl Runtime {
             .configuration
             .clone()
             .ok_or("Load Settings before reviewing a configuration.")?;
-        let fields = profile.fields();
-        let patch = crate::generation::chat_default_fields()
-            .map(|field| (field.into(), fields[field].clone()))
-            .collect();
-        let settings = crate::configuration::chat_defaults::merge(&next.settings, patch)?;
-        self.native.store.save_chat_defaults(&settings)?;
-        next.settings = settings;
-        next.generation_preset = next.settings.generation_preset();
+        next.switch_chat(Some(&crate::configuration::setups::chat_values(&profile)))?;
         workspace.profile = Some(name.into());
         workspace.saved = Some(profile.clone());
         next.current_profile = workspace.profile.clone();
@@ -363,6 +390,32 @@ impl Runtime {
         }
     }
 
+    pub(crate) fn commit_launch_settings(
+        &self,
+        workspace: &mut Workspace,
+        mut layers: Layers,
+        next: &mut Configuration,
+        applying: bool,
+    ) -> Result<()> {
+        if applying {
+            layers.apply(&next.settings)?;
+        }
+        let server = self.server.lock().map_err(|error| error.to_string())?;
+        next.restart_required = server.child.is_some()
+            && server
+                .settings
+                .as_ref()
+                .is_some_and(|running| !running.same_server_configuration(&next.settings));
+        drop(server);
+        next.model_overrides.clear();
+        layers.describe(next);
+        if applying && workspace.layers.as_ref() != Some(&layers) {
+            self.native.store.write_layers(&mut layers)?;
+        }
+        workspace.layers = Some(layers);
+        Ok(())
+    }
+
     fn configure_action(
         &self,
         action: &str,
@@ -374,15 +427,20 @@ impl Runtime {
             .paths
             .clone()
             .unwrap_or_else(|| self.native.store.paths());
-        let mut settings = match settings.or_else(|| {
-            workspace
-                .configuration
-                .as_ref()
-                .map(|configuration| configuration.settings.clone())
-        }) {
-            Some(settings) => settings.validated()?,
-            None => self.native.store.initial_settings()?,
+        let applying = settings.is_some();
+        let (layers, current) = match (&workspace.layers, &workspace.configuration) {
+            (Some(layers), Some(config)) => (layers.clone(), config.settings.clone()),
+            _ => self.native.store.load_layers()?,
         };
+        let mut resolve_model = !applying && workspace.configuration.is_none();
+        let mut settings = settings.unwrap_or(current).validated()?;
+        if resolve_model
+            && !settings.model.is_empty()
+            && !std::path::Path::new(&settings.model).starts_with(&paths.models)
+        {
+            // A folder change can outlive the last applied selection.
+            settings.model.clear();
+        }
         let mut model_scan = None;
         match action {
             "inspect" => {
@@ -395,6 +453,7 @@ impl Runtime {
                     return Err("Choose a saved configuration.".into());
                 };
                 settings = self.native.store.load_profile(name)?;
+                resolve_model = false;
             }
             "save-profile" => {
                 let [name, confirmation] = arguments else {
@@ -449,7 +508,8 @@ impl Runtime {
                         }
                         let scan = models::scan(&directory)?;
                         if !scan.models.iter().any(|model| model.path == settings.model) {
-                            settings.select_model(models::default_model_path(&scan.models));
+                            settings.model = models::default_model_path(&scan.models);
+                            resolve_model = true;
                         }
                         model_scan = Some(scan);
                         paths.models = value;
@@ -479,9 +539,14 @@ impl Runtime {
             }
             _ => return Err("Unknown configuration operation.".into()),
         }
+        let auto_select = settings.model.is_empty();
         let mut next = self
             .native
             .snapshot_with_scan(&paths, settings, model_scan)?;
+        if resolve_model || (auto_select && !next.settings.model.is_empty()) {
+            next.settings = layers.resolve(&next.settings, &next.settings.model)?;
+        }
+        self.commit_launch_settings(&mut workspace, layers, &mut next, applying)?;
         match action {
             "load-profile" | "save-profile" => {
                 workspace.profile = arguments.first().cloned();
@@ -493,18 +558,25 @@ impl Runtime {
             }
             _ => {}
         }
+        next.default_chat = workspace
+            .configuration
+            .as_ref()
+            .and_then(|current| current.default_chat.clone());
+        if action == "load-profile" && next.default_chat.is_none() {
+            next.default_chat = workspace
+                .configuration
+                .as_ref()
+                .map(|current| crate::configuration::setups::chat_values(&current.settings));
+        }
         next.current_profile = workspace.profile.clone();
+        if next.current_profile.is_none() && next.default_chat.is_some() {
+            next.switch_chat(None)?;
+        }
         next.saved_settings = workspace.saved.clone();
         next.modified = workspace
             .saved
             .as_ref()
             .is_some_and(|saved| saved != &next.settings);
-        let server = self.server.lock().map_err(|error| error.to_string())?;
-        next.restart_required = server.child.is_some()
-            && server
-                .settings
-                .as_ref()
-                .is_some_and(|running| !running.same_server_configuration(&next.settings));
         workspace.paths = Some(paths);
         workspace.configuration = Some(next.clone());
         Ok(next)

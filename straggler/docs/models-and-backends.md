@@ -7,15 +7,38 @@ templates, context size, memory, Engram tables, and draft models.
 
 ## Choose a model
 
+In the top bar, use the destination button under the configuration selector to
+open **Models**. The selector above it shows the active configuration name
+or the model name. Use it to load a [saved configuration](server-and-data.md#saved-configurations).
+Its **Model** part identifies a local GGUF. The optional **Model settings**
+part can also be loaded on its own for the currently selected model.
+Review compatibility with the chosen GGUF and backend before launching.
+
 The **Models** panel has one searchable list, grouped by destination. Search filters
 only models and services already loaded. Both here and in **Model settings**,
 local files show their relative folder below the filename. Search for words in
 any order, such as `q4 v1.3`, to match both the filename and folders.
-The current model says **In use**. The
-note below explains the selected model’s destination or memory estimate.
+The current model says **In use**. Local files show their size when known.
 **Download models…** opens Hugging Face in a secondary view; **Back to models**
 returns focus to that action. Downloads remain visible in either view. Opening
 Models focuses **Search models**, and Escape closes the panel.
+
+### Reuse settings for a GGUF
+
+Open **Models → Model settings** for the selected GGUF, or search for another
+one in **Models → Local models**. Set its context, cache formats and GPU layers.
+These save automatically. Both the model picker and Model settings
+restore saved values when you return. The [scope table](reference.md#which-settings-follow-a-model)
+lists the shared settings.
+
+**Context & GPU** shows the model file size and, when supported, the
+[estimated KV cache](reference.md#memory-estimate). For hybrid models such
+as Swift Qwen4-35B-A3B, only the file size appears.
+
+Straggler identifies each GGUF by its normalized absolute path. Two models
+with the same filename in different folders can have different settings.
+Moving or renaming a file gives it a new identity. Replacing a file at the
+same path reuses its settings, so review them before launching.
 
 ## Model files and folders
 
@@ -65,8 +88,8 @@ keeps the selected file even when it falls outside the results. Check the
 selection before downloading. Downloading a projector makes the file available locally. Image
 input still requires a compatible model and a backend that reports vision.
 **Repository revision** allows a branch, tag or commit; downloads pin the resolved
-commit. File-size memory estimates are approximate: context, cache and device
-placement affect actual use. Unknown RAM does not block downloads.
+commit. File sizes indicate download size. Actual memory use depends on context,
+cache and device placement.
 
 Review the publisher’s model card and license. Gated repositories may require
 license acceptance or approval in your browser plus an authorized read token.
@@ -113,7 +136,7 @@ inference. The 1.2.0 packages include llama.cpp `b12977`, source commit
 | Ubuntu x86-64 · Vulkan | CPU and Vulkan | Install a compatible Vulkan driver for your GPU. |
 | Ubuntu x86-64 · CUDA 12.8 | CPU and CUDA | Install a compatible NVIDIA driver, CUDA 12.8 runtime and cuBLAS. |
 
-In **Model settings → Speed**, **CPU only** disables GPU layers.
+In **llama.cpp and hardware**, **CPU only** disables GPU layers.
 **Auto** lets llama.cpp choose from its available devices. Device availability,
 model compatibility and performance depend on the selected backend, model and
 hardware. Automated application and packaging checks verify contracts, resources
@@ -186,19 +209,29 @@ example does not establish compatibility with every later version or model.
 
 ## Select the backend in Straggler
 
-1. Stop the current server, then open **Settings → llama.cpp**.
+1. Stop the current server, then open **Settings → llama.cpp and hardware**.
 2. Select **Choose external build** and browse to `llama.cpp-cuda` or
    `llama.cpp-vulkan`, then accept with **Use this folder**. Choose the root
    folder containing `build/bin/llama-server`, rather than the executable itself.
    A packaged external build containing `bin/llama-server` is also accepted.
-3. Review the backend details. In **Model settings**, choose from its advertised
-   devices and options, then select **Apply changes**.
+3. Review the backend details. In **llama.cpp and hardware**, choose from its advertised
+   devices and options. Changes save automatically.
 4. Return to chat and select **Launch server**. Read the server log if startup
    fails or the expected device is unavailable.
 
-To use CPU inference with the selected backend, choose **CPU only** in Model
-settings and apply the change. To restore the package's original backend, stop
-the server and select **Use bundled version** in **Settings → llama.cpp**, confirm
+Choose only a trusted build. On Linux, if the external `llama-server` has
+`libllama-server-impl.so` beside it, Straggler prepends that directory to
+`LD_LIBRARY_PATH` for backend checks and server launch only. It skips directories
+writable by everyone and paths containing loader separators or dynamic tokens.
+If backend checks fail, review **llama.cpp and hardware** before changing model options.
+
+After a backend change, an existing device or cache format can remain visible
+even when the new build does not advertise it. Check the available choices
+before launch. Straggler validates the selection against the new backend.
+
+To use CPU inference with the selected backend, choose **CPU only** in
+**llama.cpp and hardware** and wait for validation. To restore the package's original backend, stop
+the server and select **Use bundled version** in **Settings → llama.cpp and hardware**, confirm
 with **Use bundled version**, then review Model settings before restarting. On
 Ubuntu this restores the backend included in the installed DEB.
 
@@ -209,11 +242,11 @@ or `bin/llama-server`. When both are present, the source build takes precedence.
 
 ## Check the backend version and release date
 
-Open **Settings → llama.cpp** to identify the selected backend. The included
+Open **Settings → llama.cpp and hardware** to identify the selected backend. The included
 backend shows its version, build number, and release date from packaged metadata.
 Its updates arrive with the app.
 External version/build/commit come from `llama-server --version`, including its
-stderr output. Opening **Settings → llama.cpp** checks the public GitHub API for
+stderr output. Opening **Settings → llama.cpp and hardware** checks the public GitHub API for
 the corresponding upstream release. Its publication date is shown only when the
 release tag resolves to the commit reported by the binary, including abbreviated
 commit hashes and annotated tags. Build-number tags are checked first; stable

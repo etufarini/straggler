@@ -6,6 +6,9 @@ use super::{
 use crate::{workspace::Settings, Result};
 use std::path::Path;
 
+pub(super) const SPEC_TYPE: &str = "--spec-type";
+pub(super) const DRAFT_FLAGS: [&str; 2] = ["--spec-draft-model", "--model-draft"];
+
 pub fn native_override(environment: &Environment) -> String {
     [
         "LLAMA_ARG_SPEC_TYPE",
@@ -21,16 +24,14 @@ pub fn native_override(environment: &Environment) -> String {
 }
 
 pub fn supported(help: &str, method: &str) -> bool {
-    option_lines(help, "--spec-type").any(|line| {
+    option_lines(help, SPEC_TYPE).any(|line| {
         line.split(|character: char| character.is_whitespace() || "[]{}|,".contains(character))
             .any(|word| word == method || word.strip_prefix("--spec-type=") == Some(method))
     })
 }
 
 pub fn file_flag(help: &str) -> Option<&'static str> {
-    ["--spec-draft-model", "--model-draft"]
-        .into_iter()
-        .find(|flag| supports(help, flag))
+    DRAFT_FLAGS.into_iter().find(|flag| supports(help, flag))
 }
 
 pub fn file_kind(settings: &Settings) -> Option<ModelFileKind> {
@@ -58,8 +59,8 @@ pub(super) fn launch_options<'a>(
         return Ok((Vec::new(), None));
     }
     if settings.mtp == "off" {
-        let arguments = if supports(help, "--spec-type") {
-            vec!["--spec-type".into(), "none".into()]
+        let arguments = if supports(help, SPEC_TYPE) {
+            vec![SPEC_TYPE.into(), "none".into()]
         } else {
             Vec::new()
         };
@@ -73,7 +74,7 @@ pub(super) fn launch_options<'a>(
     if !supported(help, method) {
         return Err(format!("This llama-server does not advertise {method}. Turn speculative decoding off or select a supported build."));
     }
-    let mut arguments = vec!["--spec-type".into(), method.into()];
+    let mut arguments = vec![SPEC_TYPE.into(), method.into()];
     let Some(kind) = file_kind(settings) else {
         return Ok((arguments, None));
     };

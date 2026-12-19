@@ -11,34 +11,53 @@ application steps, see the [task index](guide.md).
 ## Settings reference
 
 Settings opens **Overview** the first time and reopens the last section
-used during the session. Overview displays the applied setup from known app
-state. Its cards open the corresponding sections. **Needs attention**
+used during the session. Overview displays the saved setup from known app
+state. Its rows open the corresponding sections. **Needs attention**
 identifies a missing local model or backend. The view makes no network requests.
 
-After Overview, Settings has three groups, in this order:
+The **Chat** row shows whether a system prompt is set without
+displaying the prompt. **Current setup** shows the GGUF filename, context
+and GPU layers. It includes the configuration name only when one is active. With **CPU only**, the summary shows that choice even if a
+layer count is saved.
 
-- **All models:** Chat defaults and System prompts.
-- **On this computer:** Model settings, llama.cpp, Model files, and File recovery on macOS when available.
-- **Cloud and web:** Cloud models and Web search.
+After Overview, Settings has four groups.
 
-See [Apply, save and restart](server-and-data.md#apply-save-and-restart) for
+- **General** includes Chat, System prompts and Configurations.
+- **Models** includes Model settings, Local models and Model files.
+- **This computer** includes llama.cpp and hardware, plus File recovery where available.
+- **Cloud and web** includes Cloud models and Web search.
+
+See [Save settings and restart](server-and-data.md#apply-save-and-restart) for
 state labels and [Saved configurations](server-and-data.md#saved-configurations)
-for profile actions.
+for configuration actions.
 
 ## Model settings
 
 [<img src="screenshots/desktop-settings.png" alt="Straggler 1.0.0 model settings before choosing a GGUF" width="960">](screenshots/desktop-settings.png)
 
-One draft and one **Apply changes** row cover **Model**, **Memory**, **Speed**
-and **Server**. Use the page index to open a group and focus its first
-control. The navigation dot marks unapplied changes. Changed saved fields say
-**Changed · was ‹value›** beside an amber marker. The header stays visible
-while fields scroll below it, with the selected group in view.
+Open **Models → Model settings** to edit the selected GGUF directly.
+To switch models, use **Local models**. Search by filename or relative folder.
+The selected model appears first when it matches the filter. Rows show detected
+features and any missing GGUF part. Filtering leaves the selection unchanged.
 
-Choose the GGUF, chat template, context size, K/V memory format and default
-reasoning effort for the model on this computer in this section. A supported model can still exceed
-available memory or use a template that the backend cannot load. Straggler does not infer model support
-from filenames.
+**Context & GPU** shows context and GPU layers. Default effort appears here
+and in **General → Chat** when the running server reports levels for that model.
+Both controls edit the same model value. Expand **Memory & KV cache**,
+**Speculative decoding**, **Engram**, **Prompt processing** or **Chat template**
+to review each setting. A paired vision projector appears near the model selector.
+
+Straggler checks the selected backend’s `--help` output. If several controls
+are unavailable at once, check for a server inspection warning and review the
+build under **llama.cpp and hardware**. The panels explain missing support and
+environment overrides. Choosing an external file does not establish compatibility.
+An incompatible draft or table may prevent startup.
+
+**Inherited** means the field matches the shared launch default. **Reset to
+inherited** removes the override immediately. **Changed · was ‹value›**
+compares the field with the active configuration. Choices save immediately.
+Typing saves on blur or after 600 ms of inactivity. The same rules cover
+device, threads, multi-device options and port under **This computer →
+llama.cpp and hardware**.
 
 Open **Model** or start typing with the control focused to filter local GGUFs.
 Each word must occur somewhere in the filename or relative folder path, in any
@@ -64,11 +83,11 @@ invalid selected file stops launch instead of silently using another template.
 Reasoning, effort and tool controls still use the loaded template's
 backend-reported capabilities.
 
-Template, Engram and speculative decoding selections are saved in configurations and participate in
-**Modified** and **Restart required**. Selecting a different model manually
-resets these settings to their defaults; loading a saved configuration restores the model
-and its selections together, without launching. Stop and launch the server to
-apply changes. Editing a file's contents outside Straggler also requires a
+The **Model settings** part includes template, Engram and speculative decoding
+selections. Changes to these values can require a restart. Selecting a different
+model in the model picker restores its saved values. A saved configuration
+can load the model and its settings independently for review. Select **Settings changed · Restart** to
+use the new launch values. Editing a file's contents outside Straggler also requires a
 restart; content changes are not tracked by these indicators. Saved configurations
 reference external files rather than copying or embedding their contents.
 
@@ -81,22 +100,23 @@ environment through unchanged.
 | --- | --- |
 | Context size | **Auto** lets llama.cpp choose. **Model maximum** stores `0` and requests full model context, which may need more memory. A positive token count requests an explicit size. The active server’s capacity and any change for the next launch appear separately. |
 | Keys format / Values format | K/V cache formats default to `q4_0`. Choices come from the selected server's help. Quantized V may require Flash Attention; llama.cpp reports model/backend restrictions. |
-| Default effort for this model | Levels come from the loaded model’s chat template. The default is **Template default**. Apply changes saves this local default without requiring restart; a chat can override it from the message box. Cloud effort is chosen per chat. |
+| Default effort for this model | Levels come from the loaded model’s chat template. The default is **Template default**. This local default saves automatically without restarting. A chat can override it from the message box. Cloud effort is chosen per chat. |
 
 ## Chat defaults
 
-This is the first section in **All models**. Automatic compaction, system prompt,
+Open **General → Chat**. Automatic compaction, system prompt,
 reasoning, reply style, seven sampling values, seed and longest reply apply to
 models on this computer and in the cloud. New chats inherit the default system
 prompt. Chats can override system prompt and reasoning from the message box.
 Reasoning applies only when the model advertises it. Default reasoning effort
-remains local in **Model settings**.
+is shared with the selected local model’s **Context & GPU** panel.
 
 Choices save immediately. Text and numeric fields save when they lose focus and
 after 600ms without typing. Invalid text stays visible with its validation error
 and is not saved. Storage failures keep the edit and provide **Technical details**.
-Auto-save writes only chat defaults; it preserves unapplied model, performance and
-port changes and never restarts or modifies the running server configuration.
+Chat saves leave launch settings and the running server alone. With a [Chat part](server-and-data.md#saved-configurations)
+active, these edits stay in memory until you update the configuration or save
+a new one. The chat defaults file remains unchanged.
 
 **Reply style** selects a preset; **Fine-tune reply style** exposes individual
 values in one column. **Seed** accepts Auto, -1 (random where supported), or an
@@ -163,7 +183,7 @@ token is selected:
 | Presence penalty | Positive values discourage tokens that have already appeared. | Signed decimal; `0` is neutral |
 | Frequency penalty | Positive values penalize tokens more as they recur. | Signed decimal; `0` is neutral |
 
-## Speed and performance in Model settings
+## Hardware and model performance
 
 **Auto** omits the corresponding launch override so llama.cpp can choose. Flash
 Attention is automatic. Device names come from `llama-server --list-devices`;
@@ -193,6 +213,25 @@ MiB values. Values follow device order. Tensor mode is experimental;
 margins are fitting targets, not allocation limits. CPU-only startup omits GPU
 distribution settings.
 
+### Memory estimate
+
+**Context & GPU** shows the selected GGUF's file size when known. A separate
+**Estimated KV cache** value follows edits to context size and cache formats.
+Neither value predicts total memory use or GPU placement.
+
+The KV estimate multiplies context tokens by the block count and the combined
+bytes for one row of keys and values. Each row uses the KV head count and its
+own head width. The reader can derive a missing width from embedding size
+divided by attention head count. The [GGML block layouts](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h)
+include quantization overhead. For example, 32 values in `q4_0` take 18 bytes.
+
+**Model maximum** uses the GGUF context length. **Auto** uses the active
+context only when the same model was launched on Auto. Unknown context, missing
+or inconsistent dimensions, per-layer arrays, hybrid or compressed
+attention and unrecognized cache formats suppress the cache estimate. An
+unknown file size hides the whole summary. Extra files, runtime buffers, layer placement and architecture-specific
+cache behavior can change actual use. llama.cpp decides fit at launch.
+
 Memory measurements are optional and approximate. **Unavailable** means a reading
 is missing, not that capacity is zero. Missing measurements never block server
 controls. Device support depends on the backend and drivers; a backend label does
@@ -201,8 +240,9 @@ not establish hardware identity or guarantee a model will fit.
 ### Alternative Engram table
 
 For a model with a per-layer embedding table, such as Qwen4-35B-A3B, open
-**Model settings → Speed → Engram table** and choose **Use alternative file…**.
-Select a compatible `.gguf` or `.gguf_file` that contains only the Engram table.
+**Model settings → Engram → Engram table** and choose **Use alternative file…**.
+If the backend supports it, you can select a table even when the model scan
+did not detect Engram. Select a compatible `.gguf` or `.gguf_file` that contains only the Engram table.
 Choose **Use model’s table** to return to the table distributed with the model.
 Canceling the picker keeps the current choice. The Engram table and speculative
 decoding can be set independently in the same configuration.
@@ -216,7 +256,7 @@ that the remaining parts and the table match the model.
 
 ### Engram loading
 
-In **Model settings → Speed**, choose how the backend reads the original or
+In **Model settings → Engram**, choose how the backend reads the original or
 alternative table. This setting does not move files. To use an SSD, keep the
 GGUF containing the table on that drive.
 
@@ -232,13 +272,13 @@ for `lazy read enabled` beside `per_layer_token_embd.weight` in the server log
 to confirm on-demand reading for the table.
 
 The backend must advertise `--lazy-mode` independently of the file selector.
-If a saved configuration requests an unsupported mode, choose **Auto** or
+If a saved configuration requests an unsupported mode, use **Clear unavailable options** or
 switch backends before launching. Older configurations use **Auto**.
 An existing `LLAMA_ARG_LAZY_MODE` overrides only the loading control.
 
 ### Speculative decoding
 
-**Model settings → Speed → Speculative decoding** offers these choices.
+**Model settings → Speculative decoding** offers these choices.
 
 | Choice | Behavior |
 | --- | --- |
@@ -253,7 +293,16 @@ previous selection. The filename and expandable path remain visible and the
 change-file button replaces the draft. Changes apply when the server restarts.
 
 Speculative decoding can improve generation speed and can use additional memory.
-The available choices come from the backend's advertised options. llama.cpp
+Each mode requires backend support. A positive GGUF `nextn_predict_layers`
+count suggests embedded MTP. You can also try **Use model's MTP** when
+metadata is inconclusive. A model without the required components can fail to
+start. Straggler recognizes these models and Gemma 4
+targets as potential external MTP matches. DSpark discovery looks for a dedicated DFlash or DSpark
+draft header in an adjacent `Target-DSpark*.gguf` file matching the target
+stem or its hyphen-delimited prefix. Other naming schemes may go undetected.
+When the backend supports the corresponding mode and draft flag, you can
+choose an external MTP or DSpark GGUF manually even without a match.
+The draft still requires explicit selection. llama.cpp
 validates the model and draft pair and determines device placement and other
 defaults. If a draft fails to initialize, check the server log for the backend's
 diagnostic.
@@ -265,14 +314,13 @@ these variables and is disabled while they are present. Custom draft tuning
 variables continue through to llama.cpp unchanged. Draft files are selected
 explicitly.
 
-## Server in Model settings
+## Server in llama.cpp and hardware
 
 The default port is **9931**; valid ports range from 1 to 65535. Supervised servers
 listen on `127.0.0.1`, so connections stay on this computer, and starting a server
 does not open a browser.
 
-To change the port, enter a value and select **Check again** to apply settings
-and refresh listener details. If the server is running, restart it to use the new
+Saving a port checks availability. Select **Check again** to refresh listener details. If the server is running, restart it to use the new
 port. Any occupied port blocks startup, even when its listener cannot be
 identified. See [Resolve an occupied port](troubleshooting.md#resolve-an-occupied-port) before
 stopping another program.
@@ -304,6 +352,8 @@ capability checks.
 ## Web search limits
 
 The default limit is three searches per message, adjustable from one to five.
+The hint below **Searches per message** follows the selected service.
+It explains how Direct search counts fallback engines or when Tavily uses credits.
 Identical searches can be cached in memory for 15 minutes. Direct searches
 with no sources can be retried immediately, subject to engine cooldowns.
 An access block or rate limit pauses only the affected engine. Straggler
@@ -338,8 +388,10 @@ packages use these paths on Linux and macOS:
 | Data | Location |
 | --- | --- |
 | Saved folders | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/paths.conf` |
+| Saved launch settings and model overrides | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/settings-v2.json` |
 | Chat defaults | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/chat-defaults.conf` |
-| Saved configurations | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/profiles/*.conf` |
+| Saved configurations | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/configurations-v1.json` |
+| Preserved legacy profiles | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/profiles/*.conf` |
 | Hub download journal (no token; restores paused) | `${XDG_DATA_HOME:-$HOME/.local/share}/straggler/desktop/huggingface/downloads.json` |
 | Conversations, attachments, projects, preferences and session lock | `${XDG_DATA_HOME:-$HOME/.local/share}/straggler/desktop/` |
 
@@ -384,7 +436,21 @@ individual exports. See [chat transfer](chat.md#export-or-import-a-conversation)
 
 ## Profile compatibility
 
-Profiles are literal `key=value` data and are never executed. Only the model field
+On first access, Straggler validates the legacy profiles and publishes a new
+library atomically. Each profile becomes a configuration with all three parts.
+Machine settings and the port remain outside the library. Existing libraries
+are never merged with legacy files. A failed migration leaves the originals in
+place and publishes no partial library. Correct the reported problem before
+reopening the library. A missing GGUF can still be migrated, but loading it
+requires the model to be available.
+
+The library maps names to setups. A JSON export has `version` 1, `name` and
+`setup`. Only checked parts appear in `setup`. The `model` value is an absolute
+GGUF path. The `modelSettings` and `chat` objects contain complete sets of
+string values for their respective scopes. At least one part is required.
+Import accepts a regular JSON file or a legacy `.conf` up to 1 MiB.
+
+Legacy profiles are literal `key=value` data and are never executed. Only the model field
 is required on load. Missing fields use independent defaults rather than values
 from the current session: port 9931, `q4_0` caches, an empty system prompt, no
 custom template, speculative decoding Off, and Auto for other controls. Auto
@@ -393,14 +459,28 @@ sampling corresponds to the Default preset.
 Unknown or removed keys are ignored. Invalid recognized fields, duplicate
 recognized keys or malformed lines reject the entire load, leaving the current
 settings available.
-Loading does not rewrite older profiles. Saving writes current fields; prompts
-are JSON-encoded on one line to preserve multiline Unicode text as data.
-When changing profile fields, keep saved-configuration comparisons consistent
-with profile serialization so **Modified** reflects the values that will be saved.
+Legacy prompts use JSON encoding on one line to preserve multiline Unicode text.
+Import, rename and deletion leave the original profile files untouched.
+
+## Which settings follow a model?
+
+Straggler starts with built-in defaults, applies global values, then applies
+the differences saved for the selected GGUF. A field that matches its global
+value inherits future changes to that value.
+
+| Scope | Values |
+| --- | --- |
+| Chat defaults | System prompt, reasoning, automatic compaction, reply style, seed and maximum reply length |
+| Selected GGUF | Template, default reasoning effort, context, both KV formats, GPU layers, prompt processing, Engram table and loading mode, speculative decoding mode and draft file |
+| This computer | Device, threads, split mode, device proportions and memory margins |
+| Application | Server port |
+
+Chat defaults remain shared across local and cloud models. A provider can
+omit unsupported generation parameters.
 
 ## Environment controls
 
-Environment values initialize a session. An explicitly set `STRAGGLER_*` value
+Environment controls initialize the global values for a session, before per-model differences apply. An explicitly set `STRAGGLER_*` value
 wins over the corresponding `MIR_*` value, then the legacy fallback below.
 Explicit empty values at either application prefix still take precedence; invalid
 values are reported rather than replaced. The supervised server stays on loopback.
@@ -438,7 +518,7 @@ precedence at startup over the durable chat defaults, including explicit empty v
 | --- | --- |
 | Backend | The selected llama.cpp build that discovers devices and performs inference. |
 | Server | The running llama.cpp process supervised by Straggler. |
-| Saved configuration | A named model setup shown in the app. A profile is its stored file format. |
+| Saved configuration | A named selection of Model, Model settings and Chat. A profile is the legacy format. |
 | Context window | The token budget shared by instructions, files, conversation, and the reply. A local model's per-request context is the running llama.cpp slot capacity. |
 | Token | A unit of text counted by the model backend. |
 | Summary | A saved account of older exchanges used to reduce the next request's context. |

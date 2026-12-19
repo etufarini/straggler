@@ -1,37 +1,18 @@
 import StatusChip from '../../components/StatusChip';
 import type { SettingsController } from './useSettings';
-import NumberField from '../../components/NumberField';
+import LaunchField from './LaunchField';
 import { RefreshCw } from 'lucide-react';
 
 export default function ServerSettings({ controller }: { controller: SettingsController }) {
-  const {
-    config,
-    draft,
-    busy,
-    forceTargets,
-    native,
-    active,
-    change,
-    apply,
-    run,
-    stopListeners,
-    fieldError,
-  } = controller;
+  const { config, draft, busy, forceTargets, native, active, recheckPort, run, stopListeners } =
+    controller;
   const occupied = config.portStatus.includes('IN USE');
   const processDetails =
     config.portStatus.split('\n').slice(1).join('\n') ||
     config.listeners.map((listener) => listener.details).join('\n');
   return (
     <>
-      <NumberField
-        field="port"
-        label="Port"
-        term="TCP"
-        value={draft.port}
-        error={fieldError('port')}
-        onChange={(value) => change('port', value)}
-        hint="1–65535. Only this computer (127.0.0.1) can connect."
-      />
+      <LaunchField controller={controller} field="port" />
       <div className="row-actions port-status-row">
         <StatusChip live tone={config.portStatus.includes('IN USE') ? 'attention' : 'positive'}>
           {config.portStatus
@@ -40,13 +21,9 @@ export default function ServerSettings({ controller }: { controller: SettingsCon
             .replace(/Port (\d+): IN USE/, 'Port $1 is in use')}
         </StatusChip>
         <button
-          className="text-button"
+          className="secondary-button"
           disabled={busy || !native}
-          onClick={() =>
-            void run(async () => {
-              await apply();
-            })
-          }
+          onClick={() => void run(recheckPort)}
         >
           <RefreshCw size={14} />
           Check again

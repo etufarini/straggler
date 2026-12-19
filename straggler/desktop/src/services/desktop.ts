@@ -1,4 +1,5 @@
-import { chatDefaults } from '../domain/chatDefaults';
+import type { Setup, SetupAction, Library } from '../features/settings/configurations';
+import { settingsForModel } from '../domain/types';
 import type { ChatDefaultValues } from '../domain/chatDefaults';
 import type { Configuration, Settings } from '../domain/types';
 import { exportFileName } from '../domain/conversationExport';
@@ -92,7 +93,8 @@ export type DesktopCommand =
   | 'backend_release'
   | 'apply_settings'
   | 'save_chat_defaults'
-  | 'preview_profile'
+  | 'configuration_action'
+  | 'choose_configuration_import'
   | 'workspace_action'
   | 'choose_model_file'
   | 'choose_models_folder'
@@ -468,7 +470,7 @@ export async function measureResourceContext(text: string, instructions: string,
 }
 
 let settingsWriteQueue: Promise<void> = Promise.resolve();
-function serializeSettingsWrite(action: () => Promise<Configuration>): Promise<Configuration> {
+function serializeSettingsWrite<T>(action: () => Promise<T>): Promise<T> {
   const write = settingsWriteQueue.then(action);
   settingsWriteQueue = write.then(
     () => undefined,
@@ -477,23 +479,57 @@ function serializeSettingsWrite(action: () => Promise<Configuration>): Promise<C
   return write;
 }
 
-export function saveChatDefaults(values: Partial<ChatDefaultValues>): Promise<Configuration> {
-  return serializeSettingsWrite(() => invoke<Configuration>('save_chat_defaults', { values }));
+export function saveChatDefaults(
+  values: Partial<ChatDefaultValues>,
+  temporaryFor: string | null,
+): Promise<Configuration> {
+  return serializeSettingsWrite(() =>
+    invoke<Configuration>('save_chat_defaults', { values, temporaryFor }),
+  );
 }
 
-export function applySettings(settings: Settings): Promise<Configuration> {
+export function readSettings() {
+  return serializeSettingsWrite(() => invoke<Configuration>('configuration'));
+}
+
+export function saveLaunchSettings(patch: Partial<Settings>, expectedModel?: string) {
   return serializeSettingsWrite(async () => {
-    const accepted = await invoke<Configuration>('configuration');
-    return invoke<Configuration>('apply_settings', {
-      settings: { ...settings, ...chatDefaults(accepted.settings) },
-    });
+    // Build each submission from the last native result, never from other draft inputs.
+    const current = await invoke<Configuration>('configuration');
+    if (expectedModel !== undefined && current.settings.model !== expectedModel)
+      throw new Error('The model changed. Review the selected model before saving.');
+    const settings =
+      patch.model === undefined
+        ? current.settings
+        : settingsForModel(current.settings, patch.model, current);
+    return invoke<Configuration>('apply_settings', { settings: { ...settings, ...patch } });
   });
 }
 
-export function waitForChatDefaults(): Promise<void> {
+export function waitForSettings(): Promise<void> {
   return settingsWriteQueue;
 }
 
-export function previewProfile(name: string): Promise<Settings> {
-  return invoke('preview_profile', { name });
+export function configurationAction(action: SetupAction): Promise<Library> {
+  return serializeSettingsWrite(() => invoke<Library>('configuration_action', { action }));
+}
+export function chooseConfigurationImport(): Promise<{ name: string; setup: Setup } | null> {
+  return invoke('choose_configuration_import');
+}
+export async function exportConfiguration(name: string, setup: Setup) {
+  const path = await chooseSavePath({
+    title: 'Export configuration',
+    defaultPath: name + '.json',
+    filters: [{ name: 'Straggler configuration', extensions: ['json'] }],
+  });
+  if (!path) return false;
+  await invoke('write_export', {
+    path,
+    contents: JSON.stringify(
+      { version: 1, name, setup: { ...setup, promptId: undefined } },
+      null,
+      2,
+    ),
+  });
+  return true;
 }

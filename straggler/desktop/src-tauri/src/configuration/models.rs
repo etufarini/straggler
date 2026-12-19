@@ -1,4 +1,7 @@
-use crate::{workspace::Model, Result};
+use crate::{
+    workspace::{KvDimensions, Model},
+    Result,
+};
 use std::{
     fs::{self, File},
     io::{BufReader, Read},
@@ -10,7 +13,68 @@ const MAX_ENTRIES: usize = 100_000;
 const MAX_CANDIDATES: usize = 4096;
 const MAX_METADATA_READS: usize = 500_000;
 
+// A fixed-size accumulator keeps discovery bounded even when general.architecture
+// follows the dimensions. Do not mix fields from different architectures.
+#[derive(Default)]
+struct Dimensions {
+    prefix: Option<String>,
+    blocks: Option<u32>,
+    kv_heads: Option<u32>,
+    key_length: Option<u32>,
+    value_length: Option<u32>,
+    context: Option<u32>,
+    embedding: Option<u32>,
+    heads: Option<u32>,
+    invalid: bool,
+}
+
+impl Dimensions {
+    fn record(&mut self, key: &str, value: Option<u32>) {
+        let Some((prefix, name)) = key.split_once('.') else {
+            return;
+        };
+        let destination = match name {
+            // A uniform KV row per block overcounts hybrid and compressed attention.
+            "attention.recurrent_layers" | "attention.compress_ratios" | "ssm.state_size" => {
+                self.invalid = true;
+                return;
+            }
+            "block_count" => &mut self.blocks,
+            "attention.head_count_kv" => &mut self.kv_heads,
+            "attention.key_length" => &mut self.key_length,
+            "attention.value_length" => &mut self.value_length,
+            "context_length" => &mut self.context,
+            "embedding_length" => &mut self.embedding,
+            "attention.head_count" => &mut self.heads,
+            _ => return,
+        };
+        let namespace = self.prefix.get_or_insert_with(|| prefix.to_owned());
+        if namespace != prefix || destination.is_some() || value.is_none() {
+            self.invalid = true;
+        }
+        *destination = value;
+    }
+
+    fn finish(self, architecture: &str) -> Option<KvDimensions> {
+        if self.invalid || architecture.is_empty() || self.prefix.as_deref() != Some(architecture) {
+            return None;
+        }
+        let head_width = || {
+            let (embedding, heads) = (self.embedding?, self.heads?);
+            (embedding % heads == 0).then_some(embedding / heads)
+        };
+        Some(KvDimensions {
+            blocks: self.blocks?,
+            kv_heads: self.kv_heads?,
+            key_length: self.key_length.or_else(head_width)?,
+            value_length: self.value_length.or_else(head_width)?,
+            context_length: self.context,
+        })
+    }
+}
+
 struct Metadata {
+    dimensions: Dimensions,
     reader: BufReader<File>,
     position: u64,
     limit: u64,
@@ -18,6 +82,8 @@ struct Metadata {
     big_endian: bool,
     projector: bool,
     has_ple: bool,
+    mtp: bool,
+    architecture: String,
 }
 
 impl Metadata {
@@ -86,16 +152,29 @@ impl Metadata {
             let signed_positive =
                 !matches!(kind, 1 | 3 | 5 | 11) || value & (1 << (size * 8 - 1)) == 0;
             let positive_integer = !matches!(kind, 6 | 12) && value > 0 && signed_positive;
+            let dimension = if positive_integer && kind != 7 {
+                u32::try_from(value).ok()
+            } else {
+                None
+            };
+            self.dimensions.record(key, dimension);
             self.has_ple |=
                 positive_integer && kind != 7 && key.ends_with(".embedding_length_per_layer_input");
+            self.mtp |= positive_integer && kind != 7 && key.ends_with(".nextn_predict_layers");
             return Some(key == "split.no" && positive_integer);
         }
+        // Per-layer arrays and other non-scalar dimensions need a different estimate.
+        self.dimensions.record(key, None);
         if kind == 8 {
             let value = self.string(matches!(key, "general.type" | "general.architecture"))?;
             // Only dedicated draft architectures are conclusive. A main model
             // can include its own MTP layers or have "draft" in its filename.
             if key == "general.architecture" {
-                return Some(matches!(value.as_str(), "gemma4-assistant" | "dflash"));
+                self.architecture = value;
+                return Some(matches!(
+                    self.architecture.as_str(),
+                    "gemma4-assistant" | "dflash" | "dspark"
+                ));
             }
             if key == "general.type" && value == "mmproj" {
                 self.projector = true;
@@ -145,9 +224,12 @@ impl Metadata {
 
 #[derive(Default)]
 struct Gguf {
+    kv: Option<KvDimensions>,
     excluded: bool,
     projector: bool,
     has_ple: bool,
+    mtp: bool,
+    architecture: String,
     ple_only: bool,
     no_tensors: bool,
 }
@@ -155,6 +237,7 @@ struct Gguf {
 fn inspect_gguf(file: File) -> Option<Gguf> {
     let limit = file.metadata().ok()?.len().min(32 * 1024 * 1024);
     let mut metadata = Metadata {
+        dimensions: Default::default(),
         reader: BufReader::new(file),
         position: 0,
         limit,
@@ -162,6 +245,8 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
         big_endian: false,
         projector: false,
         has_ple: false,
+        mtp: false,
+        architecture: String::new(),
     };
     let mut magic = [0; 4];
     metadata.read(&mut magic)?;
@@ -187,9 +272,12 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
     }
     let ple_only = tensors == 1 && metadata.ple_tensor().is_some();
     Some(Gguf {
+        kv: metadata.dimensions.finish(&metadata.architecture),
         excluded: excluded || ple_only,
         projector: metadata.projector,
         has_ple: metadata.has_ple,
+        mtp: metadata.mtp,
+        architecture: metadata.architecture,
         ple_only,
         no_tensors: tensors == 0,
     })
@@ -236,6 +324,7 @@ fn scan_with_limits(
     while let Some(directory) = pending.pop() {
         let first_model = models.len();
         let mut projectors = Vec::new();
+        let mut dspark_targets = std::collections::BTreeSet::new();
         let entries = match fs::read_dir(&directory) {
             Ok(entries) => entries,
             Err(error) if directory == root => {
@@ -289,6 +378,17 @@ fn scan_with_limits(
                 projectors.push(path);
                 continue;
             }
+            // DSpark is a separate draft. Require a dedicated draft header and
+            // an adjacent Target-DSpark file. Never select the file automatically.
+            if matches!(metadata.architecture.as_str(), "dspark" | "dflash") {
+                if let Some(name) = model_name {
+                    if let Some((target, _)) = name.to_ascii_lowercase().split_once("-dspark") {
+                        if !target.is_empty() {
+                            dspark_targets.insert(target.to_owned());
+                        }
+                    }
+                }
+            }
             if metadata.excluded {
                 continue;
             }
@@ -323,11 +423,16 @@ fn scan_with_limits(
                 }
             }
             models.push(Model {
+                kv: metadata.kv,
                 size_bytes,
                 path: value.into(),
                 template: super::templates::candidate(&path),
                 projector: None,
                 missing_shard,
+                engram: metadata.has_ple,
+                mtp: metadata.mtp,
+                external_mtp: metadata.mtp || metadata.architecture == "gemma4",
+                dspark: !metadata.architecture.is_empty(),
                 label: path
                     .strip_prefix(root)
                     .unwrap_or(&path)
@@ -336,6 +441,15 @@ fn scan_with_limits(
             });
         }
         for model in &mut models[first_model..] {
+            let stem = Path::new(&model.path)
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            model.dspark &= dspark_targets.contains(&stem)
+                || stem
+                    .match_indices('-')
+                    .any(|(i, _)| dspark_targets.contains(&stem[..i]));
             model.projector = match_projector(Path::new(&model.path), &projectors);
         }
         if limited {

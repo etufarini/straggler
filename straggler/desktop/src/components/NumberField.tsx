@@ -27,12 +27,8 @@ export default function NumberField({
   return (
     <SettingsField
       field={field}
-      label={
-        <>
-          {label}
-          {term && <code className="tech-term">{term}</code>}
-        </>
-      }
+      label={label}
+      term={term}
       hint={hint || 'Leave empty for the native default.'}
       scope={scope}
       error={error}

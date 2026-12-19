@@ -1,42 +1,46 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Save, CircleAlert } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
+import { ArrowLeft, CircleAlert } from 'lucide-react';
 import type { Section } from './sections';
 import ChatDefaults from './ChatDefaults';
 import useChatDefaults from './useChatDefaults';
 import CloudSettings from '../cloud/CloudSettings';
 import type { CloudController } from '../cloud/useCloudModels';
 import SystemPromptsSettings from '../prompts/SystemPromptsSettings';
-import { settingsForModel } from '../../domain/types';
 import usePagePrimaryAction from '../../app/usePagePrimaryAction';
 import WebSearchSettings from '../websearch/WebSearchSettings';
 import type { WebSearchController } from '../websearch/useWebSearch';
 import FolderBrowser from '../../components/FolderBrowser';
 import { useSettings } from './useSettings';
 import type { SettingsProps } from './useSettings';
-import SavedConfigurations from './SavedConfigurations';
+import { ConfigurationsPage, UpdateConfiguration } from './ConfigurationControls';
+import type { ConfigurationController } from './useConfigurations';
 import FolderSettings from './FolderSettings';
 import LlamaSettings from '../llama/LlamaSettings';
 import HuggingFaceSettings from '../huggingface/HuggingFaceSettings';
 import useHubTokenStatus from '../huggingface/useHubTokenStatus';
 import Feedback from '../../components/Feedback';
 import StatusChip from '../../components/StatusChip';
-import Select from '../../components/Select';
+
 import SettingsHeader from './SettingsHeader';
 import SettingsOverview from './SettingsOverview';
+import { LocalModels } from './ModelSettings';
+import PerformanceSettings from './PerformanceSettings';
+import ServerSettings from './ServerSettings';
 import UnifiedModelSettings from './UnifiedModelSettings';
 import { ChangedSettingsContext } from './ChangedSetting';
-import { loadConfiguration } from './configurations';
+import { selectedValues } from './configurations';
 import { availableSectionGroups, focusSettingsTarget, overviewEntry } from './settingsNavigation';
 import FileRecoverySettings from './FileRecoverySettings';
 
 const scopes: Partial<Record<Section, string>> = {
-  overview: 'What Straggler uses now. Select a card to change it.',
+  profiles: 'Choose which parts to load. Chat settings apply only while a configuration is active.',
+  overview: 'Review your current setup and choose a section to edit.',
   'chat-defaults':
     'For every model, on this computer and in the cloud. A chat can change its system prompt and reasoning from the message box.',
-  prompts:
-    'Reusable system prompts for every model. Insert a copy in chat defaults, a project or a chat.',
-  model: 'For the model on this computer. Changes apply when the server restarts.',
-  llama: 'The llama.cpp backend on this computer. Stop the server before changing its build.',
+  prompts: 'Link a preset in Configurations or insert a copy in Chat or a project.',
+  models: 'Select a local GGUF to view its settings.',
+  model: 'Changes save automatically for this model.',
+  llama: 'Hardware settings save automatically. Stop the server before changing its build.',
   'model-files':
     'Model files on this computer. Folders are saved after you accept and validate them.',
   'file-recovery': 'Restore items to their original linked folder.',
@@ -47,11 +51,13 @@ const scopes: Partial<Record<Section, string>> = {
 };
 
 export default function Settings({
+  library,
   webSearch,
   cloud,
   onPrimaryActionChange,
   ...props
 }: SettingsProps & {
+  library: ConfigurationController;
   webSearch: WebSearchController;
   cloud: CloudController;
   onPrimaryActionChange: (active: boolean) => void;
@@ -59,43 +65,34 @@ export default function Settings({
   const controller = useSettings(props);
   const defaults = useChatDefaults(controller);
   const tokenStatus = useHubTokenStatus();
-  const [manage, setManage] = useState(false);
+
   const fieldsViewport = useRef<HTMLDivElement>(null);
   const {
     config,
     draft,
-    setDraft,
     accept,
     onBack,
     section,
     setSection,
     busy,
     message,
-    setMessage,
     folder,
     setFolder,
     native,
-    active,
-    dirty,
-    modified,
-    restart,
-    apply,
-    run,
     operation,
     failure,
   } = controller;
-  usePagePrimaryAction(
-    section === 'model' ? !busy && native : section === 'websearch' ? null : false,
-    onPrimaryActionChange,
-  );
+  usePagePrimaryAction(section === 'websearch' ? null : false, onPrimaryActionChange);
   const sectionGroups = availableSectionGroups(config.fileRecoveryAvailable);
   const group = sectionGroups.find((group) => group.sections.some((entry) => entry.id === section));
   const entry = group?.sections.find((entry) => entry.id === section) ?? overviewEntry;
+  const title = entry.label;
   useLayoutEffect(() => {
     const viewport = fieldsViewport.current;
     if (!viewport) return;
-    // Status notes can grow the header after editing. Keep the focused control visible.
-    const resize = new ResizeObserver(() => {
+    // An edit may leave the field offscreen without resizing the status row.
+    // Wait for input so focusing a select label cannot move its popup anchor.
+    const revealFocusedControl = () => {
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && focused !== viewport && viewport.contains(focused)) {
         const bounds = focused.getBoundingClientRect();
@@ -108,9 +105,14 @@ export default function Settings({
           viewport.scrollTop += Math.ceil(bounds.bottom - visibleBottom);
         }
       }
-    });
+    };
+    const resize = new ResizeObserver(revealFocusedControl);
     resize.observe(viewport);
-    return () => resize.disconnect();
+    viewport.addEventListener('input', revealFocusedControl);
+    return () => {
+      resize.disconnect();
+      viewport.removeEventListener('input', revealFocusedControl);
+    };
   }, [section]);
   useLayoutEffect(() => {
     const target = controller.target;
@@ -120,7 +122,7 @@ export default function Settings({
   }, [section, controller.target]);
   function navEntry(item: typeof overviewEntry) {
     const unavailable =
-      item.id === 'model'
+      item.id === 'models'
         ? !config.models.some((model) => model.path === draft.model)
         : item.id === 'llama' && !config.serverAvailable;
     return (
@@ -136,9 +138,6 @@ export default function Settings({
       >
         <item.icon size={16} aria-hidden="true" />
         {item.label}
-        {item.id === 'model' && dirty && (
-          <span className="settings-dirty-dot" role="img" aria-label="Unapplied changes" />
-        )}
         {unavailable && (
           <CircleAlert size={14} role="img" aria-label={`${item.label} unavailable`} />
         )}
@@ -176,14 +175,20 @@ export default function Settings({
         </aside>
         <div className="settings-content" key={section}>
           <fieldset className="settings-fields" disabled={busy || !native}>
-            <SettingsHeader
-              title={entry.label}
-              scope={scopes[section] ?? scopes.overview!}
-              group={group}
-            >
+            <SettingsHeader title={title} scope={scopes[section] ?? scopes.overview!} group={group}>
               {section === 'chat-defaults' && (
                 <p className="autosave-note">
-                  Changes are saved automatically and apply from the next message.
+                  {config.defaultChat ? (
+                    <>
+                      Editing{' '}
+                      <button className="text-button" onClick={library.manage}>
+                        {library.name}
+                      </button>
+                      · Your defaults stay unchanged.
+                    </>
+                  ) : (
+                    'Changes are saved automatically and apply from the next message.'
+                  )}
                 </p>
               )}
               {section === 'cloud' && (
@@ -195,74 +200,13 @@ export default function Settings({
               {['prompts', 'websearch'].includes(section) && (
                 <p className="autosave-note">Changes are saved automatically.</p>
               )}
-              {section === 'model' && (
-                <div className="configuration-heading">
-                  <div className="configuration-choice">
-                    <Select
-                      allowReselect
-                      aria-label="Configuration"
-                      searchPlaceholder="Search configurations"
-                      value={config.currentProfile || ''}
-                      options={[
-                        { value: '', label: 'Custom settings' },
-                        ...config.profiles.map((value) => ({ value, label: value })),
-                      ]}
-                      onChange={(value) => {
-                        if (value)
-                          void run(() => loadConfiguration(controller, value, defaults.reset));
-                      }}
-                    />
-                    <span>
-                      {modified && (
-                        <b
-                          role="note"
-                          title="Differs from the saved configuration. Save it to keep these values."
-                          aria-label="Modified. Differs from the saved configuration. Save it to keep these values."
-                        >
-                          Modified
-                        </b>
-                      )}
-                      {dirty && (
-                        <b
-                          role="note"
-                          title="Select Apply changes to use these values."
-                          aria-label="Unapplied changes. Select Apply changes to use these values."
-                        >
-                          Unapplied changes
-                        </b>
-                      )}
-                      {active && restart && (
-                        <b
-                          role="note"
-                          title="Stop and launch the server to use the new values."
-                          aria-label="Restart required. Stop and launch the server to use the new values."
-                        >
-                          Restart required
-                        </b>
-                      )}
-                    </span>
-                  </div>
-                  <button
-                    className="primary-button"
-                    disabled={busy || !native}
-                    onClick={() =>
-                      void run(async () => {
-                        await apply();
-                        setMessage('Settings applied.');
-                      })
-                    }
-                  >
-                    <Save size={14} />
-                    Apply changes
-                  </button>
-                </div>
-              )}
+              <UpdateConfiguration library={library} />
             </SettingsHeader>
             <div
               ref={fieldsViewport}
               className="settings-section"
               role="region"
-              aria-label={entry.label}
+              aria-label={title}
               tabIndex={0}
             >
               {busy && (
@@ -270,7 +214,7 @@ export default function Settings({
                   Loading…
                 </p>
               )}
-              {failure && !manage && !failure.field && failure.section === props.section && (
+              {failure && !failure.field && failure.section === props.section && (
                 <Feedback
                   title={
                     section === 'llama'
@@ -282,7 +226,7 @@ export default function Settings({
                   Check the details and try again. Your edits are kept.
                 </Feedback>
               )}
-              {message && !manage && (
+              {message && (
                 <StatusChip live tone="positive">
                   {message}
                 </StatusChip>
@@ -292,9 +236,11 @@ export default function Settings({
                   controller={controller}
                   cloud={cloud}
                   webSearch={webSearch}
+                  configurationCount={Object.keys(library.entries).length}
                   tokenStatus={tokenStatus.status}
                 />
               )}
+              {section === 'profiles' && <ConfigurationsPage library={library} config={config} />}
               {section === 'cloud' && <CloudSettings controller={cloud} />}
               {section === 'prompts' && <SystemPromptsSettings confirm={props.confirm} />}
               {section === 'file-recovery' && config.fileRecoveryAvailable && (
@@ -303,18 +249,36 @@ export default function Settings({
               {section === 'chat-defaults' && (
                 <ChatDefaults controller={controller} cloud={cloud} defaults={defaults} />
               )}
+              {section === 'models' && <LocalModels controller={controller} />}
               {section === 'model' && (
-                <ChangedSettingsContext.Provider value={{ draft, saved: config.savedSettings }}>
-                  <UnifiedModelSettings controller={controller} onManage={() => setManage(true)} />
+                <ChangedSettingsContext.Provider
+                  value={library.active ? { draft, saved: selectedValues(library.active) } : null}
+                >
+                  <UnifiedModelSettings controller={controller} />
                 </ChangedSettingsContext.Provider>
               )}
               {section === 'model-files' && (
                 <>
                   <FolderSettings controller={controller} />
-                  <HuggingFaceSettings tokenStatus={tokenStatus} />
+                  <div className="model-settings-block">
+                    <HuggingFaceSettings tokenStatus={tokenStatus} />
+                  </div>
                 </>
               )}
-              {section === 'llama' && <LlamaSettings controller={controller} />}
+              {section === 'llama' && (
+                <>
+                  <LlamaSettings controller={controller} />
+                  <section id="model-speed" className="model-settings-block">
+                    <h3>Hardware</h3>
+                    <p className="field-help">Auto lets llama.cpp choose for your hardware.</p>
+                    <PerformanceSettings controller={controller} />
+                  </section>
+                  <section id="model-server" className="model-settings-block">
+                    <h3>Server</h3>
+                    <ServerSettings controller={controller} />
+                  </section>
+                </>
+              )}
               {section === 'websearch' && (
                 <WebSearchSettings
                   controller={webSearch}
@@ -325,7 +289,6 @@ export default function Settings({
           </fieldset>
         </div>
       </div>
-      {manage && <SavedConfigurations controller={controller} onClose={() => setManage(false)} />}
       {folder && (
         <FolderBrowser
           initial={config.llamaDir}
@@ -333,7 +296,6 @@ export default function Settings({
           onSelect={async (path) => {
             const value = await operation('set-path', ['llama', path]);
             accept(value);
-            setDraft(settingsForModel(draft, value.settings.model));
           }}
         />
       )}

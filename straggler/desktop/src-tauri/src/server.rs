@@ -16,9 +16,16 @@ impl Runtime {
     pub fn start(&self, model: String) -> Result<()> {
         let config = self.inspect()?;
         let paths = configuration_paths(&config);
-        let mut settings = config.settings;
-        settings.select_model(model.clone());
-        let settings = settings.validated()?;
+        let settings = if model == config.settings.model {
+            config.settings.validated()?
+        } else {
+            let workspace = self.workspace.lock().map_err(|error| error.to_string())?;
+            workspace
+                .layers
+                .as_ref()
+                .ok_or("Load settings before starting the server.")?
+                .resolve(&config.settings, &model)?
+        };
         if settings.engram_file.is_empty()
             && !self.native.engram_overridden()
             && config

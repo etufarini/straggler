@@ -85,16 +85,62 @@ async fn apply_settings(
 
 #[tauri::command]
 async fn save_chat_defaults(
+    temporary_for: Option<String>,
     values: std::collections::BTreeMap<String, String>,
     state: State<'_, Application>,
 ) -> std::result::Result<Configuration, straggler_desktop::workspace::ConfigurationError> {
     let runtime =
         runtime(&state).map_err(straggler_desktop::workspace::ConfigurationError::from)?;
-    tauri::async_runtime::spawn_blocking(move || runtime.save_chat_defaults(values))
+    tauri::async_runtime::spawn_blocking(move || runtime.save_chat_values(values, temporary_for))
         .await
         .map_err(|error| error.to_string())
         .and_then(|result| result)
         .map_err(straggler_desktop::workspace::ConfigurationError::from)
+}
+
+#[tauri::command]
+async fn configuration_action(
+    action: straggler_desktop::configuration::setups::Action,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::configuration::setups::Library> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.configuration_action(action))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn choose_configuration_import(
+    app: tauri::AppHandle,
+) -> Result<Option<straggler_desktop::configuration::setups::Transfer>> {
+    use tauri_plugin_dialog::DialogExt;
+    #[cfg(target_os = "linux")]
+    if straggler_desktop::platform::models_picker::requires_portal() {
+        let selected =
+            straggler_desktop::platform::models_picker::choose_file("Import configuration").await?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            selected
+                .as_deref()
+                .map(straggler_desktop::configuration::setups::read_import)
+                .transpose()
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Import configuration")
+            .add_filter("Straggler configuration", &["json", "conf"])
+            .blocking_pick_file()
+            .map(|selected| {
+                let path = selected.into_path().map_err(|error| error.to_string())?;
+                straggler_desktop::configuration::setups::read_import(&path)
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -1350,6 +1396,8 @@ fn main() {
             apply_settings,
             save_chat_defaults,
             preview_profile,
+            configuration_action,
+            choose_configuration_import,
             workspace_action,
             choose_models_folder,
             choose_model_file,

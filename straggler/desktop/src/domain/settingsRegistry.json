@@ -1,0 +1,317 @@
+{
+  "chat": {
+    "chat_system_prompt": {
+      "visibility": "essential",
+      "flags": [],
+      "control": "textarea",
+      "label": "Default system prompt",
+      "term": "",
+      "hint": "Used in every new chat. Leave empty for the model’s default.",
+      "overview": {
+        "title": "Default system prompt set",
+        "empty": "No default system prompt"
+      }
+    },
+    "chat_reasoning": {
+      "visibility": "essential",
+      "flags": [],
+      "control": "radio",
+      "label": "Reasoning",
+      "term": "",
+      "hint": "Applies where the model supports it. Choose the effort per chat, or set a default for the model on this computer in Model settings.",
+      "metadata": "reasoning",
+      "overview": {
+        "detail": "Reasoning"
+      },
+      "options": [
+        {
+          "value": "auto",
+          "label": "Model default"
+        },
+        {
+          "value": "on",
+          "label": "On"
+        },
+        {
+          "value": "off",
+          "label": "Off"
+        }
+      ]
+    },
+    "chat_auto_compact": {
+      "visibility": "advanced",
+      "flags": [],
+      "control": "switch",
+      "label": "Summarize long chats automatically",
+      "term": "",
+      "hint": "Summarizes earlier messages before sending at {threshold}% context usage or higher."
+    },
+    "sampling": {
+      "temperature": {
+        "visibility": "advanced",
+        "flags": [],
+        "control": "number",
+        "label": "Temperature",
+        "term": "",
+        "hint": "Higher is more varied, lower more predictable."
+      },
+      "top_p": {
+        "visibility": "advanced",
+        "flags": [],
+        "control": "number",
+        "label": "Top-P",
+        "term": "",
+        "hint": "Keeps the most likely words that add up to this share."
+      },
+      "top_k": {
+        "visibility": "advanced",
+        "flags": [],
+        "control": "number",
+        "label": "Top-K",
+        "term": "",
+        "hint": "Keeps only this many of the most likely words."
+      },
+      "min_p": {
+        "visibility": "advanced",
+        "flags": [],
+        "control": "number",
+        "label": "Min-P",
+        "term": "",
+        "hint": "Drops words far less likely than the best one."
+      },
+      "repeat_penalty": {
+        "visibility": "advanced",
+        "flags": [],
+        "control": "number",
+        "label": "Repeat penalty",
+        "term": "",
+        "hint": "Discourages repeating recent words."
+      },
+      "presence_penalty": {
+        "visibility": "advanced",
+        "flags": [],
+        "control": "number",
+        "label": "Presence penalty",
+        "term": "",
+        "hint": "Encourages words not used yet."
+      },
+      "frequency_penalty": {
+        "visibility": "advanced",
+        "flags": [],
+        "control": "number",
+        "label": "Frequency penalty",
+        "term": "",
+        "hint": "Discourages words that appear often."
+      }
+    },
+    "generation": {
+      "seed": {
+        "visibility": "advanced",
+        "flags": [],
+        "control": "number",
+        "label": "Seed",
+        "term": "",
+        "hint": "The same seed repeats a result where the model supports it. -1 is random."
+      },
+      "max_tokens": {
+        "visibility": "advanced",
+        "flags": [],
+        "control": "number",
+        "label": "Longest reply (tokens)",
+        "term": "",
+        "hint": "Auto, a number, or -1 for no limit."
+      }
+    }
+  },
+  "model": {
+    "model": {
+      "visibility": "essential",
+      "flags": ["--model"],
+      "control": "model",
+      "label": "Model",
+      "term": "",
+      "hint": "Choose a model",
+      "overview": {
+        "title": "filename",
+        "empty": "No model selected"
+      }
+    },
+    "chat_template_file": {
+      "visibility": "advanced",
+      "flags": ["--chat-template-file"],
+      "control": "file",
+      "label": "Chat template",
+      "term": "",
+      "hint": "Default uses the model template. A custom file replaces it after restarting the server.",
+      "capabilities": ["chatTemplateFile"]
+    },
+    "chat_reasoning_effort": {
+      "visibility": "essential",
+      "flags": [],
+      "control": "select",
+      "label": "Default effort for this model",
+      "term": "",
+      "hint": "Levels come from the model’s chat template. A chat can change it from the message box.",
+      "metadata": "effortLevels"
+    },
+    "context": {
+      "visibility": "essential",
+      "flags": ["--ctx-size"],
+      "control": "preset-number",
+      "label": "Context size",
+      "term": "",
+      "hint": "Auto lets llama.cpp choose. Enter a token count, or 0 for the model maximum.",
+      "overview": {
+        "detail": "Context"
+      },
+      "presets": [4096, 8192, 16384, 24576, 32768, 49152, 65536, 131072, 262144],
+      "customLabel": "Custom size (tokens)"
+    },
+    "cache_type_k": {
+      "visibility": "advanced",
+      "flags": ["--cache-type-k"],
+      "control": "select",
+      "label": "Keys format",
+      "term": "K",
+      "hint": "Couldn’t read the supported formats. Your selection is kept.",
+      "capabilities": ["cacheTypesK"]
+    },
+    "cache_type_v": {
+      "visibility": "advanced",
+      "flags": ["--cache-type-v"],
+      "control": "select",
+      "label": "Values format",
+      "term": "V",
+      "hint": "Couldn’t read the supported formats. Your selection is kept.",
+      "capabilities": ["cacheTypesV"]
+    },
+    "gpu_layers": {
+      "visibility": "essential",
+      "flags": ["--gpu-layers"],
+      "control": "number",
+      "label": "Model on the GPU",
+      "term": "GPU layers",
+      "hint": "Layers on the GPU: Auto, All, or a number. All may not fit in memory.",
+      "overview": {
+        "detail": "GPU layers",
+        "cpuOnly": "CPU only"
+      }
+    },
+    "prompt_processing": {
+      "visibility": "advanced",
+      "flags": ["--batch-size", "--ubatch-size"],
+      "control": "select",
+      "label": "Reading your message",
+      "term": "Prompt processing",
+      "hint": "Larger values read long messages faster but use more memory. Replies aren’t faster.",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Default"
+        },
+        {
+          "value": "low-memory",
+          "label": "Low memory"
+        },
+        {
+          "value": "large-batch",
+          "label": "Large batch"
+        }
+      ]
+    },
+    "engram_file": {
+      "visibility": "feature",
+      "flags": ["--shard", "--ple"],
+      "control": "engram",
+      "label": "Engram table",
+      "term": "",
+      "hint": "Choose a compatible GGUF that contains only the Engram table. Changes apply after restarting the server.",
+      "capabilities": ["engramFile"]
+    },
+    "engram_loading": {
+      "visibility": "feature",
+      "flags": ["--lazy-mode"],
+      "control": "engram",
+      "label": "Engram loading",
+      "term": "",
+      "hint": "Let the backend decide whether to read Engram rows on demand.",
+      "capabilities": ["lazyMode"]
+    },
+    "mtp": {
+      "visibility": "feature",
+      "flags": ["--spec-type"],
+      "control": "speculation",
+      "label": "Speculative decoding",
+      "term": "",
+      "hint": "May speed up replies with a compatible model. Changes take effect after restarting the server.",
+      "capabilities": ["mtp", "dspark"],
+      "metadata": "embeddedMtp"
+    },
+    "mtp_file": {
+      "visibility": "feature",
+      "flags": ["--spec-draft-model", "--model-draft"],
+      "control": "speculation",
+      "label": "Draft file",
+      "term": "",
+      "hint": "Choose a GGUF draft compatible with the selected model.",
+      "capabilities": ["mtpFile", "dspark"]
+    }
+  },
+  "machine": {
+    "device": {
+      "visibility": "essential",
+      "flags": ["--device"],
+      "control": "select",
+      "label": "Device",
+      "term": "",
+      "hint": "",
+      "customLabel": "Device names",
+      "customHint": "Auto, none, or device names separated by commas."
+    },
+    "threads": {
+      "visibility": "advanced",
+      "flags": ["--threads"],
+      "control": "number",
+      "label": "CPU threads",
+      "term": "",
+      "hint": "Auto or a number. More is not always faster."
+    },
+    "split_mode": {
+      "visibility": "advanced",
+      "flags": ["--split-mode"],
+      "control": "select",
+      "label": "How to split the model",
+      "term": "Split mode",
+      "hint": "",
+      "capabilities": ["multipleDevices", "splitModes"]
+    },
+    "tensor_split": {
+      "visibility": "advanced",
+      "flags": ["--tensor-split"],
+      "control": "number",
+      "label": "Device proportions",
+      "term": "",
+      "hint": "Share of the model per device, for example 2,1. Empty is Auto.",
+      "capabilities": ["multipleDevices"]
+    },
+    "fit_target": {
+      "visibility": "advanced",
+      "flags": ["--fit-target"],
+      "control": "number",
+      "label": "Memory margins (MiB)",
+      "term": "Fitting margins",
+      "hint": "A target per device, separated by commas, or Auto.",
+      "capabilities": ["multipleDevices"]
+    }
+  },
+  "app": {
+    "port": {
+      "visibility": "advanced",
+      "flags": ["--port"],
+      "control": "number",
+      "label": "Port",
+      "term": "TCP",
+      "hint": "1–65535. Only this computer (127.0.0.1) can connect."
+    }
+  }
+}

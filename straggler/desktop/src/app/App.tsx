@@ -1,8 +1,16 @@
+import { registry } from '../domain/settingsRegistry';
+import { fieldSection } from '../features/settings/sections';
+import useConfigurations from '../features/settings/useConfigurations';
+import {
+  ConfigurationPicker,
+  ConfigurationEditor,
+  UpdateConfiguration,
+} from '../features/settings/ConfigurationControls';
 import { useLayoutEffect, useState } from 'react';
 import PresencePanel from '../features/presence/PresencePanel';
 import { assistantState } from '../domain/presence';
 import { HardDrive, ChevronDown, Square, Terminal, Eclipse, Cloud } from 'lucide-react';
-import { fileName, equalSettings, sameServerConfiguration } from '../domain/types';
+import { fileName, sameServerConfiguration } from '../domain/types';
 import { statusLabel } from '../components/statusLabels';
 import { isFixture } from '../services/desktop';
 import SettingsPage from '../features/settings/Settings';
@@ -22,6 +30,7 @@ import type { ProjectPassage } from '../domain/types';
 import useTopbarDensity from './useTopbarDensity';
 export default function App() {
   const controller = useWorkspace();
+  const library = useConfigurations(controller);
   const topbar = useTopbarDensity();
   const [projectSource, setProjectSource] = useState<ProjectPassage | null>(null);
   const [pageHasPrimaryAction, setPageHasPrimaryAction] = useState(false);
@@ -41,7 +50,7 @@ export default function App() {
     storageError,
     draft,
     panel,
-    setDraft,
+    launchEdits,
     acceptConfiguration,
     confirmation,
     requestStop,
@@ -71,9 +80,9 @@ export default function App() {
   }, [area, cloudPalette]);
   const restartRequired = !!(
     active &&
-    draft &&
+    config &&
     server.runningSettings &&
-    !sameServerConfiguration(draft, server.runningSettings)
+    !sameServerConfiguration(config.settings, server.runningSettings)
   );
   const lastResponse = controller.chat.messages
     .filter((message) => message.role === 'assistant')
@@ -96,11 +105,6 @@ export default function App() {
         : lastResponse?.serverRunId,
     responseStatus: lastResponse?.status,
   });
-  const modified = !!(
-    draft &&
-    config?.savedSettings &&
-    !equalSettings(draft, config.savedSettings)
-  );
   const modelName =
     cloudActive?.model.name ?? (displayModel ? fileName(displayModel) : 'Choose a local model');
   const workspaceFeedback = (
@@ -154,41 +158,35 @@ export default function App() {
         className={`workspace${area === 'temporary' ? ' is-temporary' : ''} ${error || controller.preferenceError || storageError || server.issue || server.error || settingsFailure || lastResponse?.error ? 'has-feedback' : ''}`}
       >
         <header ref={topbar} className={`topbar${pageHasPrimaryAction ? ' has-page-primary' : ''}`}>
-          <button
-            className="model-switch"
-            aria-label={`Choose model · ${modelName}`}
-            title={modelName}
-            aria-expanded={panel === 'models'}
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              setPanel('models');
-            }}
-          >
-            <span className="model-icon">
-              {cloudActive ? <Cloud size={17} /> : <HardDrive size={17} />}
-            </span>
-            <span className="model-label">
-              <span className="model-name">{modelName}</span>
-              <small
-                title={
-                  cloudActive
-                    ? 'Cloud model'
-                    : `On this computer · ${config?.currentProfile || 'Custom settings'}${modified ? ' · Modified' : ''}`
-                }
+          <div className="model-switch">
+            <div className="model-label">
+              <ConfigurationPicker library={library} modelName={modelName} />
+              <button
+                className="model-picker-trigger"
+                aria-label={`Choose model · ${modelName}`}
+                title={modelName}
+                aria-expanded={panel === 'models'}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setPanel('models');
+                }}
               >
-                {cloudActive
-                  ? 'Cloud model'
-                  : `On this computer · ${config?.currentProfile || 'Custom settings'}${modified ? ' · Modified' : ''}`}
-              </small>
-            </span>
+                {cloudActive ? <Cloud size={14} /> : <HardDrive size={14} />}
+                <small>
+                  {cloudActive ? 'Cloud model' : 'On this computer'}
+                  {library.name ? ' · ' + modelName : ''}
+                </small>
+                <ChevronDown size={14} />
+              </button>
+            </div>
             {controller.visionSupported ? (
               <span className="vision-badge">Vision</span>
             ) : !cloudActive &&
-              config?.models.find((model) => model.path === controller.draft?.model)?.projector ? (
+              config?.capabilities.projector &&
+              config.models.find((model) => model.path === controller.draft?.model)?.projector ? (
               <span className="vision-badge">Vision · restart to enable</span>
             ) : null}
-            <ChevronDown size={15} />
-          </button>
+          </div>
           <div className="header-controls">
             {controller.view === 'chat' &&
               panel !== 'settings' &&
@@ -238,7 +236,7 @@ export default function App() {
                   aria-label={
                     config?.portStatus.includes('IN USE') && !active
                       ? `Port ${config.port} is in use · Review server settings`
-                      : `Server log · ${statusLabel[server.phase]}${restartRequired ? ' · Restart required' : ''}`
+                      : `Server log · ${statusLabel[server.phase]}`
                   }
                   aria-expanded={panel === 'logs'}
                   onClick={() => {
@@ -249,11 +247,17 @@ export default function App() {
                 >
                   <span className={`status-dot ${server.phase}`} />
                   {statusLabel[server.phase]}
-                  {restartRequired && server.phase !== 'needs-restart' && (
-                    <span className="restart-label">Restart required</span>
-                  )}
                   <Terminal size={14} />
                 </button>
+                {restartRequired && (
+                  <button
+                    className="restart-label"
+                    disabled={!selected || busy || server.phase === 'stopping'}
+                    onClick={() => void start()}
+                  >
+                    Settings changed · Restart
+                  </button>
+                )}
                 {active ? (
                   <button disabled={busy || server.phase === 'stopping'} onClick={requestStop}>
                     <Square size={14} />
@@ -275,6 +279,49 @@ export default function App() {
             )}
           </div>
         </header>
+        {launchEdits.failed && (
+          <div className="setup-notice">
+            <span role="status">Couldn’t save {registry[launchEdits.failed].label}.</span>
+            <button
+              className="text-button"
+              onClick={() =>
+                controller.reviewSettings(
+                  fieldSection(launchEdits.failed),
+                  'setting-' + launchEdits.failed,
+                )
+              }
+            >
+              Review field
+            </button>
+            <button className="text-button" onClick={launchEdits.retry}>
+              Retry save
+            </button>
+            <button className="text-button" onClick={launchEdits.discard}>
+              Discard edit
+            </button>
+          </div>
+        )}
+        {!library.editor &&
+          (library.failure || library.message || (area !== 'settings' && library.modified)) && (
+            <div className="setup-notice">
+              {library.failure ? (
+                <Feedback title="Couldn’t update configurations" details={library.failure}>
+                  {library.message} Check the details and try again.
+                </Feedback>
+              ) : (
+                <span role="status">{library.message}</span>
+              )}
+              {area !== 'settings' && <UpdateConfiguration library={library} />}
+              {(library.failure || library.message) && (
+                <button className="text-button" onClick={library.dismiss}>
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
+        {config && library.editor && (
+          <ConfigurationEditor library={library} config={config} editor={library.editor} />
+        )}
 
         {isFixture() && (
           <div className="notice">
@@ -300,13 +347,14 @@ export default function App() {
 
         {panel === 'settings' && config && draft ? (
           <SettingsPage
+            library={library}
             onPrimaryActionChange={setPageHasPrimaryAction}
             webSearch={controller.webSearch}
             cloud={controller.cloud}
             serverDetails={controller.localServerDetails}
             config={config}
             draft={draft}
-            setDraft={setDraft}
+            launchEdits={launchEdits}
             server={server}
             accept={acceptConfiguration}
             acceptChatDefaults={controller.acceptChatDefaults}

@@ -1,38 +1,26 @@
+import { textFilter } from '../../domain/filter';
+import { useState } from 'react';
+import StatusChip from '../../components/StatusChip';
 import ChangedSetting from './ChangedSetting';
-import SettingsField from '../../components/SettingsField';
-import TemplateSettings from './TemplateSettings';
+
+import { registry } from '../../domain/settingsRegistry';
 import { focusSettingsTarget } from './settingsNavigation';
 import type { SettingsController } from './useSettings';
 import FieldError from '../../components/FieldError';
 import Select from '../../components/Select';
-import { Folder } from 'lucide-react';
+import { Folder, Cpu, ChevronRight } from 'lucide-react';
 import { fileName, modelFolder } from '../../domain/types';
 export default function ModelSettings({ controller }: { controller: SettingsController }) {
   const { config, draft, setSection, change, fieldError } = controller;
   const model = config.models.find((model) => model.path === draft.model);
   const { engramFile, engramOverride } = config.capabilities;
-  const efforts =
-    controller.server.model === draft.model ? (controller.serverDetails?.effortLevels ?? []) : [];
-  const effortOptions = [
-    { value: 'auto', label: 'Template default' },
-    ...(draft.chat_reasoning_effort !== 'auto' && !efforts.includes(draft.chat_reasoning_effort)
-      ? [
-          {
-            value: draft.chat_reasoning_effort,
-            label: `${draft.chat_reasoning_effort} (not listed by the model)`,
-            disabled: true,
-          },
-        ]
-      : []),
-    ...efforts.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) })),
-  ];
   return (
     <>
       <div id="setting-model" className="setting-field">
-        <label htmlFor="model-file">Model</label>
+        <label htmlFor="model-file">{registry.model.label}</label>
         <Select
           id="model-file"
-          aria-label="Model"
+          aria-label={registry.model.label}
           searchPlaceholder="Search models"
           alwaysSearch
           aria-invalid={fieldError('model') ? true : undefined}
@@ -41,7 +29,7 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           value={draft.model}
           onChange={(value) => change('model', value)}
           options={[
-            { value: '', label: 'Choose a model' },
+            { value: '', label: registry.model.hint },
             ...(draft.model && !model
               ? [{ value: draft.model, label: fileName(draft.model) }]
               : []),
@@ -73,24 +61,60 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           </div>
         </div>
       )}
-      <TemplateSettings controller={controller} />
-      <SettingsField
-        field="chat_reasoning_effort"
-        label="Default effort for this model"
-        hint="Levels come from the model’s chat template. A chat can change it from the message box."
-        error={fieldError('chat_reasoning_effort')}
-      >
-        {(accessibility) => (
-          <Select
-            {...accessibility}
-            aria-label="Default effort for this model"
-            disabled={!efforts.length}
-            value={draft.chat_reasoning_effort}
-            onChange={(value) => change('chat_reasoning_effort', value)}
-            options={effortOptions}
-          />
-        )}
-      </SettingsField>
+    </>
+  );
+}
+
+export function LocalModels({ controller }: { controller: SettingsController }) {
+  const { config, draft, change, setSection } = controller;
+  const [query, setQuery] = useState('');
+  if (!config.models.length) return <ModelSettings controller={controller} />;
+  const filter = textFilter(query);
+  const matches = config.models.filter((model) => filter(model.label));
+  const selected = matches.find((model) => model.path === draft.model);
+  const rows = selected ? [selected, ...matches.filter((model) => model !== selected)] : matches;
+  return (
+    <>
+      <input
+        type="search"
+        aria-label="Search local models"
+        placeholder="Search by model or folder"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {!rows.length && <p role="status">No models match your search.</p>}
+      <div className="overview-cards">
+        {rows.map((model) => (
+          <button
+            className="overview-card"
+            key={model.path}
+            aria-current={model === selected ? 'true' : undefined}
+            onClick={() => {
+              if (model !== selected) change('model', model.path);
+              setSection('model');
+            }}
+          >
+            <Cpu size={18} aria-hidden="true" />
+            <span className="row-description">
+              <strong>{fileName(model.path)}</strong>
+              {modelFolder(model) && <small>{modelFolder(model)}</small>}
+              <small>
+                {[
+                  model.missingShard && 'Missing GGUF part',
+                  model.mtp && 'MTP',
+                  model.dspark && 'DSpark draft',
+                  model.engram && 'Engram',
+                  model.projector && 'Vision',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </span>
+            {model === selected && <StatusChip tone="positive">Selected</StatusChip>}
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, KeyboardEvent } from 'react';
+import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import FilterInput from './FilterInput';
 import { textFilter } from '../domain/filter';
@@ -21,6 +21,7 @@ interface SelectProps extends Omit<
   onChange: (value: string) => void;
   allowReselect?: boolean;
   searchPlaceholder?: string;
+  displayValue?: ReactNode;
   alwaysSearch?: boolean;
 }
 
@@ -36,6 +37,7 @@ export default function Select({
   value,
   options: allOptions,
   searchPlaceholder,
+  displayValue,
   alwaysSearch = false,
   onChange,
   allowReselect = false,
@@ -80,7 +82,7 @@ export default function Select({
 
   function show(index = selected) {
     const trigger = button.current;
-    if (!trigger || trigger.matches(':disabled') || !enabled.length) return;
+    if (!trigger || trigger.matches(':disabled, [aria-disabled="true"]') || !enabled.length) return;
     // WebKit on macOS does not focus buttons when their label is clicked.
     // Searchable lists transfer focus to their editable combobox on opening.
     trigger.focus({ preventScroll: true });
@@ -149,7 +151,12 @@ export default function Select({
   }
 
   function keydown(event: KeyboardEvent<HTMLButtonElement | HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return;
+    if (
+      event.nativeEvent.isComposing ||
+      props['aria-disabled'] === true ||
+      props['aria-disabled'] === 'true'
+    )
+      return;
     const { key, altKey } = event;
     const editing = event.currentTarget instanceof HTMLInputElement;
     if (key === 'Escape' && open) {
@@ -208,7 +215,7 @@ export default function Select({
 
   useEffect(() => {
     if (!open) return;
-    if (button.current?.matches(':disabled') || !hasEnabledOptions) {
+    if (button.current?.matches(':disabled, [aria-disabled="true"]') || !hasEnabledOptions) {
       hide();
       return;
     }
@@ -231,7 +238,7 @@ export default function Select({
       window.removeEventListener('resize', hide);
       window.removeEventListener('wheel', wheel);
     };
-  }, [open, props.disabled, hasEnabledOptions]);
+  }, [open, props.disabled, props['aria-disabled'], hasEnabledOptions]);
 
   useEffect(() => {
     const popup = list.current;
@@ -271,7 +278,7 @@ export default function Select({
           props.onBlur?.(event);
         }}
       >
-        <span className="ss-value">{allOptions[selected]?.label ?? ''}</span>
+        <span className="ss-value">{displayValue ?? allOptions[selected]?.label ?? ''}</span>
         <ChevronDown className="ss-chev" aria-hidden="true" />
       </button>
       {position &&
@@ -327,8 +334,9 @@ export default function Select({
                   aria-disabled={option.disabled || undefined}
                   aria-describedby={option.description ? `${id}-description-${index}` : undefined}
                   className={`ss-option${index === highlighted ? ' is-active' : ''}`}
-                  onPointerMove={() => {
-                    if (!option.disabled) setActive(index);
+                  onPointerMove={(event) => {
+                    // Scrolling to a keyboard choice can move a row under a stationary pointer.
+                    if (!option.disabled && (event.movementX || event.movementY)) setActive(index);
                   }}
                   onClick={() => choose(index)}
                 >

@@ -51,7 +51,7 @@ export default function ServerFeedback({ controller }: { controller: WorkspaceCo
             ) : (
               <button
                 className="primary-button"
-                onClick={() => reviewSettings('model', memory ? 'model-memory' : 'model-model')}
+                onClick={() => reviewSettings('model', memory ? 'context-size' : 'model-model')}
               >
                 Review settings
               </button>

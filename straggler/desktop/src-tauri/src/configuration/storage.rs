@@ -20,6 +20,18 @@ pub struct Store {
     pub environment: Environment,
 }
 
+// Migration stages a complete file beside its destination and never replaces an existing one.
+pub(super) fn publish_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path.parent().expect("settings file has a parent");
+    fs::create_dir_all(parent)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
 fn copy_directory(source: &Path, destination: &Path) -> std::io::Result<()> {
     for entry in fs::read_dir(source)? {
         let entry = entry?;
@@ -208,7 +220,7 @@ impl Store {
         Ok(names)
     }
 
-    fn profile_path(&self, name: &str) -> Result<PathBuf> {
+    pub(super) fn profile_path(&self, name: &str) -> Result<PathBuf> {
         if !profile_name(name) {
             return Err("Invalid configuration name.".into());
         }

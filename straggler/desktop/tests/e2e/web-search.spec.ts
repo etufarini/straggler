@@ -164,7 +164,7 @@ test('fallback and quota settings remain explicit and persist only preferences',
   await page.locator('.web-search-activity summary').click();
   await expect(page.locator('.web-search-activity')).toContainText('This model can’t call tools');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await chip(page).click();
   await page.getByRole('radio', { name: '5', exact: true }).check();
   const preferences = await page.evaluate(() =>
@@ -200,7 +200,7 @@ test('low quota is visible with an accessible usage meter', async ({ page }) => 
     Object.assign(window, { webSearchStatusChecks: checks });
   });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Chat defaults');
+  await settingsSection(page, 'Chat');
   await chip(page).click();
   const checks = () =>
     page.evaluate(
@@ -296,6 +296,10 @@ test('Direct search works without a key and identifies the engine and pages read
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Web search');
   const service = page.getByRole('combobox', { name: 'Search service' });
+  const limit = page.getByRole('group', { name: 'Searches per message' });
+  const directHint =
+    'Maximum searches per message. Direct search counts a query and its fallback engines as one search.';
+  await expect(limit).toHaveAccessibleDescription(directHint);
   await expect(service).toHaveText('Direct search');
   await service.click();
   await expect(page.getByRole('option', { name: 'Tavily' })).toHaveAttribute(
@@ -307,9 +311,13 @@ test('Direct search works without a key and identifies the engine and pages read
   await page.getByRole('button', { name: 'Save and verify' }).click();
   await expect(page.getByText('Key verified and saved in the system keychain.')).toBeVisible();
   await expect(service).toHaveText('Direct search');
+  await expect(limit).toHaveAccessibleDescription(directHint);
   await service.click();
   await page.getByRole('option', { name: 'Tavily' }).click();
   await expect(service).toHaveText('Tavily');
+  await expect(limit).toHaveAccessibleDescription(
+    'Maximum searches per message. Tavily uses credits for uncached searches.',
+  );
   await page.getByRole('button', { name: 'Back to chat' }).click();
   await chip(page).click();
   await expect(notice).toContainText('Search queries go to Tavily');

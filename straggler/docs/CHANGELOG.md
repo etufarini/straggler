@@ -3,6 +3,31 @@
 Review changes by Straggler version, including backend pins, compatibility, and
 published targets. **Unreleased** records changes awaiting a desktop release.
 
+## Unreleased
+
+- The search limit hint follows the selected service. Overview identifies the
+  GGUF and shows the configuration name when one is active.
+
+- Model pages estimate model and KV cache memory against available RAM
+  and reported free VRAM, identifying incomplete estimates.
+
+- Browse local models, reset individual overrides and see options supported
+  by the model and backend. Chat shares the local reasoning effort control.
+  Hardware, backend and port settings now share a page.
+
+- Desktop settings now share a registry for controls, validation destinations
+  and overview summaries.
+- Model, hardware and port settings save automatically after validation.
+  The top bar offers one restart action when saved launch values change.
+- Straggler remembers context, KV formats, GPU layers and other
+  model settings by GGUF path. Device, thread and port settings are shared.
+  Upgrades preserve existing launch defaults, chat defaults and profiles.
+- Save and update configurations from the top bar. Choose Model, Model
+  settings and Chat independently, preview changes and manage configurations
+  in Settings. Chat values apply temporarily and leave defaults intact.
+- Existing profiles migrate into a separate library with originals preserved.
+  Import accepts legacy profiles and versioned JSON exports.
+
 ## 1.2.0
 
 ### Downloads

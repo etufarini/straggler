@@ -44,8 +44,8 @@ impl Store {
         Ok(fields)
     }
 
-    pub fn initial_settings(&self) -> Result<Settings> {
-        let settings = Settings::from_environment(&self.environment)?;
+    pub(super) fn initial_settings_from(&self, base: Settings) -> Result<Settings> {
+        let settings = base.with_environment(&self.environment)?;
         let mut saved = self.read_chat_defaults()?;
         // Explicit environment controls retain their existing precedence, including empty values.
         saved.retain(|field, _| {

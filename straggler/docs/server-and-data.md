@@ -12,65 +12,115 @@ available for requests. Open the status badge to read the server log; it retains
 the latest 300 lines and can include local file paths, so review it before sharing.
 
 **Stop response** cancels generation while preserving partial text. **Stop server**
-shuts down the supervised backend. After changing launch settings, stop and launch
-it again to clear **Restart required** and use the new configuration.
+shuts down the supervised backend. When launch settings change, select **Settings changed · Restart**
+in the top bar and confirm to restart with the saved settings.
 
 Closing the app asks you to confirm cancellation, saving and cleanup of its own
 server. If saving fails, keep the window open and follow [storage recovery](troubleshooting.md#recover-from-storage-errors).
 
-## Apply, save and restart
+<a name="apply-save-and-restart"></a>
+## Save settings and restart
 
-Settings distinguish the values you are editing, the saved configuration and the
-configuration used by the running server:
+Model, computer and port choices save immediately. Text and numeric inputs
+save when they lose focus or after 600 ms without typing. Straggler validates
+each edit against the latest saved settings. If a save fails, correct the
+field, select **Retry save** or use **Discard edit**. Other fields can still save. Launching,
+restarting and closing wait for pending edits.
 
-| Label | Meaning | What to do |
-| --- | --- | --- |
-| Unapplied changes | Edited values differ from the applied session settings. | Select **Apply changes** to validate and apply them. |
-| Modified | Edited values differ from the associated saved configuration. | Save to that configuration, or save a new one, to keep the changes. |
-| Restart required | Server launch settings differ from the running configuration. | Stop and launch the server to use the new values. |
+**Modified** compares the current values with the included parts of a named
+configuration. Use **Update configuration** to replace those parts.
+**Settings changed · Restart** compares saved launch values with the running
+server. For example, changing CPU threads requires a restart but leaves the
+named configuration unchanged. Chat defaults take effect on the next message.
 
-When no saved configuration is associated, the heading reads **Custom settings**.
-The status tooltips explain the next action:
+**Overview** summarizes the saved settings. If you have edited the context
+size, check **Model settings → Context & GPU** for the active context and the value
+for the next launch. The optional [KV cache estimate](reference.md#memory-estimate)
+follows edits without reserving memory or blocking launch.
 
-- **Modified:** “Differs from the saved configuration. Save it to keep these values.”
-- **Unapplied changes:** “Select Apply changes to use these values.”
-- **Restart required:** “Stop and launch the server to use the new values.”
-
-**Apply changes** does not save a named configuration or restart the server.
-Saving a configuration also applies the edited server values. Chat defaults save
-automatically and apply from the next message, without restarting. Loading a configuration
-returns to **Model settings** for review; start the server when you are ready.
 Folders are saved separately after you accept and validate a directory.
+
+### Upgrading existing settings
+
+On first use, Straggler initializes `settings-v2.json` with the existing
+launch defaults and no per-model differences. It keeps chat defaults,
+folder choices and profiles in their original files. No profile is selected
+or converted during this step.
+
+Straggler prepares the new file before publishing it and leaves an existing
+file in place. If initialization fails, check the configuration directory
+permissions and the reported setting. If another program changed the file
+during the session, reopen Straggler before applying further changes.
+Include the new file in [configuration backups](reference.md#storage-locations).
+It contains local paths.
 
 ## Saved configurations
 
-A saved configuration, also called a profile in the file format, stores the model,
-its settings on this computer and your chat defaults. It does not contain folders or conversations.
+From chat or any settings page, open the top bar configuration selector and
+choose **Save as new…**. Enter an unused name and include at least one part.
+Review the summary next to each checkbox before saving.
 
-To save a new configuration:
+| Part | Included values |
+| --- | --- |
+| Model | The selected local GGUF path |
+| Model settings | Context, GPU layers, KV formats, template, reasoning effort, prompt processing, Engram and speculative decoding |
+| Chat | System prompt, reasoning, automatic compaction, reply style, seed and reply limit |
 
-1. Review your edited settings.
-2. In **Model settings**, open **Manage configurations…** and enter a **New configuration name**.
-3. Select **Save as new configuration**. If the name already exists, review the
-   overwrite confirmation before replacing it.
+For example, save **Model settings** alone to try a memory setup with different
+GGUFs. Save **Chat** alone to reuse instructions across local and cloud models.
+Device, CPU threads, multi-device settings, port, folders, conversations and
+per-chat overrides stay separate.
 
-To reuse a configuration, choose its name from the configuration menu beside **Apply changes**. Confirm replacement when there are unapplied changes. This opens
-**Model settings** for review without starting or applying a server. When loading
-would change chat defaults, the confirmation says **Also replaces your chat defaults.**
-After confirmation, those defaults save immediately; server fields remain in the
-draft for **Apply changes**. Use **Save to selected**
-to replace a selected configuration after confirmation. **Delete configuration**
-also requires confirmation; current settings and conversations remain available.
+Saving activates the new configuration. Its name appears in the top bar and
+alongside the GGUF in **Overview → Current setup**, even when the configuration
+only includes Chat. To load one, choose its name and review
+the list of changes. Confirm **Load configuration** to replace only the included
+values. Included model and model settings save on confirmation.
+Loading never starts a server. Choosing **Model** alone keeps the current
+model settings.
 
-Names start with an alphanumeric character and accept letters, digits, spaces,
-dots, underscores and hyphens, up to 80 characters. Failed writes preserve the
-previous file and saved association. See [Profile compatibility](reference.md#profile-compatibility)
-for older files and missing-field defaults.
+**Chat** applies temporarily. **General → Chat** links to the active configuration
+and lets you edit its temporary values. When included values change, **Update configuration** appears
+beside the configuration name in the Settings header. It stays visible as you
+scroll. Select it there or in chat and confirm to replace the saved values. You can also use **Update** in the top bar menu.
+**No configuration**, deleting the active configuration or switching to one
+without Chat restores your defaults. Switching to another Chat part uses its
+values over the same defaults. Closing the app ends the temporary selection.
+Existing chat-specific prompts and reasoning choices still take precedence.
+
+Open **Manage configurations…** or **Settings → Configurations** to review,
+load, rename, duplicate, delete, export or import. Expand a configuration to see
+its details. Opening one closes the previous one. The active entry opens by
+default. Use **Load** to apply it or the **…** menu to rename, duplicate,
+export or delete it. Deleting requires confirmation.
+
+Under **System prompt**, select a saved preset and confirm **Save prompt**.
+If the configuration has no Chat part, this adds Chat with your defaults.
+Changing this selection does not load an inactive configuration. Use **Edit preset**
+to update every linked configuration. Temporary edits to a different prompt
+remain in place until you reload or update the configuration.
+Opening the configuration list refreshes the saved prompt copies. If the
+selected preset changes or disappears after preview, review the configuration
+again before loading it. Loading a model leaves other saved configurations
+untouched.
+
+**Use custom text** creates an independent copy after confirmation. You can
+also select **No system prompt**. Saving changed prompt text with **Update
+configuration** replaces a link with custom text. Deleting a preset keeps the
+last saved text. Configuration exports include the text without the local
+preset identifier. Imported copies can be linked again.
+
+Import creates a separate entry without activating it. Names start with an English
+letter or digit and accept English letters, digits, spaces, dots, underscores and
+hyphens, up to 80 characters. Failed writes preserve the previous library.
+Exported JSON can contain full local paths and prompt text in plain text.
+Inspect the file before sharing it. See [Profile compatibility](reference.md#profile-compatibility)
+for upgrade and import details.
 
 ## Update or remove the app
 
 Close Straggler before replacing its package. Application updates include backend
-updates; you can also select an existing external build in **Settings → llama.cpp**.
+updates; you can also select an existing external build in **Settings → llama.cpp and hardware**.
 Remove the app through the operating system. Personal settings, conversations,
 models and external backends are separate from the application payload. See
 [Back up your data](#back-up-your-data) before moving or removing personal files.

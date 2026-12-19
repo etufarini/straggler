@@ -18,6 +18,9 @@ export default function useChatDefaults(controller: SettingsController) {
   const accept = useRef(controller.acceptChatDefaults);
   accept.current = controller.acceptChatDefaults;
 
+  const owner = controller.config.defaultChat ? controller.config.currentProfile : null;
+  const previousOwner = useRef(owner);
+
   function save(patch: Partial<ChatDefaultValues>) {
     const submitted = Object.entries(patch) as [ChatDefaultKey, string][];
     const versions = new Map(submitted.map(([key]) => [key, revisions.current.get(key)]));
@@ -27,7 +30,7 @@ export default function useChatDefaults(controller: SettingsController) {
     }
     async function persist() {
       try {
-        const saved = await saveChatDefaults(patch);
+        const saved = await saveChatDefaults(patch, owner);
         for (const [key] of submitted) {
           if (saving.current.get(key) === versions.get(key)) saving.current.delete(key);
           if (revisions.current.get(key) === versions.get(key)) failedFields.current.delete(key);
@@ -87,43 +90,39 @@ export default function useChatDefaults(controller: SettingsController) {
     }
   }
 
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      for (const [key, value] of pending.current) save({ [key]: value });
-    },
-    [],
-  );
+  const flushLatest = useRef(flush);
+  flushLatest.current = flush;
+  useEffect(() => () => flushLatest.current(), []);
 
-  function reset(settings: Parameters<typeof chatDefaults>[0]) {
-    clearTimeout(timer.current);
-    pending.current.clear();
-    saving.current.clear();
-    failedFields.current.clear();
-    current.current = chatDefaults(settings);
-    setValues(current.current);
-    setErrors({});
-    setFailure('');
-  }
-
-  // Parent state changes after a successful save; keep invalid or newer text in its field.
-  const accepted = useRef(chatDefaults(controller.config.settings));
+  const accepted = useRef(values);
   useEffect(() => {
     const saved = chatDefaults(controller.config.settings);
-    const next = { ...current.current };
-    for (const key of chatDefaultKeys) {
-      if (
-        current.current[key] === accepted.current[key] &&
-        !pending.current.has(key) &&
-        !saving.current.has(key)
-      ) {
-        Object.assign(next, { [key]: saved[key] });
+    const next = { ...saved };
+    if (previousOwner.current !== owner) {
+      // Pending text belongs to the previous chat settings.
+      previousOwner.current = owner;
+      clearTimeout(timer.current);
+      pending.current.clear();
+      failedFields.current.clear();
+      saving.current.clear();
+      setFailure('');
+      setErrors({});
+    } else {
+      // Preserve newer or invalid text while the parent accepts a save.
+      for (const key of chatDefaultKeys) {
+        if (
+          current.current[key] !== accepted.current[key] ||
+          pending.current.has(key) ||
+          saving.current.has(key)
+        ) {
+          Object.assign(next, { [key]: current.current[key] });
+        }
       }
     }
     accepted.current = saved;
     current.current = next;
     setValues(next);
-  }, [controller.config.settings]);
+  }, [owner, controller.config.settings]);
 
-  return { values, errors, failure, change, flush, reset };
+  return { values, errors, failure, change, flush };
 }

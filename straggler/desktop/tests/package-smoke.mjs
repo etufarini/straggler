@@ -163,7 +163,7 @@ try {
   );
   await until(() => evaluate('!!document.querySelector(".settings-nav")'), 'package settings');
   await evaluate(
-    `Array.from(document.querySelectorAll('.settings-nav button')).find(button => button.textContent.trim() === 'llama.cpp').click()`,
+    `Array.from(document.querySelectorAll('.settings-nav button')).find(button => button.textContent.trim() === 'llama.cpp and hardware').click()`,
   );
   assert.equal(
     await evaluate(
