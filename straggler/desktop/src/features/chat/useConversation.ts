@@ -618,8 +618,9 @@ export function useConversation(
       return;
     }
     const replyRoom = contextSize ? contextSize - estimate.tokens - imageAllowance : null;
+    // Let llama.cpp use the actual remaining context even when our estimate is conservative.
     const shorterReply =
-      compacted && replyRoom !== null && replyRoom < replyTarget ? replyRoom : undefined;
+      cloud && compacted && replyRoom !== null && replyRoom < replyTarget ? replyRoom : undefined;
     if (compacted) {
       setInput('');
       submittedInputRevision = inputRevision.current;

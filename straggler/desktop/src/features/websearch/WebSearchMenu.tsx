@@ -50,65 +50,57 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
         return false;
       }}
     >
-      {(close) =>
-        !available ? (
-          <>
+      {(close) => (
+        <>
+          {!available ? (
             <p>
               {direct
                 ? 'Enable Keenable or Parallel in Settings to use web search without a key.'
                 : `${provider?.planDescription ?? ''} You add the key once, in Settings.`}
             </p>
-            {search.error && <p role="status">{search.error}</p>}
-            <div className="row-actions">
-              <button type="button" onClick={close}>
-                Not now
-              </button>
-              <button
-                type="button"
-                onClick={() => {
+          ) : (
+            <>
+              {provider && (
+                <p>{webSearchDisclosure(provider, preferences, status?.directEngines)}</p>
+              )}
+              <p>
+                Queries can include details from the conversation. Up to {maxSearches} searches,{' '}
+                {provider?.searchCostDescription}. Turns off after you send.
+              </p>
+            </>
+          )}
+          {search.error && <p role="status">{search.error}</p>}
+          <div className="row-actions">
+            <button type="button" onClick={close}>
+              Not now
+            </button>
+            <button
+              type="button"
+              disabled={available && (search.busy || !provider)}
+              onClick={async () => {
+                if (!available) {
                   close();
                   controller.reviewSettings(
                     'websearch',
                     direct ? 'direct-search-engines' : 'web-search-key',
                   );
-                }}
-              >
-                {direct ? 'Choose search engines' : 'Add API key'}
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            {provider && <p>{webSearchDisclosure(provider, preferences, status?.directEngines)}</p>}
-            <p>
-              Queries can include details from the conversation. Up to {maxSearches} searches,{' '}
-              {provider?.searchCostDescription}. Turns off after you send.
-            </p>
-            {search.error && <p role="status">{search.error}</p>}
-            <div className="row-actions">
-              <button type="button" onClick={close}>
-                Not now
-              </button>
-              <button
-                type="button"
-                disabled={search.busy || !provider}
-                onClick={async () => {
-                  if (!provider) return;
-                  try {
-                    await search.acknowledge(provider.id);
-                  } catch {
-                    return;
-                  }
-                  controller.enableWebSearch(provider.id);
-                  close();
-                }}
-              >
-                Got it
-              </button>
-            </div>
-          </>
-        )
-      }
+                  return;
+                }
+                if (!provider) return;
+                try {
+                  await search.acknowledge(provider.id);
+                } catch {
+                  return;
+                }
+                controller.enableWebSearch(provider.id);
+                close();
+              }}
+            >
+              {available ? 'Got it' : direct ? 'Choose search engines' : 'Add API key'}
+            </button>
+          </div>
+        </>
+      )}
     </Popover>
   );
 }

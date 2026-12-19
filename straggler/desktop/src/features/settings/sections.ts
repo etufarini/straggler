@@ -23,6 +23,7 @@ export function fieldSection(field?: keyof Settings): Section {
   if (
     field &&
     [
+      'engram_loading',
       'mtp',
       'mtp_file',
       'device',

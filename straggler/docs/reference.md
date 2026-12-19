@@ -214,6 +214,28 @@ missing a GGUF part and the backend supports selecting a replacement in Settings
 table can replace the missing part if it held only that table. llama.cpp checks
 that the remaining parts and the table match the model.
 
+### Engram loading
+
+In **Model settings → Speed**, choose how the backend reads the original or
+alternative table. This setting does not move files. To use an SSD, keep the
+GGUF containing the table on that drive.
+
+| Engram loading | Effect |
+| --- | --- |
+| Auto (recommended) | Leave the backend default unchanged. The bundled build considers eligible tensors larger than 4 GiB for on-demand reading when supported. |
+| On demand (SSD) | Request `--lazy-mode on` to read rows as needed. A fast SSD helps reduce delays. The operating system can cache rows in RAM. |
+| Keep in memory | Request `--lazy-mode off` to disable on-demand reading. This can increase memory use. |
+
+The option applies to all tensors the backend marks for lazy reading. It does
+not change the model's general loading mode. After restarting the server, look
+for `lazy read enabled` beside `per_layer_token_embd.weight` in the server log
+to confirm on-demand reading for the table.
+
+The backend must advertise `--lazy-mode` independently of the file selector.
+If a saved configuration requests an unsupported mode, choose **Auto** or
+switch backends before launching. Older configurations use **Auto**.
+An existing `LLAMA_ARG_LAZY_MODE` overrides only the loading control.
+
 ### Speculative decoding
 
 **Model settings → Speed → Speculative decoding** offers these choices.

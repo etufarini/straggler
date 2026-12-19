@@ -69,7 +69,9 @@ export function useSettings({
   const change = (key: keyof Values, value: string) => {
     setDraft(key === 'model' ? settingsForModel(draft, value) : { ...draft, [key]: value });
     if (key === 'model' && draft.model !== value) {
-      setMessage('Model-specific files and speculative decoding reset for the selected model.');
+      setMessage(
+        'Model-specific files, Engram loading and speculative decoding reset for the selected model.',
+      );
     }
   };
 

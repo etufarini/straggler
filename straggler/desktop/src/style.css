@@ -379,7 +379,8 @@ input:disabled {
 .field-help {
   margin: 12px 0;
 }
-.field-grid {
+.field-grid,
+.overview-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ui-space-4);
@@ -1869,7 +1870,8 @@ input[type='checkbox'] {
   font-size: var(--ui-fs-meta);
   padding: 0 0 7px;
 }
-.segmented {
+.segmented,
+.project-tabs {
   display: flex;
   gap: 3px;
   padding: 3px;
@@ -2833,14 +2835,6 @@ input:focus-visible {
   gap: 10px 14px;
   margin-bottom: 16px;
 }
-.project-tabs {
-  display: flex;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--ui-section-line);
-  border-radius: var(--ui-radius-lg);
-  background: var(--ui-code);
-}
 .project-tabs button {
   font-size: var(--ui-fs-meta);
   padding: 6px 12px;
@@ -2944,7 +2938,8 @@ input:focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
 }
-.project-card-open > span:last-child {
+.project-card-open > span:last-child,
+.project-chat-list li > button:first-child > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3148,11 +3143,6 @@ input:focus-visible {
   font-size: var(--ui-fs-label);
   color: #e3eaff;
   text-align: left;
-}
-.project-chat-list li > button:first-child > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .project-chat-list small {
   max-width: 45%;
@@ -3635,7 +3625,8 @@ input:focus-visible {
 .ss-list .filter-input {
   margin: 4px 4px 8px;
 }
-.filter-input > svg {
+.filter-input > svg,
+.chat-search-field > svg {
   position: absolute;
   left: 10px;
   pointer-events: none;
@@ -4489,11 +4480,6 @@ input:focus-visible {
   align-items: center;
   color: var(--ui-subtle);
 }
-.chat-search-field > svg {
-  position: absolute;
-  left: 10px;
-  pointer-events: none;
-}
 .chat-search-field input {
   padding: 7px 30px;
   font-size: var(--ui-fs-label);
@@ -5335,11 +5321,6 @@ body {
 }
 .overview-group > h3 {
   margin: 0;
-}
-.overview-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ui-space-4);
 }
 .overview-card {
   display: flex;
