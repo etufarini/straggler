@@ -17,9 +17,10 @@ needed fix ahead of the next semantic release. Verify the `llama-server` flags a
 HTTP contracts that Straggler uses on each update, and ship the validated pin with
 the next Straggler package.
 
-`packaging/llama-runtime.json` pins the precompiled `b12977` build from the same
-commit as [llama.cpp v1.1.1](https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.1),
-which adds Qwen4-35B-A3B support. The manifest records the exact source commit,
+`packaging/llama-runtime.json` pins the precompiled
+[llama.cpp b13505](https://github.com/ggml-org/llama.cpp/releases/tag/b13505)
+for NemoChonk Nano and Flash and Muse Glimmer 1.5 30B support.
+The manifest records the exact source commit,
 each archive's SHA-256 digest, the version reported by `llama-server --version`, the
 build number and the GitHub `published_at` of the pinned `bNNNN` release. To refresh
 metadata while deliberately updating a pin, run
@@ -35,14 +36,14 @@ upstream archive. Model weights are never bundled or downloaded by these command
 
 ### macOS
 
-Build on the matching Mac architecture with Xcode command line tools.
+Build on Apple Silicon with Xcode command line tools.
 
 ```bash
 python3 packaging/macos.py bundle --target aarch64-apple-darwin
 ```
 
-The packager also accepts `x86_64-apple-darwin` on Intel. The default creates the
-GUI and a DMG with an Applications shortcut. Output is under
+The packager creates the GUI and a DMG with an Applications shortcut.
+Output is under
 `packaging/generated/build/<target>/release/bundle/macos/`. Libraries, helper and
 app are signed and checked; the DMG copies the signed app without rebuilding it.
 The default ad hoc signature is suitable for local checks and is the signature

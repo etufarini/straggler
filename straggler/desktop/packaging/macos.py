@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 PACKAGING = Path(__file__).resolve().parent
 DESKTOP = PACKAGING.parent
 PRODUCT = "Straggler Backend Check"
-CPU_TYPES = {"aarch64-apple-darwin": 0x100000C, "x86_64-apple-darwin": 0x1000007}
+CPU_TYPES = {"aarch64-apple-darwin": 0x100000C}
 
 
 def macho_dependencies(binary, cpu_type):
