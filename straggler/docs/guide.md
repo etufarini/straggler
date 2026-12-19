@@ -73,8 +73,10 @@ accessible. Open the model selector to search, choose or refresh models; **Use m
 starts the server with that selection. Select the server status badge to read its
 log. Use the sidebar for conversations, projects and Settings.
 
-Open **Chat details** at the right of the top bar to see response speed, tokens,
-elapsed time, any reported cost, attachments and sources. A dash means the
+Open **Chat details** at the right of the top bar. A static colored bar beside
+the heading follows the status shown below it, from loading through reasoning
+and writing. The panel also shows response speed, tokens, elapsed time, any
+reported cost, attachments and sources. A dash means the
 backend did not report that value. Close the panel to give that space back to
 the conversation.
 

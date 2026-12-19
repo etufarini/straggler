@@ -2018,7 +2018,34 @@ input[type='checkbox'] {
   z-index: 1;
 }
 .presence-caption {
-  padding-right: 32px;
+  position: relative;
+  padding: 0 32px 0 13px;
+}
+.presence-caption::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  border-radius: 2px;
+  background: #94a3b8;
+}
+.assistant-presence[data-state='loading'] .presence-caption::before {
+  background: #fbbf24;
+}
+.assistant-presence[data-state='ready'] .presence-caption::before {
+  background: #34d399;
+}
+.assistant-presence[data-state='reasoning'] .presence-caption::before {
+  background: #a78bfa;
+}
+.assistant-presence[data-state='generating'] .presence-caption::before {
+  background: #38bdf8;
+}
+.assistant-presence[data-state='stopped'] .presence-caption::before {
+  background: #fb923c;
+}
+.assistant-presence[data-state='error'] .presence-caption::before {
+  background: #f87171;
 }
 .presence-caption strong {
   display: block;

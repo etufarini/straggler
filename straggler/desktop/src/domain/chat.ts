@@ -1,5 +1,5 @@
 import { isContextRejection } from './errors';
-import type { ChatOptions, Message, Settings } from './types';
+import type { ChatOptions, Message, ServerDetails, Settings } from './types';
 
 export const compactionThresholdPercent = 75;
 
@@ -12,6 +12,21 @@ export function resolveChatOptions(
     systemPrompt: options?.systemPrompt ?? settings?.chat_system_prompt ?? '',
     reasoning: options?.reasoning ?? settings?.chat_reasoning ?? 'auto',
     effort: options?.effort ?? (cloud ? 'auto' : settings?.chat_reasoning_effort) ?? 'auto',
+  };
+}
+
+// A chat can outlive the model that supplied its effort levels. Keep the saved
+// choice intact so it applies again when that model returns.
+export function requestReasoning(
+  { reasoning, effort }: ReturnType<typeof resolveChatOptions>,
+  details: Pick<ServerDetails, 'reasoningSupported' | 'effortLevels'> | null,
+  cloud: boolean,
+) {
+  if (cloud) return { reasoning, effort };
+  if (!details?.reasoningSupported) return { reasoning: 'auto', effort: 'auto' } as const;
+  return {
+    reasoning,
+    effort: reasoning !== 'off' && details.effortLevels.includes(effort) ? effort : 'auto',
   };
 }
 

@@ -226,6 +226,12 @@ viewport, feature and chat-state combinations. Functional accessibility, contras
 reduced motion, overlay protection and focus remain automated. Decorative colors,
 spacing and assets belong to explicit visual review.
 
+The details overlay case in `design.spec.ts` measures the docked panel's top
+edge before, during and after a configuration notice. Only rendered layout
+reveals whether Dismiss shifts the panel. Saving and dismissing took about
+one second in a local WebKit sample (0.02 worker minutes). This adds no smoke
+case or browser launch and affects wait time only when that case runs.
+
 ## Composer contracts
 
 The rich composer uses MIT-licensed TipTap/ProseMirror 3.34.0, pinned in the npm

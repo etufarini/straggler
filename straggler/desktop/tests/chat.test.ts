@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest';
-import { contextWindowUsage, replyTargetTokens, resolveChatOptions } from '../src/domain/chat';
+import {
+  contextWindowUsage,
+  replyTargetTokens,
+  requestReasoning,
+  resolveChatOptions,
+} from '../src/domain/chat';
 import { chatDefaults } from '../src/domain/chatDefaults';
 import { sameServerConfiguration, generationKeys } from '../src/domain/types';
 import { defaultSettings } from '../src/services/fixtures';
@@ -35,6 +40,35 @@ test('request defaults and overrides are independent of server restart compariso
     expect(changed[key]).not.toBe(settings[key]);
   }
   expect(sameServerConfiguration(defaultSettings, { ...settings, context: '8192' })).toBe(false);
+});
+
+test('local requests adapt saved efforts to the active template without losing preferences', () => {
+  const settings = { ...defaultSettings, chat_reasoning_effort: 'high' };
+  const chat = { systemPrompt: null, reasoning: 'on' as const, effort: 'xhigh' };
+  const saved = resolveChatOptions(chat, settings);
+  const template = { reasoningSupported: true, effortLevels: ['high'] };
+  const fallback = { reasoning: 'on', effort: 'auto' };
+  expect(requestReasoning(saved, template, false)).toEqual(fallback);
+  expect(requestReasoning(saved, { ...template, effortLevels: [] }, false)).toEqual(fallback);
+  expect(requestReasoning(saved, { ...template, effortLevels: ['xhigh'] }, false)).toEqual({
+    reasoning: 'on',
+    effort: 'xhigh',
+  });
+  expect(requestReasoning({ ...saved, reasoning: 'off' }, template, false)).toEqual({
+    reasoning: 'off',
+    effort: 'auto',
+  });
+  expect(requestReasoning(saved, null, false)).toEqual({ reasoning: 'auto', effort: 'auto' });
+  expect(requestReasoning(saved, { reasoningSupported: false, effortLevels: [] }, false)).toEqual({
+    reasoning: 'auto',
+    effort: 'auto',
+  });
+  expect(requestReasoning(saved, template, true)).toEqual({ reasoning: 'on', effort: 'xhigh' });
+  const inherited = resolveChatOptions(undefined, settings);
+  expect(requestReasoning(inherited, { ...template, effortLevels: [] }, false).effort).toBe('auto');
+  expect(requestReasoning(inherited, template, false).effort).toBe('high');
+  expect(chat.effort).toBe('xhigh');
+  expect(settings.chat_reasoning_effort).toBe('high');
 });
 
 test('context thresholds use the unrounded ratio and unknown capacity has no percentage', () => {
