@@ -1,5 +1,6 @@
-import { Lightbulb, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Lightbulb, RotateCcw } from 'lucide-react';
 import { useId, useState } from 'react';
+import Select from '../../components/Select';
 import Popover from '../../components/Popover';
 import { requestReasoning, resolveChatOptions } from '../../domain/chat';
 import type { WorkspaceController } from '../../app/useWorkspace';
@@ -14,7 +15,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
   const required = serverDetails?.reasoningRequired === true;
   const canToggle = !required && (serverDetails?.reasoningToggleSupported ?? kind === 'openrouter');
   const advertisedLevels = serverDetails?.effortLevels ?? [];
-  const levels = advertisedLevels.filter((level) => level !== 'none');
+  const levels = advertisedLevels.filter((level) => level !== 'none' && level !== 'auto');
   const isMistral = kind === 'mistral';
   const legacyOff = isMistral && options.effort === 'none';
   const offOverride = options.reasoning === 'off' || legacyOff;
@@ -29,7 +30,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
     !kind && serverDetails?.reasoningSupported === false
       ? 'Unavailable'
       : 'Default · Status unknown';
-  let note = 'The model uses its default. Straggler could not determine whether reasoning is on.';
+  let note = '';
   if (available) {
     if (required) {
       state = 'on';
@@ -39,9 +40,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
       if (canToggle || (isMistral && advertisedLevels.includes('none'))) {
         state = 'off';
         label = 'Off';
-        note = isMistral
-          ? 'This model uses minimal reasoning in Off mode.'
-          : 'The reasoning mode is turned off for this chat.';
+        if (isMistral) note = 'This model uses minimal reasoning in Off mode.';
       } else {
         label = 'Off · Unverified';
         note = 'Straggler could not verify an Off mode for this model.';
@@ -49,31 +48,28 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
     } else if (effort !== 'auto' || (canToggle && options.reasoning === 'on')) {
       state = 'on';
       label = `On${effortLabel}`;
-      note = 'The reasoning mode is turned on for this chat.';
     } else if (serverDetails?.reasoningDefault !== undefined) {
       state = serverDetails.reasoningDefault ? 'on' : 'off';
       label = state === 'on' ? 'On · Default' : 'Off · Default';
-      note =
-        state === 'on'
-          ? 'The model defaults to reasoning on.'
-          : isMistral
-            ? 'The model defaults to minimal reasoning in Off mode.'
-            : 'The model defaults to reasoning off.';
+      if (isMistral && state === 'off')
+        note = 'The model defaults to minimal reasoning in Off mode.';
     }
   }
+  const hasBudget = !kind && serverDetails?.reasoningBudgetSupported;
+  if (!note && !canToggle && !levels.length && !hasBudget) note = label;
   const compactLabel =
     state === 'on' ? (required ? 'Always on' : 'On') : state === 'off' ? 'Off' : 'Unknown';
-  const effortSource = kind ? 'service' : 'template';
-  const effortNote = effortDisabled
-    ? 'Turn reasoning on to choose an effort.'
-    : levels.length === 0
-      ? `This ${effortSource} does not advertise effort levels.`
-      : effort === 'auto'
-        ? `Using the ${effortSource} default.`
-        : 'Available levels depend on the model. Applies from your next message.';
+  const canReset =
+    saved.reasoning !== 'auto' || saved.effort !== 'auto' || saved.reasoningBudget != null;
   return (
     <Popover
       label="Reasoning"
+      heading={
+        <>
+          <Lightbulb size={17} aria-hidden="true" />
+          Reasoning
+        </>
+      }
       valueLabel={label}
       pressed={state === 'on'}
       className="reasoning-menu"
@@ -113,27 +109,35 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
               </div>
             </fieldset>
           )}
-          <p className="popover-note">{note}</p>
+          {note && <p className="popover-note">{note}</p>}
           {levels.length > 0 && (
             <fieldset className="choice-group" disabled={disabled || effortDisabled}>
-              <legend>Reasoning effort</legend>
+              <legend>Effort</legend>
               <div className="segmented">
-                {levels.map((level) => (
+                {['auto', ...levels].map((level) => (
                   <label key={level}>
                     <input
                       type="radio"
                       name={`${id}-effort`}
                       checked={effort === level}
-                      onChange={() => setChatOptions({ reasoning: 'on', effort: level })}
+                      onChange={() =>
+                        setChatOptions(
+                          level === 'auto'
+                            ? { effort: 'auto' }
+                            : { reasoning: 'on', effort: level },
+                        )
+                      }
                     />
-                    <span>{level.charAt(0).toUpperCase() + level.slice(1)}</span>
+                    <span>
+                      {effort === level && <Check size={13} aria-hidden="true" />}
+                      {level.charAt(0).toUpperCase() + level.slice(1)}
+                    </span>
                   </label>
                 ))}
               </div>
             </fieldset>
           )}
-          <p className="popover-note">{effortNote}</p>
-          {!kind && serverDetails?.reasoningBudgetSupported && (
+          {hasBudget && (
             <ReasoningBudget
               key={chat.id}
               value={saved.reasoningBudget ?? null}
@@ -147,28 +151,27 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
               }
             />
           )}
-          {(kind ||
-            saved.reasoning !== 'auto' ||
-            saved.effort !== 'auto' ||
-            saved.reasoningBudget != null) && (
+          <div className="reasoning-footer">
+            <span>Applies to the next message</span>
             <button
+              type="button"
               className="text-button"
-              disabled={disabled}
+              disabled={disabled || !canReset}
               onClick={() => {
                 setChatOptions({ reasoning: 'auto', effort: 'auto', reasoningBudget: null });
                 close();
               }}
             >
-              Default
+              <RotateCcw size={14} aria-hidden="true" /> Reset
             </button>
-          )}
+          </div>
         </>
       )}
     </Popover>
   );
 }
 
-const budgets = [null, 0, 64, 128, 256, 512, 1024] as const;
+const budgets = [0, 64, 128, 256, 512, 1024];
 
 function ReasoningBudget({
   value,
@@ -181,73 +184,86 @@ function ReasoningBudget({
 }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
-  const custom = draft !== null || !budgets.some((budget) => budget === value);
-  const text = draft ?? String(value ?? '');
-  const valid = /^\d+$/.test(text) && Number(text) <= 2147483647;
+  const counts =
+    value !== null && !budgets.includes(value)
+      ? [...budgets, value].sort((a, b) => a - b)
+      : budgets;
+  const valid = draft !== null && /^\d+$/.test(draft) && Number(draft) <= 2147483647;
   function apply() {
     if (!valid || disabled) return;
-    onChange(Number(text));
+    onChange(Number(draft));
     setDraft(null);
+    document.getElementById(id)?.focus();
   }
   return (
-    <fieldset className="choice-group" disabled={disabled}>
-      <legend>Reasoning budget (tokens)</legend>
-      <div className="segmented budget-options">
-        {budgets.map((budget) => (
-          <label key={budget ?? 'auto'}>
+    <>
+      <div className="reasoning-budget">
+        <label htmlFor={id}>Token budget</label>
+        <Select
+          id={id}
+          disabled={disabled}
+          value={draft !== null ? 'custom' : String(value ?? 'auto')}
+          options={[
+            { value: 'auto', label: 'Auto' },
+            ...counts.map((count) => ({
+              value: count,
+              label: count + (count === 1 ? ' token' : ' tokens'),
+            })),
+            { value: 'custom', label: 'Custom…' },
+          ]}
+          onChange={(choice) => {
+            if (choice === 'custom') {
+              setDraft(String(value ?? ''));
+              return;
+            }
+            setDraft(null);
+            onChange(choice === 'auto' ? null : Number(choice));
+          }}
+        />
+      </div>
+      {draft !== null ? (
+        <>
+          <div className="budget-custom">
             <input
-              type="radio"
-              name={id}
-              checked={!custom && value === budget}
-              onChange={() => {
-                setDraft(null);
-                onChange(budget);
+              autoFocus
+              disabled={disabled}
+              aria-label="Custom reasoning budget in tokens"
+              inputMode="numeric"
+              aria-invalid={!valid && draft !== ''}
+              aria-describedby={!valid ? id + '-hint' : undefined}
+              value={draft}
+              onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  apply();
+                }
               }}
             />
-            <span>{budget ?? 'Auto'}</span>
-          </label>
-        ))}
-        <label>
-          <input
-            type="radio"
-            name={id}
-            checked={custom}
-            onChange={() => setDraft(String(value ?? ''))}
-          />
-          <span>Custom</span>
-        </label>
-      </div>
-      {custom && (
-        <div className="budget-custom">
-          <input
-            aria-label="Custom reasoning budget in tokens"
-            inputMode="numeric"
-            aria-invalid={!valid && text !== ''}
-            aria-describedby={id}
-            value={text}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                apply();
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="text-button"
-            disabled={!valid || draft === null}
-            onClick={apply}
-          >
-            Apply
-          </button>
-        </div>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={disabled || !valid}
+              onClick={apply}
+            >
+              Apply
+            </button>
+          </div>
+          {!valid && (
+            <p className="popover-note" id={id + '-hint'}>
+              Enter a whole number from 0 to 2147483647.
+            </p>
+          )}
+        </>
+      ) : (
+        !disabled &&
+        (value === 0 || value === null) && (
+          <p className="popover-note">
+            {value === 0 ? 'Thinking ends immediately.' : 'Uses the server’s token budget.'}
+          </p>
+        )
       )}
-      <p className="popover-note" id={id}>
-        {custom && !valid
-          ? 'Enter a whole number from 0 to 2147483647.'
-          : 'Auto uses the server default. Zero ends thinking immediately.'}
-      </p>
-    </fieldset>
+    </>
   );
 }

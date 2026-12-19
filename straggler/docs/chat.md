@@ -75,7 +75,10 @@ model requires reasoning. Its supported effort levels remain available.
 off mode Straggler could not verify. Compact layouts show a shorter state
 beside the reasoning icon.
 
-**Reasoning budget (tokens)** appears for local reasoning models when the
+Under **Effort**, **Auto** uses the template or service default while keeping
+the current token budget. Selecting a specific effort turns reasoning on.
+
+**Token budget** appears for local reasoning models when the
 running backend advertises `--reasoning-budget`. Choose **Auto** to use the
 server default, **0** to end thinking immediately, or **64**, **128**, **256**,
 **512** or **1024** to cap thinking. For **Custom**, enter a whole number from
@@ -85,15 +88,14 @@ the template's thinking delimiters to enforce the cap. A low budget may reduce
 answer quality. The total output limit still includes thinking and the answer.
 
 **Off** suspends the budget. Cloud requests and incompatible local backends
-ignore it. **Default** clears the chat's reasoning, effort and budget overrides.
+ignore it. **Reset** clears the chat's reasoning, effort and budget overrides.
 
-Choosing a supported effort turns reasoning on. If a local template does not
+If a local template does not
 advertise the saved effort, Straggler uses the template's default effort for
 that request. The saved choice applies again on a compatible model.
 An explicit **Off** overrides
 a saved effort on models that offer an off mode. Some services use minimal
-reasoning even in their off mode. Use **Default** in the menu to return to the
-backend's settings. The local server's default is checked by rendering the
+reasoning even in their off mode. The local server's default is checked by rendering the
 template without generating a response, using the same reasoning fields as a
 chat request. Cloud defaults come from catalog metadata or the provider's
 documentation for the selected model. A Mistral catalog that advertises only

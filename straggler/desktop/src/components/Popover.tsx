@@ -29,7 +29,7 @@ export default function Popover({
   controlId?: string;
   containFocus?: boolean | 'all';
   popoverClassName?: string;
-  heading?: string;
+  heading?: ReactNode;
   pressed?: boolean;
   title?: string;
   onTrigger?: () => boolean;

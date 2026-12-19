@@ -1784,19 +1784,47 @@ input[type='checkbox'] {
   border-radius: var(--ui-radius-lg);
   background: var(--ui-code);
 }
-.segmented.budget-options {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.reasoning-menu .popover-header strong,
+.reasoning-menu .segmented span,
+.reasoning-footer button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-.reasoning-menu:has(.budget-options) .choice-group {
-  margin-top: 8px;
+.reasoning-menu .popover-header strong svg {
+  color: var(--ui-muted);
 }
-.reasoning-menu:has(.budget-options) .popover-note {
-  margin-top: 4px;
+.reasoning-menu .segmented {
+  flex-wrap: wrap;
 }
-.budget-options span {
-  padding-inline: 2px;
+.reasoning-menu .segmented label {
+  flex-basis: 64px;
+}
+.reasoning-menu .segmented span {
+  flex-direction: row;
+  justify-content: center;
   overflow-wrap: anywhere;
+}
+.reasoning-budget,
+.reasoning-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: var(--ui-fs-meta);
+}
+.reasoning-budget .ss {
+  width: min(156px, 100%);
+}
+.reasoning-footer {
+  border-top: 1px solid var(--ui-section-line);
+  padding-top: 6px;
+  color: var(--ui-muted);
+}
+.reasoning-footer .text-button {
+  min-height: 32px;
 }
 .budget-custom {
   display: flex;
