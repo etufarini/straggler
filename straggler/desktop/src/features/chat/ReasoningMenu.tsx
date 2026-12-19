@@ -1,14 +1,15 @@
 import { Lightbulb, ChevronDown } from 'lucide-react';
 import { useId } from 'react';
 import Popover from '../../components/Popover';
-import { resolveChatOptions } from '../../domain/chat';
+import { requestReasoning, resolveChatOptions } from '../../domain/chat';
 import type { WorkspaceController } from '../../app/useWorkspace';
 
 export default function ReasoningMenu({ controller }: { controller: WorkspaceController }) {
   const id = useId();
   const { chat, cloud, config, serverDetails, chatOptionsDisabled, setChatOptions } = controller;
   const kind = cloud.active?.kind;
-  const options = resolveChatOptions(chat.options, config?.settings, !!kind);
+  const saved = resolveChatOptions(chat.options, config?.settings, !!kind);
+  const options = requestReasoning(saved, serverDetails, !!kind);
   const available = serverDetails?.reasoningSupported === true;
   const required = serverDetails?.reasoningRequired === true;
   const canToggle = !required && (serverDetails?.reasoningToggleSupported ?? kind === 'openrouter');
@@ -132,7 +133,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
             </fieldset>
           )}
           <p className="popover-note">{effortNote}</p>
-          {(kind || options.reasoning !== 'auto' || options.effort !== 'auto') && (
+          {(kind || saved.reasoning !== 'auto' || saved.effort !== 'auto') && (
             <button
               className="text-button"
               disabled={disabled}

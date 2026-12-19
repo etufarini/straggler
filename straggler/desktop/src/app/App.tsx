@@ -80,6 +80,7 @@ export default function App() {
         : controller.temporary
           ? 'temporary'
           : 'chat';
+  const inChat = area === 'chat' || area === 'temporary';
   const cloudPalette = !!controller.cloud.active && area !== 'settings';
   useLayoutEffect(() => {
     document.body.dataset.area = area;
@@ -119,6 +120,50 @@ export default function App() {
   });
   const modelName =
     cloudActive?.model.name ?? (displayModel ? fileName(displayModel) : 'Choose a local model');
+  const setupNotices = (
+    <>
+      {launchEdits.failed && (
+        <div className="setup-notice">
+          <span role="status">Couldn’t save {registry[launchEdits.failed].label}.</span>
+          <button
+            className="text-button"
+            onClick={() =>
+              controller.reviewSettings(
+                fieldSection(launchEdits.failed),
+                'setting-' + launchEdits.failed,
+              )
+            }
+          >
+            Review field
+          </button>
+          <button className="text-button" onClick={launchEdits.retry}>
+            Retry save
+          </button>
+          <button className="text-button" onClick={launchEdits.discard}>
+            Discard edit
+          </button>
+        </div>
+      )}
+      {!library.editor &&
+        (library.failure || library.message || (area !== 'settings' && library.modified)) && (
+          <div className="setup-notice">
+            {library.failure ? (
+              <Feedback title="Couldn’t update configurations" details={library.failure}>
+                {library.message} Check the details and try again.
+              </Feedback>
+            ) : (
+              <span role="status">{library.message}</span>
+            )}
+            {area !== 'settings' && <UpdateConfiguration library={library} />}
+            {(library.failure || library.message) && (
+              <button className="text-button" onClick={library.dismiss}>
+                Dismiss
+              </button>
+            )}
+          </div>
+        )}
+    </>
+  );
   const workspaceFeedback = (
     <>
       {!cloudActive && <ServerFeedback controller={controller} />}
@@ -314,7 +359,7 @@ export default function App() {
                 )}
               </>
             )}
-            {(area === 'chat' || area === 'temporary') && (
+            {inChat && (
               <button
                 id="open-details"
                 onPointerDown={panels.rememberFocus}
@@ -334,46 +379,7 @@ export default function App() {
             )}
           </div>
         </header>
-        {launchEdits.failed && (
-          <div className="setup-notice">
-            <span role="status">Couldn’t save {registry[launchEdits.failed].label}.</span>
-            <button
-              className="text-button"
-              onClick={() =>
-                controller.reviewSettings(
-                  fieldSection(launchEdits.failed),
-                  'setting-' + launchEdits.failed,
-                )
-              }
-            >
-              Review field
-            </button>
-            <button className="text-button" onClick={launchEdits.retry}>
-              Retry save
-            </button>
-            <button className="text-button" onClick={launchEdits.discard}>
-              Discard edit
-            </button>
-          </div>
-        )}
-        {!library.editor &&
-          (library.failure || library.message || (area !== 'settings' && library.modified)) && (
-            <div className="setup-notice">
-              {library.failure ? (
-                <Feedback title="Couldn’t update configurations" details={library.failure}>
-                  {library.message} Check the details and try again.
-                </Feedback>
-              ) : (
-                <span role="status">{library.message}</span>
-              )}
-              {area !== 'settings' && <UpdateConfiguration library={library} />}
-              {(library.failure || library.message) && (
-                <button className="text-button" onClick={library.dismiss}>
-                  Dismiss
-                </button>
-              )}
-            </div>
-          )}
+        {!inChat && setupNotices}
         {config && library.editor && (
           <ConfigurationEditor library={library} config={config} editor={library.editor} />
         )}
@@ -450,6 +456,7 @@ export default function App() {
         ) : (
           <div className="chat-body">
             <div className="chat-main" inert={panels.open === 'details'}>
+              {setupNotices}
               {workspaceFeedback}
               <ChatPanel
                 showDetails={() => panels.showDetails(true)}
