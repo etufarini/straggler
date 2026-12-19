@@ -524,6 +524,14 @@ try {
     await evaluate(
       'Array.from(document.querySelectorAll(".web-search-menu button")).find(button => button.textContent === "Got it").click()',
     );
+    // The notice saves consent asynchronously before enabling search for this turn.
+    await until(
+      () =>
+        evaluate(
+          'document.querySelector(".web-search-menu button")?.getAttribute("aria-pressed") === "true"',
+        ),
+      'web search enabled after consent',
+    );
     await sendMessage('Native web question');
     await until(
       () =>
