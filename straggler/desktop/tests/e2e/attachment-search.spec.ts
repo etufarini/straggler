@@ -32,6 +32,7 @@ test('large attachments enter search mode, append request-only excerpts and keep
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Research archive', exact: true }).click();
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  await page.getByRole('button', { name: 'Expand assistant panel', exact: true }).click();
   await expect(page.getByText('Search mode', { exact: true })).toBeVisible();
   await expect(page.locator('.attachments-section .file-row')).toContainText('Searched');
   await expect(
