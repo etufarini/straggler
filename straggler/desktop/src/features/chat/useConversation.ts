@@ -34,6 +34,7 @@ import {
   historyForDraft,
   inheritedChatOptions,
   replyTargetTokens,
+  requestReasoning,
   resolveChatOptions,
 } from '../../domain/chat';
 import { replaceMessage, regenerationHistory } from '../../domain/messageActions';
@@ -708,7 +709,7 @@ export function useConversation(
                 temporaryId: temporaryRef.current ?? undefined,
                 messages,
                 maxOutputTokens: shorterReply,
-                options: { reasoning: options.reasoning, effort: options.effort },
+                options: requestReasoning(options, serverDetails, !!cloud),
               },
               onDelta,
             });

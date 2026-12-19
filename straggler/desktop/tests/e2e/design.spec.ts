@@ -366,6 +366,17 @@ test('details overlay leaves chat full width and preserves the desktop preferenc
   await trigger.click();
   await page.reload();
   await expect(details).toBeVisible();
+  const panelTop = () => details.evaluate((node) => node.getBoundingClientRect().top);
+  const initialTop = await panelTop();
+  await openSave(page);
+  await page.getByRole('textbox', { name: 'New configuration name' }).fill('Panel layout');
+  await page.getByRole('button', { name: 'Save as new configuration' }).click();
+  const dismiss = page.getByRole('button', { name: 'Dismiss', exact: true });
+  await expect(dismiss).toBeVisible();
+  expect(await panelTop()).toBe(initialTop);
+  await dismiss.click();
+  await expect(dismiss).toBeHidden();
+  expect(await panelTop()).toBe(initialTop);
   await page.setViewportSize({ width: 960, height: 720 });
   await expect(details).toBeHidden();
   const composer = page.locator('.composer');
