@@ -14,6 +14,7 @@ pub const PROFILE_FIELDS: &[&str] = &[
     "port",
     "device",
     "threads",
+    "ssd_offload",
     "gpu_layers",
     "prompt_processing",
     "cache_type_k",
@@ -199,6 +200,7 @@ impl Settings {
                     | "model"
                     | "engram_file"
                     | "engram_loading"
+                    | "ssd_offload"
             ) {
                 continue;
             }
@@ -238,6 +240,7 @@ impl Settings {
             }
         }
         let checks = [
+            ("ssd_offload", matches!(self.ssd_offload.as_str(), "off" | "on"), "Choose On or Off for SSD offload."),
             ("engram_loading", matches!(self.engram_loading.as_str(), "auto" | "on" | "off"), "Choose Auto, On demand or Keep in memory for Engram loading."),
             ("engram_file", self.engram_file.is_empty() || std::path::Path::new(&self.engram_file).is_absolute(), "Choose an Engram file with an absolute path."),
             ("chat_template_file", self.chat_template_file.is_empty() || std::path::Path::new(&self.chat_template_file).is_absolute(), "Choose a chat template with an absolute path."),

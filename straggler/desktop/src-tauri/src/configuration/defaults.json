@@ -13,6 +13,7 @@
   "port": "9931",
   "device": "auto",
   "threads": "auto",
+  "ssd_offload": "off",
   "gpu_layers": "auto",
   "prompt_processing": "auto",
   "cache_type_k": "q4_0",

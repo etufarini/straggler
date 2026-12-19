@@ -152,6 +152,7 @@ fn speculative_modes_are_detected_in_the_spec_type_option() {
 fn profiles_preserve_options_and_model_changes_reset_only_model_specific_fields() {
     let settings = Settings {
         model: "/main.gguf".into(),
+        ssd_offload: "on".into(),
         engram_loading: "on".into(),
         engram_file: "/engram.gguf_file".into(),
         chat_template_file: "/custom.jinja".into(),
@@ -174,15 +175,19 @@ fn profiles_preserve_options_and_model_changes_reset_only_model_specific_fields(
     let legacy_profile = Settings::from_profile("model=/main.gguf").unwrap();
     assert!(legacy_profile.engram_file.is_empty());
     assert_eq!(legacy_profile.engram_loading, "auto");
+    assert_eq!(legacy_profile.ssd_offload, "off");
     let mut legacy_json = serde_json::to_value(&settings).unwrap();
     let fields = legacy_json.as_object_mut().unwrap();
+    fields.remove("ssd_offload");
     fields.remove("engram_file");
     fields.remove("engram_loading");
     let legacy: Settings = serde_json::from_value(legacy_json).unwrap();
+    assert_eq!(legacy.ssd_offload, "off");
     assert!(legacy.engram_file.is_empty());
     assert_eq!(legacy.engram_loading, "auto");
     for data in [
         "model=/main.gguf\nengram_loading=on --host example",
+        "model=/main.gguf\nssd_offload=on --host example",
         "model=/main.gguf\nmtp=unknown",
         "model=/main.gguf\nengram_file=relative.gguf",
         "model=/main.gguf\nchat_template_file=relative.jinja",

@@ -35,6 +35,7 @@ export default function MemorySettings({ controller }: { controller: SettingsCon
         <p className="field-help">The model maximum may require more memory.</p>
       )}
       <ModelField controller={controller} field="gpu_layers" />
+      <ModelField controller={controller} field="ssd_offload" />
       <MemoryEstimate
         controller={controller}
         activeContext={server.model === draft.model && runningContext === 'auto' ? actual : null}

@@ -109,6 +109,7 @@ export default function ConfigurationDetails({
       [Monitor, 'GPU layers', modelSettings.gpu_layers],
       [MemoryStick, 'KV cache', cacheLabel(modelSettings)],
     );
+    if (modelSettings.ssd_offload === 'on') rows.push([Database, 'SSD offload', 'On']);
     if (modelSettings.engram_file || modelSettings.engram_loading !== 'auto')
       rows.push([
         Database,

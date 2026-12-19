@@ -197,6 +197,15 @@
         "cpuOnly": "CPU only"
       }
     },
+    "ssd_offload": {
+      "visibility": "feature",
+      "flags": ["--moe-cache-fit"],
+      "control": "switch",
+      "label": "SSD offload",
+      "term": "MoE",
+      "hint": "For Mixture of Experts (MoE) models, llama.cpp can keep frequently used experts on the GPU and read others from disk as needed. Store the model on a fast SSD. Replies may be slower.",
+      "capabilities": ["moeCacheFit"]
+    },
     "prompt_processing": {
       "visibility": "advanced",
       "flags": ["--batch-size", "--ubatch-size"],

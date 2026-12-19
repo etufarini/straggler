@@ -287,6 +287,8 @@ export function createFixture(scenario: Scenario) {
         cacheTypesV: ['q4_0', 'f16'],
         splitModes: ['layer', 'row'],
         multipleDevices: devices.length > 1,
+        moeCacheFit: modelOptionsSupported,
+        moeCacheFitOverride: !!localStorage.getItem('straggler-fixture-moe-fit-override'),
         lazyMode: modelOptionsSupported,
         lazyModeOverride: !!localStorage.getItem('straggler-fixture-lazy-mode-override'),
         engramFile: modelOptionsSupported,

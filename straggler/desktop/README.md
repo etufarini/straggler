@@ -421,6 +421,15 @@ and clears the slot and RAM caches by stopping its temporary chat server.
 `cache_prompt: false` alone does not disable the global RAM cache. Tests need no
 model or real inference.
 
+The fake server also advertises `--moe-cache-fit` from the external
+[MoE cache contract](https://github.com/ggml-org/llama.cpp/blob/b13435/docs/moe-cache.md#picking-the-arguments).
+`TEST_NO_MOE_CACHE_FIT=1` simulates a backend without the flag, including the
+current bundled build. The launch record checks the flag and native override.
+Existing configuration tests cover saving and restoring the switch and its
+disabled states. Browser checks exercise the accessible control and profile
+dialog together, which the native argument tests cannot cover. They reuse
+existing launches and add no smoke cases or runner jobs.
+
 Model-option fixtures advertise `--jinja`, `--chat-template-file`, `--shard`, `--lazy-mode`,
 `--spec-type none,draft-mtp,draft-dspark` and `--spec-draft-model FNAME`. The contracts are
 pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/arg.cpp)

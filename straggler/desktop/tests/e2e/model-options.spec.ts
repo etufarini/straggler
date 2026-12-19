@@ -76,12 +76,18 @@ for (const { mode, kind, label } of [
     );
     await selectValue(speculation, mode);
     await expect(page.getByText(`${kind}.gguf`, { exact: true })).toBeVisible();
+    const offload = page.getByRole('switch', { name: 'SSD offload' });
+    await expect(offload).not.toBeChecked();
+    await offload.click();
+    await expect(offload).toBeChecked();
     await openSave(page);
     await page
       .getByRole('textbox', { name: 'New configuration name', exact: true })
       .fill('Draft setup');
     await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
     await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
+    await offload.click();
+    await expect(offload).not.toBeChecked();
     await selectValue(speculation, 'off');
     await expect(page.getByText('Modified', { exact: true })).toBeVisible();
     await chooseConfiguration(page, 'Draft setup');
@@ -91,6 +97,7 @@ for (const { mode, kind, label } of [
       .getByRole('button', { name: 'Load configuration', exact: true })
       .click();
     await expect(page.locator('.local-badge')).toHaveText('Stopped');
+    await expect(offload).toBeChecked();
     await expect(speculation).toHaveText(label);
     await expect(page.getByText(`${kind}.gguf`, { exact: true })).toBeVisible();
     await expect(page.getByText('custom.jinja', { exact: true })).toBeVisible();
@@ -220,6 +227,7 @@ test('unsupported options and native overrides explain why activation is unavail
   await page.locator('.model-panel > summary').filter({ hasText: 'Engram' }).click();
   await page.locator('.model-panel > summary').filter({ hasText: 'Chat template' }).click();
   const loading = page.getByRole('combobox', { name: 'Engram loading', exact: true });
+  await expect(page.getByRole('switch', { name: 'SSD offload' })).toBeDisabled();
   await expect(loading).toBeDisabled();
   await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toBeDisabled();
   await expect(
@@ -240,6 +248,7 @@ test('unsupported options and native overrides explain why activation is unavail
   await page.evaluate(() => {
     localStorage.removeItem('straggler-fixture-unsupported-model-options');
     localStorage.setItem('straggler-fixture-lazy-mode-override', 'true');
+    localStorage.setItem('straggler-fixture-moe-fit-override', 'true');
     localStorage.setItem('straggler-fixture-engram-override', 'true');
     localStorage.setItem('straggler-fixture-template-override', 'LLAMA_ARG_CHAT_TEMPLATE');
     localStorage.setItem('straggler-fixture-mtp-override', 'LLAMA_ARG_SPEC_TYPE');
@@ -251,6 +260,8 @@ test('unsupported options and native overrides explain why activation is unavail
   await page.locator('.model-panel > summary').filter({ hasText: 'Chat template' }).click();
   await expect(loading).toBeDisabled();
   await expect(page.getByText(/LLAMA_ARG_LAZY_MODE/)).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'SSD offload' })).toBeDisabled();
+  await expect(page.getByText(/LLAMA_ARG_MOE_CACHE_FIT/)).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Engram table', exact: true })).toBeDisabled();
   await expect(
     page.getByText('Native environment overrides this setting: LLAMA_ARG_SHARD.'),

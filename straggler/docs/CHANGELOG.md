@@ -5,6 +5,9 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
+- Added per-model SSD offload for external llama.cpp builds that advertise
+  `--moe-cache-fit`. It defaults to off, including for existing configurations.
+
 - The search limit hint follows the selected service. Overview identifies the
   GGUF and shows the configuration name when one is active.
 
