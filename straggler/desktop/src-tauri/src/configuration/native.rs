@@ -298,6 +298,10 @@ impl NativeConfiguration {
                 capabilities["lazyModeOverride"] = json!(self.lazy_mode_overridden());
                 capabilities["engramFile"] = json!(engram_flag(&discovery.help).is_some());
                 capabilities["engramOverride"] = json!(self.engram_overridden());
+                capabilities["reasoningBudget"] = json!(capabilities::supports(
+                    &discovery.help,
+                    "--reasoning-budget"
+                ));
                 capabilities["chatTemplateFile"] = json!(
                     capabilities::supports(&discovery.help, "--jinja")
                         && capabilities::supports(&discovery.help, TEMPLATE_FILE)

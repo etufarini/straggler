@@ -279,6 +279,19 @@ test('reasoning uses advertised efforts and request-time overrides without a res
   await effort.getByRole('radio', { name: 'Xhigh', exact: true }).check();
   await expect(page.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
   await expect(reasoning).toHaveAccessibleDescription('On · Xhigh');
+  const budget = page.getByRole('group', { name: 'Reasoning budget (tokens)' });
+  await expect(budget.getByRole('radio', { name: 'Auto' })).toBeChecked();
+  await budget.getByRole('radio', { name: 'Auto' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(budget.getByRole('radio', { name: '0', exact: true })).toBeChecked();
+  await page.keyboard.press('ArrowRight');
+  await expect(budget.getByRole('radio', { name: '64', exact: true })).toBeFocused();
+  await budget.getByRole('radio', { name: 'Custom' }).check();
+  const custom = budget.getByRole('textbox');
+  await custom.fill('-1');
+  await expect(budget.getByRole('button', { name: 'Apply' })).toBeDisabled();
+  await custom.fill('357');
+  await custom.press('Enter');
   await page.keyboard.press('Escape');
   await expect(reasoning).toBeFocused();
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Use reasoning');
@@ -288,12 +301,18 @@ test('reasoning uses advertised efforts and request-time overrides without a res
     await page.evaluate(
       () => JSON.parse(localStorage.getItem('straggler-fixture-request')!).options,
     ),
-  ).toEqual({ reasoning: 'on', effort: 'xhigh' });
+  ).toEqual({ reasoning: 'on', effort: 'xhigh', reasoningBudget: 357 });
   await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
   await reasoning.click();
   await page.getByRole('radio', { name: 'Off', exact: true }).check();
   await expect(reasoning).toHaveAccessibleDescription('Off');
   await expect(effort.getByRole('radio').first()).toBeDisabled();
+  await expect(custom).toHaveValue('357');
+  await expect(custom).toBeDisabled();
+  await page.getByRole('button', { name: 'Default', exact: true }).click();
+  await expect(reasoning).toBeFocused();
+  await reasoning.click();
+  await expect(budget.getByRole('radio', { name: 'Auto' })).toBeChecked();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Chat');

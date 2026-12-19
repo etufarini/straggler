@@ -75,6 +75,18 @@ model requires reasoning. Its supported effort levels remain available.
 off mode Straggler could not verify. Compact layouts show a shorter state
 beside the reasoning icon.
 
+**Reasoning budget (tokens)** appears for local reasoning models when the
+running backend advertises `--reasoning-budget`. Choose **Auto** to use the
+server default, **0** to end thinking immediately, or **64**, **128**, **256**,
+**512** or **1024** to cap thinking. For **Custom**, enter a whole number from
+0 to 2147483647 and press **Apply** or Enter. A numeric choice turns reasoning
+on for the next message and stays with this chat. The backend must recognize
+the template's thinking delimiters to enforce the cap. A low budget may reduce
+answer quality. The total output limit still includes thinking and the answer.
+
+**Off** suspends the budget. Cloud requests and incompatible local backends
+ignore it. **Default** clears the chat's reasoning, effort and budget overrides.
+
 Choosing a supported effort turns reasoning on. If a local template does not
 advertise the saved effort, Straggler uses the template's default effort for
 that request. The saved choice applies again on a compatible model.

@@ -17,6 +17,8 @@ pub struct ServerDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_default: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_budget_supported: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_toggle_supported: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_required: Option<bool>,
@@ -35,6 +37,7 @@ impl ServerDetails {
             vision_supported: None,
             reasoning_supported: None,
             reasoning_default: None,
+            reasoning_budget_supported: None,
             reasoning_toggle_supported: None,
             reasoning_required: None,
             effort_levels: Vec::new(),
@@ -99,7 +102,10 @@ impl Runtime {
             .as_u64()
             .filter(|&n| n > 0);
         let capabilities = &props["chat_template_caps"];
-        let jinja = self.server.lock().map_err(|e| e.to_string())?.jinja;
+        let (jinja, budget) = {
+            let server = self.server.lock().map_err(|e| e.to_string())?;
+            (server.jinja, server.reasoning_budget)
+        };
         details.tools_supported = capabilities["supports_tool_calls"]
             .as_bool()
             .map(|supported| {
@@ -136,6 +142,8 @@ impl Runtime {
         if !details.effort_levels.is_empty() {
             details.reasoning_supported = Some(true);
         }
+        details.reasoning_budget_supported =
+            Some(budget && details.reasoning_supported == Some(true));
         Ok(())
     }
 

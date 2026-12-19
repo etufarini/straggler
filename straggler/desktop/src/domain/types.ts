@@ -330,6 +330,7 @@ export interface ServerDetails {
   visionSupported?: boolean | null;
   reasoningSupported: boolean | null;
   reasoningDefault?: boolean;
+  reasoningBudgetSupported?: boolean;
   reasoningToggleSupported?: boolean;
   reasoningRequired?: boolean;
   effortLevels: string[];
@@ -351,4 +352,5 @@ export interface ChatOptions {
   systemPrompt: string | null;
   reasoning: 'auto' | 'on' | 'off' | null;
   effort: string | null;
+  reasoningBudget?: number | null;
 }

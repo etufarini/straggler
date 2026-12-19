@@ -1076,7 +1076,7 @@ mod tests {
                 options: Some(ConversationOptions {
                     system_prompt: prompt.map(str::to_owned),
                     reasoning: Some("on".into()),
-                    effort: None,
+                    ..Default::default()
                 }),
             };
             self.history.create(&chat).unwrap();

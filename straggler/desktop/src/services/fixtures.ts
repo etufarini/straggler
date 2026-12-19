@@ -819,6 +819,7 @@ export function createFixture(scenario: Scenario) {
             ? { reasoningDefault: scenario === 'normal' }
             : {}),
           ...(scenario === 'file-tools' ? { toolsSupported: true } : {}),
+          reasoningBudgetSupported: scenario === 'effort-levels',
           effortLevels:
             scenario === 'no-reasoning'
               ? []

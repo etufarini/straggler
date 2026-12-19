@@ -1,5 +1,5 @@
 import { Lightbulb, ChevronDown } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import Popover from '../../components/Popover';
 import { requestReasoning, resolveChatOptions } from '../../domain/chat';
 import type { WorkspaceController } from '../../app/useWorkspace';
@@ -90,7 +90,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
         </>
       }
     >
-      {() => (
+      {(close) => (
         <>
           {canToggle && (
             <fieldset className="choice-group" disabled={disabled}>
@@ -133,11 +133,31 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
             </fieldset>
           )}
           <p className="popover-note">{effortNote}</p>
-          {(kind || saved.reasoning !== 'auto' || saved.effort !== 'auto') && (
+          {!kind && serverDetails?.reasoningBudgetSupported && (
+            <ReasoningBudget
+              key={chat.id}
+              value={saved.reasoningBudget ?? null}
+              disabled={disabled || effortDisabled}
+              onChange={(reasoningBudget) =>
+                setChatOptions(
+                  reasoningBudget === null
+                    ? { reasoningBudget }
+                    : { reasoning: 'on', reasoningBudget },
+                )
+              }
+            />
+          )}
+          {(kind ||
+            saved.reasoning !== 'auto' ||
+            saved.effort !== 'auto' ||
+            saved.reasoningBudget != null) && (
             <button
               className="text-button"
               disabled={disabled}
-              onClick={() => setChatOptions({ reasoning: 'auto', effort: 'auto' })}
+              onClick={() => {
+                setChatOptions({ reasoning: 'auto', effort: 'auto', reasoningBudget: null });
+                close();
+              }}
             >
               Default
             </button>
@@ -145,5 +165,89 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
         </>
       )}
     </Popover>
+  );
+}
+
+const budgets = [null, 0, 64, 128, 256, 512, 1024] as const;
+
+function ReasoningBudget({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: number | null;
+  disabled: boolean;
+  onChange: (value: number | null) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const custom = draft !== null || !budgets.some((budget) => budget === value);
+  const text = draft ?? String(value ?? '');
+  const valid = /^\d+$/.test(text) && Number(text) <= 2147483647;
+  function apply() {
+    if (!valid || disabled) return;
+    onChange(Number(text));
+    setDraft(null);
+  }
+  return (
+    <fieldset className="choice-group" disabled={disabled}>
+      <legend>Reasoning budget (tokens)</legend>
+      <div className="segmented budget-options">
+        {budgets.map((budget) => (
+          <label key={budget ?? 'auto'}>
+            <input
+              type="radio"
+              name={id}
+              checked={!custom && value === budget}
+              onChange={() => {
+                setDraft(null);
+                onChange(budget);
+              }}
+            />
+            <span>{budget ?? 'Auto'}</span>
+          </label>
+        ))}
+        <label>
+          <input
+            type="radio"
+            name={id}
+            checked={custom}
+            onChange={() => setDraft(String(value ?? ''))}
+          />
+          <span>Custom</span>
+        </label>
+      </div>
+      {custom && (
+        <div className="budget-custom">
+          <input
+            aria-label="Custom reasoning budget in tokens"
+            inputMode="numeric"
+            aria-invalid={!valid && text !== ''}
+            aria-describedby={id}
+            value={text}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                apply();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="text-button"
+            disabled={!valid || draft === null}
+            onClick={apply}
+          >
+            Apply
+          </button>
+        </div>
+      )}
+      <p className="popover-note" id={id}>
+        {custom && !valid
+          ? 'Enter a whole number from 0 to 2147483647.'
+          : 'Auto uses the server default. Zero ends thinking immediately.'}
+      </p>
+    </fieldset>
   );
 }

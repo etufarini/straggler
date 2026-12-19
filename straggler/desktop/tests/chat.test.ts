@@ -71,6 +71,25 @@ test('local requests adapt saved efforts to the active template without losing p
   expect(settings.chat_reasoning_effort).toBe('high');
 });
 
+test('only compatible local requests include a saved reasoning budget, including zero', () => {
+  const local = { reasoningSupported: true, reasoningBudgetSupported: true, effortLevels: [] };
+  const defaults = resolveChatOptions(undefined, undefined);
+  const automatic = { reasoning: 'auto', effort: 'auto' };
+  expect(requestReasoning(defaults, local, false)).toEqual(automatic);
+  for (const reasoningBudget of [0, 64, 357]) {
+    const saved = { ...defaults, reasoningBudget };
+    expect(requestReasoning(saved, local, false)).toEqual({ ...automatic, reasoningBudget });
+    expect(requestReasoning(saved, local, true)).toEqual(automatic);
+    expect(requestReasoning(saved, { ...local, reasoningBudgetSupported: false }, false)).toEqual(
+      automatic,
+    );
+    expect(requestReasoning({ ...saved, reasoning: 'off' }, local, false)).toEqual({
+      ...automatic,
+      reasoning: 'off',
+    });
+  }
+});
+
 test('context thresholds use the unrounded ratio and unknown capacity has no percentage', () => {
   expect(contextWindowUsage(749, 1000)).toMatchObject({
     percent: 75,

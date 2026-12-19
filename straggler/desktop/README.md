@@ -390,6 +390,14 @@ and active pressure monitoring. Set `straggler-fixture-linux-memory-oom` to
 `true` in browser local storage before launching to show the recovery notice
 for a confirmed kernel limit failure.
 
+The `effort-levels` scenario also advertises per-request reasoning budgets.
+The existing reasoning case in `design.spec.ts` checks keyboard selection,
+custom validation, reset and the outgoing request. Only a rendered menu
+exercises focus across radio changes. These interactions reuse the same page
+and server launch and add no baseline smoke cases. A focused WebKit run
+of the whole case took about 12 seconds (0.2 worker minutes) during a local
+Rust build. CI wait and runner deltas require ten comparable runs.
+
 The `reasoning-stream` fixture can be stepped by setting
 `straggler-fixture-reasoning-step` in browser local storage to `0` before sending.
 Advance it from `1` through `4` to append reasoning, start the answer, append
@@ -451,6 +459,9 @@ return the same nullable path as the native picker: cancel changes no settings.
 Native window checks exercise applied options against local files and the fake
 server. The fake server repeats a reasoning effort after another level to verify
 that native discovery returns each advertised level once, in first-seen order.
+The fixture advertises `--reasoning-budget` unless `TEST_NO_REASONING_BUDGET`
+is set. Existing server runs verify that `reasoning_budget_tokens` reaches
+the local request even for zero, and that unsupported requests are rejected.
 It also renders distinct on, off and default prompts without inference. The
 runtime tests cover a default that matches either explicit mode, an unmatched
 render, a malformed response and a template where both switches render alike.

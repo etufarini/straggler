@@ -77,6 +77,7 @@ struct Server {
     diagnostics: diagnostics::Diagnostics,
     temporary: bool,
     jinja: bool,
+    reasoning_budget: bool,
 }
 
 pub struct Runtime {
@@ -139,6 +140,8 @@ pub struct ChatRequest {
 pub struct ChatOptions {
     pub reasoning: Option<String>,
     pub effort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_budget: Option<i32>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -233,6 +236,7 @@ impl Runtime {
                 diagnostics: diagnostics::Diagnostics::default(),
                 temporary: false,
                 jinja: false,
+                reasoning_budget: false,
             })),
             active: Mutex::new(Generation::default()),
             model_details: Mutex::new(None),

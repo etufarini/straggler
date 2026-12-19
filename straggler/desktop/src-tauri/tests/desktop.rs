@@ -1065,6 +1065,8 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
     assert_eq!(details.reasoning_toggle_supported, Some(true));
     let mut query = request(Uuid::new_v4(), "hello");
     query.options.reasoning = Some("on".into());
+    assert_eq!(details.reasoning_budget_supported, Some(true));
+    query.options.reasoning_budget = Some(64);
     query.options.effort = Some("high".into());
     let mut metrics = straggler_desktop::stream::GenerationMetrics::default();
     runtime
@@ -1081,15 +1083,18 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
     let recorded: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], true);
+    assert_eq!(recorded["reasoning_budget_tokens"], 64);
     assert_eq!(recorded["reasoning_effort"], "high");
     assert_eq!(recorded["stream_options"]["include_usage"], true);
     assert_eq!(recorded["timings_per_token"], true);
     let mut query = request(Uuid::new_v4(), "hello");
     query.options.reasoning = Some("off".into());
+    query.options.reasoning_budget = Some(64);
     query.options.effort = Some("unavailable".into());
     runtime.generate(query, |_| Ok(())).await.unwrap();
     let recorded: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(recorded.get("reasoning_budget_tokens").is_none());
     assert_eq!(recorded["reasoning_effort"], "none");
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], false);
     let mut query = request(Uuid::new_v4(), "hello");
@@ -1097,7 +1102,22 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
     runtime.generate(query, |_| Ok(())).await.unwrap();
     let recorded: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(recorded.get("reasoning_budget_tokens").is_none());
     assert_eq!(recorded["reasoning_effort"], "low");
+    let mut query = request(Uuid::new_v4(), "hello");
+    query.options.reasoning_budget = Some(0);
+    runtime.generate(query, |_| Ok(())).await.unwrap();
+    let zero: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert_eq!(zero["reasoning_budget_tokens"], 0);
+    assert!(zero.get("reasoning_effort").is_none());
+    let mut query = request(Uuid::new_v4(), "hello");
+    query.options.reasoning_budget = Some(-1);
+    assert!(runtime
+        .generate(query, |_| Ok(()))
+        .await
+        .unwrap_err()
+        .contains("nonnegative"));
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], true);
     let mut query = request(Uuid::new_v4(), "hello");
     query.options.effort = Some("medium".into());
@@ -1122,7 +1142,11 @@ async fn reasoning_default_requires_a_distinct_matching_template_render() {
         ("malformed", None, true),
         ("unchanged", None, false),
     ] {
-        let fixture = Fixture::new();
+        let mut fixture = Fixture::new();
+        fixture
+            .environment
+            .variables
+            .insert("TEST_NO_REASONING_BUDGET".into(), "1".into());
         fs::write(
             fixture.record.with_extension("json.reasoning-default"),
             mode,
@@ -1131,6 +1155,14 @@ async fn reasoning_default_requires_a_distinct_matching_template_render() {
         let runtime = fixture.runtime();
         fixture.ready(&runtime).await;
         let details = runtime.server_details().await.unwrap();
+        assert_eq!(details.reasoning_budget_supported, Some(false));
+        let mut query = request(Uuid::new_v4(), "hello");
+        query.options.reasoning_budget = Some(64);
+        assert!(runtime
+            .generate(query, |_| Ok(()))
+            .await
+            .unwrap_err()
+            .contains("reasoning budget"));
         assert_eq!(details.reasoning_default, default, "{mode}");
         assert_eq!(
             details.reasoning_toggle_supported,

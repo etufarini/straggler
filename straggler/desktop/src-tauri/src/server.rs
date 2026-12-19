@@ -101,6 +101,7 @@ impl Runtime {
             error: None,
             diagnostics: crate::diagnostics::Diagnostics::default(),
             temporary,
+            reasoning_budget: config.capabilities["reasoningBudget"] == true,
             jinja: arguments.iter().any(|argument| argument == "--jinja"),
         };
         #[cfg(target_os = "linux")]
@@ -416,6 +417,7 @@ mod tests {
             diagnostics: crate::diagnostics::Diagnostics::default(),
             temporary: false,
             jinja: false,
+            reasoning_budget: false,
         };
         let mut signaled = false;
         assert!(!memory_tick(
