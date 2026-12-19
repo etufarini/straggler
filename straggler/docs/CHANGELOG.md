@@ -5,7 +5,9 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
-- Added per-model SSD offload for external llama.cpp builds that advertise
+- Updated the bundled llama.cpp build to `b13505` for NemoChonk Nano and Flash
+  and Muse Glimmer 1.5 30B. macOS packaging targets Apple Silicon only.
+- Added per-model SSD offload for bundled and external llama.cpp builds that advertise
   `--moe-cache-fit`. It defaults to off, including for existing configurations.
 
 - The search limit hint follows the selected service. Overview identifies the

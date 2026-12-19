@@ -399,11 +399,11 @@ and dispatch `straggler-fixture-cloud-status-ready` on `window` to release it.
 The backend pin is `packaging/llama-runtime.json`. Review these contracts when
 changing the pin or fake server; keep fixtures aligned with native services:
 
-- [HTTP errors, tokenization and chat API](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/README.md)
-- [Template capabilities](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/jinja/caps.cpp)
-- [Stream serialization](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/server-task.cpp)
-- [Context limits and request rejection](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/server-context.cpp)
-- [Fatal Metal diagnostic](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/ggml/src/ggml-metal/ggml-metal-context.m)
+- [HTTP errors, tokenization and chat API](https://github.com/ggml-org/llama.cpp/blob/918ce9594ed1b10777cc19cea9b0627758b2c53f/tools/server/README.md)
+- [Template capabilities](https://github.com/ggml-org/llama.cpp/blob/918ce9594ed1b10777cc19cea9b0627758b2c53f/common/jinja/caps.cpp)
+- [Stream serialization](https://github.com/ggml-org/llama.cpp/blob/918ce9594ed1b10777cc19cea9b0627758b2c53f/tools/server/server-task.cpp)
+- [Context limits and request rejection](https://github.com/ggml-org/llama.cpp/blob/918ce9594ed1b10777cc19cea9b0627758b2c53f/tools/server/server-context.cpp)
+- [Fatal Metal diagnostic](https://github.com/ggml-org/llama.cpp/blob/918ce9594ed1b10777cc19cea9b0627758b2c53f/ggml/src/ggml-metal/ggml-metal-context.m)
 - [Select-only combobox keyboard contract](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)
 - [Hub repository API and tree/LFS metadata](https://huggingface.co/docs/hub/api)
 - [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html)
@@ -421,10 +421,10 @@ and clears the slot and RAM caches by stopping its temporary chat server.
 `cache_prompt: false` alone does not disable the global RAM cache. Tests need no
 model or real inference.
 
-The fake server also advertises `--moe-cache-fit` from the external
-[MoE cache contract](https://github.com/ggml-org/llama.cpp/blob/b13435/docs/moe-cache.md#picking-the-arguments).
-`TEST_NO_MOE_CACHE_FIT=1` simulates a backend without the flag, including the
-current bundled build. The launch record checks the flag and native override.
+The fake server also advertises `--moe-cache-fit` from the bundled
+[MoE cache contract](https://github.com/ggml-org/llama.cpp/blob/918ce9594ed1b10777cc19cea9b0627758b2c53f/docs/moe-cache.md#picking-the-arguments).
+`TEST_NO_MOE_CACHE_FIT=1` simulates a backend without the flag, such as
+`b12977`. The launch record checks the flag and native override.
 Existing configuration tests cover saving and restoring the switch and its
 disabled states. Browser checks exercise the accessible control and profile
 dialog together, which the native argument tests cannot cover. They reuse
@@ -432,8 +432,8 @@ existing launches and add no smoke cases or runner jobs.
 
 Model-option fixtures advertise `--jinja`, `--chat-template-file`, `--shard`, `--lazy-mode`,
 `--spec-type none,draft-mtp,draft-dspark` and `--spec-draft-model FNAME`. The contracts are
-pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/arg.cpp)
-and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/docs/speculative.md).
+pinned to [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/918ce9594ed1b10777cc19cea9b0627758b2c53f/common/arg.cpp)
+and [`docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/918ce9594ed1b10777cc19cea9b0627758b2c53f/docs/speculative.md).
 Discovery reads methods within the advertised `--spec-type` help block,
 including wrapped lists and methods that follow `--spec-type=` directly.
 Tests verify explicit template selection, sidecar suggestions without automatic
