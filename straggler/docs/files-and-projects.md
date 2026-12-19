@@ -11,9 +11,11 @@ or link a folder to work with originals under explicit permissions.
 
 ## Add documents to a conversation
 
-Open the assistant panel beside chat and select **Add files** under **Attachments**,
-or drop files onto the native app window. If the panel is collapsed, use **Expand
-assistant panel** to open it. Straggler extracts text, labels it with the
+Select **Attach files** in the message composer, use **Choose files** under
+**Attachments** in [Chat details](guide.md#find-your-way-around), or drop files
+onto the native app window. The details button shows the number of files.
+
+Straggler extracts text, labels it with the
 filename, and keeps attachments in insertion order. The available context
 determines whether text goes in full or as
 [searched passages](#search-attachments-and-project-files). Original source

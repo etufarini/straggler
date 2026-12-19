@@ -28,7 +28,19 @@ import type { Conversation } from '../domain/types';
 import type { WorkspaceController } from './useWorkspace';
 import brandMark from '../assets/brand-mark.svg';
 
-export default function Sidebar({ controller }: { controller: WorkspaceController }) {
+export default function Sidebar({
+  controller,
+  drawer,
+  visible,
+  onClose,
+  inert,
+}: {
+  controller: WorkspaceController;
+  drawer: boolean;
+  visible: boolean;
+  onClose: () => void;
+  inert: boolean;
+}) {
   const {
     chatOptionsDisabled,
     editingBusy,
@@ -58,7 +70,7 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
     (!controller.temporary &&
       (chatOptionsDisabled || (!!storageError && chat.messages.length > 0)));
 
-  const compact = preferences.sidebarCollapsed;
+  const compact = !drawer && preferences.sidebarCollapsed;
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [chatsOpen, setChatsOpen] = useState(true);
   const [searching, setSearching] = useState(false);
@@ -71,10 +83,13 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
   const searchInput = useRef<HTMLInputElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (controller.renamingChatId) setQuery('');
+    if (controller.renamingChatId) {
+      setQuery('');
+      setChatsOpen(true);
+    }
   }, [controller.renamingChatId]);
   function openSearch() {
-    changePreferences({ sidebarCollapsed: false });
+    if (!drawer) changePreferences({ sidebarCollapsed: false });
     setChatsOpen(true);
     setSearching(true);
     requestAnimationFrame(() => searchInput.current?.focus());
@@ -94,12 +109,14 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
         event.code === 'KeyK'
       ) {
         event.preventDefault();
+        if (inert) return;
+        if (drawer && !visible) document.getElementById('open-navigation')?.click();
         searchButton.current?.click();
       }
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, []);
+  }, [inert, drawer, visible]);
   const needle = query.trim();
   useEffect(() => {
     if (!searching || !needle || needle.startsWith('#') || !controller.historyReady) return;
@@ -150,7 +167,13 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
     searchingMessages,
   );
   return (
-    <aside id="sidebar" className={`sidebar ${compact ? 'is-compact' : ''}`}>
+    <aside
+      inert={inert}
+      hidden={drawer && !visible}
+      data-drawer={drawer || undefined}
+      id="sidebar"
+      className={`sidebar ${compact ? 'is-compact' : ''}`}
+    >
       <div className="brand">
         <img className="brand-symbol" src={brandMark} width={32} height={32} alt="" />
         <span className="brand-name">Straggler</span>
@@ -164,7 +187,8 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
           disabled={!preferencesReady}
           onClick={() => {
             selection.exit();
-            changePreferences({ sidebarCollapsed: !compact });
+            if (drawer) onClose();
+            else changePreferences({ sidebarCollapsed: !compact });
           }}
         >
           {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
@@ -384,6 +408,8 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
                     <ChatHistoryRow
                       key={value.id}
                       controller={controller}
+                      onNavigate={onClose}
+                      visible={!drawer || visible}
                       selection={selection}
                       value={value}
                       query={query}
@@ -404,7 +430,10 @@ export default function Sidebar({ controller }: { controller: WorkspaceControlle
           aria-current={panel === 'settings' ? 'page' : undefined}
           title="Settings"
           data-control-id="button-settings"
-          onClick={() => setPanel('settings')}
+          onClick={() => {
+            onClose();
+            setPanel('settings');
+          }}
         >
           <Settings2 size={17} /> <span className="sidebar-label">Settings</span>
         </button>

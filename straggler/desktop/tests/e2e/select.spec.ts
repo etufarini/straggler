@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?scenario=normal');
+  if (page.viewportSize()!.width < 900) await page.locator('#open-navigation').click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
 });

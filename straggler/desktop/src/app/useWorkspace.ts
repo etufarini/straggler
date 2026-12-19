@@ -765,10 +765,7 @@ export function useWorkspace() {
     acceptStoredConversation: conversation.acceptStoredConversation,
     updateChatMetadata: conversation.updateChatMetadata,
     renamingChatId,
-    renameChat: (id: string | null) => {
-      if (id) ui.changePreferences({ sidebarCollapsed: false });
-      setRenamingChatId(id);
-    },
+    renameChat: setRenamingChatId,
     reviewFiles,
     setReviewFiles,
     openProject,

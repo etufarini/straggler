@@ -75,6 +75,7 @@ a:hover {
 h1,
 h2,
 h3,
+figure,
 p {
   margin: 0;
 }
@@ -224,10 +225,7 @@ h3 {
   font-size: 0.9375rem;
 }
 
-/* The screenshot ends with an empty strip below the app window; crop it. */
 .app-window {
-  overflow: hidden;
-  aspect-ratio: 2400 / 1576;
   margin-block-start: clamp(var(--space-xlarge), 6vw, 4.5rem);
   border: 1px solid var(--outline);
   border-radius: clamp(0.5rem, 1.2vw, 1rem);

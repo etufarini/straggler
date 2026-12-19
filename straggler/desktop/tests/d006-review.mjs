@@ -37,14 +37,13 @@ try {
         ...(await page.evaluate(() => ({
           topbarHeight: document.querySelector('.topbar').getBoundingClientRect().height,
           noticeTop: document.querySelector('.notice').getBoundingClientRect().top,
-          presenceTop: document.querySelector('.presence').getBoundingClientRect().top,
-          orbTop: document.querySelector('.presence-stage .flat-orb').getBoundingClientRect().top,
           temporaryDensity: document.querySelector('.temp-toggle')?.dataset.density ?? null,
+          chatTop: document.querySelector('.chat-body').getBoundingClientRect().top,
         }))),
       });
     }
     const [before, after] = measurements.slice(-2);
-    for (const key of ['topbarHeight', 'noticeTop', 'presenceTop', 'orbTop'])
+    for (const key of ['topbarHeight', 'noticeTop', 'chatTop'])
       expect(before[key]).toBe(after[key]);
     expect(before.topbarHeight).toBe(79);
     // Place unmodified captures side by side; labels identify the simulated app states.

@@ -116,6 +116,7 @@ test('only enabled messages search; citations, external links and normalized sou
   await expect(response.getByRole('region', { name: 'Sources', exact: true })).toContainText(
     'Simulated source: overview',
   );
+  await page.getByRole('button', { name: 'Expand assistant panel' }).click();
   await expect(page.getByRole('region', { name: 'Latest response sources' })).toContainText(
     'Simulated source: reference',
   );
@@ -508,6 +509,7 @@ test('a failed consent save keeps search off and requires another acknowledgemen
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
   await notice.getByRole('button', { name: 'Not now' }).click();
 
+  await page.getByRole('button', { name: 'Expand assistant panel' }).click();
   await page.getByRole('button', { name: 'Collapse assistant panel' }).click();
   const savedPreferences = () =>
     page.evaluate(() =>

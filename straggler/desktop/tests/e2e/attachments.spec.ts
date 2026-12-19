@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 
 async function ready(page: Page, scenario = 'normal') {
   await page.goto(`/?scenario=${scenario}`);
+  await page.getByRole('button', { name: 'Expand assistant panel' }).click();
   await page.getByRole('button', { name: /^Choose model · / }).click();
   await page.getByRole('button', { name: 'Use model', exact: true }).click();
   await expect(page.locator('.local-badge')).toHaveText('Ready');
@@ -158,6 +159,7 @@ test('reading rows serialize request options and persist attachment-only chat op
   page,
 }) => {
   await page.goto('/?scenario=normal');
+  await page.getByRole('button', { name: 'Expand assistant panel' }).click();
   await page.getByRole('button', { name: 'System prompt', exact: true }).click();
   await page.getByRole('radio', { name: /This chat/ }).check();
   await page

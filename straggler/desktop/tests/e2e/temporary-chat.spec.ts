@@ -6,6 +6,7 @@ async function ready(page: Page, scenario = 'normal') {
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await expect(page.locator('.local-badge')).toHaveText('Ready');
   await page.getByRole('button', { name: 'Temporary', exact: true }).click();
+  await page.getByRole('button', { name: 'Expand assistant panel' }).click();
   await expect(page.locator('.temp-status')).toHaveText('Temporary · not saved');
 }
 

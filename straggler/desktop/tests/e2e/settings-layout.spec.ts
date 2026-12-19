@@ -190,6 +190,8 @@ test('settings fields scroll by keyboard below a stable header at the minimum wi
 }) => {
   await page.setViewportSize({ width: 760, height: 560 });
   await page.goto('/?scenario=normal');
+  await page.locator('#open-navigation').click();
+
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Chat');
   const viewport = page.getByRole('region', { name: 'Chat', exact: true });

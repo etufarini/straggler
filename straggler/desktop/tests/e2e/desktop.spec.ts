@@ -493,13 +493,16 @@ test('memory and storage failures remain independently actionable in a small win
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Not enough memory' })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'Chat not saved' })).toBeVisible();
+  await page.locator('#open-navigation').click();
   await expect(page.getByRole('button', { name: /New chat/ })).toBeDisabled();
+  await page.keyboard.press('Escape');
   const retry = page.getByRole('button', { name: 'Retry saving' });
   await retry.scrollIntoViewIfNeeded();
   await expect(retry).toBeInViewport();
   await retry.click();
   await expect(retry).toHaveCount(0);
   await expect(page.getByRole('alert').filter({ hasText: 'Not enough memory' })).toBeVisible();
+  await page.locator('#open-navigation').click();
   await expect(page.getByRole('button', { name: /New chat/ })).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

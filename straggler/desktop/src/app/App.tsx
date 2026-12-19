@@ -9,11 +9,22 @@ import {
 import { useLayoutEffect, useState } from 'react';
 import PresencePanel from '../features/presence/PresencePanel';
 import { assistantState } from '../domain/presence';
-import { HardDrive, ChevronDown, Square, Terminal, Eclipse, Cloud } from 'lucide-react';
+import {
+  Menu,
+  PanelRightOpen,
+  PanelRightClose,
+  HardDrive,
+  ChevronDown,
+  Square,
+  Terminal,
+  Eclipse,
+  Cloud,
+} from 'lucide-react';
 import { fileName, sameServerConfiguration } from '../domain/types';
 import { statusLabel } from '../components/statusLabels';
 import { isFixture } from '../services/desktop';
 import SettingsPage from '../features/settings/Settings';
+import useChatPanels from './useChatPanels';
 import Sidebar from './Sidebar';
 import ConfirmationDialog from './ConfirmationDialog';
 import ChatPanel from '../features/chat/ChatPanel';
@@ -30,6 +41,7 @@ import type { ProjectPassage } from '../domain/types';
 import useTopbarDensity from './useTopbarDensity';
 export default function App() {
   const controller = useWorkspace();
+  const panels = useChatPanels(controller);
   const library = useConfigurations(controller);
   const topbar = useTopbarDensity();
   const [projectSource, setProjectSource] = useState<ProjectPassage | null>(null);
@@ -149,16 +161,41 @@ export default function App() {
   );
   return (
     <div className="app-shell">
-      <Sidebar controller={controller} />
+      {panels.open && (
+        <div className="panel-backdrop" aria-hidden="true" onClick={() => panels.setOpen(null)} />
+      )}
+      <Sidebar
+        controller={controller}
+        drawer={panels.drawer}
+        visible={panels.open === 'navigation'}
+        onClose={() => panels.setOpen(null)}
+        inert={panels.open === 'details'}
+      />
       <span role="status" className="visually-hidden">
         {controller.attachments.announcement}
       </span>
 
       <main
+        inert={panels.open === 'navigation'}
         className={`workspace${area === 'temporary' ? ' is-temporary' : ''} ${error || controller.preferenceError || storageError || server.issue || server.error || settingsFailure || lastResponse?.error ? 'has-feedback' : ''}`}
       >
-        <header ref={topbar} className={`topbar${pageHasPrimaryAction ? ' has-page-primary' : ''}`}>
+        <header
+          inert={panels.open === 'details'}
+          ref={topbar}
+          className={`topbar${pageHasPrimaryAction ? ' has-page-primary' : ''}`}
+        >
           <div className="model-switch">
+            {panels.drawer && (
+              <button
+                id="open-navigation"
+                aria-label="Open navigation"
+                aria-controls="sidebar"
+                aria-expanded={panels.open === 'navigation'}
+                onClick={() => panels.setOpen('navigation')}
+              >
+                <Menu size={20} />
+              </button>
+            )}
             <div className="model-label">
               <ConfigurationPicker library={library} modelName={modelName} />
               <button
@@ -277,6 +314,24 @@ export default function App() {
                 )}
               </>
             )}
+            {(area === 'chat' || area === 'temporary') && (
+              <button
+                id="open-details"
+                onPointerDown={panels.rememberFocus}
+                aria-hidden={panels.open === 'details' || undefined}
+                title="Chat details"
+                aria-label={panels.expanded ? 'Collapse assistant panel' : 'Expand assistant panel'}
+                aria-controls="chat-details"
+                aria-expanded={panels.expanded}
+                disabled={!controller.preferencesReady}
+                onClick={() => panels.showDetails(!panels.expanded)}
+              >
+                {panels.expanded ? <PanelRightClose size={19} /> : <PanelRightOpen size={19} />}
+                {!!controller.attachments.rows.length && (
+                  <span className="file-count">{controller.attachments.rows.length}</span>
+                )}
+              </button>
+            )}
           </div>
         </header>
         {launchEdits.failed && (
@@ -394,9 +449,13 @@ export default function App() {
           })()
         ) : (
           <div className="chat-body">
-            <div className="chat-main">
+            <div className="chat-main" inert={panels.open === 'details'}>
               {workspaceFeedback}
-              <ChatPanel controller={controller} onProjectSource={setProjectSource} />
+              <ChatPanel
+                showDetails={() => panels.showDetails(true)}
+                controller={controller}
+                onProjectSource={setProjectSource}
+              />
             </div>
             <PresencePanel
               sources={lastResponse?.sources}
@@ -405,12 +464,11 @@ export default function App() {
               onProjectSource={setProjectSource}
               attachments={controller.attachments}
               state={presence}
-              cloudModel={!!controller.cloud.active}
+              overlay={panels.overlay}
+              expanded={panels.expanded}
+              onClose={() => panels.showDetails(false)}
               cloudProvider={lastResponse?.cloud?.name}
               metrics={lastResponse?.metrics}
-              preferences={controller.preferences}
-              onPreferences={controller.changePreferences}
-              ready={controller.preferencesReady}
             />
           </div>
         )}

@@ -564,6 +564,7 @@ test('project start sends rich Markdown and retains attachment controls', async 
   await field.press('Enter');
   await expect(page.locator('.message.user .markdown strong')).toHaveText('Project question');
   expect(await sentText(page)).toContain('**Project question**');
+  await page.getByRole('button', { name: 'Expand assistant panel' }).click();
   await expect(page.getByRole('button', { name: 'Choose files', exact: true })).toBeVisible();
 });
 
