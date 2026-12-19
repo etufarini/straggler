@@ -17,11 +17,13 @@ pub struct Settings {
     pub chat_system_prompt: String,
     pub chat_reasoning: String,
     pub chat_reasoning_effort: String,
+    #[serde(default = "default_auto")]
+    pub reasoning_budget: String,
     pub chat_auto_compact: String,
     pub model: String,
     #[serde(default)]
     pub engram_file: String,
-    #[serde(default = "default_engram_loading")]
+    #[serde(default = "default_auto")]
     pub engram_loading: String,
     pub chat_template_file: String,
     pub mtp: String,
@@ -54,7 +56,7 @@ fn default_ssd_offload() -> String {
     "off".into()
 }
 
-fn default_engram_loading() -> String {
+fn default_auto() -> String {
     "auto".into()
 }
 

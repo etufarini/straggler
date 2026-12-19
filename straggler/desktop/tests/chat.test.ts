@@ -71,23 +71,20 @@ test('local requests adapt saved efforts to the active template without losing p
   expect(settings.chat_reasoning_effort).toBe('high');
 });
 
-test('only compatible local requests include a saved reasoning budget, including zero', () => {
-  const local = { reasoningSupported: true, reasoningBudgetSupported: true, effortLevels: [] };
-  const defaults = resolveChatOptions(undefined, undefined);
-  const automatic = { reasoning: 'auto', effort: 'auto' };
-  expect(requestReasoning(defaults, local, false)).toEqual(automatic);
+test('model and legacy chat budgets never become request options', () => {
+  const local = { reasoningSupported: true, effortLevels: [] };
   for (const reasoningBudget of [0, 64, 357]) {
-    const saved = { ...defaults, reasoningBudget };
-    expect(requestReasoning(saved, local, false)).toEqual({ ...automatic, reasoningBudget });
-    expect(requestReasoning(saved, local, true)).toEqual(automatic);
-    expect(requestReasoning(saved, { ...local, reasoningBudgetSupported: false }, false)).toEqual(
-      automatic,
+    const saved = resolveChatOptions(
+      { systemPrompt: null, reasoning: 'on', effort: null, reasoningBudget },
+      { ...defaultSettings, reasoning_budget: '128' },
     );
-    expect(requestReasoning({ ...saved, reasoning: 'off' }, local, false)).toEqual({
-      ...automatic,
-      reasoning: 'off',
-    });
+    for (const cloud of [false, true]) {
+      expect(requestReasoning(saved, local, cloud)).toEqual({ reasoning: 'on', effort: 'auto' });
+    }
   }
+  expect(
+    sameServerConfiguration(defaultSettings, { ...defaultSettings, reasoning_budget: '64' }),
+  ).toBe(false);
 });
 
 test('context thresholds use the unrounded ratio and unknown capacity has no percentage', () => {

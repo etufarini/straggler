@@ -16,6 +16,7 @@ it('assigns every native setting to one scope and preserves validation destinati
   ]);
   expect(scopeKeys.app).toEqual(['port']);
   expect(scopeKeys.model).toContain('chat_reasoning_effort');
+  expect(scopeKeys.model).toContain('reasoning_budget');
   expect(scopeKeys.model).toContain('engram_loading');
   for (const key of scopeKeys.chat) expect(fieldSection(key)).toBe('chat-defaults');
   expect(fieldSection('engram_file')).toBe('model');

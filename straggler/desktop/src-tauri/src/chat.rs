@@ -337,27 +337,8 @@ impl Runtime {
             }
             Destination::Local { .. } => {
                 let has_system_prompt = request.messages.iter().any(|m| m.role == "system");
-                let budget = request
-                    .options
-                    .reasoning_budget
-                    .filter(|_| reasoning != "off");
-                if reasoning != "auto" || effort != "auto" || has_system_prompt || budget.is_some()
-                {
+                if reasoning != "auto" || effort != "auto" || has_system_prompt {
                     let details = self.destination_details(destination).await?;
-                    if let Some(tokens) = budget {
-                        if tokens < 0 {
-                            return Err(
-                                "The reasoning budget must be a nonnegative token count.".into()
-                            );
-                        }
-                        if details.reasoning_budget_supported != Some(true) {
-                            return Err(
-                                "This server or chat template does not support a reasoning budget."
-                                    .into(),
-                            );
-                        }
-                        body["reasoning_budget_tokens"] = json!(tokens);
-                    }
                     if has_system_prompt && details.system_role_supported == Some(false) {
                         return Err(
                             "The loaded chat template does not support a system prompt.".into()

@@ -102,6 +102,26 @@ environment through unchanged.
 | Keys format / Values format | K/V cache formats default to `q4_0`. Choices come from the selected server's help. Quantized V may require Flash Attention; llama.cpp reports model/backend restrictions. |
 | Default effort for this model | Levels come from the loaded model’s chat template. The default is **Template default**. This local default saves automatically without restarting. A chat can override it from the message box. Cloud effort is chosen per chat. |
 
+### Reasoning budget
+
+Open **Model settings → Advanced → Reasoning budget (tokens)**. Leave the
+field empty for **Auto**, or enter a whole number from 0 to 2147483647.
+For example, enter `64` to request up to 64 thinking tokens. Restart the
+server to apply a change. The setting follows the selected GGUF and is
+included in the **Model settings** part of saved configurations. Older
+configurations default to Auto.
+
+Straggler passes `--reasoning-budget` at launch only for an explicit value
+and a backend that advertises the flag. Auto omits the flag. A native
+`LLAMA_ARG_THINK_BUDGET` override takes precedence. If the backend lacks the
+flag, a previously saved value stays visible but inactive. Cloud requests
+never use this setting.
+
+The backend must recognize the template's reasoning delimiters to enforce the
+limit. Some templates ignore it. Zero requests immediate closure of the
+reasoning block and can leave thinking in the answer. The total output limit
+still covers both reasoning and the answer.
+
 ## Chat defaults
 
 Open **General → Chat**. Automatic compaction, system prompt,
@@ -494,7 +514,7 @@ value inherits future changes to that value.
 | Scope | Values |
 | --- | --- |
 | Chat defaults | System prompt, reasoning, automatic compaction, reply style, seed and maximum reply length |
-| Selected GGUF | Template, default reasoning effort, context, both KV formats, GPU layers, SSD offload, prompt processing, Engram table and loading mode, speculative decoding mode and draft file |
+| Selected GGUF | Template, default reasoning effort, reasoning budget, context, both KV formats, GPU layers, SSD offload, prompt processing, Engram table and loading mode, speculative decoding mode and draft file |
 | This computer | Device, threads, split mode, device proportions and memory margins |
 | Application | Server port |
 

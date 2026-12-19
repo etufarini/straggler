@@ -11,7 +11,6 @@ export function resolveChatOptions(
   return {
     systemPrompt: options?.systemPrompt ?? settings?.chat_system_prompt ?? '',
     reasoning: options?.reasoning ?? settings?.chat_reasoning ?? 'auto',
-    reasoningBudget: options?.reasoningBudget,
     effort: options?.effort ?? (cloud ? 'auto' : settings?.chat_reasoning_effort) ?? 'auto',
   };
 }
@@ -19,20 +18,14 @@ export function resolveChatOptions(
 // A chat can outlive the model that supplied its effort levels. Keep the saved
 // choice intact so it applies again when that model returns.
 export function requestReasoning(
-  { reasoning, effort, reasoningBudget }: ReturnType<typeof resolveChatOptions>,
-  details: Pick<
-    ServerDetails,
-    'reasoningSupported' | 'effortLevels' | 'reasoningBudgetSupported'
-  > | null,
+  { reasoning, effort }: ReturnType<typeof resolveChatOptions>,
+  details: Pick<ServerDetails, 'reasoningSupported' | 'effortLevels'> | null,
   cloud: boolean,
 ) {
   if (cloud) return { reasoning, effort };
   if (!details?.reasoningSupported) return { reasoning: 'auto', effort: 'auto' } as const;
   return {
     reasoning,
-    ...(reasoning !== 'off' && details.reasoningBudgetSupported && reasoningBudget != null
-      ? { reasoningBudget }
-      : {}),
     effort: reasoning !== 'off' && details.effortLevels.includes(effort) ? effort : 'auto',
   };
 }

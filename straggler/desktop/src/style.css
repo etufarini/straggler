@@ -1805,7 +1805,6 @@ input[type='checkbox'] {
   justify-content: center;
   overflow-wrap: anywhere;
 }
-.reasoning-budget,
 .reasoning-footer {
   display: flex;
   flex-wrap: wrap;
@@ -1815,9 +1814,6 @@ input[type='checkbox'] {
   margin-top: 16px;
   font-size: var(--ui-fs-meta);
 }
-.reasoning-budget .ss {
-  width: min(156px, 100%);
-}
 .reasoning-footer {
   border-top: 1px solid var(--ui-section-line);
   padding-top: 6px;
@@ -1825,20 +1821,6 @@ input[type='checkbox'] {
 }
 .reasoning-footer .text-button {
   min-height: 32px;
-}
-.budget-custom {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-.budget-custom input {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 10px;
-  background: var(--ui-code);
-  color: var(--ui-text);
-  border: 1px solid var(--ui-section-line);
-  border-radius: var(--ui-radius);
 }
 [data-area='settings'] .segmented {
   border-color: var(--gnd-line);

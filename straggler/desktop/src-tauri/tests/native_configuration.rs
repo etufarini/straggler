@@ -197,6 +197,10 @@ async fn existing_desktop_data_and_session_lock_survive_the_rename() {
 fn validation_covers_native_ranges_and_keeps_field_identifiers() {
     for (field, valid, invalid) in [
         ("context", "2147483647", "2147483648"),
+        ("reasoning_budget", "2147483647", "2147483648"),
+        ("reasoning_budget", "auto", "-1"),
+        ("reasoning_budget", "0", "1.5"),
+        ("reasoning_budget", "64", "64 --host 0.0.0.0"),
         ("port", "06535", "65536"),
         ("threads", "1", "0"),
         ("top_p", "1.000000000", "1.000000001"),

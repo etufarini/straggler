@@ -387,11 +387,11 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
 }
 
 #[tokio::test]
-async fn loading_the_original_table_respects_native_overrides_and_auto() {
-    for (mode, native, expected) in [
-        ("auto", None, None),
-        ("off", None, Some("off")),
-        ("on", Some("off"), None),
+async fn loading_and_reasoning_budget_respect_native_overrides_and_auto() {
+    for (mode, native, expected, budget, expected_budget) in [
+        ("auto", None, None, "auto", None),
+        ("off", None, Some("off"), "0", Some(0)),
+        ("on", Some("off"), None, "64", None),
     ] {
         let mut fixture = Fixture::new();
         if let Some(value) = native {
@@ -399,6 +399,10 @@ async fn loading_the_original_table_respects_native_overrides_and_auto() {
                 .environment
                 .variables
                 .insert("LLAMA_ARG_LAZY_MODE".into(), value.into());
+            fixture
+                .environment
+                .variables
+                .insert("LLAMA_ARG_THINK_BUDGET".into(), "128".into());
         }
         let runtime = fixture.runtime();
         let config = runtime.inspect().unwrap();
@@ -406,6 +410,12 @@ async fn loading_the_original_table_respects_native_overrides_and_auto() {
         assert_eq!(config.capabilities["lazyModeOverride"], native.is_some());
         assert_eq!(config.capabilities["engramOverride"], false);
         let mut settings = config.settings;
+        assert_eq!(config.capabilities["reasoningBudget"], true);
+        assert_eq!(
+            config.capabilities["reasoningBudgetOverride"],
+            native.is_some()
+        );
+        settings.reasoning_budget = budget.into();
         settings.engram_loading = mode.into();
         runtime.configure(settings).unwrap();
         fixture.ready(&runtime).await;
@@ -414,6 +424,10 @@ async fn loading_the_original_table_respects_native_overrides_and_auto() {
         )
         .unwrap();
         assert_eq!(launch["lazy_mode"], serde_json::json!(expected));
+        assert_eq!(
+            launch["reasoning_budget"],
+            serde_json::json!(expected_budget)
+        );
     }
 }
 
@@ -1065,8 +1079,6 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
     assert_eq!(details.reasoning_toggle_supported, Some(true));
     let mut query = request(Uuid::new_v4(), "hello");
     query.options.reasoning = Some("on".into());
-    assert_eq!(details.reasoning_budget_supported, Some(true));
-    query.options.reasoning_budget = Some(64);
     query.options.effort = Some("high".into());
     let mut metrics = straggler_desktop::stream::GenerationMetrics::default();
     runtime
@@ -1082,19 +1094,17 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
     assert_eq!(metrics.tokens_per_second, Some(20.0));
     let recorded: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(recorded.get("reasoning_budget_tokens").is_none());
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], true);
-    assert_eq!(recorded["reasoning_budget_tokens"], 64);
     assert_eq!(recorded["reasoning_effort"], "high");
     assert_eq!(recorded["stream_options"]["include_usage"], true);
     assert_eq!(recorded["timings_per_token"], true);
     let mut query = request(Uuid::new_v4(), "hello");
     query.options.reasoning = Some("off".into());
-    query.options.reasoning_budget = Some(64);
     query.options.effort = Some("unavailable".into());
     runtime.generate(query, |_| Ok(())).await.unwrap();
     let recorded: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
-    assert!(recorded.get("reasoning_budget_tokens").is_none());
     assert_eq!(recorded["reasoning_effort"], "none");
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], false);
     let mut query = request(Uuid::new_v4(), "hello");
@@ -1102,22 +1112,7 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
     runtime.generate(query, |_| Ok(())).await.unwrap();
     let recorded: serde_json::Value =
         serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
-    assert!(recorded.get("reasoning_budget_tokens").is_none());
     assert_eq!(recorded["reasoning_effort"], "low");
-    let mut query = request(Uuid::new_v4(), "hello");
-    query.options.reasoning_budget = Some(0);
-    runtime.generate(query, |_| Ok(())).await.unwrap();
-    let zero: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
-    assert_eq!(zero["reasoning_budget_tokens"], 0);
-    assert!(zero.get("reasoning_effort").is_none());
-    let mut query = request(Uuid::new_v4(), "hello");
-    query.options.reasoning_budget = Some(-1);
-    assert!(runtime
-        .generate(query, |_| Ok(()))
-        .await
-        .unwrap_err()
-        .contains("nonnegative"));
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], true);
     let mut query = request(Uuid::new_v4(), "hello");
     query.options.effort = Some("medium".into());
@@ -1153,16 +1148,19 @@ async fn reasoning_default_requires_a_distinct_matching_template_render() {
         )
         .unwrap();
         let runtime = fixture.runtime();
+        let config = runtime.inspect().unwrap();
+        assert_eq!(config.capabilities["reasoningBudget"], false);
+        let mut settings = config.settings;
+        settings.model = fixture.model.clone();
+        settings.reasoning_budget = "357".into();
+        runtime.configure(settings).unwrap();
         fixture.ready(&runtime).await;
+        let launch: serde_json::Value = serde_json::from_slice(
+            &fs::read(fixture._directory.path().join("launch.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(launch["reasoning_budget"].is_null());
         let details = runtime.server_details().await.unwrap();
-        assert_eq!(details.reasoning_budget_supported, Some(false));
-        let mut query = request(Uuid::new_v4(), "hello");
-        query.options.reasoning_budget = Some(64);
-        assert!(runtime
-            .generate(query, |_| Ok(()))
-            .await
-            .unwrap_err()
-            .contains("reasoning budget"));
         assert_eq!(details.reasoning_default, default, "{mode}");
         assert_eq!(
             details.reasoning_toggle_supported,
@@ -4016,12 +4014,18 @@ async fn model_layers_restore_after_reopening_and_direct_launch_keeps_applied_st
     first.cache_type_v = "f16".into();
     first.gpu_layers = "7".into();
     first.chat_reasoning_effort = "high".into();
+    first.reasoning_budget = "64".into();
     first.threads = "3".into();
     let applied = runtime.configure(first.clone()).unwrap();
     assert_eq!(applied.model_overrides[&first.model]["context"], "8192");
+    assert_eq!(
+        applied.model_overrides[&first.model]["reasoning_budget"],
+        "64"
+    );
     assert!(!applied.model_overrides[&first.model].contains_key("threads"));
     let mut other = initial.settings;
     other.model = second.replace("/second.gguf", "/sub/../second.gguf");
+    assert_eq!(other.reasoning_budget, "auto");
     other.context = "32768".into();
     other.gpu_layers = "all".into();
     other.threads = first.threads.clone();
@@ -4038,6 +4042,10 @@ async fn model_layers_restore_after_reopening_and_direct_launch_keeps_applied_st
         reopened.status().await.unwrap().running_settings,
         Some(first.clone())
     );
+    let launch: serde_json::Value =
+        serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
+            .unwrap();
+    assert_eq!(launch["reasoning_budget"], 64);
     let viewed = reopened.inspect().unwrap();
     assert_eq!(viewed.settings, other);
     assert!(viewed.restart_required);
@@ -4190,7 +4198,12 @@ fn configuration_migration_is_exclusive_and_imports_only_the_three_allowed_parts
     assert_eq!(read_import(&json).unwrap().setup, setup);
     assert_eq!(read_import(&path).unwrap().setup, setup);
     assert_eq!(fields["ssd_offload"], "off");
+    assert_eq!(fields["reasoning_budget"], "auto");
     let mut legacy: serde_json::Value = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
+    legacy["setup"]["modelSettings"]
+        .as_object_mut()
+        .unwrap()
+        .remove("reasoning_budget");
     legacy["setup"]["modelSettings"]
         .as_object_mut()
         .unwrap()

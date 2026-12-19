@@ -1,6 +1,5 @@
 import { Check, ChevronDown, Lightbulb, RotateCcw } from 'lucide-react';
-import { useId, useState } from 'react';
-import Select from '../../components/Select';
+import { useId } from 'react';
 import Popover from '../../components/Popover';
 import { requestReasoning, resolveChatOptions } from '../../domain/chat';
 import type { WorkspaceController } from '../../app/useWorkspace';
@@ -55,12 +54,10 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
         note = 'The model defaults to minimal reasoning in Off mode.';
     }
   }
-  const hasBudget = !kind && serverDetails?.reasoningBudgetSupported;
-  if (!note && !canToggle && !levels.length && !hasBudget) note = label;
+  if (!note && !canToggle && !levels.length) note = label;
   const compactLabel =
     state === 'on' ? (required ? 'Always on' : 'On') : state === 'off' ? 'Off' : 'Unknown';
-  const canReset =
-    saved.reasoning !== 'auto' || saved.effort !== 'auto' || saved.reasoningBudget != null;
+  const canReset = saved.reasoning !== 'auto' || saved.effort !== 'auto';
   return (
     <Popover
       label="Reasoning"
@@ -137,20 +134,6 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
               </div>
             </fieldset>
           )}
-          {hasBudget && (
-            <ReasoningBudget
-              key={chat.id}
-              value={saved.reasoningBudget ?? null}
-              disabled={disabled || effortDisabled}
-              onChange={(reasoningBudget) =>
-                setChatOptions(
-                  reasoningBudget === null
-                    ? { reasoningBudget }
-                    : { reasoning: 'on', reasoningBudget },
-                )
-              }
-            />
-          )}
           <div className="reasoning-footer">
             <span>Applies to the next message</span>
             <button
@@ -158,7 +141,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
               className="text-button"
               disabled={disabled || !canReset}
               onClick={() => {
-                setChatOptions({ reasoning: 'auto', effort: 'auto', reasoningBudget: null });
+                setChatOptions({ reasoning: 'auto', effort: 'auto' });
                 close();
               }}
             >
@@ -168,102 +151,5 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
         </>
       )}
     </Popover>
-  );
-}
-
-const budgets = [0, 64, 128, 256, 512, 1024];
-
-function ReasoningBudget({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: number | null;
-  disabled: boolean;
-  onChange: (value: number | null) => void;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState<string | null>(null);
-  const counts =
-    value !== null && !budgets.includes(value)
-      ? [...budgets, value].sort((a, b) => a - b)
-      : budgets;
-  const valid = draft !== null && /^\d+$/.test(draft) && Number(draft) <= 2147483647;
-  function apply() {
-    if (!valid || disabled) return;
-    onChange(Number(draft));
-    setDraft(null);
-    document.getElementById(id)?.focus();
-  }
-  return (
-    <>
-      <div className="reasoning-budget">
-        <label htmlFor={id}>Token budget</label>
-        <Select
-          id={id}
-          disabled={disabled}
-          value={draft !== null ? 'custom' : String(value ?? 'auto')}
-          options={[
-            { value: 'auto', label: 'Auto' },
-            ...counts.map((count) => ({
-              value: count,
-              label: count + (count === 1 ? ' token' : ' tokens'),
-            })),
-            { value: 'custom', label: 'Custom…' },
-          ]}
-          onChange={(choice) => {
-            if (choice === 'custom') {
-              setDraft(String(value ?? ''));
-              return;
-            }
-            setDraft(null);
-            onChange(choice === 'auto' ? null : Number(choice));
-          }}
-        />
-      </div>
-      {draft !== null ? (
-        <>
-          <div className="budget-custom">
-            <input
-              autoFocus
-              disabled={disabled}
-              aria-label="Custom reasoning budget in tokens"
-              inputMode="numeric"
-              aria-invalid={!valid && draft !== ''}
-              aria-describedby={!valid ? id + '-hint' : undefined}
-              value={draft}
-              onFocus={(event) => event.currentTarget.select()}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  apply();
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="primary-button"
-              disabled={disabled || !valid}
-              onClick={apply}
-            >
-              Apply
-            </button>
-          </div>
-          {!valid && (
-            <p className="popover-note" id={id + '-hint'}>
-              Enter a whole number from 0 to 2147483647.
-            </p>
-          )}
-        </>
-      ) : (
-        !disabled &&
-        (value === 0 || value === null) && (
-          <p className="popover-note">
-            {value === 0 ? 'Thinking ends immediately.' : 'Uses the server’s token budget.'}
-          </p>
-        )
-      )}
-    </>
   );
 }

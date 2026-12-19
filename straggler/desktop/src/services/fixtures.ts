@@ -289,6 +289,8 @@ export function createFixture(scenario: Scenario) {
         multipleDevices: devices.length > 1,
         moeCacheFit: modelOptionsSupported,
         moeCacheFitOverride: !!localStorage.getItem('straggler-fixture-moe-fit-override'),
+        reasoningBudget: modelOptionsSupported,
+        reasoningBudgetOverride: false,
         lazyMode: modelOptionsSupported,
         lazyModeOverride: !!localStorage.getItem('straggler-fixture-lazy-mode-override'),
         engramFile: modelOptionsSupported,
@@ -819,7 +821,6 @@ export function createFixture(scenario: Scenario) {
             ? { reasoningDefault: scenario === 'normal' }
             : {}),
           ...(scenario === 'file-tools' ? { toolsSupported: true } : {}),
-          reasoningBudgetSupported: scenario === 'effort-levels',
           effortLevels:
             scenario === 'no-reasoning'
               ? []

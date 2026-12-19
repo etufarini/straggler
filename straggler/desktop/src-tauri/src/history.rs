@@ -131,6 +131,8 @@ pub struct ConversationOptions {
     pub system_prompt: Option<String>,
     pub reasoning: Option<String>,
     pub effort: Option<String>,
+    // Preserve chats saved with the earlier per-chat budget. Only model settings
+    // control the server at launch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_budget: Option<i32>,
 }

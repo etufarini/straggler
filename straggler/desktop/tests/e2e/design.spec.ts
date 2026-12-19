@@ -281,29 +281,10 @@ test('reasoning uses advertised efforts and request-time overrides without a res
   await effort.getByRole('radio', { name: 'Xhigh', exact: true }).check();
   await expect(page.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
   await expect(reasoning).toHaveAccessibleDescription('On · Xhigh');
-  const budget = page.getByRole('combobox', { name: 'Token budget' });
-  await expect(budget).toHaveText('Auto');
-  await budget.focus();
-  await budget.press('Enter');
-  await budget.press('ArrowDown');
-  await budget.press('Enter');
-  await expect(budget).toHaveText('0 tokens');
-  await expect(page.getByText('Thinking ends immediately.')).toBeVisible();
-  await selectValue(budget, '64');
-  await expect(budget).toHaveText('64 tokens');
+  await expect(page.getByRole('combobox', { name: 'Token budget' })).toHaveCount(0);
   await auto.check();
-  await expect(budget).toHaveText('64 tokens');
   await expect(reasoning).toHaveAccessibleDescription('On');
   await effort.getByRole('radio', { name: 'Xhigh' }).check();
-  await selectValue(budget, 'custom');
-  const custom = page.getByRole('textbox', { name: 'Custom reasoning budget in tokens' });
-  await expect(custom).toBeFocused();
-  await custom.fill('-1');
-  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
-  await custom.fill('357');
-  await custom.press('Enter');
-  await expect(budget).toBeFocused();
-  await expect(budget).toHaveText('357 tokens');
   await page.keyboard.press('Escape');
   await expect(reasoning).toBeFocused();
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Use reasoning');
@@ -313,18 +294,15 @@ test('reasoning uses advertised efforts and request-time overrides without a res
     await page.evaluate(
       () => JSON.parse(localStorage.getItem('straggler-fixture-request')!).options,
     ),
-  ).toEqual({ reasoning: 'on', effort: 'xhigh', reasoningBudget: 357 });
+  ).toEqual({ reasoning: 'on', effort: 'xhigh' });
   await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
   await reasoning.click();
   await page.getByRole('radio', { name: 'Off', exact: true }).check();
   await expect(reasoning).toHaveAccessibleDescription('Off');
   await expect(effort.getByRole('radio').first()).toBeDisabled();
-  await expect(budget).toHaveText('357 tokens');
-  await expect(budget).toBeDisabled();
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(reasoning).toBeFocused();
   await reasoning.click();
-  await expect(budget).toHaveText('Auto');
   await expect(auto).toBeChecked();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -345,6 +323,24 @@ test('reasoning uses advertised efforts and request-time overrides without a res
       ),
     )
     .toBe('minimal');
+  await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
+  await page.getByRole('heading', { name: 'Advanced', exact: true }).click();
+  const budget = page.getByRole('textbox', { name: 'Reasoning budget (tokens)' });
+  await expect(budget).toHaveAttribute('placeholder', 'Auto');
+  await expect(budget).toHaveValue('');
+  const savedBudget = () =>
+    page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-effort-levels') ?? '{}')
+          .models?.['/fixture/models/example.gguf']?.reasoning_budget,
+    );
+  await budget.fill('357');
+  await budget.press('Tab');
+  await expect.poll(savedBudget).toBe('357');
+  await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toBeVisible();
+  await budget.clear();
+  await budget.press('Tab');
+  await expect.poll(savedBudget).toBeUndefined();
   await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
   await page.goto('/?scenario=no-reasoning');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();

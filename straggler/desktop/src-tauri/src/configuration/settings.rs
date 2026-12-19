@@ -25,6 +25,7 @@ pub const PROFILE_FIELDS: &[&str] = &[
     "chat_system_prompt",
     "chat_reasoning",
     "chat_reasoning_effort",
+    "reasoning_budget",
     "chat_auto_compact",
     "temperature",
     "top_p",
@@ -196,6 +197,7 @@ impl Settings {
                 "chat_system_prompt"
                     | "chat_reasoning"
                     | "chat_reasoning_effort"
+                    | "reasoning_budget"
                     | "chat_auto_compact"
                     | "model"
                     | "engram_file"
@@ -247,6 +249,7 @@ impl Settings {
             ("mtp", matches!(self.mtp.as_str(), "off" | "model" | "file" | "dspark"), "Choose Off, Use model's MTP, Use external MTP file, or DSpark draft file."),
             ("mtp_file", self.mtp_file.is_empty() || std::path::Path::new(&self.mtp_file).is_absolute(), "Choose a draft model file with an absolute path."),
             ("port", !self.port.is_empty() && self.port.len() <= 5 && self.port.bytes().all(|byte| byte.is_ascii_digit()) && self.port.parse::<u16>().is_ok_and(|port| port != 0), "Port must be an integer between 1 and 65535."),
+            ("reasoning_budget", self.reasoning_budget == "auto" || count(&self.reasoning_budget, i32::MAX as u64), "Use Auto or a whole number from 0 to 2147483647 for the reasoning budget."),
             ("context", self.context == "auto" || count(&self.context, i32::MAX as u64), "Use Auto or an integer from 0 to 2147483647 for context (0 requests the full model context)."),
             ("device", self.device.split(',').all(|name| token(name, "_.:-", usize::MAX)), "Use Auto, none or a comma-separated list of device names."),
             ("threads", self.threads == "auto" || (self.threads != "0" && count(&self.threads, i32::MAX as u64)), "CPU threads must be Auto or a positive integer (up to 2147483647)."),

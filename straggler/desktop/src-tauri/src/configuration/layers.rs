@@ -17,6 +17,7 @@ pub(super) type Fields = BTreeMap<String, String>;
 pub(super) const MODEL_FIELDS: &[&str] = &[
     "chat_template_file",
     "chat_reasoning_effort",
+    "reasoning_budget",
     "context",
     "cache_type_k",
     "cache_type_v",

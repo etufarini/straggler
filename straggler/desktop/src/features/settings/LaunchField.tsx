@@ -145,7 +145,15 @@ export default function LaunchField({
     );
   }
   if (control === 'number') {
-    const disabled = field === 'gpu_layers' && draft.device === 'none';
+    let reason = '';
+    if (field === 'gpu_layers' && draft.device === 'none')
+      reason = 'Ignored: CPU only always disables GPU layers.';
+    if (field === 'reasoning_budget') {
+      if (config.capabilities.reasoningBudgetOverride)
+        reason = 'Controlled by LLAMA_ARG_THINK_BUDGET in the backend environment.';
+      else if (!config.capabilities.reasoningBudget)
+        reason = 'This backend does not advertise --reasoning-budget. Your saved value is kept.';
+    }
     return (
       <NumberField
         field={field}
@@ -153,10 +161,10 @@ export default function LaunchField({
         term={term}
         value={value}
         error={error}
-        disabled={disabled}
+        disabled={!!reason}
         onChange={(next) => change(field, next, true)}
         onBlur={controller.launchEdits.flush}
-        hint={disabled ? 'Ignored: CPU only always disables GPU layers.' : hint}
+        hint={reason || hint}
       />
     );
   }
