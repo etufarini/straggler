@@ -1,6 +1,6 @@
 import { startCloudFixture, exerciseNativeCloud } from './native-cloud.mjs';
-import { measureNativeOrb } from './native-orb-performance.mjs';
-import { installOrbMeasurement } from './orb-performance.mjs';
+import { measureNativeChat } from './native-chat-performance.mjs';
+import { installChatMeasurement } from './chat-performance.mjs';
 // Real Tauri/WebKit window, native services and a test server; no model inference.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -400,6 +400,11 @@ try {
         ),
       'reasoning state from the active native server',
     );
+    await mkdir(path.join(desktop, 'test-results'), { recursive: true });
+    await writeFile(
+      path.join(desktop, 'test-results/native-ready.png'),
+      Buffer.from(await screenshot(), 'base64'),
+    );
     // Production WebView fonts and CSP cannot be established by browser preview alone.
     // Reuse the first fixture response rather than add another native inference turn.
     await evaluate(`(() => {
@@ -443,7 +448,6 @@ try {
       'python',
     );
     assert.equal(saved.messages[1].status, 'complete');
-    await mkdir(path.join(desktop, 'test-results'), { recursive: true });
     const shot = await screenshot();
     await writeFile(
       path.join(desktop, 'test-results/native-chat.png'),
@@ -713,15 +717,23 @@ try {
     );
     await evaluate(`document.querySelector('[title="Attachment contract"]').click()`);
     await until(
-      () => evaluate('document.querySelector(".file-name")?.textContent === "attachment.txt"'),
-      'native attachment rail',
+      () => evaluate('document.querySelector("#open-details .file-count")?.textContent === "2"'),
+      'attachment count in chat header',
+    );
+    await evaluate('document.querySelector("#open-details").click()');
+    await until(
+      () =>
+        evaluate(
+          'document.querySelector("#chat-details:not([hidden]) .file-name")?.textContent === "attachment.txt"',
+        ),
+      'native chat attachments',
     );
     await until(
       () =>
         evaluate(
           'document.querySelector(".type-pdf .file-name")?.textContent === "attachment.pdf"',
         ),
-      'native PDF attachment rail',
+      'native PDF attachment',
     );
     // Verify project/file persistence and membership through real IPC and one
     // window round trip. Archive, editing and deletion variations belong to the
@@ -969,7 +981,7 @@ try {
       `Array.from(document.querySelectorAll('.conversation-row > button')).find(button => button.title === ${JSON.stringify(JSON.parse(originalConversation).title)}).click()`,
     );
     if (process.env.STRAGGLER_MEASURE_ORB === '1') {
-      await evaluate(`(${installOrbMeasurement.toString()})()`);
+      await evaluate(`(${installChatMeasurement.toString()})()`);
       await sendMessage('animation-performance');
       await until(
         () => evaluate('!!document.querySelector(".message.assistant:last-child .markdown h2")'),
@@ -1006,7 +1018,7 @@ try {
       'Next native question',
     );
     if (process.env.STRAGGLER_MEASURE_ORB === '1') {
-      await measureNativeOrb({
+      await measureNativeChat({
         pid: app.pid,
         evaluate,
         until,

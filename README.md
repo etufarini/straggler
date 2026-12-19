@@ -75,9 +75,9 @@ compilation or tool installation.
 [Release notes](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.2.0) ·
 [Update or remove the app](straggler/docs/server-and-data.md#update-or-remove-the-app)
 
-[<img src="straggler/docs/screenshots/desktop-chat.png" alt="Straggler chat with the blue Ready orb and a local test backend" width="960">](straggler/docs/screenshots/desktop-chat.png)
+[<img src="straggler/docs/screenshots/desktop-chat.png" alt="Straggler chat with the local test backend ready and Chat details closed" width="960">](straggler/docs/screenshots/desktop-chat.png)
 
-*The blue orb shows the Ready state with a local test backend. No inference was run.*
+*The local test backend reported Ready. No inference was run. Open Chat details at the top right for statistics, attachments and sources.*
 
 ## Your first chat
 

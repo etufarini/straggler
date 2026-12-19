@@ -356,197 +356,91 @@ test('a saved effort shows On even when the server defaults to Off', async ({ pa
   await expect(page.getByRole('radio', { name: 'Minimal', exact: true })).toBeChecked();
 });
 
-test('presence rail overlays narrow chat, remembers preference and keeps status text', async ({
+test('details overlay leaves chat full width and preserves the desktop preference', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 960, height: 720 });
   await page.goto('/?scenario=normal');
-  const expand = page.getByRole('button', { name: 'Expand assistant panel' });
-  await expect(expand).toBeVisible();
-  await expect(page.locator('.presence')).toHaveCSS('width', '60px');
-  const orb = page.locator('.presence-stage .flat-orb');
-  await expect(orb).toHaveCSS('width', '48px');
-  await expect(page.locator('.presence-rail-status')).toHaveText('Offline');
-  const composerWidth = await page
-    .locator('.composer')
-    .evaluate((element) => element.getBoundingClientRect().width);
-  await expand.click();
-  await expect(page.getByRole('button', { name: 'Collapse assistant panel' })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
-  await expect(page.locator('.presence')).toHaveCSS('position', 'absolute');
-  await expect(orb).toHaveCSS('width', '224px');
-  expect(
-    await page.locator('.composer').evaluate((element) => element.getBoundingClientRect().width),
-  ).toBe(composerWidth);
+  const details = page.locator('#chat-details');
+  const trigger = page.locator('#open-details');
+  await expect(details).toBeHidden();
+  await trigger.click();
+  await page.reload();
+  await expect(details).toBeVisible();
+  await page.setViewportSize({ width: 960, height: 720 });
+  await expect(details).toBeHidden();
+  const composer = page.locator('.composer');
+  const width = await composer.evaluate((node) => node.clientWidth);
+  await trigger.click();
+  await expect(details).toHaveCSS('position', 'fixed');
+  await expect(details).toContainText('Waiting for a model');
+  expect(await composer.evaluate((node) => node.clientWidth)).toBe(width);
   await page.keyboard.press('Escape');
-  await expect(expand).toBeFocused();
-  await page.reload();
-  await expect(expand).toBeVisible();
+  await expect(trigger).toBeFocused();
   await page.setViewportSize({ width: 1200, height: 820 });
-  await expect(expand).toBeVisible();
-  await expand.click();
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Collapse assistant panel' })).toBeVisible();
-  await expect(page.locator('.presence-stage')).toHaveAttribute('aria-hidden', 'true');
+  await expect(details).toBeVisible();
 });
 
-test('loading orb stays centered when the assistant panel is collapsed and reopened @smoke', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
+test('phone navigation and details leave the full width for chat', async ({ page }) => {
+  await page.goto('/?scenario=normal');
+  for (const width of [320, 390, 760]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(page.locator('#sidebar')).toBeHidden();
+    await expect(page.locator('.chat-main')).toHaveCSS('width', width + 'px');
+    await page.locator('#open-navigation').click();
+    await expect(page.locator('.sidebar-toggle')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#open-navigation')).toBeFocused();
+    await page.locator('#open-details').click();
+    await expect(page.getByRole('button', { name: 'Choose files' })).toBeVisible();
+    if (width < 600) await expect(page.locator('#chat-details')).toHaveCSS('width', width + 'px');
+    await page.locator('.details-close').click();
+    await expect(page.locator('#open-details')).toBeFocused();
+  }
+});
+
+test('loading status survives closing and reopening details @smoke', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('straggler-fixture-model-loading', 'true'));
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
-  const orb = page.locator('.presence-stage .flat-orb');
-  await expect(orb).toHaveAttribute('data-state', 'loading');
-
-  await page.getByRole('button', { name: 'Collapse assistant panel' }).click();
-  await expect(orb).toHaveCSS('width', '48px');
-  await page.getByRole('button', { name: 'Expand assistant panel' }).click();
-  await expect(orb).toHaveCSS('width', '224px');
-
-  const ball = orb.locator('.fo-ball');
-  await expect(ball).toHaveCSS('animation-name', 'fo-breathe');
-  await expect(ball).toHaveCSS('animation-play-state', 'running');
-  // Check layout coordinates so centering cannot depend on the animated transform.
-  const { horizontalOffset, verticalOffset } = await ball.evaluate((element: HTMLElement) => {
-    const layer = element.offsetParent!;
-    return {
-      horizontalOffset: element.offsetLeft + element.offsetWidth / 2 - layer.clientWidth / 2,
-      verticalOffset: element.offsetTop + element.offsetHeight / 2 - layer.clientHeight * 0.44,
-    };
-  });
-  expect(Math.abs(horizontalOffset)).toBeLessThan(1);
-  expect(Math.abs(verticalOffset)).toBeLessThan(1);
+  const toggle = page.locator('#open-details');
+  await toggle.click();
+  await expect(page.locator('.presence-caption')).toContainText('Getting ready');
+  await toggle.click();
+  await expect(page.locator('#chat-details')).toBeHidden();
+  await toggle.click();
+  await expect(page.locator('.presence-caption')).toContainText('Getting ready');
 });
 
-test('reduced-motion presence holds a still and removes the renderer in Settings', async ({
-  page,
-}) => {
+test('details show generation and cancellation and disappear in Settings', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?scenario=cancel');
-  const orb = page.locator('.presence-stage .flat-orb');
-  const sphere = orb.locator('.fo-spin-front');
+  await page.locator('#open-details').click();
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep generating');
   await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(orb).toHaveAttribute('data-state', 'generating');
-  await expect(sphere).toHaveCSS('animation-name', 'none');
-  await expect(orb.locator('.fo-waves')).toBeVisible();
-  expect(await orb.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await expect(sphere).toHaveCSS('animation-play-state', 'running');
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await expect(sphere).toHaveCSS('animation-play-state', 'paused');
-  await page.evaluate(() => {
-    Reflect.deleteProperty(document, 'hidden');
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await expect(sphere).toHaveCSS('animation-play-state', 'running');
+  const status = page.locator('.assistant-presence');
+  await expect(status).toHaveAttribute('data-state', 'generating');
+  await expect(page.getByRole('region', { name: 'Response statistics' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop response' }).click();
-  await expect(orb).toHaveAttribute('data-state', 'stopped');
-  await expect(sphere).toHaveCSS('animation-play-state', 'paused');
-  await expect(page.locator('.presence-caption')).toContainText('Stopped');
+  await expect(status).toHaveAttribute('data-state', 'stopped');
+  await expect(status).toContainText('Stopped');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Chat');
-  await expect(orb).toHaveCount(0);
+  await expect(status).toHaveCount(0);
 });
 
 test('presence follows reasoning deltas through completion', async ({ page }) => {
   await page.goto('/?scenario=reasoning-stream');
+  await page.locator('#open-details').click();
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Think, then answer');
   await page.getByRole('button', { name: 'Send message' }).click();
-  const orb = page.locator('.presence-stage .flat-orb');
-  await expect(orb).toHaveAttribute('data-state', 'reasoning');
-  await expect(orb.locator('.fo-scan')).toBeVisible();
+  const status = page.locator('.assistant-presence');
+  await expect(status).toHaveAttribute('data-state', 'reasoning');
   await expect(page.locator('.presence-caption')).toContainText('Thinking…');
   await expect(page.locator('.typing-indicator')).toHaveText('Thinking');
-  await expect(orb).toHaveAttribute('data-state', 'generating');
+  await expect(status).toHaveAttribute('data-state', 'generating');
   await expect(page.locator('.typing-indicator')).toHaveText('Generating');
-  await expect(orb).toHaveAttribute('data-state', 'ready');
+  await expect(status).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('.typing-indicator')).toHaveCount(0);
-});
-
-test('renderer freezes time and holds state and size during a visibility pause', async ({
-  page,
-}) => {
-  await page.goto('/');
-  const result = await page.evaluate(async () => {
-    const modulePath = '/src/features/presence/renderers/OrbRenderer.ts';
-    const { OrbRenderer } = await import(modulePath);
-    const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;width:224px;height:224px;left:0;top:0';
-    document.body.append(host);
-    const renderer = new OrbRenderer(host);
-    const refresh = () => new Promise(requestAnimationFrame);
-    try {
-      renderer.setState('generating');
-      const orb = host.querySelector<HTMLElement>('.flat-orb')!;
-      const sphere = orb.querySelector('.fo-spin-front')!;
-      const clock = sphere.getAnimations()[0];
-      await clock.ready;
-      await refresh();
-      renderer.setPaused(true);
-      await clock.ready;
-      const before = clock.currentTime;
-      renderer.setPaused(true);
-      renderer.setState('reasoning');
-      renderer.resize(202);
-      await refresh();
-      await refresh();
-      const paused = {
-        time: clock.currentTime,
-        state: orb.dataset.state,
-        width: orb.clientWidth,
-        running: orb
-          .getAnimations({ subtree: true })
-          .some((animation) => animation.playState === 'running'),
-      };
-      renderer.setPaused(false);
-      const resumed = {
-        state: orb.dataset.state,
-        width: orb.clientWidth,
-        running: sphere.getAnimations()[0].playState === 'running',
-      };
-      renderer.destroy();
-      return { before, paused, resumed, destroyed: !orb.isConnected };
-    } finally {
-      renderer.destroy();
-      host.remove();
-    }
-  });
-  expect(typeof result.before).toBe('number');
-  expect(result.paused).toEqual({
-    time: result.before,
-    state: 'generating',
-    width: 224,
-    running: false,
-  });
-  expect(result.resumed).toEqual({ state: 'reasoning', width: 202, running: true });
-  expect(result.destroyed).toBe(true);
-});
-
-test('ready presence settles and restarts for the next response', async ({ page }) => {
-  await page.goto('/?scenario=cancel');
-  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
-  const orb = page.locator('.presence-stage .flat-orb');
-  await expect(orb).toHaveAttribute('data-state', 'ready');
-  await orb.locator('.fo-spin-front').evaluate((element) => {
-    const [clock] = element.getAnimations();
-    if (!clock || clock.effect?.getTiming().duration !== 14000)
-      throw new Error('Ready orb must have a 14-second rest clock.');
-    clock.finish();
-  });
-  await expect(orb).toHaveClass(/is-resting/);
-  await expect(orb.locator('.fo-arc').first()).toHaveCSS('animation-play-state', 'paused');
-  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Resume the orb');
-  await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(orb).toHaveAttribute('data-state', 'generating');
-  await expect(orb.locator('.fo-spin-front')).toHaveCSS('animation-play-state', 'running');
 });

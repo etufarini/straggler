@@ -675,35 +675,34 @@ an existing version. It opens the real app without a configured backend or model
 captures chat and settings, then closes the window. Use the first-launch capture
 for `desktop-settings.png` in the [settings reference](../docs/reference.md#model-settings).
 
-For the root README’s `desktop-chat.png`, capture the **blue Ready orb** in the
-native window after the local test backend reports Ready and before the first
-message. The first-launch capture shows the faint offline orb. Identify the test
-backend in the caption. Review both images at 2400 × 1640 pixels and preserve
+For the root README’s `desktop-chat.png`, use `test-results/native-ready.png`
+from a normal native test run at 2× scale. The fixture captures chat after the
+local test backend reports Ready and before the first message. Identify the
+test backend in the caption. Review both images at 2400 × 1640 pixels and preserve
 their 960-pixel display width. Keep `straggler/docs/screenshots/` flat with
 only those two files; temporary captures and historical design views stay under
 ignored test results. Keep the original dossier baseline immutable.
 
-### Measure the assistant animation
+### Measure chat responsiveness
 
 Browser captures show simulated UI states. From the
-repository root on Linux or macOS, run the optional animation measurement with:
+repository root on Linux or macOS, run the optional streaming measurement with:
 
 ```bash
 STRAGGLER_MEASURE_ORB=1 bash straggler/tests/run.sh native
 ```
 
 It records WebView refresh callback intervals through loading, reasoning and a
-longer Markdown response, then checks that the CSS animation clock advances while
-visible and stays paused while hidden. Linux also measures CPU usage for the
+longer Markdown response, then samples the visible and hidden window.
+Linux also measures CPU usage for the
 owned GUI process tree. macOS skips that CPU measurement. Refresh callbacks
 measure main-thread responsiveness and cannot establish how many frames reached
 the display. CPU samples include GUI and fixture overhead. Results are in
 `test-results/native-orb-cpu.json`.
 
 For a controlled desktop benchmark, set `STRAGGLER_ORB_MAX_FRAME_P95_MS` to a
-positive refresh callback interval limit in milliseconds. Standard browser tests
-check orb lifecycle and streaming correctness. Timing measurements belong to
-this optional diagnostic.
+positive refresh callback interval limit in milliseconds. The environment
+variables and report filename retain their historical names for compatibility.
 
 ## Dependency maintenance
 

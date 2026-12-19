@@ -51,8 +51,7 @@ async function geometry(page: Page) {
   return page.evaluate(() => ({
     height: document.querySelector('.topbar')!.getBoundingClientRect().height,
     noticeTop: document.querySelector('.notice')!.getBoundingClientRect().top,
-    panelTop: document.querySelector('.presence')!.getBoundingClientRect().top,
-    orbTop: document.querySelector('.presence-stage .flat-orb')!.getBoundingClientRect().top,
+    chatTop: document.querySelector('.chat-body')!.getBoundingClientRect().top,
   }));
 }
 

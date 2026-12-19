@@ -144,6 +144,7 @@ export async function prepareR001Screen(page, screen, baseUrl = 'http://127.0.0.
   await button('Launch server').click();
   await expect(page.locator('.local-badge')).toHaveText('Ready');
 
+  if (page.viewportSize().width < 900) await button('Open navigation').click();
   if (state.view === 'thread') {
     const chat = state.chats.find((value) => value.id === state.chatId);
     await page.getByTitle(chat.title, { exact: true }).click();
@@ -167,6 +168,7 @@ export async function prepareR001Screen(page, screen, baseUrl = 'http://127.0.0.
     await expect(control('input-project-name')).toBeFocused();
   }
   if (screen === 'CHAT-20') {
+    if (page.viewportSize().width < 900) await button('Open navigation').click();
     await button('Options for Draft a cover letter').click();
     await control('button-move-to-project').click();
     await control('option-project-thesis-research').click();

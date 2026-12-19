@@ -73,12 +73,16 @@ accessible. Open the model selector to search, choose or refresh models; **Use m
 starts the server with that selection. Select the server status badge to read its
 log. Use the sidebar for conversations, projects and Settings.
 
-Sidebar and assistant-panel expansion are remembered as desktop preferences,
-separately from saved configurations and browser preferences. The assistant
-animation reflects response state; it does not measure inference speed or prove
-hardware readiness. Visual detail adapts to rendering cost to leave time for chat
-updates. The animation pauses while the window is hidden and respects the system
-reduced-motion preference.
+Open **Chat details** at the right of the top bar to see response speed, tokens,
+elapsed time, any reported cost, attachments and sources. A dash means the
+backend did not report that value. Close the panel to give that space back to
+the conversation.
+
+Wide windows remember the sidebar and details preferences separately from
+saved configurations and browser preferences. At 1100 px or less, details open
+over the conversation. Below 900 px, use **Open navigation** for the sidebar.
+Below 600 px, details open from the bottom. Press Escape or select the area
+outside a temporary panel to close it. Resizing preserves the desktop layout.
 
 ## Which version this guide describes
 

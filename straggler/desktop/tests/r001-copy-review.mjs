@@ -44,11 +44,13 @@ async function prepare(page, screen) {
       await page
         .getByRole('textbox', { name: 'Message', exact: true })
         .fill('Synthetic unsaved draft');
+      if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
       await button(page, 'Settings').click();
       await expect(page.getByRole('alertdialog')).toBeVisible();
     }
   } else if (screen === 'SET-HUB' || screen === 'SET-WEB') {
     await page.goto(`/?scenario=${screen === 'SET-WEB' ? 'web-low' : 'normal'}`);
+    if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
     await button(page, 'Settings').click();
     await button(page, screen === 'SET-HUB' ? 'Hugging Face' : 'Web search').click();
   } else if (screen.startsWith('PROJECTS-')) {
@@ -80,6 +82,7 @@ async function prepare(page, screen) {
       );
     });
     await page.goto('/?scenario=normal');
+    if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
     await button(page, 'All projects').click();
     await button(page, 'Synthetic field notes').first().click();
     if (screen !== 'PROJECTS-DETAIL') {
@@ -142,17 +145,10 @@ try {
       await page.screenshot({ path: path.join(output, `${name}-actual.png`) });
       const geometry = await page.evaluate(() => {
         const panel = document.querySelector('.presence');
-        const orb = panel?.querySelector('.flat-orb');
-        const rect = orb?.getBoundingClientRect();
+        const rect = panel?.getBoundingClientRect();
         return {
           horizontalOverflow: document.documentElement.scrollWidth > innerWidth,
-          orb: rect
-            ? {
-                width: rect.width,
-                height: rect.height,
-                topInPanel: rect.top - panel.getBoundingClientRect().top,
-              }
-            : null,
+          detailsWidth: rect?.width ?? 0,
         };
       });
       assert.deepEqual(errors, [], name);
@@ -160,7 +156,7 @@ try {
       results.push({ screen, width, height, errors, ...geometry });
       if (screen === 'CHAT-02' && width === 760) {
         await button(page, 'Expand assistant panel').click();
-        await expect(page.locator('.presence-stage')).toHaveCSS('width', '224px');
+        await expect(page.locator('#chat-details')).toBeVisible();
         await page.screenshot({ path: path.join(output, `${name}-expanded.png`) });
       }
       await context.close();

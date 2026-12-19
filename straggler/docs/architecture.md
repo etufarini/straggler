@@ -33,10 +33,9 @@ governs Engram loading. Profiles store the selected path and loading preference.
 Frontend modules separate app composition, features, shared controls and domain
 logic. All Tauri IPC passes through `src/services/desktop.ts`. Native defaults in
 `src-tauri/src/configuration/defaults.json` are also imported by development fixtures.
-`AssistantPresence` owns the lifecycle of the 2D orb and forwards document and
-native window visibility to `OrbRenderer`. Static SVG and CSS layers animate
-transforms and opacity, honor reduced motion, and settle after 14 seconds in the
-ready state. State and size changes received while hidden apply when visible.
+`useChatPanels` keeps transient navigation and details overlays separate from
+the saved desktop layout. `AssistantPresence` shows the generation state and
+metrics supplied by the backend.
 
 | Responsibility | Owning modules and flow |
 | --- | --- |

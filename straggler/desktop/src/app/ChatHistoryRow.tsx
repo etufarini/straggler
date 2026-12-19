@@ -15,7 +15,11 @@ export default function ChatHistoryRow({
   query,
   messageMatch = false,
   navigationDisabled,
+  onNavigate,
+  visible,
 }: {
+  onNavigate: () => void;
+  visible: boolean;
   selection: Selection;
   controller: WorkspaceController;
   value: Conversation;
@@ -32,11 +36,11 @@ export default function ChatHistoryRow({
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (renaming) {
+    if (renaming && visible) {
       input.current?.focus();
       input.current?.select();
     }
-  }, [renaming]);
+  }, [renaming, visible]);
   const match = titleMatch(value.title, query);
   const mutationReason =
     controller.generating && chat.id === value.id
@@ -123,7 +127,12 @@ export default function ChatHistoryRow({
           ref={button}
           onPointerDown={(event) => selection.drag(event, value)}
           disabled={navigationDisabled && value.id !== chat.id}
-          onClick={(event) => selection.open(event, value.id, () => controller.openChat(value))}
+          onClick={(event) =>
+            selection.open(event, value.id, () => {
+              onNavigate();
+              controller.openChat(value);
+            })
+          }
           title={value.title}
           aria-current={selected ? 'page' : undefined}
           data-control-id={`button-${value.projectId ? 'chat-' : ''}${controlSlug(value.title)}`}

@@ -96,7 +96,7 @@ query, the outcome of each Direct search engine, and which pages were read.
 When a search finds no sources, the outcome of each engine in the last lookup
 appears below the activity. A blocked engine remains visible in the details
 when a fallback succeeds. Numbered citations resolve to sources in the message. The latest
-response's sources also appear in the right panel. Links open in the default
+response's sources also appear in **Chat details**. Links open in the default
 browser. Saved chats contain normalized sources and search activity.
 
 See [web search limits](reference.md#web-search-limits) for requests per

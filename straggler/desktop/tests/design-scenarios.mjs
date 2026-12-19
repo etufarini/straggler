@@ -83,6 +83,7 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
         await expect(page.getByText('Not enough memory', { exact: true })).toBeVisible();
       }
     } else {
+      if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await page
         .getByRole('navigation', { name: 'Settings sections' })
@@ -152,6 +153,7 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
     }
     if (screen === 'STATE-03') {
       await button('Launch server').click();
+      if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
       await button('Settings').click();
       await button('Local models').click();
       await page.locator('.overview-card[aria-current]').click();
@@ -270,9 +272,12 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
     );
     await expect(page.locator('.dropzone')).toHaveClass(/is-dragover/);
   }
+  if (screen === 'CHAT-17' && page.viewportSize().width < 900)
+    await button('Open navigation').click();
   if (screen === 'CHAT-17') await button('Options for Explain how local chat works.').click();
   if (screen === 'CHAT-18') {
     await page.evaluate(() => localStorage.setItem('straggler-fixture-import-error', 'true'));
+    if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
     await button('Chat actions').click();
     await page.getByRole('menuitem', { name: 'Import JSON' }).click();
     await expect(page.getByText('Couldn’t import the chat', { exact: true })).toBeVisible();
@@ -300,6 +305,7 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
     'BUILD-01': 'llama.cpp and hardware',
   };
   if (sections[screen]) {
+    if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
     await button('Settings').click();
     await button(sections[screen]).click();
     if (sections[screen] === 'Local models')
@@ -315,7 +321,7 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
     await page.getByRole('textbox', { name: 'Seed', exact: true }).scrollIntoViewIfNeeded();
   }
   if (screen === 'SET-02') {
-    await button('Collapse sidebar').click();
+    if (page.viewportSize().width >= 900) await button('Collapse sidebar').click();
     await page.getByText('Advanced: several devices · 4 settings', { exact: true }).click();
   }
   if (['DIALOG-03', 'DIALOG-04'].includes(screen)) {
@@ -337,6 +343,7 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
     if (screen === 'DIALOG-01') await button('Delete').click();
     if (screen === 'STATE-01') {
       await button('Launch server').click();
+      if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
       await button('Settings').click();
       await button('Local models').click();
       await page.locator('.overview-card[aria-current]').click();

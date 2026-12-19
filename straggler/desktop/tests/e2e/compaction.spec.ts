@@ -949,7 +949,7 @@ test('automatic compaction can be stopped before the draft is sent', async ({ pa
     localStorage.setItem('straggler-fixture-chat-defaults-cancel', '{"chat_auto_compact":"on"}');
   });
   await seed(page, 'cancel', 'long');
-  await page.getByRole('button', { name: 'Collapse assistant panel' }).click();
+  await expect(page.locator('#chat-details')).toBeHidden();
   const original = await saved(page, 'cancel');
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
   await composer.fill('Please keep this draft.');

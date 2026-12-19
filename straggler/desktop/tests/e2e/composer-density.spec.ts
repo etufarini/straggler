@@ -49,6 +49,7 @@ async function prepare(page: Page, web: string, reasoning: boolean) {
     { scenario, reasoning, projectId, chatId },
   );
   await page.goto(`/?scenario=${scenario}`);
+  if (page.viewportSize()!.width < 900) await page.locator('#open-navigation').click();
   await page
     .getByRole('button', { name: 'Project composer in Composer layout project', exact: true })
     .click();
@@ -116,7 +117,7 @@ for (const { width, height, web, reasoning } of [
   test(`composer ${width}x${height}, web ${web}, reasoning ${reasoning}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await prepare(page, web, reasoning);
-    for (const sidebar of ['normal', 'compact']) {
+    for (const sidebar of width < 900 ? ['drawer'] : ['normal', 'compact']) {
       if (sidebar === 'compact')
         await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
       await inspectControls(page);
@@ -257,7 +258,7 @@ for (const close of ['Escape', 'button', 'outside']) {
     if (close === 'Escape') await page.keyboard.press('Escape');
     else if (close === 'button')
       await page.getByRole('button', { name: 'Collapse assistant panel', exact: true }).click();
-    else await page.locator('.notice').click();
+    else await page.locator('.panel-backdrop').click({ position: { x: 10, y: 30 } });
     await expect(page.locator('.chat-main')).toHaveJSProperty('inert', false);
     await expect(message).toBeFocused();
     await page.getByRole('button', { name: 'Send message', exact: true }).click({ trial: true });

@@ -1,13 +1,13 @@
 // WebDriver installs this observer without adding hooks to the app. Refresh
-// callbacks measure main-thread responsiveness during motion.
-export function installOrbMeasurement() {
-  const orb = document.querySelector('.presence-stage .flat-orb');
-  if (!orb) throw new Error('Presence orb is missing.');
+// callbacks measure main-thread responsiveness during streaming.
+export function installChatMeasurement() {
+  const status = document.querySelector('.assistant-presence');
+  if (!status) throw new Error('Assistant status is missing.');
   const samples = [];
   let refresh;
 
   function observeRefresh(time) {
-    samples.push({ time, state: orb.dataset.state });
+    samples.push({ time, state: status.dataset.state });
     refresh = requestAnimationFrame(observeRefresh);
   }
   refresh = requestAnimationFrame(observeRefresh);
@@ -21,18 +21,8 @@ export function installOrbMeasurement() {
     };
   }
 
-  window.__stragglerOrbMeasurement = {
+  window.__stragglerChatMeasurement = {
     samples,
-    motion() {
-      const sphere = orb.querySelector('.fo-spin-front');
-      return {
-        state: orb.dataset.state,
-        time: sphere.getAnimations()[0]?.currentTime ?? null,
-        running: orb
-          .getAnimations({ subtree: true })
-          .filter((animation) => animation.playState === 'running').length,
-      };
-    },
     snapshot() {
       const phases = {};
       for (const state of ['loading', 'reasoning', 'generating', 'ready', 'stopped', 'error']) {

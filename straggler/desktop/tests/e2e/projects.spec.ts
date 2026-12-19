@@ -131,6 +131,7 @@ async function seed(
     },
   );
   await page.goto(`/?scenario=${scenario}`);
+  if (page.viewportSize()!.width < 900) await page.locator('#open-navigation').click();
   await expect(control(page, 'button-new-project')).toBeEnabled();
 }
 
@@ -151,6 +152,12 @@ test('exports a Markdown transcript from a project chat menu at minimum size wit
   await page.setViewportSize({ width: 760, height: 560 });
   await seed(page);
   await openResearch(page);
+  await control(page, 'button-options-in-project-existing-research-chat').click();
+  await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Chat title' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#sidebar')).toBeHidden();
   await page.addStyleTag({
     content: '.chat-menu { --ui-fs-label: 26px; --ui-fs-badge: 22px; }',
   });
@@ -429,6 +436,7 @@ test('D011 sends only selected passages, preserves drafts on search failure and 
   expect(request.messages[0].content.length).toBeLessThan(400);
   await page.reload();
   await control(page, 'button-chat-research-notes').click();
+  await page.getByRole('button', { name: 'Expand assistant panel' }).click();
   await expect(page.getByRole('region', { name: 'Latest response sources' })).toContainText(
     'notes.md · section 1',
   );

@@ -147,6 +147,7 @@ for (const viewport of [
     await page.goto('/?scenario=normal');
     await page.getByRole('button', { name: /^Choose model · / }).click();
     await page.getByRole('button', { name: 'Use model', exact: true }).click();
+    if (page.viewportSize()!.width < 900) await page.locator('#open-navigation').click();
     await page.getByRole('button', { name: 'Response layout', exact: true }).click();
     const composer = page.getByRole('textbox', { name: 'Message', exact: true });
     const draft = 'Explain how subtracting the same number from both sides changes the equation.';
@@ -205,6 +206,7 @@ for (const viewport of [
     await expect(reasoning).toHaveAttribute('open', '');
     await checkLayout();
 
+    if (page.viewportSize()!.width < 900) await page.locator('#open-navigation').click();
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
     await checkLayout();
     await page.getByRole('button', { name: 'Expand assistant panel', exact: true }).click();

@@ -36,8 +36,7 @@ const results = [];
 const paletteChecks = [];
 const differences = [
   'Web search is already implemented. Its additional composer chip and Settings navigation entry are preserved; the supplied dossier predates them.',
-  'The live 2D orb replaces the still captured in the dossier. Its size stays 224px in the expanded panel, with a 48px compact rail.',
-  'At 760px the real app uses its existing compact assistant rail; the disconnected dossier keeps an expanded panel over chat.',
+  'On narrow windows, navigation and chat details overlay the conversation.',
   'Control density follows measured space and may hide values or labels; the dossier contains static controls from before the composer fix.',
   'Project context estimates and relative timestamps come from synthetic fixture records and can differ from captured totals. No inference is run.',
   'The Web search prototype uses Tavily and a missing key; the actual screen uses the existing mock provider with a saved key. Prototype-only scenario controls and its captured sidebar conversation are absent.',
@@ -160,7 +159,7 @@ try {
       await button('Choose files').click();
       await page.locator('.file-row.is-ready').waitFor();
       const collapse = button('Collapse assistant panel');
-      if (await page.locator('.presence-slot.is-narrow').count()) await collapse.click();
+      if (await page.locator('.presence.is-overlay').count()) await collapse.click();
       await page
         .getByRole('textbox', { name: 'Message', exact: true })
         .fill('Synthetic temporary question');
@@ -170,6 +169,7 @@ try {
     }
     if (screen === 'WEB-SEARCH') {
       await page.goto('http://127.0.0.1:1420/?scenario=web-normal');
+      if (page.viewportSize().width < 900) await button('Open navigation').click();
       await button('Settings').click();
       await button('Web search').click();
       return;

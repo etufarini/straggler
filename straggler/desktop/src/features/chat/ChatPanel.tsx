@@ -42,9 +42,11 @@ import { isContextRejection } from '../../domain/errors';
 import { ProjectLimitFeedback } from '../projects/ProjectCapacity';
 import brandMark from '../../assets/brand-mark.svg';
 export default function ChatPanel({
+  showDetails,
   controller,
   onProjectSource,
 }: {
+  showDetails: () => void;
   controller: WorkspaceController;
   onProjectSource: (source: ProjectPassage) => void;
 }) {
@@ -188,7 +190,7 @@ export default function ChatPanel({
           controller.openProject(project.id, true);
           return;
         }
-        controller.changePreferences({ presenceExpanded: true });
+        showDetails();
         requestAnimationFrame(() => {
           const attachments = document.getElementById('chat-attachments');
           attachments?.focus({ preventScroll: true });

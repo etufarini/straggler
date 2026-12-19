@@ -204,52 +204,6 @@ export function listen<T>(
   );
 }
 
-// DOM visibility and native window state are distinct lifecycle contracts.
-// Window state is read only; background focus loss alone does not pause animation.
-export async function watchWindowVisibility(
-  onVisibility: (visible: boolean) => void,
-  onError: (error: unknown) => void,
-): Promise<UnlistenFn> {
-  if (fixture || !nativeAvailable()) return () => {};
-  const window = nativeWindow();
-  let disposed = false;
-  let checking = false;
-  async function updateVisibility() {
-    if (disposed || checking) return;
-    checking = true;
-    try {
-      const [visible, minimized] = await Promise.all([window.isVisible(), window.isMinimized()]);
-      if (!disposed) onVisibility(visible && !minimized);
-    } catch (error) {
-      if (!disposed) onError(error);
-    } finally {
-      checking = false;
-    }
-  }
-  const subscriptions = await Promise.allSettled([
-    window.onResized(() => void updateVisibility()),
-    window.onFocusChanged(() => void updateVisibility()),
-  ]);
-  const events = subscriptions
-    .filter((result) => result.status === 'fulfilled')
-    .map((result) => result.value);
-  const failure = subscriptions.find((result) => result.status === 'rejected');
-  if (failure) {
-    disposed = true;
-    events.forEach((unlisten) => unlisten());
-    throw failure.reason;
-  }
-  void updateVisibility();
-  // Some native hide/minimize transitions produce neither a DOM visibility event
-  // nor a focus event. A bounded native check covers those transitions too.
-  const timer = setInterval(() => void updateVisibility(), 1000);
-  return () => {
-    disposed = true;
-    clearInterval(timer);
-    events.forEach((unlisten) => unlisten());
-  };
-}
-
 async function chooseSavePath(options: SaveDialogOptions & { defaultPath: string }) {
   return fixture ? (await fixture).chooseSavePath(options.defaultPath) : nativeSave(options);
 }
