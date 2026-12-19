@@ -131,6 +131,10 @@ pub struct ConversationOptions {
     pub system_prompt: Option<String>,
     pub reasoning: Option<String>,
     pub effort: Option<String>,
+    // Preserve chats saved with the earlier per-chat budget. Only model settings
+    // control the server at launch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_budget: Option<i32>,
 }
 
 pub struct History {
@@ -640,10 +644,11 @@ pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
         }
     }
     if let Some(options) = &conversation.options {
-        if options
-            .system_prompt
-            .as_ref()
-            .is_some_and(|value| !crate::system_prompts::valid_prompt(value))
+        if options.reasoning_budget.is_some_and(|budget| budget < 0)
+            || options
+                .system_prompt
+                .as_ref()
+                .is_some_and(|value| !crate::system_prompts::valid_prompt(value))
             || options
                 .reasoning
                 .as_deref()
@@ -768,6 +773,39 @@ mod tests {
                 metrics: None,
                 server_run_id: None,
             }],
+        }
+    }
+
+    #[test]
+    fn reasoning_budget_round_trips_and_rejects_invalid_counts() {
+        let root = tempfile::tempdir().unwrap();
+        let history = History::new(root.path().join("conversations")).unwrap();
+        let mut chat = conversation();
+        chat.options = Some(ConversationOptions::default());
+        assert!(serde_json::to_value(&chat).unwrap()["options"]
+            .get("reasoningBudget")
+            .is_none());
+        chat.options.as_mut().unwrap().reasoning_budget = Some(0);
+        history.create(&chat).unwrap();
+        chat.options.as_mut().unwrap().reasoning_budget = Some(-1);
+        assert!(history.save(&chat).is_err());
+        assert_eq!(
+            history.list().unwrap()[0]
+                .options
+                .as_ref()
+                .unwrap()
+                .reasoning_budget,
+            Some(0)
+        );
+        for invalid in [
+            serde_json::json!(1.5),
+            serde_json::json!(2147483648_u64),
+            serde_json::json!("64"),
+        ] {
+            assert!(serde_json::from_value::<ConversationOptions>(
+                serde_json::json!({"reasoningBudget": invalid})
+            )
+            .is_err());
         }
     }
 

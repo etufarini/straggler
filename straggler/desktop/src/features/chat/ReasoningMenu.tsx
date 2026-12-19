@@ -1,4 +1,4 @@
-import { Lightbulb, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Lightbulb, RotateCcw } from 'lucide-react';
 import { useId } from 'react';
 import Popover from '../../components/Popover';
 import { requestReasoning, resolveChatOptions } from '../../domain/chat';
@@ -14,7 +14,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
   const required = serverDetails?.reasoningRequired === true;
   const canToggle = !required && (serverDetails?.reasoningToggleSupported ?? kind === 'openrouter');
   const advertisedLevels = serverDetails?.effortLevels ?? [];
-  const levels = advertisedLevels.filter((level) => level !== 'none');
+  const levels = advertisedLevels.filter((level) => level !== 'none' && level !== 'auto');
   const isMistral = kind === 'mistral';
   const legacyOff = isMistral && options.effort === 'none';
   const offOverride = options.reasoning === 'off' || legacyOff;
@@ -29,7 +29,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
     !kind && serverDetails?.reasoningSupported === false
       ? 'Unavailable'
       : 'Default · Status unknown';
-  let note = 'The model uses its default. Straggler could not determine whether reasoning is on.';
+  let note = '';
   if (available) {
     if (required) {
       state = 'on';
@@ -39,9 +39,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
       if (canToggle || (isMistral && advertisedLevels.includes('none'))) {
         state = 'off';
         label = 'Off';
-        note = isMistral
-          ? 'This model uses minimal reasoning in Off mode.'
-          : 'The reasoning mode is turned off for this chat.';
+        if (isMistral) note = 'This model uses minimal reasoning in Off mode.';
       } else {
         label = 'Off · Unverified';
         note = 'Straggler could not verify an Off mode for this model.';
@@ -49,31 +47,26 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
     } else if (effort !== 'auto' || (canToggle && options.reasoning === 'on')) {
       state = 'on';
       label = `On${effortLabel}`;
-      note = 'The reasoning mode is turned on for this chat.';
     } else if (serverDetails?.reasoningDefault !== undefined) {
       state = serverDetails.reasoningDefault ? 'on' : 'off';
       label = state === 'on' ? 'On · Default' : 'Off · Default';
-      note =
-        state === 'on'
-          ? 'The model defaults to reasoning on.'
-          : isMistral
-            ? 'The model defaults to minimal reasoning in Off mode.'
-            : 'The model defaults to reasoning off.';
+      if (isMistral && state === 'off')
+        note = 'The model defaults to minimal reasoning in Off mode.';
     }
   }
+  if (!note && !canToggle && !levels.length) note = label;
   const compactLabel =
     state === 'on' ? (required ? 'Always on' : 'On') : state === 'off' ? 'Off' : 'Unknown';
-  const effortSource = kind ? 'service' : 'template';
-  const effortNote = effortDisabled
-    ? 'Turn reasoning on to choose an effort.'
-    : levels.length === 0
-      ? `This ${effortSource} does not advertise effort levels.`
-      : effort === 'auto'
-        ? `Using the ${effortSource} default.`
-        : 'Available levels depend on the model. Applies from your next message.';
+  const canReset = saved.reasoning !== 'auto' || saved.effort !== 'auto';
   return (
     <Popover
       label="Reasoning"
+      heading={
+        <>
+          <Lightbulb size={17} aria-hidden="true" />
+          Reasoning
+        </>
+      }
       valueLabel={label}
       pressed={state === 'on'}
       className="reasoning-menu"
@@ -90,7 +83,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
         </>
       }
     >
-      {() => (
+      {(close) => (
         <>
           {canToggle && (
             <fieldset className="choice-group" disabled={disabled}>
@@ -113,35 +106,48 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
               </div>
             </fieldset>
           )}
-          <p className="popover-note">{note}</p>
+          {note && <p className="popover-note">{note}</p>}
           {levels.length > 0 && (
             <fieldset className="choice-group" disabled={disabled || effortDisabled}>
-              <legend>Reasoning effort</legend>
+              <legend>Effort</legend>
               <div className="segmented">
-                {levels.map((level) => (
+                {['auto', ...levels].map((level) => (
                   <label key={level}>
                     <input
                       type="radio"
                       name={`${id}-effort`}
                       checked={effort === level}
-                      onChange={() => setChatOptions({ reasoning: 'on', effort: level })}
+                      onChange={() =>
+                        setChatOptions(
+                          level === 'auto'
+                            ? { effort: 'auto' }
+                            : { reasoning: 'on', effort: level },
+                        )
+                      }
                     />
-                    <span>{level.charAt(0).toUpperCase() + level.slice(1)}</span>
+                    <span>
+                      {effort === level && <Check size={13} aria-hidden="true" />}
+                      {level.charAt(0).toUpperCase() + level.slice(1)}
+                    </span>
                   </label>
                 ))}
               </div>
             </fieldset>
           )}
-          <p className="popover-note">{effortNote}</p>
-          {(kind || saved.reasoning !== 'auto' || saved.effort !== 'auto') && (
+          <div className="reasoning-footer">
+            <span>Applies to the next message</span>
             <button
+              type="button"
               className="text-button"
-              disabled={disabled}
-              onClick={() => setChatOptions({ reasoning: 'auto', effort: 'auto' })}
+              disabled={disabled || !canReset}
+              onClick={() => {
+                setChatOptions({ reasoning: 'auto', effort: 'auto' });
+                close();
+              }}
             >
-              Default
+              <RotateCcw size={14} aria-hidden="true" /> Reset
             </button>
-          )}
+          </div>
         </>
       )}
     </Popover>

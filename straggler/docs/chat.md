@@ -75,13 +75,18 @@ model requires reasoning. Its supported effort levels remain available.
 off mode Straggler could not verify. Compact layouts show a shorter state
 beside the reasoning icon.
 
-Choosing a supported effort turns reasoning on. If a local template does not
+Under **Effort**, **Auto** uses the template or service default. Choosing a
+specific effort turns reasoning on. **Reset** clears this chat's reasoning
+and effort overrides. The [reasoning budget](reference.md#reasoning-budget)
+is a separate local model setting. Changing chats or resetting the menu leaves
+it unchanged. Older per-chat budgets are ignored.
+
+If a local template does not
 advertise the saved effort, Straggler uses the template's default effort for
 that request. The saved choice applies again on a compatible model.
 An explicit **Off** overrides
 a saved effort on models that offer an off mode. Some services use minimal
-reasoning even in their off mode. Use **Default** in the menu to return to the
-backend's settings. The local server's default is checked by rendering the
+reasoning even in their off mode. The local server's default is checked by rendering the
 template without generating a response, using the same reasoning fields as a
 chat request. Cloud defaults come from catalog metadata or the provider's
 documentation for the selected model. A Mistral catalog that advertises only

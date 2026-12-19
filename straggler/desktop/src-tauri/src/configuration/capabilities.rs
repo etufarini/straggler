@@ -340,6 +340,10 @@ fn desktop_registry_matches_native_launch_flags() {
         .unwrap()
         .extend(native::ENGRAM_FLAGS);
     expected
+        .get_mut("reasoning_budget")
+        .unwrap()
+        .push(native::REASONING_BUDGET);
+    expected
         .get_mut("engram_loading")
         .unwrap()
         .push(native::LAZY_MODE);

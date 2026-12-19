@@ -24,6 +24,7 @@ export interface Settings {
   chat_system_prompt: string;
   chat_reasoning: 'auto' | 'on' | 'off';
   chat_reasoning_effort: string;
+  reasoning_budget: string;
   chat_auto_compact: 'on' | 'off';
   model: string;
   engram_file: string;
@@ -114,6 +115,8 @@ export interface Configuration {
     multipleDevices: boolean;
     moeCacheFit: boolean;
     moeCacheFitOverride: boolean;
+    reasoningBudget: boolean;
+    reasoningBudgetOverride: boolean;
     lazyMode: boolean;
     lazyModeOverride: boolean;
     engramFile: boolean;
@@ -351,4 +354,6 @@ export interface ChatOptions {
   systemPrompt: string | null;
   reasoning: 'auto' | 'on' | 'off' | null;
   effort: string | null;
+  /** Retained for older chats. The server uses the model setting. */
+  reasoningBudget?: number | null;
 }

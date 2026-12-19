@@ -2,6 +2,7 @@
   "chat_system_prompt": "",
   "chat_reasoning": "auto",
   "chat_reasoning_effort": "auto",
+  "reasoning_budget": "auto",
   "chat_auto_compact": "off",
   "model": "",
   "engram_file": "",

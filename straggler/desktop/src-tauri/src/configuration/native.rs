@@ -23,6 +23,7 @@ use std::{
 
 pub(super) const TEMPLATE_FILE: &str = "--chat-template-file";
 pub(super) const MOE_CACHE_FIT: &str = "--moe-cache-fit";
+pub(super) const REASONING_BUDGET: &str = "--reasoning-budget";
 pub(super) const LAZY_MODE: &str = "--lazy-mode";
 pub(super) const ENGRAM_FLAGS: [&str; 2] = ["--shard", "--ple"];
 
@@ -82,6 +83,13 @@ impl NativeConfiguration {
 
     pub(crate) fn engram_overridden(&self) -> bool {
         self.store.environment.value("LLAMA_ARG_SHARD").is_some()
+    }
+
+    fn budget_overridden(&self) -> bool {
+        self.store
+            .environment
+            .value("LLAMA_ARG_THINK_BUDGET")
+            .is_some()
     }
 
     fn automatic_projector(&self, help: &str) -> bool {
@@ -298,6 +306,9 @@ impl NativeConfiguration {
                 capabilities["lazyModeOverride"] = json!(self.lazy_mode_overridden());
                 capabilities["engramFile"] = json!(engram_flag(&discovery.help).is_some());
                 capabilities["engramOverride"] = json!(self.engram_overridden());
+                capabilities["reasoningBudget"] =
+                    json!(capabilities::supports(&discovery.help, REASONING_BUDGET));
+                capabilities["reasoningBudgetOverride"] = json!(self.budget_overridden());
                 capabilities["chatTemplateFile"] = json!(
                     capabilities::supports(&discovery.help, "--jinja")
                         && capabilities::supports(&discovery.help, TEMPLATE_FILE)
@@ -361,6 +372,12 @@ impl NativeConfiguration {
                 return Err(settings::field_error("ssd_offload", "This llama-server does not advertise --moe-cache-fit. Turn off SSD offload or select a supported build."));
             }
             args.push(MOE_CACHE_FIT.into());
+        }
+        if settings.reasoning_budget != "auto"
+            && !self.budget_overridden()
+            && capabilities::supports(&discovery.help, REASONING_BUDGET)
+        {
+            args.extend([REASONING_BUDGET.into(), settings.reasoning_budget.clone()]);
         }
         if settings.engram_loading != "auto" && !self.lazy_mode_overridden() {
             if !capabilities::supports(&discovery.help, LAZY_MODE) {

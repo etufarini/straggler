@@ -145,6 +145,15 @@
       "hint": "Default uses the model template. A custom file replaces it after restarting the server.",
       "capabilities": ["chatTemplateFile"]
     },
+    "reasoning_budget": {
+      "visibility": "advanced",
+      "flags": ["--reasoning-budget"],
+      "control": "number",
+      "label": "Reasoning budget (tokens)",
+      "term": "",
+      "hint": "Leave empty for Auto. Enter a token count to request a limit at server startup. Some templates ignore it. Zero can put thinking in the answer.",
+      "capabilities": ["reasoningBudget"]
+    },
     "chat_reasoning_effort": {
       "visibility": "essential",
       "flags": [],

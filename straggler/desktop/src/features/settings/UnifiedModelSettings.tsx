@@ -1,5 +1,5 @@
 import SettingsPanel from './SettingsPanel';
-import { Cpu, MemoryStick, Zap, Database, FileText, Gauge } from 'lucide-react';
+import { Cpu, MemoryStick, Zap, Database, FileText, Gauge, SlidersHorizontal } from 'lucide-react';
 import { fileName } from '../../domain/types';
 import { registry } from '../../domain/settingsRegistry';
 import ModelSettings from './ModelSettings';
@@ -74,6 +74,16 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
           >
             <CacheSettings controller={controller} />
           </SettingsPanel>
+          {model && (caps.reasoningBudget || draft.reasoning_budget !== 'auto') && (
+            <SettingsPanel
+              title="Advanced"
+              icon={SlidersHorizontal}
+              description={`Reasoning budget · ${draft.reasoning_budget === 'auto' ? 'Auto' : draft.reasoning_budget}`}
+              expanded={!!fieldError('reasoning_budget')}
+            >
+              <ModelField controller={controller} field="reasoning_budget" />
+            </SettingsPanel>
+          )}
           <SettingsPanel
             title="Prompt processing"
             icon={Gauge}

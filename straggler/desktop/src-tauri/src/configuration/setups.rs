@@ -46,10 +46,13 @@ impl Setup {
         }
     }
 
-    // Version 1 libraries and exports predate SSD offload. Fill only that field
-    // on disk reads so incomplete new IPC submissions still fail validation.
+    // Restore fields added after version 1 only on disk reads. Incomplete
+    // new IPC submissions must still fail validation.
     fn restore_legacy_defaults(&mut self) {
         if let Some(fields) = &mut self.model_settings {
+            fields
+                .entry("reasoning_budget".into())
+                .or_insert_with(|| Settings::default().reasoning_budget);
             fields
                 .entry("ssd_offload".into())
                 .or_insert_with(|| Settings::default().ssd_offload);
