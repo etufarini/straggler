@@ -624,6 +624,83 @@ impl Runtime {
     }
 
     #[cfg(target_os = "macos")]
+    pub fn recover_selected_files(
+        &self,
+        ids: Vec<Uuid>,
+        deleting: bool,
+        confirm: impl FnOnce(&[String]) -> bool,
+        mut choose: impl FnMut(&str) -> Result<Option<PathBuf>>,
+    ) -> Result<bool> {
+        // Never hold storage locks over a native confirmation or folder picker.
+        let targets = {
+            let _history = self.history.writer.lock().map_err(|e| e.to_string())?;
+            recovery::RecoveryStore::open_required(self.recovery_data()?)?
+                .selection(&ids, deleting)?
+        };
+        let names = targets
+            .iter()
+            .map(|item| format!("{}/{}", item.folder, item.path))
+            .collect::<Vec<_>>();
+        if !confirm(&names) {
+            return Ok(false);
+        }
+        let mut folders = HashMap::new();
+        if !deleting {
+            for target in &targets {
+                if let std::collections::hash_map::Entry::Vacant(slot) = folders.entry(target.root)
+                {
+                    let Some(path) = choose(&target.folder)? else {
+                        return Ok(false);
+                    };
+                    let (folder, _) = self.open_file_tool_folder(&path)?;
+                    if folder.identity() != target.root {
+                        return Err("Reconnect the original linked folder.".into());
+                    }
+                    slot.insert(folder);
+                }
+            }
+        }
+        let _active = self.idle_file_tools()?;
+        let _history = self.history.writer.lock().map_err(|e| e.to_string())?;
+        let mut store = recovery::RecoveryStore::open_required(self.recovery_data()?)?;
+        if store.selection(&ids, deleting)? != targets {
+            return Err("Recovery items changed. Review them again.".into());
+        }
+        if !deleting {
+            let mut destinations = HashSet::new();
+            for target in &targets {
+                if !destinations.insert((target.root, &target.path)) {
+                    return Err("Select only one version of each file.".into());
+                }
+                store.restore_checked(&folders[&target.root], target.id, true)?;
+            }
+        }
+        // Each transfer has its own durable journal. Never undo a completed transfer
+        // over a file that another process might already have changed.
+        for (index, target) in targets.iter().enumerate() {
+            let mut apply = || -> Result<()> {
+                let id = target.id;
+                let owner = store.owner(id)?;
+                if deleting {
+                    store.purge(id)?;
+                } else {
+                    store.restore(&folders[&target.root], id)?;
+                }
+                self.file_tool_store(owner).forget_recoverable_change(id)?;
+                store.finish(id)
+            };
+
+            apply().map_err(|e| {
+                format!(
+                    "Completed {index} of {} items. Check the refreshed list before retrying. {e}",
+                    ids.len()
+                )
+            })?;
+        }
+        Ok(true)
+    }
+
+    #[cfg(target_os = "macos")]
     pub fn restore_recoverable_file(&self, id: Uuid, path: &Path) -> Result<()> {
         let _active = self.idle_file_tools()?;
         let _history = self

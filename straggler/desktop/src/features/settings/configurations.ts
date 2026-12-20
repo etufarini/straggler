@@ -22,7 +22,9 @@ export type Library = {
   entries: Record<string, Setup>;
   configuration: Configuration;
 };
+export type SetupChange = { name: string; before: Setup | null; after: Setup | null };
 export type SetupAction =
+  | { kind: 'batch'; changes: SetupChange[]; active: string | null; confirmed: true }
   | { kind: 'prompt'; name: string; expected: Setup; preset: string | null; text: string }
   | { kind: 'list' | 'leave' }
   | { kind: 'save'; name: string; setup: Setup; replace: boolean }

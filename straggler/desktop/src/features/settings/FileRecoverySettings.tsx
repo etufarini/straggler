@@ -1,3 +1,4 @@
+import { useListSelection } from '../../app/useListSelection';
 import { useEffect, useState } from 'react';
 import Feedback from '../../components/Feedback';
 import StatusChip from '../../components/StatusChip';
@@ -14,6 +15,33 @@ export default function FileRecoverySettings() {
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
 
+  const selection = useListSelection(
+    'recoverable items',
+    (list?.items ?? []).map((item) => ({ ...item, name: item.folderName + '/' + item.path })),
+    busy,
+  );
+  async function batch(deleting: boolean) {
+    setBusy(true);
+    setError(undefined);
+    setMessage(undefined);
+    const ids = selection.selected.map((item) => item.id);
+    try {
+      if (await fileRecoveryService.batch(ids, deleting)) {
+        setMessage(ids.length + (deleting ? ' items permanently deleted.' : ' items restored.'));
+        selection.exit();
+      }
+    } catch (failure) {
+      setError(recoveryError(failure));
+    } finally {
+      try {
+        setList(await fileRecoveryService.list());
+      } catch (failure) {
+        setList(undefined);
+        setError((previous) => [previous, recoveryError(failure)].filter(Boolean).join(' '));
+      }
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     let active = true;
     void fileRecoveryService.list().then(
@@ -60,12 +88,27 @@ export default function FileRecoverySettings() {
       )}
       {!list && !error && <p role="status">Loading recoverable items…</p>}
       {list && list.items.length === 0 && !list.unavailable && <p>No recoverable items.</p>}
+      {selection.button}
+      {selection.bar(
+        <>
+          <button onClick={() => void batch(false)}>Restore…</button>
+          <button
+            className="selection-delete"
+            ref={selection.remove}
+            disabled={selection.selected.some((item) => !item.canDelete)}
+            onClick={() => void batch(true)}
+          >
+            Delete permanently…
+          </button>
+        </>,
+      )}
       {list && list.items.length > 0 && (
-        <ul className="file-recovery-items">
-          {list.items.map((item) => {
-            const name = `${item.folderName}/${item.path}`;
+        <ul className="file-recovery-items" onKeyDown={selection.keyDown}>
+          {selection.visible.map((item) => {
+            const name = item.name;
+            if (selection.active) return <li key={item.id}>{selection.row(item)}</li>;
             return (
-              <li key={item.id}>
+              <li key={item.id} onClickCapture={selection.modifier(item.id)}>
                 <span>{name}</span>
                 <div className="row-actions">
                   <button

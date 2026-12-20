@@ -1,3 +1,4 @@
+import { useListSelection } from '../../app/useListSelection';
 import { useMultiSelection } from '../../app/useMultiSelection';
 import { SelectionBar } from '../../app/SelectionActions';
 import RichComposer, { FormattingToggle, composerHint } from '../chat/composer/RichComposer';
@@ -66,6 +67,42 @@ export default function ProjectDetail({
         : (a, b) => b.updatedAt - a.updatedAt,
     );
   const selection = useMultiSelection(controller, project.id, chats);
+  const files = useListSelection('project files', project.files, project.archived || projects.busy);
+  const [undoFiles, setUndoFiles] = useState<{
+    before: typeof project.files;
+    after: typeof project.files;
+  } | null>(null);
+  function reviewFilesAction(action: 'Include' | 'Exclude' | 'Remove') {
+    const ids = files.selected.map((file) => file.id);
+    controller.setConfirmation({
+      title: action + ' ' + ids.length + ' project files?',
+      actionLabel: action + ' selected',
+      destructive: action === 'Remove',
+      text:
+        files.selected.map((file) => file.name).join('\n') +
+        '\nOriginal files are unchanged. Changes affect future messages.',
+      action: async () => {
+        if (action === 'Remove') {
+          const result = await projects.removeFiles(project.id, ids);
+          projects.setNotice({ message: 'Project files removed.', undoToken: result.undoToken });
+          setUndoFiles(null);
+        } else {
+          const result = await projects.update(project.id, (current) => {
+            if (current.updatedAt !== project.updatedAt)
+              throw new Error('Review the project files again.');
+            return {
+              ...current,
+              files: current.files.map((file) =>
+                ids.includes(file.id) ? { ...file, included: action === 'Include' } : file,
+              ),
+            };
+          });
+          if (result.project) setUndoFiles({ before: project.files, after: result.project.files });
+        }
+        files.exit();
+      },
+    });
+  }
   const actions = projectActions(controller, project);
   const generatingHere = controller.generating && controller.chat.projectId === project.id;
   const included = project.files.filter((file) => file.included).length;
@@ -114,40 +151,41 @@ export default function ProjectDetail({
         <ArrowLeft size={15} />
         All projects
       </button>
-      <div className="project-detail-head">
-        <div>
-          <h1 id="project-title" ref={pageHeading} tabIndex={-1}>
-            {project.name}
-          </h1>
-          <p>{project.description || 'No description.'}</p>
-        </div>
-        <div className="project-head-actions">
-          {project.archived ? (
-            <button data-control-id="button-restore-project" onClick={actions.onRestore}>
-              <RotateCcw size={15} />
-              Restore project
-            </button>
-          ) : (
-            <button
-              className="project-icon-button project-star"
-              data-control-id="button-star-current-project"
-              aria-label={`Star ${project.name}`}
-              aria-pressed={project.starred}
-              onClick={actions.onStar}
-            >
-              <Star size={18} />
-            </button>
-          )}
-          <ProjectMenu {...actions} controlId="button-options-for-current-project" />
-        </div>
-      </div>
-      {project.archived && (
-        <Feedback severity="warning" title="This project is archived">
-          Its chats stay readable. Restore it to start chats or change its instructions and files.
-        </Feedback>
-      )}
       <div className="project-detail-layout">
         <div className="project-detail-main">
+          <header className="project-detail-head">
+            <div className="project-title-row">
+              <h1 id="project-title" ref={pageHeading} tabIndex={-1}>
+                {project.name}
+              </h1>
+              <div className="project-head-actions">
+                {project.archived ? (
+                  <button data-control-id="button-restore-project" onClick={actions.onRestore}>
+                    <RotateCcw size={15} />
+                    Restore project
+                  </button>
+                ) : (
+                  <button
+                    className="project-icon-button project-star"
+                    data-control-id="button-star-current-project"
+                    aria-label={`Star ${project.name}`}
+                    aria-pressed={project.starred}
+                    onClick={actions.onStar}
+                  >
+                    <Star size={18} />
+                  </button>
+                )}
+                <ProjectMenu {...actions} controlId="button-options-for-current-project" />
+              </div>
+            </div>
+            <p>{project.description || 'No description.'}</p>
+          </header>
+          {project.archived && (
+            <Feedback severity="warning" title="This project is archived">
+              Its chats stay readable. Restore it to start chats or change its instructions and
+              files.
+            </Feedback>
+          )}
           {!context.search && limitFeedback}
           <form
             className="composer project-start"
@@ -163,7 +201,9 @@ export default function ProjectDetail({
               placeholder={
                 project.archived
                   ? 'Restore the project to start a chat'
-                  : `Start a chat in ${project.name}…`
+                  : !controller.modelReady
+                    ? 'Load a model to start chatting…'
+                    : `Start a chat in ${project.name}…`
               }
               controlId="textarea-start-chat"
               value={draft}
@@ -183,6 +223,10 @@ export default function ProjectDetail({
                   }
                 />
                 <span className="project-start-note">
+                  {!project.archived &&
+                    !controller.modelReady &&
+                    draft &&
+                    'Load a model to start chatting. '}
                   {project.instructions.trim()
                     ? 'Uses the project instructions'
                     : 'No instructions yet · uses the system prompt from Settings'}
@@ -205,10 +249,10 @@ export default function ProjectDetail({
             </div>
           </form>
           {controller.generating && <p className="field-help">Available when the response ends.</p>}
-          {!controller.modelReady && <p className="field-help">Load a model to start chatting.</p>}
           <div className="project-section-head">
-            <h2 id="project-chats-title">Chats</h2>
-            <span className="project-meta">{countLabel(chats.length, 'chat')}</span>
+            <h2 id="project-chats-title">
+              Chats <span className="project-meta">({chats.length})</span>
+            </h2>
             {!project.archived && selection.button}
           </div>
           <div className="project-toolbar">
@@ -312,11 +356,7 @@ export default function ProjectDetail({
                 </button>
               )}
             </div>
-            <p
-              className={`project-instructions-preview${project.instructions.trim() ? '' : ' is-empty'}`}
-            >
-              {project.instructions.trim() ? project.instructions : 'No shared instructions.'}
-            </p>
+            <InstructionsPreview key={project.instructions} instructions={project.instructions} />
             <p className="field-help">
               Shared instructions are added before each chat’s system prompt.
             </p>
@@ -327,17 +367,38 @@ export default function ProjectDetail({
               <h2 id="project-files-title" ref={filesHeading} tabIndex={-1}>
                 Files
               </h2>
-              {!project.archived && (
-                <button
-                  className="text-button"
-                  data-control-id="button-add-project-files"
-                  onClick={() => void projects.addFiles(project.id).catch(() => {})}
-                >
-                  <FileUp size={13} />
-                  Add
-                </button>
-              )}
+              {!project.archived && files.button}
             </div>
+            {undoFiles && !project.archived && !files.active && (
+              <button
+                className="text-button"
+                onClick={() =>
+                  void projects
+                    .update(project.id, (current) => {
+                      if (JSON.stringify(current.files) !== JSON.stringify(undoFiles.after))
+                        throw new Error('Project files changed. Undo is unavailable.');
+                      return { ...current, files: undoFiles.before };
+                    })
+                    .then(() => setUndoFiles(null))
+                    .catch(() => {})
+                }
+              >
+                Undo file selection
+              </button>
+            )}
+            {files.bar(
+              <>
+                <button onClick={() => reviewFilesAction('Include')}>Include</button>
+                <button onClick={() => reviewFilesAction('Exclude')}>Exclude</button>
+                <button
+                  ref={files.remove}
+                  className="selection-delete"
+                  onClick={() => reviewFilesAction('Remove')}
+                >
+                  Remove
+                </button>
+              </>,
+            )}
             <ProjectCapacity context={context} serverRunning={controller.modelReady} />
             {context.search && limitFeedback}
             {context.level === 'high' && !project.archived && (
@@ -348,67 +409,76 @@ export default function ProjectDetail({
             )}
             {generatingHere && <p className="field-help">Changes apply from the next message.</p>}
             {project.files.length || pendingFiles.length ? (
-              <ul className="file-list" aria-label="Project files">
-                {project.files.map((file) => (
-                  <AttachmentRow
-                    key={file.id}
-                    row={{ ...file, state: 'ready', attachment: file }}
-                    project
-                    projectSearch={context.search}
-                    estimate={projects.estimate(file.text)}
-                    excluded={!file.included}
-                  >
-                    <button
-                      type="button"
-                      className="toggle-switch"
-                      role="switch"
-                      aria-checked={file.included}
-                      aria-label={`Include ${file.name} in ${context.search ? 'project search' : 'context'}`}
-                      data-control-id={`switch-include-${controlSlug(file.name)}`}
-                      disabled={project.archived}
-                      onClick={() =>
-                        void projects
-                          .update(project.id, (current) => ({
-                            ...current,
-                            files: current.files.map((value) =>
-                              value.id === file.id
-                                ? { ...value, included: !value.included }
-                                : value,
-                            ),
-                          }))
-                          .catch(() => {})
-                      }
-                    />
-                    <button
-                      className="project-icon-button"
-                      aria-label={`Replace ${file.name}…`}
-                      title="Replace file…"
-                      disabled={project.archived || projects.busy}
-                      onClick={() => void projects.replaceFile(project.id, file.id).catch(() => {})}
+              <ul onKeyDown={files.keyDown} className="file-list" aria-label="Project files">
+                {project.files.map((file) =>
+                  files.active ? (
+                    <li key={file.id}>
+                      {files.row(file, file.included ? ' · Included' : ' · Excluded')}
+                    </li>
+                  ) : (
+                    <AttachmentRow
+                      onClickCapture={files.modifier(file.id)}
+                      key={file.id}
+                      row={{ ...file, state: 'ready', attachment: file }}
+                      project
+                      projectSearch={context.search}
+                      estimate={projects.estimate(file.text)}
+                      excluded={!file.included}
                     >
-                      <RefreshCw size={14} />
-                    </button>
-                    <button
-                      className="project-icon-button"
-                      aria-label={`Remove ${file.name} from the project`}
-                      data-control-id={`button-remove-file-${controlSlug(file.name)}`}
-                      disabled={project.archived}
-                      onClick={() =>
-                        void projects
-                          .removeFile(project.id, file.id)
-                          .then((result) =>
-                            projects.setNotice({
-                              message: `Removed ${file.name} from ${project.name}.`,
-                              undoToken: result.undoToken,
-                            }),
-                          )
-                          .catch(() => {})
-                      }
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </AttachmentRow>
-                ))}
+                      <button
+                        type="button"
+                        className="toggle-switch"
+                        role="switch"
+                        aria-checked={file.included}
+                        aria-label={`Include ${file.name} in ${context.search ? 'project search' : 'context'}`}
+                        data-control-id={`switch-include-${controlSlug(file.name)}`}
+                        disabled={project.archived}
+                        onClick={() =>
+                          void projects
+                            .update(project.id, (current) => ({
+                              ...current,
+                              files: current.files.map((value) =>
+                                value.id === file.id
+                                  ? { ...value, included: !value.included }
+                                  : value,
+                              ),
+                            }))
+                            .catch(() => {})
+                        }
+                      />
+                      <button
+                        className="project-icon-button"
+                        aria-label={`Replace ${file.name}…`}
+                        title="Replace file…"
+                        disabled={project.archived || projects.busy}
+                        onClick={() =>
+                          void projects.replaceFile(project.id, file.id).catch(() => {})
+                        }
+                      >
+                        <RefreshCw size={14} />
+                      </button>
+                      <button
+                        className="project-icon-button"
+                        aria-label={`Remove ${file.name} from the project`}
+                        data-control-id={`button-remove-file-${controlSlug(file.name)}`}
+                        disabled={project.archived}
+                        onClick={() =>
+                          void projects
+                            .removeFile(project.id, file.id)
+                            .then((result) =>
+                              projects.setNotice({
+                                message: `Removed ${file.name} from ${project.name}.`,
+                                undoToken: result.undoToken,
+                              }),
+                            )
+                            .catch(() => {})
+                        }
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </AttachmentRow>
+                  ),
+                )}
                 {pendingFiles.map((row) => (
                   <AttachmentRow key={row.id} row={row} project>
                     <button
@@ -429,8 +499,8 @@ export default function ProjectDetail({
             )}
             {!project.archived && (
               <button
-                className="dropzone is-compact"
-                data-control-id="button-choose-project-files"
+                className="dropzone"
+                data-control-id="button-add-project-files"
                 aria-describedby="project-file-types"
                 onClick={() => void projects.addFiles(project.id).catch(() => {})}
               >
@@ -454,5 +524,42 @@ export default function ProjectDetail({
         </div>
       </div>
     </section>
+  );
+}
+
+function InstructionsPreview({ instructions }: { instructions: string }) {
+  const preview = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  useEffect(() => {
+    const element = preview.current;
+    if (!element || expanded) return;
+    const observer = new ResizeObserver(() => {
+      setTruncated(element.scrollHeight > element.clientHeight);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [instructions, expanded]);
+
+  return (
+    <div className={`project-instructions-box${instructions.trim() ? '' : ' is-empty'}`}>
+      <p
+        ref={preview}
+        id="project-instructions-text"
+        className={`project-instructions-preview${expanded ? '' : ' is-clamped'}`}
+      >
+        {instructions.trim() ? instructions : 'No shared instructions.'}
+      </p>
+      {truncated && (
+        <button
+          className="text-button"
+          aria-expanded={expanded}
+          aria-controls="project-instructions-text"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </div>
   );
 }

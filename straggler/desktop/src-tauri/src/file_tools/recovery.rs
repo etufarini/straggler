@@ -84,6 +84,25 @@ pub struct RecoveryList {
     unavailable: bool,
 }
 
+#[derive(PartialEq)]
+pub(super) struct RecoveryTarget {
+    pub id: Uuid,
+    pub root: (u64, u64),
+    pub folder: String,
+    pub path: String,
+}
+
+fn can_purge(record: &Record, item: Option<libc::stat>) -> Result<bool> {
+    Ok(match item {
+        Some(item) if record.version.matches_entry(&item) && record.phase != Phase::Complete => {
+            true
+        }
+        None if matches!(record.phase, Phase::Storing | Phase::Restoring) => false,
+        None if record.phase == Phase::Purging => true,
+        _ => return Err(CONFLICT.into()),
+    })
+}
+
 impl RecoveryStore {
     pub fn open(data: &Path) -> Result<Self> {
         Self::open_at_data(data, true)?.ok_or("Linked-file recovery is unavailable.".into())
@@ -202,7 +221,36 @@ impl RecoveryStore {
         save_record(&entry, &record)
     }
 
+    pub fn selection(&self, ids: &[Uuid], deleting: bool) -> Result<Vec<RecoveryTarget>> {
+        let mut seen = std::collections::HashSet::new();
+        if ids.is_empty() || ids.len() > MAX_ITEMS {
+            return Err(INVALID.into());
+        }
+        ids.iter()
+            .map(|&id| {
+                if !seen.insert(id) {
+                    return Err(INVALID.into());
+                }
+                let entry = self.entry(id)?.ok_or(INVALID)?;
+                let record = load_record(&entry)?;
+                let can_delete = can_purge(&record, entry_metadata(&entry, ITEM)?)?;
+                if deleting && !can_delete {
+                    return Err(CONFLICT.into());
+                }
+                Ok(RecoveryTarget {
+                    id,
+                    root: record.root,
+                    folder: record.folder_name,
+                    path: record.path,
+                })
+            })
+            .collect()
+    }
     pub fn restore(&mut self, folder: &Folder, id: Uuid) -> Result<()> {
+        self.restore_checked(folder, id, false)
+    }
+
+    pub fn restore_checked(&mut self, folder: &Folder, id: Uuid, preview: bool) -> Result<()> {
         let name = entry_name(id)?;
         let entry = private_child(&self.directory, &name, self.device)?;
         let mut record = load_record(&entry)?;
@@ -223,6 +271,9 @@ impl RecoveryStore {
             if record.phase == Phase::Stored || !original_matches {
                 return Err(CONFLICT.into());
             }
+            if preview {
+                return Ok(());
+            }
             sync_directory(&target)?;
             sync_directory(&entry)?;
             record.phase = Phase::Complete;
@@ -233,6 +284,9 @@ impl RecoveryStore {
         }
         if entry_metadata(&target, &item)?.is_some() {
             return Err("The original location is occupied. The recoverable item was kept.".into());
+        }
+        if preview {
+            return Ok(());
         }
         sync_directory(&target)?;
 
@@ -364,17 +418,7 @@ impl RecoveryStore {
                     completed.push((record.chat, id));
                     return Ok(None);
                 }
-                let can_delete = match item {
-                    Some(item)
-                        if record.version.matches_entry(&item)
-                            && record.phase != Phase::Complete =>
-                    {
-                        true
-                    }
-                    None if matches!(record.phase, Phase::Storing | Phase::Restoring) => false,
-                    None if record.phase == Phase::Purging => true,
-                    _ => return Err(CONFLICT.into()),
-                };
+                let can_delete = can_purge(&record, item)?;
                 Ok(Some(RecoveryItem {
                     id,
                     folder_name: record.folder_name,

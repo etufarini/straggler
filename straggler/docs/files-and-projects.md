@@ -15,6 +15,10 @@ Select **Attach files** in the message composer, use **Choose files** under
 **Attachments** in [Chat details](guide.md#find-your-way-around), or drop files
 onto the native app window. The details button shows the number of files.
 
+Choose **Select** in Attachments to remove several chat copies together.
+Review the names before confirming. This permanently removes the copies from
+the chat, including a temporary chat, and leaves original source files intact.
+
 Straggler extracts text, labels it with the
 filename, and keeps attachments in insertion order. The available context
 determines whether text goes in full or as
@@ -62,6 +66,8 @@ and **Active**/**Archived** tabs. Sidebar **New chat** always starts outside pro
 
 ### Shared instructions
 
+Choose **Show more** to read long instructions in the project view and **Show less** to collapse them.
+
 Straggler sends the project's instructions first, followed by either the applied
 Settings prompt (**Default**) or the chat's custom prompt (**This chat**). An
 empty custom prompt leaves only the shared instructions. With empty project
@@ -75,7 +81,12 @@ or the Settings default.
 
 ### Shared files and context limits
 
-Add files from the project view. Turn off a file's **Include** switch to leave it
+Choose **Select** under Files to include, exclude or remove several files
+together. Review the names and confirm. Use **Undo** promptly after removal to
+restore the group in its original order, or **Undo file selection** to revert
+an inclusion change before further file edits.
+
+Choose **Add files** in the project view or drop files onto the project. Turn off a file's **Include** switch to leave it
 stored without adding it to requests. While the files fit the allowance, Straggler sends them in full
 after the effective system prompt, in stable order. Above the allowance, it
 [searches the selected files](#search-attachments-and-project-files) and sends
@@ -276,7 +287,16 @@ its snapshots.
 On macOS, **Settings → File recovery** lists items independently of the chat.
 Choose **Restore** and select the original folder. Straggler keeps the item if
 the original location is occupied or the folder has changed. **Delete
-permanently** asks for confirmation for that item. The store holds up to 256
+permanently** asks for confirmation for that item.
+
+Use **Select** to restore or permanently delete a group. Review the list in
+the native dialog. For restoration, choose each original folder when prompted.
+Cancelling before the transfer leaves all items in place. Straggler checks
+each destination before starting. If a transfer fails after work begins,
+completed changes remain in place. Review the refreshed list before retrying.
+Permanent deletion cannot be undone.
+
+The store holds up to 256
 items and 64 MiB of payloads. If it fills up, restore or clear items before
 deleting more. Older macOS deletions recorded in system Trash still use the
 original Undo behavior when macOS allows access.

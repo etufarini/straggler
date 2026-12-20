@@ -242,7 +242,9 @@ export default function Settings({
               )}
               {section === 'profiles' && <ConfigurationsPage library={library} config={config} />}
               {section === 'cloud' && <CloudSettings controller={cloud} />}
-              {section === 'prompts' && <SystemPromptsSettings confirm={props.confirm} />}
+              {section === 'prompts' && (
+                <SystemPromptsSettings confirm={props.confirm} entries={library.entries} />
+              )}
               {section === 'file-recovery' && config.fileRecoveryAvailable && (
                 <FileRecoverySettings />
               )}

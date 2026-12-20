@@ -278,6 +278,31 @@ export function createProjectFixture(
       persist();
       return { project: structuredClone(project) };
     }
+    if (command === 'project_files_remove') {
+      const project = find(args.projectId);
+      assertProjectWritable(project);
+      const ids = args.ids as string[];
+      const original = structuredClone(project.files);
+      const kept = project.files.filter((file) => !ids.includes(file.id));
+      if (!args.confirmed || !ids.length || kept.length + ids.length !== original.length)
+        throw new Error('Review project files again.');
+      project.files = kept;
+      timestamp(project);
+      persist();
+      return {
+        project: structuredClone(project),
+        undoToken: undo(() => {
+          const current = find(project.id);
+          assertProjectWritable(current);
+          if (JSON.stringify(current.files) !== JSON.stringify(kept))
+            throw new Error('Project files changed.');
+          current.files = original;
+          timestamp(current);
+          persist();
+          return { project: structuredClone(current) };
+        }),
+      };
+    }
     if (command === 'project_file_remove') {
       const project = find(args.projectId);
       assertProjectWritable(project);

@@ -419,6 +419,9 @@ test('Jump to latest keeps its background opaque on hover', async ({ page }) => 
       return context.getImageData(0, 0, 1, 1).data[3];
     });
 
+  await expect(jump).toBeVisible();
+  const messages = await viewport.boundingBox();
+  expect((await jump.boundingBox())!.y).toBeGreaterThanOrEqual(messages!.y + messages!.height);
   expect(await backgroundAlpha()).toBe(255);
   await jump.hover();
   await expect.poll(backgroundAlpha).toBe(255);

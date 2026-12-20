@@ -1,4 +1,5 @@
 import { Download, FileUp, X, TextSearch } from 'lucide-react';
+import { useListSelection } from '../../app/useListSelection';
 import { useId } from 'react';
 import AttachmentRow from './AttachmentRow';
 import Feedback from '../../components/Feedback';
@@ -6,8 +7,34 @@ import { attachmentTypesLabel } from '../../domain/attachments';
 import { fileName } from '../../domain/types';
 import type { AttachmentController } from './useAttachments';
 
-export default function AttachmentSection({ controller }: { controller: AttachmentController }) {
+export default function AttachmentSection({
+  controller,
+}: {
+  controller: AttachmentController & {
+    confirm: (value: import('../../domain/types').Confirmation) => void;
+  };
+}) {
   const id = useId();
+  const files = useListSelection(
+    'attachments',
+    controller.rows.filter((row) => row.attachment),
+    controller.disabled,
+  );
+  function review() {
+    const ids = files.selected.map((row) => row.id);
+    controller.confirm({
+      title: 'Remove ' + ids.length + ' attachments?',
+      text:
+        files.selected.map((row) => row.name).join('\n') +
+        '\nThe chat copies will be deleted permanently. Your original files are kept.',
+      destructive: true,
+      actionLabel: 'Remove selected',
+      action: async () => {
+        await controller.removeFiles(ids);
+        files.exit();
+      },
+    });
+  }
   const ready = controller.rows.filter((row) => row.state === 'ready').length;
   return (
     <section
@@ -32,12 +59,20 @@ export default function AttachmentSection({ controller }: { controller: Attachme
           for each message.
         </p>
       )}
+      {files.button}
+      {files.bar(
+        <button ref={files.remove} className="selection-delete" onClick={review}>
+          Remove
+        </button>,
+      )}
       {!!controller.rows.length && (
-        <ul className="file-list">
+        <ul onKeyDown={files.keyDown} className="file-list">
           {controller.rows.map((row) => {
+            if (files.active && row.attachment) return <li key={row.id}>{files.row(row)}</li>;
             const tokens = row.attachment ? controller.estimate(row.attachment) : null;
             return (
               <AttachmentRow
+                onClickCapture={row.attachment ? files.modifier(row.id) : undefined}
                 key={row.id}
                 row={row}
                 estimate={tokens}
@@ -77,7 +112,7 @@ export default function AttachmentSection({ controller }: { controller: Attachme
       )}
       <button
         type="button"
-        className={`dropzone ${controller.rows.length ? 'is-compact' : ''} ${controller.dragged.length ? 'is-dragover' : ''}`}
+        className={`dropzone ${controller.dragged.length ? 'is-dragover' : ''}`}
         aria-label="Choose files"
         aria-describedby={`${id}-hint${controller.disabled ? ` ${id}-busy` : ''}`}
         disabled={controller.disabled}

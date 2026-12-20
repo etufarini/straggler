@@ -67,6 +67,8 @@ export type DesktopCommand =
   | 'system_prompts_list'
   | 'system_prompt_save'
   | 'system_prompt_delete'
+  | 'system_prompts_batch'
+  | 'configurations_export'
   | 'system_prompts_import'
   | 'system_prompts_read_import'
   | 'web_search_status'
@@ -86,6 +88,7 @@ export type DesktopCommand =
   | 'file_recovery_list'
   | 'file_recovery_restore'
   | 'file_recovery_delete'
+  | 'file_recovery_batch'
   | 'open_web_url'
   | 'preferences_read'
   | 'preferences_save'
@@ -143,6 +146,8 @@ export type DesktopCommand =
   | 'project_export'
   | 'project_file_add'
   | 'project_file_remove'
+  | 'project_files_remove'
+  | 'attachments_remove'
   | 'project_move_chat'
   | 'project_batch'
   | 'project_delete'
@@ -330,6 +335,8 @@ export const projectService = {
       path,
       charactersPerToken: projectTokenEstimateCharacters,
     }),
+  removeFiles: (projectId: string, ids: string[]) =>
+    invoke<ProjectMutation>('project_files_remove', { projectId, ids, confirmed: true }),
   removeFile: (projectId: string, fileId: string) =>
     invoke<ProjectMutation>('project_file_remove', { projectId, fileId }),
   moveChat: (conversationId: string, projectId: string | null) =>
@@ -369,6 +376,8 @@ export const fileToolService = {
 };
 
 export const fileRecoveryService = {
+  batch: (ids: string[], deleting: boolean) =>
+    invoke<boolean>('file_recovery_batch', { ids, deleting }),
   list: () => invoke<RecoveryList>('file_recovery_list'),
   restore: (id: string) => invoke<boolean>('file_recovery_restore', { id }),
   delete: (id: string) => invoke<boolean>('file_recovery_delete', { id }),
@@ -470,6 +479,16 @@ export function configurationAction(action: SetupAction): Promise<Library> {
 }
 export function chooseConfigurationImport(): Promise<{ name: string; setup: Setup } | null> {
   return invoke('choose_configuration_import');
+}
+export async function exportConfigurations(names: string[]) {
+  const path = await chooseSavePath({
+    title: 'Export configurations',
+    defaultPath: 'configurations.zip',
+    filters: [{ name: 'Configuration ZIP', extensions: ['zip'] }],
+  });
+  if (!path) return false;
+  await invoke('configurations_export', { path, names });
+  return true;
 }
 export async function exportConfiguration(name: string, setup: Setup) {
   const path = await chooseSavePath({

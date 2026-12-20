@@ -121,6 +121,25 @@ export function useAttachments(
       setError(errorDetail(failure).message);
     }
   }
+  async function removeFiles(ids: string[]) {
+    const id = conversation.chat.id;
+    if (disabled || current.current.chatOptionsDisabled)
+      throw new Error('Review attachments again.');
+    await conversation.runConversationMutation(async () => {
+      if (current.current.chatRef.current.id !== id) throw new Error('Review attachments again.');
+      const temporary = conversation.temporaryRef.current === id;
+      const saved = await invoke<import('../../domain/types').Conversation | null>(
+        'attachments_remove',
+        { id, ids, temporary, confirmed: true },
+      );
+      if (saved) conversation.acceptStoredConversation(saved);
+      else if (temporary)
+        conversation.updateChat({
+          ...conversation.chatRef.current,
+          attachments: conversation.chatRef.current.attachments?.filter((a) => !ids.includes(a.id)),
+        });
+    });
+  }
   async function removeFile(row: AttachmentRow) {
     if (disabled) return;
     if (!row.attachment) {
@@ -212,6 +231,8 @@ export function useAttachments(
     notice,
     chooseFiles,
     removeFile,
+    removeFiles,
+    chatId: conversation.chat.id,
     downloadFile,
     estimate,
     tokens,
