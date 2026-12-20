@@ -631,7 +631,7 @@ including rejection of unauthorized reads, without performing inference.
 
 Run the deterministic file tool page and context benchmark from the repository root.
 It uses the loopback fixture's `TEST_CONTEXT` setting and temporary synthetic files.
-At 8K, 16K and 32K, the standard file tools must stay disabled and the
+At 8K, 16K and 32K, all linked-folder tools must stay disabled and the
 request must omit folder content. At 64K and 128K, the model must receive a
 usable page after tool schemas and history consume context. These tests
 exercise request construction and replay, which the budget arithmetic

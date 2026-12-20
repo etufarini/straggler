@@ -223,7 +223,7 @@ export function createFixture(scenario: Scenario) {
       bundledAvailable,
       appStore: false,
       fileRecoveryAvailable: scenario === 'file-recovery',
-      bashMinimumContext: 8192,
+      bashRuntimeAvailable: true,
       fileToolMinimumContext:
         Number(localStorage.getItem('straggler-fixture-file-tool-minimum-context')) || 65536,
       settings: structuredClone(settings),

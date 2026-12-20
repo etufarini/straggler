@@ -384,9 +384,7 @@ test('8K leaves permissions visible and sends an ordinary model request @smoke',
   await menu.getByRole('button', { name: 'Link folder…' }).click();
   await expect(tools).toContainText('Needs 64K');
   await tools.click();
-  await expect(menu.getByRole('switch', { name: 'Run Bash' })).toBeEnabled();
-  await expect(menu.getByRole('switch', { name: 'Run Bash' })).not.toBeChecked();
-  for (const name of ['Read files', 'Edit files']) {
+  for (const name of ['Read files', 'Edit files', 'Run Bash']) {
     await expect(menu.getByRole('switch', { name, exact: true })).toBeDisabled();
     await expect(menu.getByRole('switch', { name, exact: true })).not.toBeChecked();
   }

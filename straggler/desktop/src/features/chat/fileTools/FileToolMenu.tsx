@@ -260,14 +260,12 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                 help={
                   cloud
                     ? 'Available only for local models.'
-                    : !controller.bashAvailable
-                      ? 'Requires an isolated runtime and at least 8K local context.'
+                    : !controller.bashAvailable && !unavailable
+                      ? 'Requires an isolated runtime.'
                       : 'Uses an offline copy of allowed text files instead of other file tools. Changes always require review.'
                 }
-                checked={!!bash && !cloud && !!folder.read && !fileToolUnavailable}
-                disabled={
-                  busy || (!canRun && !(bash && folder.read && !fileToolUnavailable && !cloud))
-                }
+                checked={!!bash && !cloud && effectiveRead}
+                disabled={busy || (!canRun && !(bash && effectiveRead && !cloud))}
                 onChange={() =>
                   void fileTools.setBash(bash ? null : { writable: false, automatic: false })
                 }

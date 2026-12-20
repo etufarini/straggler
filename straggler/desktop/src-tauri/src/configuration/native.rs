@@ -281,8 +281,7 @@ impl NativeConfiguration {
                 .as_ref()
                 .is_some_and(|server| executable(server)),
             app_store: cfg!(feature = "app-store"),
-            bash_minimum_context: crate::file_tools::bash::available()
-                .then_some(crate::file_tools::profile::BASH_MIN_CONTEXT),
+            bash_runtime_available: crate::file_tools::bash::available(),
             file_tool_minimum_context: Some(crate::file_tools::profile::MIN_CONTEXT),
             file_recovery_available: cfg!(target_os = "macos"),
             port,

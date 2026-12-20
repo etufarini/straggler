@@ -371,10 +371,7 @@ impl Runtime {
                 access.bash = None;
             }
             let details = self.destination_details(destination).await?;
-            if let Some(profile) = crate::file_tools::profile::Profile::for_turn(
-                details.context_size,
-                access.bash.is_some(),
-            ) {
+            if let Some(profile) = crate::file_tools::profile::Profile::new(details.context_size) {
                 if details.tools_supported != Some(true) {
                     return Err("The loaded chat template must advertise tool calling.".into());
                 }

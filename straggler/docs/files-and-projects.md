@@ -178,10 +178,11 @@ vision capabilities and are excluded from text search.
 
 ## Read, edit and run Bash in a linked folder
 
-In a regular chat, use a model that advertises tool support. Local models
-need at least 65,536 tokens per running llama.cpp slot. API models need
-at least 65,536 tokens of context as reported by the provider.
-[Run Bash](#run-bash) needs at least 8,192 local tokens and an available VM.
+All linked-folder tools, including [Run Bash](#run-bash), require a regular
+chat, a model that advertises tool support and at least 65,536 tokens of
+context. For local models this is the running llama.cpp slot size. For API
+models it is the provider’s declared context. Bash also requires a local
+model and an available VM.
 Open **Tools** in the message bar
 and select **Link folder…**. **Read files** enables listing, finding, searching
 and reading. The folder and its permissions are remembered for this chat.
@@ -189,7 +190,7 @@ Turn off **Read files** to pause access, or select **Unlink folder** to forget
 the folder and discard pending changes. If the folder moved or its system
 permission expired, use **Change folder…** to link it again.
 
-Below the applicable minimum, or when the context is unknown, the folder
+Below this minimum, or when the context is unknown, the folder
 stays linked and messages are sent without file tools or folder instructions.
 For local models, increase the active context in **Model settings**. For API
 models, refresh the provider's model list or choose a model with a larger
@@ -281,11 +282,11 @@ original Undo behavior when macOS allows access.
 
 ### Run Bash
 
-In a regular chat with a **local** model that advertises tool calling and at
-least 8,192 tokens per slot, choose **Tools → Link folder…** and enable
+With a **local** model that meets the file tool requirements, choose
+**Tools → Link folder…** and enable
 **Run Bash**. It starts off, including after an upgrade. It replaces the other
-file tools for that turn. Turning it off restores their ordinary context and
-permission rules. Web search stays separate.
+file tools for that turn. Turning it off restores their ordinary permissions.
+Web search stays separate.
 
 Start with a small project containing only material you want the model to
 read. Straggler copies eligible UTF-8 files into a temporary Linux VM when

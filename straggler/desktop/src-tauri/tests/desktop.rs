@@ -2119,6 +2119,33 @@ async fn assert_file_tools_disabled(context: u32) {
         body["messages"],
         serde_json::json!([{"role":"user","content":"Read benchmark.txt."}])
     );
+    // A client can still send a saved Bash permission after a context change.
+    use straggler_desktop::file_tools::{Access, Bash, FileSettings};
+    let bash = Some(Bash {
+        automatic: false,
+        writable: false,
+    });
+    runtime
+        .set_file_tool_preferences(
+            chat,
+            Some(grant),
+            FileSettings {
+                read: true,
+                edit: None,
+                bash,
+            },
+        )
+        .unwrap();
+    let mut turn = file_tool_request(chat, grant, "Read benchmark.txt.");
+    turn.file_tools = Some(Access::new(grant, None, bash));
+    assert_eq!(
+        runtime.generate(turn, |_| Ok(())).await.unwrap(),
+        "complete"
+    );
+    let bash_body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(bash_body.get("tools").is_none());
+    assert_eq!(bash_body["messages"], body["messages"]);
     let saved = runtime.history.list().unwrap();
     assert!(
         !saved
@@ -3587,7 +3614,7 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
         ["bash",{"command":"cat notes.txt"},"tool_calls"],
         ["write_file",{"path":"unexpected.txt","text":"no"},"tool_calls"]
     ]);
-    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(8192, actions, false).await;
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
     fs::write(folder.join("notes.txt"), "original").unwrap();
     fs::write(folder.join(".env"), "outside-secret").unwrap();
     fs::write(folder.join("../outside.txt"), "outside-secret").unwrap();
@@ -4598,7 +4625,7 @@ async fn bash_model_benchmark() {
     let runtime = fixture.runtime();
     let mut settings = runtime.inspect().unwrap().settings;
     settings.model = fixture.model.clone();
-    settings.context = "8192".into();
+    settings.context = "65536".into();
     settings.temperature = "0".into();
     settings.seed = "42".into();
     settings.max_tokens = "1024".into();
@@ -4627,7 +4654,7 @@ async fn bash_model_benchmark() {
         "context {:?}, tools {:?}",
         details.context_size, details.tools_supported
     );
-    if details.tools_supported != Some(true) || details.context_size != Some(8192) {
+    if details.tools_supported != Some(true) || details.context_size != Some(65_536) {
         let _ = runtime.stop();
         panic!("Unsupported benchmark configuration");
     }
