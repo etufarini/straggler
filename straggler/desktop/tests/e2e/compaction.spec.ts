@@ -227,6 +227,8 @@ test('the next manual compaction becomes available after a reply and advances th
   await expect(update).toHaveAccessibleDescription('Available after the current reply.');
   await page.evaluate(() => localStorage.removeItem('straggler-fixture-response-paused'));
   await expect(update).toBeEnabled();
+  // The reply can finish before the exact token count replaces the estimate.
+  await expect(counter.locator('.ctx-percent')).toHaveText(/^\d+%$/);
   expect(Number.parseInt(await counter.locator('.ctx-percent').innerText())).toBeLessThan(75);
   const continued = await saved(page);
   await page.emulateMedia({ reducedMotion: 'no-preference' });

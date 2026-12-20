@@ -16,7 +16,7 @@ use std::{
 use tokio_util::sync::CancellationToken;
 
 const MESSAGE_OVERHEAD: usize = 128;
-const EXECUTION_LIMIT: &str = "Run code is limited to three attempts per reply.";
+const EXECUTION_LIMIT: &str = "Run Bash is limited to 30 attempts per reply.";
 const ROUND_LIMIT: &str = "The reply reached the file tool round limit.";
 const RESPONSE_LIMIT: &str = "The model reached its response token limit.";
 const PLAN_REPLY_TOKENS: u64 = 1024;
@@ -38,6 +38,10 @@ impl Runtime {
             .ok_or("Save this chat before using file tools.")?;
         let (mut turn, authored_request) =
             self.start_file_tool_turn(chat, request.request_id, access, cancel.clone())?;
+        turn.set_confirmation(self.bash_confirm.get().cloned());
+        if access.bash.is_some() && turn.access().bash.is_none() {
+            return Err("Reopen Tools to authorize Bash.".into());
+        }
         let access = turn.access();
         // Send the privacy marker as soon as the native record is protected.
         emit(stream::Delta {
@@ -46,7 +50,8 @@ impl Runtime {
         })?;
         let expected = match authored_request.as_deref().map(str::trim) {
             Some(authored)
-                if access.policy().edit != ActionPolicy::Off
+                if access.bash.is_none()
+                    && access.policy().edit != ActionPolicy::Off
                     && !authored.is_empty()
                     && request
                         .messages
@@ -92,7 +97,8 @@ impl Runtime {
                 .ok_or("File tools need a user message.")?;
             append_message_text(user, &instructions)?;
         }
-        let image_allowed = matches!(destination, Destination::Local { .. })
+        let image_allowed = access.bash.is_none()
+            && matches!(destination, Destination::Local { .. })
             && details.vision_supported == Some(true);
         if image_allowed {
             turn.enable_image();
@@ -101,7 +107,8 @@ impl Runtime {
         if matches!(destination, Destination::Local { .. })
             || details.parallel_tools_supported == Some(true)
         {
-            body["parallel_tool_calls"] = json!(details.parallel_tools_supported == Some(true));
+            body["parallel_tool_calls"] =
+                json!(access.bash.is_none() && details.parallel_tools_supported == Some(true));
         }
 
         let estimated_tokens = body["messages"]
@@ -251,7 +258,7 @@ impl Runtime {
                 );
             }
             let only_exhausted_executions =
-                execution_limit_reached && step.calls.iter().all(|call| call.name == "execute_wat");
+                execution_limit_reached && step.calls.iter().all(|call| call.name == "bash");
 
             let arguments = step.validate_calls(&body["tools"], round, |name| {
                 turn.tool_denial(name)
@@ -264,7 +271,7 @@ impl Runtime {
             let first_result = messages.len();
 
             for (mut call, arguments) in step.calls.into_iter().zip(arguments) {
-                let arguments = if access.execute && call.name == "execute_wat" {
+                let arguments = if access.bash.is_some() && call.name == "bash" {
                     if execution_attempts == MAX_EXECUTION_ATTEMPTS {
                         Err(EXECUTION_LIMIT)
                     } else {
@@ -361,9 +368,9 @@ impl Runtime {
                 }
             }
             if !execution_limit_reached && execution_attempts == MAX_EXECUTION_ATTEMPTS {
-                if let Some(tools) = body["tools"].as_array_mut() {
-                    tools.retain(|tool| tool["function"]["name"] != "execute_wat");
-                }
+                body.as_object_mut().unwrap().remove("tools");
+                body.as_object_mut().unwrap().remove("parallel_tool_calls");
+                turn.set_limit(EXECUTION_LIMIT);
             }
         }
         // A recovery stream can end before a final answer. Preserve confirmed
@@ -446,7 +453,7 @@ fn start_write_repair(body: &mut Value, prompt: &str) -> Result<()> {
         tools.retain(|tool| {
             !matches!(
                 tool["function"]["name"].as_str(),
-                Some("move_file" | "delete_file" | "execute_wat" | "read_image")
+                Some("move_file" | "delete_file" | "bash" | "read_image")
             )
         });
     }
@@ -504,7 +511,7 @@ impl ToolHistory {
     fn record(&mut self, index: usize, tool: &str, value: Value) -> String {
         let content = value.to_string();
         self.used = self.used.saturating_add(content.len() + MESSAGE_OVERHEAD);
-        if value["status"] != "ok" {
+        if value["status"] != "ok" && tool != "bash" {
             return content;
         }
         let summary = match tool {
@@ -556,6 +563,10 @@ impl ToolHistory {
                        "truncated":value["truncated"],"next_offset":value["next_offset"]})
                 .to_string()
             }
+            "bash" => format!(
+                "[Bash exit {}, output removed for space]",
+                value["exit_code"]
+            ),
             _ => return content,
         };
         if summary.len() < content.len() {

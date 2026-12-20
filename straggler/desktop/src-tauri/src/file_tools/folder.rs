@@ -126,6 +126,17 @@ pub(super) struct Walk {
     pub truncated: bool,
 }
 
+impl Walk {
+    // A snapshot copies all eligible files to the guest at once. Keep its
+    // transfer limit independent from the larger paginated discovery scan.
+    pub(super) fn for_snapshot() -> Self {
+        Self {
+            remaining: MAX_ENTRIES,
+            truncated: false,
+        }
+    }
+}
+
 impl Default for Walk {
     fn default() -> Self {
         Self {

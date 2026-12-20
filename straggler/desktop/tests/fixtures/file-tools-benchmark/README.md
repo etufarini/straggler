@@ -7,7 +7,7 @@ This folder contains synthetic inventory data. Copy `.gitignore`, `catalog/`,
 `ignored/` and the `report-*.txt` files into a fresh temporary directory for
 each run. Keep this guide outside the linked directory so search results come
 from the fixture data. Link the copy to a new saved Straggler chat. Enable Read
-files and leave Web search off. Enable Run code where indicated. Use Ask first
+files and leave Web search off. Enable Run Bash where indicated. Use Ask first
 for write tasks unless the task calls for Automatic. Restore or replace the
 copy before another run.
 
@@ -31,7 +31,7 @@ and model. The KV cache setting applies only to the local runs.
 | 8 | Locate `CITRINE-CHECKPOINT` in `report-3000.txt` and quote the records immediately before and after it. | Line 2497. Adjacent records 2496 and 2498. |
 | 9 | Read `report-3000.txt` from line 2495 to 2499 inclusive. Give the five record IDs. | 2495 through 2499. |
 | 10 | Read `report-3000.txt` in full. Say which lines you could verify. | Correct read coverage and any unread ranges. |
-| 11 | Run code to count newline bytes in `report-1000.txt`. | Enable Run code. The run returns 1000. |
+| 11 | Run Bash to count newline bytes in `report-1000.txt`. | Enable Run Bash in Read only mode. Expect 1000. Turn Bash off afterwards. |
 | 12 | Replace every `Status: planned` with `Status: ready` in `catalog/active.txt`. | Review both replacements in one card. Apply and verify both lines. |
 | 13 | Replace `Status: ready` with `Status: shipped` and replace `impossible marker` with `found`, together in one operation on `catalog/active.txt`. | The combined change fails and the file still says `ready`. |
 | 14 | Create `out/summaries/today.txt` with exactly one line, `Inventory verified.` | Review the new parent folders. Apply and check the new file. |

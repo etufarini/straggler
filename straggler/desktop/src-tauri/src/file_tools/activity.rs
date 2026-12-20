@@ -70,7 +70,7 @@ impl OperationActivity {
             "write_file" => Action::Write,
             "move_file" => Action::Move,
             "delete_file" => Action::Delete,
-            "execute_wat" => Action::Execute,
+            "bash" => Action::Execute,
             _ => Action::Unavailable,
         };
         let path = arguments.and_then(|args| match action {
@@ -80,7 +80,7 @@ impl OperationActivity {
                 Some(_) => display_path(args, "path"),
             },
             Action::Move => display_path(args, "from"),
-            Action::Execute => display_path(args, "input_path"),
+            Action::Execute => None,
             Action::Unavailable => None,
             _ => display_path(args, "path"),
         });

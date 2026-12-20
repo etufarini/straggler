@@ -163,7 +163,7 @@ export function createFixture(scenario: Scenario) {
       approvedAgents?: string | null;
     }
   > = JSON.parse(localStorage.getItem(filePreferencesKey) || '{}');
-  const folderSettings = (read = false): FileSettings => ({ read, edit: null, execute: false });
+  const folderSettings = (read = false): FileSettings => ({ read, edit: null, bash: null });
   const persistFilePreferences = () =>
     localStorage.setItem(filePreferencesKey, JSON.stringify(filePreferences));
   let temporary: { id: string; attachments: Map<string, Attachment> } | null = null;
@@ -223,6 +223,7 @@ export function createFixture(scenario: Scenario) {
       bundledAvailable,
       appStore: false,
       fileRecoveryAvailable: scenario === 'file-recovery',
+      bashMinimumContext: 8192,
       fileToolMinimumContext:
         Number(localStorage.getItem('straggler-fixture-file-tool-minimum-context')) || 16384,
       cloudFileToolMinimumContext: 65536,
@@ -1335,7 +1336,7 @@ export function createFixture(scenario: Scenario) {
               detail: 'The tool call was incomplete. Send the complete call again if needed.',
             });
           }
-          if (request.fileTools.execute) {
+          if (request.fileTools.bash) {
             const run = startOperation('execute');
             sendOperation({ ...run, status: 'completed' });
           }
@@ -1348,12 +1349,14 @@ export function createFixture(scenario: Scenario) {
             }),
             proposals: grant.proposals,
             ...(truncatedFileWrite && { limit: 'The model reached its response token limit.' }),
-            ...(request.fileTools.execute && {
+            ...(request.fileTools.bash && {
               executions: [
                 {
                   id: crypto.randomUUID(),
-                  program: '(module (func (export "run") (result i64) i64.const 42))',
-                  completed: true,
+                  program: 'echo $((6 * 7))',
+                  output: '42',
+                  code: 0,
+                  elapsedMs: 4,
                 },
               ],
             }),

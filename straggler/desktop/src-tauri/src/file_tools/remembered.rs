@@ -17,12 +17,12 @@ use std::{
 
 const MAX_RECORD_BYTES: u64 = 256 * 1024;
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
-#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileSettings {
     pub read: bool,
     pub edit: Option<EditPolicy>,
-    pub execute: bool,
+    pub bash: Option<super::Bash>,
 }
 
 #[derive(Serialize)]
@@ -169,10 +169,49 @@ impl RememberedFolder {
     }
 }
 
+// Accept the old boolean only under its historical key. It grants no permissions.
+impl<'de> Deserialize<'de> for FileSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize, Default)]
+        #[serde(default, deny_unknown_fields)]
+        struct Record {
+            read: bool,
+            edit: Option<EditPolicy>,
+            bash: Option<super::Bash>,
+            #[serde(rename = "execute")]
+            _legacy: bool,
+        }
+        let record = Record::deserialize(input)?;
+        Ok(Self {
+            read: record.read,
+            edit: record.edit,
+            bash: record.bash,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn legacy_execution_never_enables_bash() {
+        assert!(serde_json::from_value::<FileSettings>(
+            json!({"execute":{"automatic":true,"writable":true}})
+        )
+        .is_err());
+        assert!(serde_json::from_value::<FileSettings>(json!({"bash":true})).is_err());
+        for old in [true, false] {
+            let settings: FileSettings =
+                serde_json::from_value(json!({"read":true,"execute":old})).unwrap();
+            assert!(settings.read && settings.bash.is_none());
+            assert!(serde_json::to_value(settings)
+                .unwrap()
+                .get("execute")
+                .is_none());
+        }
+    }
 
     #[test]
     fn legacy_folder_records_keep_their_identity_and_start_paused() {
@@ -184,7 +223,7 @@ mod tests {
         assert_eq!(record.identity, (7, 42));
         assert!(!record.settings.read);
         assert!(record.settings.edit.is_none());
-        assert!(!record.settings.execute);
+        assert!(record.settings.bash.is_none());
         assert!(record.agents_fingerprint.is_none());
     }
 }

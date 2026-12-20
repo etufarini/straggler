@@ -12,7 +12,7 @@ const names: Record<FileOperation['action'], [string, string]> = {
   create: ['Create', 'Creating file'],
   move: ['Move', 'Moving file'],
   delete: ['Remove', 'Preparing removal'],
-  execute: ['Run code', 'Running WebAssembly'],
+  execute: ['Run Bash', 'Running Bash'],
   unavailable: ['File tool', 'Running file tool'],
 };
 

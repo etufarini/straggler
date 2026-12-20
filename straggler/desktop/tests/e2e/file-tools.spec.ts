@@ -204,13 +204,13 @@ test('reports file coverage when the tool budget runs out @smoke', async ({ page
   await expect(page.getByRole('status').filter({ hasText: 'Read 160 of 300 lines' })).toBeVisible();
 });
 
-test('Run code persists across messages and can be turned off', async ({ page }) => {
+test('Run Bash persists across messages and can be turned off', async ({ page }) => {
   await page.goto('/?scenario=file-tools');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   const tools = page.getByRole('button', { name: 'Tools', exact: true });
   const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
   const read = menu.getByRole('switch', { name: 'Read files', exact: true });
-  const execute = menu.getByRole('switch', { name: 'Run code', exact: true });
+  const execute = menu.getByRole('switch', { name: 'Run Bash', exact: true });
   const write = menu.getByRole('switch', { name: 'Edit files', exact: true });
   const prompt = page.getByRole('textbox', { name: 'Message', exact: true });
   const send = page.getByRole('button', { name: 'Send message', exact: true });
@@ -241,8 +241,8 @@ test('Run code persists across messages and can be turned off', async ({ page })
 
   await prompt.fill('Calculate 6 times 7 in the sandbox');
   await send.click();
-  await page.getByText('Program completed', { exact: true }).click();
-  await expect(page.getByLabel('WebAssembly program')).toContainText('i64.const 42');
+  await page.getByText('Bash · exit 0 · 4 ms', { exact: true }).click();
+  await expect(page.getByLabel('Bash command and output')).toContainText('echo $((6 * 7))');
   await expect(page.getByRole('button', { name: 'Apply change to example.txt' })).toHaveCount(0);
   await tools.click();
   await expect(execute).toBeChecked();
@@ -252,9 +252,9 @@ test('Run code persists across messages and can be turned off', async ({ page })
   await prompt.fill('Calculate 7 times 8');
   await send.click();
   await expect(page.getByText('Read 1 file', { exact: true })).toBeVisible();
-  await expect(page.getByText('Program completed', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Bash · exit 0 · 4 ms', { exact: true })).toHaveCount(0);
   const stored = await page.evaluate(() => localStorage.getItem('straggler-fixture-file-tools')!);
-  expect(stored).not.toContain('i64.const');
+  expect(stored).not.toContain('echo $((');
   expect(stored).not.toContain('"execute":');
 });
 
@@ -284,7 +284,7 @@ test('an unavailable model leaves a linked folder identifiable and revocable', a
   await expect(unavailable).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Change folder…' })).toBeDisabled();
   await expect(menu.getByRole('switch', { name: 'Edit files' })).toBeDisabled();
-  await expect(menu.getByRole('switch', { name: 'Run code' })).toBeDisabled();
+  await expect(menu.getByRole('switch', { name: 'Run Bash' })).toBeDisabled();
   const read = menu.getByRole('switch', { name: 'Read files', exact: true });
   await expect(read).not.toBeChecked();
   await expect(read).toBeDisabled();
@@ -303,7 +303,7 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
   const read = menu.getByRole('switch', { name: 'Read files', exact: true });
   const write = menu.getByRole('switch', { name: 'Edit files', exact: true });
-  const run = menu.getByRole('switch', { name: 'Run code', exact: true });
+  const run = menu.getByRole('switch', { name: 'Run Bash', exact: true });
   const askFirst = menu.getByRole('button', { name: 'Ask first', exact: true });
   const automatic = menu.getByRole('button', { name: 'Automatic', exact: true });
   const custom = menu.getByRole('status').filter({ hasText: /^Custom$/ });
@@ -334,6 +334,14 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(askFirst).toHaveAttribute('aria-pressed', 'false');
   await expect(automatic).toHaveAttribute('aria-pressed', 'false');
   await run.click();
+  const access = menu.getByRole('combobox', { name: 'Bash access' });
+  const commands = menu.getByRole('combobox', { name: 'Bash commands' });
+  await expect(access).toContainText('Read only');
+  await expect(commands).toContainText('Ask first');
+  await access.click();
+  await menu.getByRole('option', { name: 'Read and write' }).click();
+  await commands.click();
+  await menu.getByRole('option', { name: 'Automatic', exact: true }).click();
 
   await page.reload();
   await savedChat.click();
@@ -343,6 +351,8 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(read).toBeChecked();
   await expect(write).toBeChecked();
   await expect(run).toBeChecked();
+  await expect(access).toContainText('Read and write');
+  await expect(commands).toContainText('Automatic');
   await expect(custom).toBeVisible();
   await expect(menu.getByRole('combobox', { name: 'Move and rename', exact: true })).toContainText(
     'Off',
@@ -374,7 +384,9 @@ test('8K leaves permissions visible and sends an ordinary model request @smoke',
   await menu.getByRole('button', { name: 'Link folder…' }).click();
   await expect(tools).toContainText('Needs 16K');
   await tools.click();
-  for (const name of ['Read files', 'Edit files', 'Run code']) {
+  await expect(menu.getByRole('switch', { name: 'Run Bash' })).toBeEnabled();
+  await expect(menu.getByRole('switch', { name: 'Run Bash' })).not.toBeChecked();
+  for (const name of ['Read files', 'Edit files']) {
     await expect(menu.getByRole('switch', { name, exact: true })).toBeDisabled();
     await expect(menu.getByRole('switch', { name, exact: true })).not.toBeChecked();
   }

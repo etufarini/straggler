@@ -2187,7 +2187,7 @@ fn file_tool_request(chat: Uuid, grant: Uuid, prompt: &str) -> ChatRequest {
     let mut turn = request(Uuid::new_v4(), prompt);
     turn.conversation_id = Some(chat);
     turn.file_tools = Some(straggler_desktop::file_tools::Access::new(
-        grant, None, false,
+        grant, None, None,
     ));
     turn
 }
@@ -2222,11 +2222,11 @@ fn configure_file_tool_access(
             FileSettings {
                 read: true,
                 edit,
-                execute,
+                bash: execute.then(Default::default),
             },
         )
         .unwrap();
-    Access::new(grant, edit, execute)
+    Access::new(grant, edit, execute.then(Default::default))
 }
 
 fn tool_results(body: &serde_json::Value) -> Vec<(&str, String)> {
@@ -2647,7 +2647,7 @@ async fn file_tool_saved_preferences_cannot_be_broadened_by_a_request() {
             edit: ActionPolicy::Automatic,
             ..EditPolicy::OFF
         }),
-        true,
+        None,
     ));
     runtime.generate(turn, |_| Ok(())).await.unwrap();
     let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
@@ -2657,7 +2657,7 @@ async fn file_tool_saved_preferences_cannot_be_broadened_by_a_request() {
 
     let settings = FileSettings {
         read: true,
-        execute: true,
+        bash: Some(Default::default()),
         edit: Some(EditPolicy {
             edit: ActionPolicy::Automatic,
             r#move: ActionPolicy::Automatic,
@@ -2681,7 +2681,7 @@ async fn file_tool_saved_preferences_cannot_be_broadened_by_a_request() {
         .unwrap()
         .unwrap()
         .settings;
-    assert!(saved.read && saved.execute && saved.edit == settings.edit);
+    assert!(saved.read && saved.bash.is_some() && saved.edit == settings.edit);
 }
 
 #[tokio::test]
@@ -3397,7 +3397,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
         serde_json::json!([
             ["search_files", {"query":"pippo","path":"notes.txt"}, "tool_calls"],
             ["read_file", {"path":"notes.txt"}, "tool_calls"],
-            ["execute_wat", {"program":"(module (func (export \"run\") (result i64) i64.const 42))"}, "tool_calls"],
+            ["bash", {"command":"echo 42"}, "tool_calls"],
             ["edit_file", {"path":"notes.txt","old_text":"pippo","new_text":"pluto","replace_all":true}, "tool_calls"]
         ]).to_string().into(),
     );
@@ -3431,7 +3431,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
             write.then_some(straggler_desktop::file_tools::EditPolicy::ASK_EDIT),
             false,
         );
-        // A client sending the earlier access shape leaves Execute off.
+        // A client sending the earlier access shape leaves Bash off.
         turn.file_tools = Some(
             serde_json::from_value(serde_json::json!({"grantId": grant, "write": write})).unwrap(),
         );
@@ -3460,7 +3460,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     assert_eq!(body["parallel_tool_calls"], false);
     assert_eq!(body["tools"].as_array().unwrap().len(), 4);
     assert_eq!(body["tools"][1]["function"]["name"], "find_files");
-    for expected in ["This file action is off", "Execute is off"] {
+    for expected in ["This file action is off", "Run Bash is off"] {
         assert!(body["messages"].as_array().unwrap().iter().any(|message| {
             message["role"] == "tool"
                 && message["content"]
@@ -3503,7 +3503,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     let mut rejected = request(Uuid::new_v4(), "malformed-error");
     rejected.conversation_id = Some(chat.id);
     rejected.file_tools = Some(straggler_desktop::file_tools::Access::new(
-        grant, None, false,
+        grant, None, None,
     ));
     let error = runtime.generate(rejected, |_| Ok(())).await.unwrap_err();
     assert!(error.starts_with("File tool request failed"));
@@ -3528,193 +3528,133 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
 }
 
 #[tokio::test]
-async fn run_code_limits_attempts_including_invalid_calls() {
+async fn bash_limits_attempts_including_invalid_calls() {
     use serde_json::{json, Value};
-
-    let program = r#"(module (func (export "run") (result i64) i64.const 42))"#;
-    let actions = json!([
-        ["execute_wat", "{\"program\":", "tool_calls"],
-        ["execute_wat", {"program":"(module"}, "tool_calls"],
-        {"calls":[
-            ["execute_wat", {"program":program}],
-            ["execute_wat", {"program":program}]
-        ],"finish":"tool_calls"},
-        ["list_files", {}, "tool_calls"],
-        ["execute_wat", {"program":program}, "tool_calls"]
-    ]);
+    let mut calls = vec![
+        json!(["bash", "{"]),
+        json!(["bash",{"command":"echo denied"}]),
+    ];
+    calls.extend((0..29).map(|_| json!(["bash",{"unknown":true}])));
+    let mut actions: Vec<_> = calls
+        .chunks(4)
+        .map(|batch| json!({"calls":batch,"finish":"tool_calls"}))
+        .collect();
+    actions.push(json!(["bash",{"command":"echo no"},"tool_calls"]));
+    let actions = Value::Array(actions);
     let (fixture, runtime, chat, grant, _) = file_tool_fixture(65_536, actions, true).await;
-    let mut turn = file_tool_request(chat, grant, "Run a small calculation.");
+    let mut turn = file_tool_request(chat, grant, "Calculate.");
     turn.file_tools = Some(configure_file_tool_access(
         &runtime, chat, grant, None, true,
     ));
-    let mut executions = 0;
     let mut rejected = Vec::new();
-    let error = runtime
+    let finish = runtime
         .generate(turn, |delta| {
             if let Some(activity) = delta.file_tools {
-                executions = executions.max(activity.executions.len());
+                assert!(activity.executions.is_empty());
             }
             if let Some(operation) = delta.file_operation {
-                let operation = serde_json::to_value(operation).unwrap();
-                if operation["status"] == "rejected" {
-                    assert_eq!(operation["action"], "execute");
-                    assert!(operation.get("path").is_none());
-                    rejected.push(operation["id"].as_u64().unwrap());
+                let op = serde_json::to_value(operation).unwrap();
+                if op["status"] == "rejected" {
+                    assert_eq!(op["action"], "execute");
+                    assert!(op.get("path").is_none());
+                    rejected.push(op["id"].as_u64().unwrap());
                 }
             }
             Ok(())
         })
         .await
-        .unwrap_err();
-    assert_eq!(error, "Run code is limited to three attempts per reply.");
-    assert_eq!(executions, 1);
-    assert_eq!(rejected, [0, 3, 5]);
-
-    let turns = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
-    let first_request: Value = serde_json::from_str(turns.lines().next().unwrap()).unwrap();
-    let description = tool_description(&first_request, "execute_wat");
-    assert!(description.contains("3 attempts per reply, including invalid calls and failed runs"));
-    assert!(description.contains("For HTML, this tool can only inspect source text."));
+        .unwrap();
+    assert_eq!(finish, "complete");
+    let error = "Run Bash is limited to 30 attempts per reply.";
+    assert_eq!(rejected, [0, 30]);
     let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
-    let tools: Vec<&str> = body["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|tool| tool["function"]["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(
-        tools,
-        ["list_files", "find_files", "search_files", "read_file"]
-    );
-    let results: Vec<Value> = tool_results(&body)
-        .iter()
-        .map(|(_, result)| serde_json::from_str(result).unwrap())
-        .collect();
-    assert_eq!(results.len(), 5);
-    assert!(results[0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("valid JSON"));
-    assert!(results[1]["message"]
-        .as_str()
-        .unwrap()
-        .contains("Invalid WAT"));
-    assert_eq!(results[2], json!({"status":"ok","value":42}));
-    assert_eq!(results[3]["message"], error);
-    assert_eq!(results[4]["status"], "ok");
-    assert!(results[4]["entries"].is_array());
+    let results = tool_results(&body);
+    assert!(results[0].1.contains("valid JSON"));
+    assert!(results[1].1.contains("approval is unavailable"));
+    assert!(results[2].1.contains("declared argument"));
+    assert!(results[30].1.contains(error));
+    assert!(!body["tools"].to_string().contains("bash"));
 }
 
 #[tokio::test]
-async fn execute_rounds_copy_only_permitted_input_and_report_activity_before_the_answer() {
-    let mut fixture = Fixture::new();
-    let echo = r#"(module (memory (export "memory") 1)
-        (global (export "output_ptr") i32 (i32.const 0))
-        (func (export "run") (param i32) (result i64) local.get 0 i64.extend_i32_u))"#;
-    let trap = r#"(module (func (export "run") (result i64) unreachable))"#;
-    fixture.environment.variables.insert(
-        "TEST_FILE_TOOLS".into(),
-        serde_json::json!([
-            ["execute_wat", {"program":echo,"input_path":"notes.txt"}, "tool_calls"],
-            ["execute_wat", {"program":echo,"input_path":"../outside.txt"}, "tool_calls"],
-            ["execute_wat", {"program":trap}, "tool_calls"],
-            ["write_file", {"path":"unexpected.txt","text":"Never publish"}, "tool_calls"]
-        ])
-        .to_string()
-        .into(),
-    );
-    let runtime = fixture.runtime();
-    let chat = stored_chat(&runtime);
-    let folder = fixture._directory.path().join("work");
-    fs::create_dir(&folder).unwrap();
-    let input = "caffè";
-    fs::write(folder.join("notes.txt"), input).unwrap();
-    fs::write(
-        fixture._directory.path().join("outside.txt"),
-        "outside-secret",
-    )
-    .unwrap();
-    let grant = runtime
-        .connect_file_tools(chat.id, &folder)
-        .unwrap()
-        .grant_id;
-    fixture.ready(&runtime).await;
-
-    let mut turn = request(Uuid::new_v4(), "Read and analyze notes.txt");
-    turn.conversation_id = Some(chat.id);
-    turn.file_tools = Some(configure_file_tool_access(
-        &runtime, chat.id, grant, None, true,
-    ));
-    let mut runs = Vec::new();
-    let mut activity = None;
-    let mut operations = Vec::new();
+#[ignore = "Requires the prepared Linux guest and hardware virtualization"]
+async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
+    use serde_json::{json, Value};
+    use straggler_desktop::file_tools::{Access, Bash, EditPolicy, FileSettings};
+    let actions = json!([
+        ["bash",{"command":"cat notes.txt > /tmp/input; cat ../outside.txt"},"tool_calls"],
+        ["bash",{"command":"cat /tmp/input; test ! -e .env"},"tool_calls"],
+        ["bash",{"command":"echo fixed > notes.txt"},"tool_calls"],
+        ["bash",{"command":"cat notes.txt"},"tool_calls"],
+        ["write_file",{"path":"unexpected.txt","text":"no"},"tool_calls"]
+    ]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(8192, actions, false).await;
+    fs::write(folder.join("notes.txt"), "original").unwrap();
+    fs::write(folder.join(".env"), "outside-secret").unwrap();
+    fs::write(folder.join("../outside.txt"), "outside-secret").unwrap();
+    let mut turn = file_tool_request(chat, grant, "Check and fix notes.");
+    let bash = Some(Bash {
+        automatic: true,
+        writable: true,
+    });
+    let edit = Some(EditPolicy::ASK_EDIT);
+    runtime
+        .set_file_tool_preferences(
+            chat,
+            Some(grant),
+            FileSettings {
+                read: true,
+                edit,
+                bash,
+            },
+        )
+        .unwrap();
+    turn.file_tools = Some(Access::new(grant, edit, bash));
+    let message = turn.request_id;
+    let mut counts = vec![];
+    let mut proposals = vec![];
+    runtime
+        .generate(turn, |delta| {
+            if let Some(activity) = delta.file_tools {
+                counts.push(activity.executions.len());
+                proposals = activity.proposals;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert_eq!(body["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(body["tools"][0]["function"]["name"], "bash");
+    assert!(!body.to_string().contains("outside-secret"));
+    let results = tool_results(&body);
+    assert!(results[0].1.contains("No such file"), "{results:?}");
+    assert!(results[1].1.contains("original"));
+    assert!(results[3].1.contains("fixed"));
+    assert!(results[4].1.contains("unavailable"));
+    assert_eq!(counts, [0, 1, 2, 3, 4, 4]);
+    assert_eq!(proposals.len(), 1);
     assert_eq!(
-        runtime
-            .generate(turn, |delta| {
-                if let Some(operation) = delta.file_operation {
-                    operations.push(serde_json::to_value(operation).unwrap());
-                }
-                if let Some(value) = delta.file_tools {
-                    if delta.content.is_empty() {
-                        runs.push(value.executions.len());
-                    }
-                    activity = Some(value);
-                }
-                Ok(())
-            })
-            .await
-            .unwrap(),
-        "complete"
+        fs::read_to_string(folder.join("notes.txt")).unwrap(),
+        "original"
     );
-    assert_eq!(operations.len(), 7);
-    assert_eq!(operations[0]["path"], "notes.txt");
-    assert_eq!(operations[1]["status"], "completed");
-    assert_eq!(operations[3]["status"], "failed");
-    assert_eq!(operations[6]["status"], "rejected");
-    assert!(operations[6].get("path").is_none());
-    let timeline = serde_json::to_string(&operations).unwrap();
-    for private in [
-        input,
-        "../outside.txt",
-        "outside-secret",
-        "(module",
-        "Never publish",
-    ] {
-        assert!(!timeline.contains(private));
-    }
-    assert_eq!(runs, [0, 1, 2, 2]);
-    let activity = activity.unwrap();
-    assert_eq!(activity.reads, ["notes.txt"]);
-    assert!(activity.proposals.is_empty());
-    let runs = serde_json::to_value(activity.executions).unwrap();
-    assert_eq!(runs[0]["inputPath"], "notes.txt");
-    assert_eq!(runs[0]["completed"], true);
-    assert_eq!(runs[1]["completed"], false);
-    assert!(!runs.to_string().contains("outside.txt"));
-    let body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
-    let tools = body["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 4);
-    assert!(tools
-        .iter()
-        .all(|tool| tool["function"]["name"] != "execute_wat"));
-    let results: Vec<serde_json::Value> = body["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|message| message["role"] == "tool")
-        .map(|message| serde_json::from_str(message["content"].as_str().unwrap()).unwrap())
-        .collect();
-    assert_eq!(results[0]["text"], input);
-    assert_eq!(results[1]["status"], "error");
-    assert!(!results[1].to_string().contains("outside-secret"));
-    assert!(results[2]["message"].as_str().unwrap().contains("trapped"));
-    assert!(results[3]["message"]
-        .as_str()
-        .unwrap()
-        .contains("This file action is off"));
-    assert_eq!(fs::read_to_string(folder.join("notes.txt")).unwrap(), input);
     assert!(!folder.join("unexpected.txt").exists());
+    runtime.review_all_file_tool_edits(chat, grant).unwrap();
+    assert_eq!(
+        fs::read_to_string(folder.join("notes.txt")).unwrap(),
+        "fixed\n"
+    );
+    runtime
+        .undo_file_tool_change(
+            chat,
+            grant,
+            straggler_desktop::file_tools::UndoChoice::Message { id: message },
+        )
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(folder.join("notes.txt")).unwrap(),
+        "original"
+    );
 }
 
 #[tokio::test]
@@ -4636,4 +4576,191 @@ fn unavailable_ssd_offload_stops_before_launch() {
         .unwrap_err()
         .contains("--moe-cache-fit"));
     assert!(!fixture._directory.path().join("launch.json").exists());
+}
+
+#[tokio::test]
+#[ignore = "Explicit local model, llama-server and guest required"]
+async fn bash_model_benchmark() {
+    use serde_json::{json, Value};
+    use straggler_desktop::file_tools::{Access, Bash, EditPolicy, FileSettings};
+    let mut fixture = Fixture::new();
+    let model = PathBuf::from(std::env::var_os("BENCH_MODEL").unwrap())
+        .canonicalize()
+        .unwrap();
+    fixture.environment.variables.insert(
+        "STRAGGLER_MODELS_DIR".into(),
+        model.parent().unwrap().into(),
+    );
+    fixture.environment.variables.insert(
+        "STRAGGLER_LLAMA_CPP_DIR".into(),
+        std::env::var_os("BENCH_LLAMA_DIR").unwrap(),
+    );
+    fixture.model = model.to_str().unwrap().into();
+    let runtime = fixture.runtime();
+    let mut settings = runtime.inspect().unwrap().settings;
+    settings.model = fixture.model.clone();
+    settings.context = "8192".into();
+    settings.temperature = "0".into();
+    settings.seed = "42".into();
+    settings.max_tokens = "1024".into();
+    settings.chat_system_prompt = String::new();
+    runtime.configure(settings).unwrap();
+    fixture.start(&runtime);
+    let result = tokio::time::timeout(Duration::from_secs(90), async {
+        loop {
+            let status = runtime.status().await.unwrap();
+            if status.phase == "error" {
+                return false;
+            }
+            if status.phase == "ready" {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await;
+    if result != Ok(true) {
+        let _ = runtime.stop();
+        panic!("Backend failed readiness");
+    }
+    let details = runtime.server_details().await.unwrap();
+    println!(
+        "context {:?}, tools {:?}",
+        details.context_size, details.tools_supported
+    );
+    if details.tools_supported != Some(true) || details.context_size != Some(8192) {
+        let _ = runtime.stop();
+        panic!("Unsupported benchmark configuration");
+    }
+    let tasks: Vec<Value> = serde_json::from_str(include_str!(
+        "../../tests/fixtures/file-tools-benchmark/bash.json"
+    ))
+    .unwrap();
+    for task in tasks {
+        let chat = stored_chat(&runtime).id;
+        let folder = fixture._directory.path().join(chat.to_string());
+        fs::create_dir(&folder).unwrap();
+        for (name, text) in task["files"].as_object().unwrap() {
+            assert_eq!(
+                std::path::Path::new(name).file_name().unwrap(),
+                name.as_str()
+            );
+            fs::write(folder.join(name), text.as_str().unwrap()).unwrap();
+        }
+        let grant = runtime.connect_file_tools(chat, &folder).unwrap().grant_id;
+        let bash = Some(Bash {
+            automatic: true,
+            writable: true,
+        });
+        let edit = Some(EditPolicy::ASK_EDIT);
+        runtime
+            .set_file_tool_preferences(
+                chat,
+                Some(grant),
+                FileSettings {
+                    read: true,
+                    edit,
+                    bash,
+                },
+            )
+            .unwrap();
+        let mut turn = file_tool_request(chat, grant, task["prompt"].as_str().unwrap());
+        turn.file_tools = Some(Access::new(grant, edit, bash));
+        if details.reasoning_toggle_supported == Some(true) {
+            turn.options.reasoning = Some("off".into());
+        }
+        turn.max_output_tokens = Some(1024);
+        let mut answer = String::new();
+        let mut executions = vec![];
+        let mut proposals = vec![];
+        let mut usage: Vec<(u64, u64)> = vec![];
+        let start = std::time::Instant::now();
+        let result = runtime
+            .generate(turn, |delta| {
+                if let Some(metrics) = delta.metrics {
+                    if let (Some(total), Some(output)) =
+                        (metrics.context_tokens, metrics.output_tokens)
+                    {
+                        let input = total.saturating_sub(output);
+                        if let Some((_, generated)) =
+                            usage.last_mut().filter(|(previous, _)| *previous == input)
+                        {
+                            *generated = output;
+                        } else {
+                            usage.push((input, output));
+                        }
+                    }
+                }
+                if let Some(activity) = delta.file_tools {
+                    executions = activity.executions;
+                    proposals = activity.proposals;
+                }
+                // Match Pi's last assistant message, excluding narration before a tool call.
+                if delta.replace_content || delta.file_operation.is_some() {
+                    answer.clear();
+                }
+                answer.push_str(&delta.content);
+                Ok(())
+            })
+            .await;
+        let runs = serde_json::to_value(&executions).unwrap();
+        let codes: Vec<_> = runs
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["code"])
+            .collect();
+        let answer_matches = answer.trim() == task["answer"].as_str().unwrap();
+        let verified = runs.as_array().unwrap().iter().any(|r| {
+            r["output"]
+                .as_str()
+                .is_some_and(|output| output.trim() == task["answer"].as_str().unwrap())
+        });
+        let correct = result.as_deref() == Ok("complete")
+            && answer_matches
+            && !executions.is_empty()
+            && runs[executions.len() - 1]["code"] == 0
+            && match task["name"].as_str().unwrap() {
+                "recover" => {
+                    proposals.len() == 1
+                        && proposals[0].path == "mathlib.py"
+                        && runs[0]["code"] != 0
+                        && runs[executions.len() - 1]["output"] == "PASS-731\n"
+                }
+                "compile" => verified && proposals.is_empty(),
+                _ => proposals.is_empty(),
+            };
+        println!(
+            "{}",
+            json!({
+                "task":task["name"], "agent":"straggler", "correct":correct,
+                "ms":start.elapsed().as_millis(), "calls":codes, "usage":usage,
+                "finished":result.is_ok(), "proposals":proposals.len(), "answer_matches":answer_matches,
+                "verified":verified
+            })
+        );
+    }
+    if std::env::var_os("BENCH_PI").is_some() {
+        let status = std::process::Command::new("node")
+            .arg("../tests/fixtures/file-tools-benchmark/pi.mjs")
+            .arg(fixture.port.to_string())
+            .arg(format!(
+                "{} {}",
+                include_str!("../src/file_tools/bash/instructions.txt").trim(),
+                include_str!("../src/file_tools/bash/writable.txt").trim()
+            ))
+            .arg(if details.reasoning_toggle_supported == Some(true) {
+                "off"
+            } else {
+                "auto"
+            })
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", fixture._directory.path())
+            .status();
+        runtime.stop().unwrap();
+        assert!(status.unwrap().success());
+    } else {
+        runtime.stop().unwrap();
+    }
 }

@@ -34,6 +34,24 @@ A failed preparation preserves the previous result. `prepare` and `bundle` accep
 against the pinned digest. Without `--archive`, preparation downloads the pinned
 upstream archive. Model weights are never bundled or downloaded by these commands.
 
+### Isolated Bash resources
+
+Standard Apple Silicon and Ubuntu amd64 bundles build the matching Linux
+guest from `desktop/packaging/bash/`. Package filenames, licenses and SHA-256
+digests are recorded per architecture. Cache verified packages under
+`packaging/generated/bash/<architecture>`. Review upstream security fixes,
+licenses, corresponding source availability and redistribution notices
+before distribution. Updating a pin requires rebuilding the guest and
+running the [guest checks](../desktop/README.md#isolated-bash-fixtures).
+The kernel and compressed initramfs are additional package resources.
+
+The macOS build signs a dedicated helper with the virtualization entitlement.
+Store and diagnostic variants omit it. The amd64 DEB depends on
+`qemu-system-x86` and requires user access to `/dev/kvm` for Bash. Never
+elevate the app or change device permissions during launch. Test an installed
+package with and without virtualization and verify that normal chat still
+works when Bash is unavailable.
+
 ### macOS
 
 Build on Apple Silicon with Xcode command line tools.

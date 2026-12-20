@@ -50,8 +50,6 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 - Editing starts off. Review proposed edits, moves and deletions, set per-action
   permissions and undo changes from chat history. Recover deleted items from
   **Settings → File recovery** on macOS or the system Trash on Linux.
-- Enable **Run code** separately for bounded WebAssembly calculations on a
-  linked text file. The program has no direct filesystem or network access.
 
 ### Chats and projects
 
