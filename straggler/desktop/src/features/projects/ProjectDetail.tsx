@@ -1,3 +1,4 @@
+import { useListSelection } from '../../app/useListSelection';
 import { useMultiSelection } from '../../app/useMultiSelection';
 import { SelectionBar } from '../../app/SelectionActions';
 import RichComposer, { FormattingToggle, composerHint } from '../chat/composer/RichComposer';
@@ -66,6 +67,42 @@ export default function ProjectDetail({
         : (a, b) => b.updatedAt - a.updatedAt,
     );
   const selection = useMultiSelection(controller, project.id, chats);
+  const files = useListSelection('project files', project.files, project.archived || projects.busy);
+  const [undoFiles, setUndoFiles] = useState<{
+    before: typeof project.files;
+    after: typeof project.files;
+  } | null>(null);
+  function reviewFilesAction(action: 'Include' | 'Exclude' | 'Remove') {
+    const ids = files.selected.map((file) => file.id);
+    controller.setConfirmation({
+      title: action + ' ' + ids.length + ' project files?',
+      actionLabel: action + ' selected',
+      destructive: action === 'Remove',
+      text:
+        files.selected.map((file) => file.name).join('\n') +
+        '\nOriginal files are unchanged. Changes affect future messages.',
+      action: async () => {
+        if (action === 'Remove') {
+          const result = await projects.removeFiles(project.id, ids);
+          projects.setNotice({ message: 'Project files removed.', undoToken: result.undoToken });
+          setUndoFiles(null);
+        } else {
+          const result = await projects.update(project.id, (current) => {
+            if (current.updatedAt !== project.updatedAt)
+              throw new Error('Review the project files again.');
+            return {
+              ...current,
+              files: current.files.map((file) =>
+                ids.includes(file.id) ? { ...file, included: action === 'Include' } : file,
+              ),
+            };
+          });
+          if (result.project) setUndoFiles({ before: project.files, after: result.project.files });
+        }
+        files.exit();
+      },
+    });
+  }
   const actions = projectActions(controller, project);
   const generatingHere = controller.generating && controller.chat.projectId === project.id;
   const included = project.files.filter((file) => file.included).length;
@@ -330,7 +367,38 @@ export default function ProjectDetail({
               <h2 id="project-files-title" ref={filesHeading} tabIndex={-1}>
                 Files
               </h2>
+              {!project.archived && files.button}
             </div>
+            {undoFiles && !project.archived && !files.active && (
+              <button
+                className="text-button"
+                onClick={() =>
+                  void projects
+                    .update(project.id, (current) => {
+                      if (JSON.stringify(current.files) !== JSON.stringify(undoFiles.after))
+                        throw new Error('Project files changed. Undo is unavailable.');
+                      return { ...current, files: undoFiles.before };
+                    })
+                    .then(() => setUndoFiles(null))
+                    .catch(() => {})
+                }
+              >
+                Undo file selection
+              </button>
+            )}
+            {files.bar(
+              <>
+                <button onClick={() => reviewFilesAction('Include')}>Include</button>
+                <button onClick={() => reviewFilesAction('Exclude')}>Exclude</button>
+                <button
+                  ref={files.remove}
+                  className="selection-delete"
+                  onClick={() => reviewFilesAction('Remove')}
+                >
+                  Remove
+                </button>
+              </>,
+            )}
             <ProjectCapacity context={context} serverRunning={controller.modelReady} />
             {context.search && limitFeedback}
             {context.level === 'high' && !project.archived && (
@@ -341,67 +409,76 @@ export default function ProjectDetail({
             )}
             {generatingHere && <p className="field-help">Changes apply from the next message.</p>}
             {project.files.length || pendingFiles.length ? (
-              <ul className="file-list" aria-label="Project files">
-                {project.files.map((file) => (
-                  <AttachmentRow
-                    key={file.id}
-                    row={{ ...file, state: 'ready', attachment: file }}
-                    project
-                    projectSearch={context.search}
-                    estimate={projects.estimate(file.text)}
-                    excluded={!file.included}
-                  >
-                    <button
-                      type="button"
-                      className="toggle-switch"
-                      role="switch"
-                      aria-checked={file.included}
-                      aria-label={`Include ${file.name} in ${context.search ? 'project search' : 'context'}`}
-                      data-control-id={`switch-include-${controlSlug(file.name)}`}
-                      disabled={project.archived}
-                      onClick={() =>
-                        void projects
-                          .update(project.id, (current) => ({
-                            ...current,
-                            files: current.files.map((value) =>
-                              value.id === file.id
-                                ? { ...value, included: !value.included }
-                                : value,
-                            ),
-                          }))
-                          .catch(() => {})
-                      }
-                    />
-                    <button
-                      className="project-icon-button"
-                      aria-label={`Replace ${file.name}…`}
-                      title="Replace file…"
-                      disabled={project.archived || projects.busy}
-                      onClick={() => void projects.replaceFile(project.id, file.id).catch(() => {})}
+              <ul onKeyDown={files.keyDown} className="file-list" aria-label="Project files">
+                {project.files.map((file) =>
+                  files.active ? (
+                    <li key={file.id}>
+                      {files.row(file, file.included ? ' · Included' : ' · Excluded')}
+                    </li>
+                  ) : (
+                    <AttachmentRow
+                      onClickCapture={files.modifier(file.id)}
+                      key={file.id}
+                      row={{ ...file, state: 'ready', attachment: file }}
+                      project
+                      projectSearch={context.search}
+                      estimate={projects.estimate(file.text)}
+                      excluded={!file.included}
                     >
-                      <RefreshCw size={14} />
-                    </button>
-                    <button
-                      className="project-icon-button"
-                      aria-label={`Remove ${file.name} from the project`}
-                      data-control-id={`button-remove-file-${controlSlug(file.name)}`}
-                      disabled={project.archived}
-                      onClick={() =>
-                        void projects
-                          .removeFile(project.id, file.id)
-                          .then((result) =>
-                            projects.setNotice({
-                              message: `Removed ${file.name} from ${project.name}.`,
-                              undoToken: result.undoToken,
-                            }),
-                          )
-                          .catch(() => {})
-                      }
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </AttachmentRow>
-                ))}
+                      <button
+                        type="button"
+                        className="toggle-switch"
+                        role="switch"
+                        aria-checked={file.included}
+                        aria-label={`Include ${file.name} in ${context.search ? 'project search' : 'context'}`}
+                        data-control-id={`switch-include-${controlSlug(file.name)}`}
+                        disabled={project.archived}
+                        onClick={() =>
+                          void projects
+                            .update(project.id, (current) => ({
+                              ...current,
+                              files: current.files.map((value) =>
+                                value.id === file.id
+                                  ? { ...value, included: !value.included }
+                                  : value,
+                              ),
+                            }))
+                            .catch(() => {})
+                        }
+                      />
+                      <button
+                        className="project-icon-button"
+                        aria-label={`Replace ${file.name}…`}
+                        title="Replace file…"
+                        disabled={project.archived || projects.busy}
+                        onClick={() =>
+                          void projects.replaceFile(project.id, file.id).catch(() => {})
+                        }
+                      >
+                        <RefreshCw size={14} />
+                      </button>
+                      <button
+                        className="project-icon-button"
+                        aria-label={`Remove ${file.name} from the project`}
+                        data-control-id={`button-remove-file-${controlSlug(file.name)}`}
+                        disabled={project.archived}
+                        onClick={() =>
+                          void projects
+                            .removeFile(project.id, file.id)
+                            .then((result) =>
+                              projects.setNotice({
+                                message: `Removed ${file.name} from ${project.name}.`,
+                                undoToken: result.undoToken,
+                              }),
+                            )
+                            .catch(() => {})
+                        }
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </AttachmentRow>
+                  ),
+                )}
                 {pendingFiles.map((row) => (
                   <AttachmentRow key={row.id} row={row} project>
                     <button

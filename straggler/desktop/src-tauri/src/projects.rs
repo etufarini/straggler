@@ -127,9 +127,8 @@ enum UndoAction {
     },
     File {
         project_id: Uuid,
-        preceding: Vec<Uuid>,
-        following: Vec<Uuid>,
-        file: ProjectFile,
+        order: Vec<Uuid>,
+        files: Vec<ProjectFile>,
     },
 }
 
@@ -205,16 +204,18 @@ impl Projects {
             if let Some(Undo {
                 action:
                     UndoAction::File {
-                        project_id, file, ..
+                        project_id, files, ..
                     },
                 ..
             }) = undo.get(&id)
             {
-                let path = self.file_path(*project_id, file.id);
-                if path.exists() {
-                    fs::remove_file(path).map_err(|error| {
-                        format!("Cannot remove expired project file copy: {error}")
-                    })?;
+                for file in files {
+                    let path = self.file_path(*project_id, file.id);
+                    if path.exists() {
+                        fs::remove_file(path).map_err(|error| {
+                            format!("Cannot remove expired project file copy: {error}")
+                        })?;
+                    }
                 }
             }
             undo.remove(&id);
@@ -484,28 +485,36 @@ impl Projects {
         project_id: Uuid,
         file_id: Uuid,
     ) -> Result<ProjectMutation> {
+        self.remove_files(history, project_id, vec![file_id])
+    }
+
+    pub fn remove_files(
+        &self,
+        history: &History,
+        project_id: Uuid,
+        ids: Vec<Uuid>,
+    ) -> Result<ProjectMutation> {
         let _guard = self.writer.lock().map_err(|error| error.to_string())?;
         self.prepare(history)?;
         let mut project = self.read(project_id)?;
         ensure_active(&project)?;
-        let index = project
+        let order = project.files.iter().map(|f| f.id).collect();
+        let count = ids.len();
+        let selected: HashSet<_> = ids.into_iter().collect();
+        let (files, kept): (Vec<_>, Vec<_>) = project
             .files
-            .iter()
-            .position(|file| file.id == file_id)
-            .ok_or("This file is no longer in the project.")?;
-        let preceding = project.files[..index].iter().map(|file| file.id).collect();
-        let following = project.files[index + 1..]
-            .iter()
-            .map(|file| file.id)
-            .collect();
-        let file = project.files.remove(index);
+            .into_iter()
+            .partition(|f| selected.contains(&f.id));
+        if count == 0 || files.len() != count {
+            return Err("This file is no longer in the project.".into());
+        }
+        project.files = kept;
         project.updated_at = timestamp_millis();
         self.write(&project)?;
         let undo_token = self.add_undo(UndoAction::File {
             project_id,
-            preceding,
-            following,
-            file,
+            order,
+            files,
         })?;
         Ok(ProjectMutation {
             project: Some(project.into()),
@@ -649,31 +658,36 @@ impl Projects {
             }
             UndoAction::File {
                 project_id,
-                preceding,
-                following,
-                file,
+                order,
+                files,
             } => {
                 let mut project = self.read(*project_id)?;
                 ensure_active(&project)?;
-                if project.files.iter().any(|item| item.id == file.id) {
-                    return Err("The project file changed. Undo is unavailable.".into());
-                }
-                fs::read_to_string(self.file_path(*project_id, file.id))
-                    .map_err(|error| format!("Cannot restore the project file: {error}"))?;
-                let index = following
-                    .iter()
-                    .find_map(|id| project.files.iter().position(|item| item.id == *id))
-                    .or_else(|| {
-                        preceding.iter().rev().find_map(|id| {
-                            project
-                                .files
-                                .iter()
-                                .position(|item| item.id == *id)
-                                .map(|position| position + 1)
+                for file in files {
+                    if project.files.iter().any(|item| item.id == file.id) {
+                        return Err("The project file changed. Undo is unavailable.".into());
+                    }
+                    fs::read_to_string(self.file_path(*project_id, file.id))
+                        .map_err(|error| format!("Cannot restore the project file: {error}"))?;
+                    let offset = order
+                        .iter()
+                        .position(|id| *id == file.id)
+                        .ok_or("Missing original file position.")?;
+                    let index = order[offset + 1..]
+                        .iter()
+                        .find_map(|id| project.files.iter().position(|item| item.id == *id))
+                        .or_else(|| {
+                            order[..offset].iter().rev().find_map(|id| {
+                                project
+                                    .files
+                                    .iter()
+                                    .position(|item| item.id == *id)
+                                    .map(|position| position + 1)
+                            })
                         })
-                    })
-                    .unwrap_or(0);
-                project.files.insert(index, file.clone());
+                        .unwrap_or(0);
+                    project.files.insert(index, file.clone());
+                }
                 project.updated_at = timestamp_millis();
                 self.write(&project)?;
                 ProjectMutation {
@@ -1684,6 +1698,29 @@ mod tests {
                 .project;
             ids.push(added.files.last().unwrap().id);
         }
+        assert!(storage
+            .projects
+            .remove_files(&storage.history, project.id, vec![ids[0], Uuid::new_v4()])
+            .is_err());
+        let grouped = storage
+            .projects
+            .remove_files(&storage.history, project.id, vec![ids[0], ids[2]])
+            .unwrap();
+        assert_eq!(grouped.project.unwrap().project.files.len(), 1);
+        let undo = storage
+            .projects
+            .undo(&storage.history, grouped.undo_token.unwrap(), None)
+            .unwrap();
+        assert_eq!(
+            undo.project
+                .unwrap()
+                .project
+                .files
+                .iter()
+                .map(|f| f.id)
+                .collect::<Vec<_>>(),
+            ids
+        );
         let removed_b = storage
             .projects
             .remove_file(&storage.history, project.id, ids[1])

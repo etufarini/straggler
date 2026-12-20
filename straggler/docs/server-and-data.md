@@ -144,6 +144,22 @@ Exported JSON can contain full local paths and prompt text in plain text.
 Inspect the file before sharing it. See [Profile compatibility](reference.md#profile-compatibility)
 for upgrade and import details.
 
+### Select several saved items
+
+In **Configurations** or **System prompts**, search by name, then choose
+**Select**. Click rows to toggle them or use Shift-click for a range.
+Command-click (Ctrl-click on Linux) starts selection. With focus in the list,
+Command/Ctrl+A selects the visible results, Escape cancels and Delete opens
+a review. Changing the search clears the selection.
+
+Choose **Duplicate**, **Export** or **Delete** and review the names. Configuration
+exports are ZIP archives with one importable JSON per entry. Prompt exports use
+the existing presets JSON format. Keep exports private.
+
+**Undo** on the current page reverses the last saved group change if the
+affected data still matches. Restoring deleted configurations does not activate
+them. Restoring deleted presets leaves detached configuration copies independent.
+
 ## Update or remove the app
 
 Close Straggler before replacing its package. Application updates include backend

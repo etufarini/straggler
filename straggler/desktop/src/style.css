@@ -6063,3 +6063,28 @@ body {
     display: none;
   }
 }
+
+.collection-actions {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.collection-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 360px;
+}
+.collection-list .selection-row {
+  padding: 12px;
+  border-bottom: 1px solid var(--ui-line-soft);
+  overflow-wrap: anywhere;
+}
+.collection-list .selection-row small {
+  display: block;
+  color: var(--ui-muted);
+}
+.confirmation[role='alertdialog'] {
+  max-height: 85vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}

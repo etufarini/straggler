@@ -1,3 +1,5 @@
+import { useListSelection } from '../../app/useListSelection';
+import type { Setup } from '../settings/configurations';
 import { useState } from 'react';
 import { Copy, Download, Pencil, Trash2 } from 'lucide-react';
 import ActionMenu from '../../components/ActionMenu';
@@ -13,11 +15,60 @@ import { PresetDialogFocus, usePromptPresets } from './PromptPresets';
 
 export default function SystemPromptsSettings({
   confirm,
+  entries,
 }: {
+  entries: Record<string, Setup>;
   confirm: (value: Confirmation) => void;
 }) {
   const controller = usePromptPresets();
   const { presets, ready, error } = controller;
+  const selection = useListSelection('presets', presets, !ready);
+  const [undo, setUndo] = useState<{
+    before: SystemPromptPreset[];
+    after: SystemPromptPreset[];
+  } | null>(null);
+  const selectedIds = new Set(selection.selected.map((item) => item.id));
+  const links = Object.entries(entries)
+    .filter(([, setup]) => setup.promptId && selectedIds.has(setup.promptId))
+    .map(([name]) => name);
+  async function apply(next: SystemPromptPreset[]) {
+    await controller.batch(presets, next);
+    setUndo({ before: presets, after: next });
+    setNotice('Presets updated.');
+    selection.exit();
+  }
+  function review(operation: 'Duplicate' | 'Delete' | 'Export') {
+    const deleting = operation === 'Delete';
+    const next = presets.filter((item) => !deleting || !selectedIds.has(item.id));
+    const lines = selection.selected.map((item) => {
+      if (operation !== 'Duplicate') return item.name;
+      const name = availablePresetName(item.name, next);
+      const now = Date.now();
+      next.push({ ...item, name, id: crypto.randomUUID(), createdAt: now, updatedAt: now });
+      return item.name + ' → ' + name;
+    });
+    if (deleting)
+      lines.push(
+        'Chats and projects keep their copies. Linked configurations keep the last saved text. Undo restores presets without reattaching links.',
+        ...links.map((name) => 'Linked: ' + name),
+      );
+    if (operation === 'Export')
+      lines.push('The JSON file contains unencrypted prompt text. Save it somewhere private.');
+    confirm({
+      title: operation + ' ' + selection.selected.length + ' presets?',
+      text: lines.join('\n'),
+      actionLabel: operation + ' selected',
+      destructive: deleting,
+      action: async () => {
+        if (operation === 'Export') {
+          if (await exportPromptPresets(selection.selected)) {
+            setNotice('Presets exported.');
+            selection.exit();
+          }
+        } else await apply(next);
+      },
+    });
+  }
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
   const [preview, setPreview] = useState<PresetText[] | null>(null);
@@ -35,27 +86,66 @@ export default function SystemPromptsSettings({
   return (
     <>
       <div className="row-actions">
-        <button className="primary-button" disabled={!ready} onClick={() => controller.edit()}>
-          New preset
-        </button>
+        {selection.search}
+        {selection.button}
+        {!selection.active && (
+          <>
+            <button className="primary-button" disabled={!ready} onClick={() => controller.edit()}>
+              New preset
+            </button>
+            <button
+              disabled={!ready}
+              onClick={() =>
+                void perform(async () => {
+                  const values = await choosePromptImport();
+                  if (values) setPreview(values);
+                })
+              }
+            >
+              Import…
+            </button>
+            <button
+              disabled={!ready || !presets.length}
+              onClick={() => void perform(() => exportPresets(presets))}
+            >
+              Export all…
+            </button>
+          </>
+        )}
+      </div>
+      {undo && !selection.active && (
         <button
-          disabled={!ready}
+          className="text-button"
           onClick={() =>
-            void perform(async () => {
-              const values = await choosePromptImport();
-              if (values) setPreview(values);
+            confirm({
+              title: 'Undo preset changes?',
+              text: 'Restore the previous preset list if it has not changed.',
+              actionLabel: 'Undo',
+              action: async () => {
+                await controller.batch(undo.after, undo.before);
+                setUndo(null);
+                setNotice('Preset changes undone.');
+              },
             })
           }
         >
-          Import…
+          Undo
         </button>
-        <button
-          disabled={!ready || !presets.length}
-          onClick={() => void perform(() => exportPresets(presets))}
-        >
-          Export all…
-        </button>
-      </div>
+      )}
+      {selection.bar(
+        <>
+          <button onClick={() => review('Duplicate')}>Duplicate</button>
+          <button onClick={() => review('Export')}>Export…</button>
+          <button
+            className="selection-delete"
+            ref={selection.remove}
+            onClick={() => review('Delete')}
+          >
+            Delete
+          </button>
+        </>,
+      )}
+      {!!presets.length && !selection.visible.length && <p>No matching presets.</p>}
       {(error || failure) && (
         <Feedback title="Couldn’t update system prompts" details={error || failure}>
           Your saved presets are kept.{' '}
@@ -70,61 +160,73 @@ export default function SystemPromptsSettings({
       {ready && !presets.length && (
         <p className="field-help">Save prompts you use often and reuse them in any chat.</p>
       )}
-      <ul className="preset-list" aria-label="System prompt presets">
-        {presets.map((preset) => (
-          <li key={preset.id} className="preset-card">
-            <div>
-              <h3>{preset.name}</h3>
-              {preset.description && <p>{preset.description}</p>}
-              <p className="preset-preview">{preset.prompt.split('\n')[0] || 'Empty prompt'}</p>
-            </div>
-            <ActionMenu
-              label={`Options for ${preset.name}`}
-              title="Preset options"
-              controlId={`preset-options-${preset.id}`}
-              items={[
-                {
-                  label: 'Edit',
-                  icon: <Pencil size={14} />,
-                  controlId: 'preset-edit',
-                  onSelect: () => controller.edit(preset, preset.id),
-                },
-                {
-                  label: 'Duplicate',
-                  icon: <Copy size={14} />,
-                  controlId: 'preset-duplicate',
-                  onSelect: () =>
-                    void perform(() =>
-                      controller.save({
-                        ...preset,
-                        name: availablePresetName(preset.name, presets),
+      <ul
+        className="preset-list collection-list"
+        onKeyDown={selection.keyDown}
+        aria-label="System prompt presets"
+      >
+        {selection.visible.map((preset) =>
+          selection.active ? (
+            <li key={preset.id}>{selection.row(preset, <small>{preset.description}</small>)}</li>
+          ) : (
+            <li
+              onClickCapture={selection.modifier(preset.id)}
+              key={preset.id}
+              className="preset-card"
+            >
+              <div>
+                <h3>{preset.name}</h3>
+                {preset.description && <p>{preset.description}</p>}
+                <p className="preset-preview">{preset.prompt.split('\n')[0] || 'Empty prompt'}</p>
+              </div>
+              <ActionMenu
+                label={`Options for ${preset.name}`}
+                title="Preset options"
+                controlId={`preset-options-${preset.id}`}
+                items={[
+                  {
+                    label: 'Edit',
+                    icon: <Pencil size={14} />,
+                    controlId: 'preset-edit',
+                    onSelect: () => controller.edit(preset, preset.id),
+                  },
+                  {
+                    label: 'Duplicate',
+                    icon: <Copy size={14} />,
+                    controlId: 'preset-duplicate',
+                    onSelect: () =>
+                      void perform(() =>
+                        controller.save({
+                          ...preset,
+                          name: availablePresetName(preset.name, presets),
+                        }),
+                      ),
+                  },
+                  {
+                    label: 'Export…',
+                    icon: <Download size={14} />,
+                    controlId: 'preset-export',
+                    onSelect: () => void perform(() => exportPresets([preset])),
+                  },
+                  {
+                    label: 'Delete',
+                    icon: <Trash2 size={14} />,
+                    controlId: 'preset-delete',
+                    destructive: true,
+                    onSelect: () =>
+                      confirm({
+                        title: `Delete “${preset.name}”?`,
+                        text: 'Linked configurations keep a copy of the prompt. Chats and projects keep their copied instructions.',
+                        actionLabel: 'Delete preset',
+                        destructive: true,
+                        action: () => controller.remove(preset.id),
                       }),
-                    ),
-                },
-                {
-                  label: 'Export…',
-                  icon: <Download size={14} />,
-                  controlId: 'preset-export',
-                  onSelect: () => void perform(() => exportPresets([preset])),
-                },
-                {
-                  label: 'Delete',
-                  icon: <Trash2 size={14} />,
-                  controlId: 'preset-delete',
-                  destructive: true,
-                  onSelect: () =>
-                    confirm({
-                      title: `Delete “${preset.name}”?`,
-                      text: 'Linked configurations keep a copy of the prompt. Chats and projects keep their copied instructions.',
-                      actionLabel: 'Delete preset',
-                      destructive: true,
-                      action: () => controller.remove(preset.id),
-                    }),
-                },
-              ]}
-            />
-          </li>
-        ))}
+                  },
+                ]}
+              />
+            </li>
+          ),
+        )}
       </ul>
       {preview && (
         <ImportPreview

@@ -21,6 +21,7 @@ export default function AttachmentRow({
   searched = false,
   visionSupported = false,
   children,
+  onClickCapture,
 }: {
   row: Row;
   estimate?: TokenEstimate | null;
@@ -30,10 +31,12 @@ export default function AttachmentRow({
   searched?: boolean;
   visionSupported?: boolean;
   children: ReactNode;
+  onClickCapture?: React.MouseEventHandler<HTMLLIElement>;
 }) {
   const Icon = icons[row.extension as keyof typeof icons] ?? FileText;
   return (
     <li
+      onClickCapture={onClickCapture}
       className={`file-row type-${row.extension} is-${row.state}${excluded ? ' is-excluded' : ''}`}
     >
       <span className="file-tile">

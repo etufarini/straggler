@@ -4377,6 +4377,63 @@ async fn configuration_chat_is_temporary_for_edits_and_generation_and_does_not_r
 }
 
 #[test]
+fn configuration_batches_reject_stale_or_invalid_changes_and_export_portable_entries() {
+    use straggler_desktop::configuration::setups::{Action, Change, Setup, Transfer};
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    runtime.inspect().unwrap();
+    let setup = Setup {
+        model: Some(fixture.model.clone()),
+        ..Default::default()
+    };
+    let change = |name: &str| Change {
+        name: name.into(),
+        before: None,
+        after: Some(setup.clone()),
+    };
+    let batch = |changes, confirmed| {
+        runtime.configuration_action(Action::Batch {
+            changes,
+            active: None,
+            confirmed,
+        })
+    };
+    assert!(batch(vec![change("A")], false).is_err());
+    assert!(batch(vec![change("A"), change("../B")], true).is_err());
+    assert!(batch(vec![change("A"), change("A")], true).is_err());
+    assert!(batch(vec![change("A"), change("B")], true).is_ok());
+    assert!(batch(vec![change("C"), change("B")], true).is_err());
+    let archive = fixture.environment.config.join("selected.zip");
+    assert!(runtime
+        .export_configurations(&archive, vec!["../B".into()])
+        .is_err());
+    runtime
+        .export_configurations(&archive, vec!["A".into(), "B".into()])
+        .unwrap();
+    let mut zip = zip::ZipArchive::new(fs::File::open(archive).unwrap()).unwrap();
+    assert_eq!(zip.len(), 2);
+    let item: Transfer = serde_json::from_reader(zip.by_index(0).unwrap()).unwrap();
+    assert_eq!(item.name, "A");
+    assert_eq!(item.setup, setup);
+    let entries = runtime.configuration_action(Action::List).unwrap().entries;
+    assert_eq!(entries.len(), 2);
+    assert!(batch(
+        entries
+            .into_iter()
+            .map(|(name, item)| Change {
+                name,
+                before: Some(item),
+                after: None
+            })
+            .collect(),
+        true
+    )
+    .unwrap()
+    .entries
+    .is_empty());
+}
+
+#[test]
 fn configuration_migration_is_exclusive_and_imports_only_the_three_allowed_parts() {
     use straggler_desktop::configuration::setups::{read_import, Action, Setup, Transfer};
     let fixture = Fixture::new();

@@ -226,6 +226,14 @@ export default function useConfigurations(workspace: WorkspaceController) {
       setEditor(null);
       setFailure('');
     },
+    confirm: setConfirmation,
+    batch: async (changes: import('./configurations').SetupChange[]) => {
+      await launchEdits.finish();
+      await commit(
+        { kind: 'batch', changes, confirmed: true, active: name ?? null },
+        'Configurations updated.',
+      );
+    },
     submit: (action: SetupAction) => void run(() => commit(action, 'Configuration saved.')),
   };
 }

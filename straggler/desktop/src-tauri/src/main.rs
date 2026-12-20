@@ -932,6 +932,33 @@ async fn system_prompt_save(
 }
 
 #[tauri::command]
+async fn system_prompts_batch(
+    expected: Vec<straggler_desktop::system_prompts::Preset>,
+    next: Vec<straggler_desktop::system_prompts::Preset>,
+    confirmed: bool,
+    state: State<'_, Application>,
+) -> Result<Vec<straggler_desktop::system_prompts::Preset>> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.system_prompts.batch(expected, next, confirmed)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn configurations_export(
+    path: PathBuf,
+    names: Vec<String>,
+    state: State<'_, Application>,
+) -> Result<()> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.export_configurations(&path, names))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn system_prompt_delete(
     id: Uuid,
     state: State<'_, Application>,
@@ -1229,6 +1256,48 @@ async fn project_file_add(
 }
 
 #[tauri::command]
+async fn project_files_remove(
+    project_id: Uuid,
+    ids: Vec<Uuid>,
+    confirmed: bool,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::projects::ProjectMutation> {
+    if !confirmed {
+        return Err("Confirm removal first.".into());
+    }
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime
+            .projects
+            .remove_files(&runtime.history, project_id, ids)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn attachments_remove(
+    id: Uuid,
+    ids: Vec<Uuid>,
+    temporary: bool,
+    confirmed: bool,
+    state: State<'_, Application>,
+) -> Result<Option<straggler_desktop::history::Conversation>> {
+    if !confirmed {
+        return Err("Confirm removal first.".into());
+    }
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if temporary {
+            runtime.remove_temporary_attachments(id, ids)?;
+            Ok(None)
+        } else {
+            runtime.history.remove_attachments(id, ids).map(Some)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
 async fn project_file_remove(
     project_id: Uuid,
     file_id: Uuid,
@@ -1488,6 +1557,8 @@ fn main() {
             system_prompts_export,
             system_prompt_save,
             system_prompt_delete,
+            system_prompts_batch,
+            configurations_export,
             system_prompts_import,
             system_prompts_read_import,
             history_list,
@@ -1514,6 +1585,8 @@ fn main() {
             project_file_text,
             project_file_add,
             project_file_remove,
+            project_files_remove,
+            attachments_remove,
             project_move_chat,
             project_batch,
             project_delete,

@@ -1569,3 +1569,24 @@ test('edit and search tags on chats and projects', async ({ page }) => {
   await expect(control(page, 'button-open-project-thesis-research')).toBeVisible();
   await expect(control(page, 'button-open-project-home-server-setup')).toHaveCount(0);
 });
+
+test('selected project files change together and restore in order', async ({ page }) => {
+  await seed(page);
+  await openResearch(page);
+  const select = async () => {
+    await page.getByRole('button', { name: 'Select project files' }).click();
+    await page.getByLabel('Select all 2 project files').check();
+  };
+  await select();
+  await page.getByRole('button', { name: 'Exclude', exact: true }).click();
+  await page.getByRole('button', { name: 'Exclude selected' }).click();
+  await expect(page.locator('.project-start-note')).toContainText('0 of 2 files');
+  await page.getByRole('button', { name: 'Undo file selection' }).click();
+  await expect(page.locator('.project-start-note')).toContainText('1 of 2 files');
+  await select();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove selected' }).click();
+  await expect(page.getByText('No files yet.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.file-name')).toHaveText(['notes.md', 'excluded.txt']);
+});

@@ -189,6 +189,14 @@ These depend on WebKit layout and text measurement. It took about 1.4 seconds
 on one local worker (0.02 worker minutes) with the changed spec. It adds no
 baseline smoke cases or jobs. CI wait impact needs ten comparable runs.
 
+The list selection and project file cases exercise filtered selection, keyboard
+focus, checkbox ranges, confirmation, write failure and grouped undo in WebKit.
+Native tests validate stale snapshots, invalid identifiers and atomic writes.
+They cannot check DOM events or focus. Four cases took about five worker
+seconds locally. They run with changed specs and in the full suite, without
+adding baseline smoke cases or jobs. Compare ten CI runs before estimating
+merge wait, recording queue time separately.
+
 ### Continuous integration
 
 The `Straggler merge checks` status requires every selected suite to pass on

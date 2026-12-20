@@ -99,14 +99,23 @@ impl Runtime {
     }
 
     pub fn remove_temporary_attachment(&self, id: Uuid, attachment: Uuid) -> Result<()> {
+        self.remove_temporary_attachments(id, vec![attachment])
+    }
+    pub fn remove_temporary_attachments(&self, id: Uuid, ids: Vec<Uuid>) -> Result<()> {
         let mut session = self.temporary.lock().map_err(|e| e.to_string())?;
         let chat = session
             .as_mut()
             .filter(|chat| chat.id == id && !chat.ending)
             .ok_or("The temporary chat is no longer available.")?;
-        chat.originals
-            .remove(&attachment)
-            .ok_or("This attachment is no longer available.")?;
+        let mut selected = std::collections::HashSet::new();
+        if ids.is_empty()
+            || ids
+                .iter()
+                .any(|key| !selected.insert(*key) || !chat.originals.contains_key(key))
+        {
+            return Err("This attachment is no longer available.".into());
+        }
+        chat.originals.retain(|key, _| !selected.contains(key));
         Ok(())
     }
 

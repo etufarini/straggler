@@ -16,6 +16,7 @@ interface PresetsController {
   error: string;
   reload: () => Promise<void>;
   save: (preset: PresetText, id?: string) => Promise<void>;
+  batch: (expected: SystemPromptPreset[], next: SystemPromptPreset[]) => Promise<void>;
   remove: (id: string) => Promise<void>;
   importPresets: (choices: { preset: PresetText; replace: boolean }[]) => Promise<void>;
   edit: (preset?: PresetText, id?: string) => void;
@@ -56,6 +57,15 @@ export function PromptPresetsProvider({ children }: { children: ReactNode }) {
         await invoke<SystemPromptPreset[]>('system_prompt_save', { id: id ?? null, preset }),
       );
       setNotice('Preset saved.');
+    },
+    async batch(expected, next) {
+      setPresets(
+        await invoke<SystemPromptPreset[]>('system_prompts_batch', {
+          expected,
+          next,
+          confirmed: true,
+        }),
+      );
     },
     async remove(id) {
       setPresets(await invoke<SystemPromptPreset[]>('system_prompt_delete', { id }));

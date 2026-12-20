@@ -15,6 +15,10 @@ Select **Attach files** in the message composer, use **Choose files** under
 **Attachments** in [Chat details](guide.md#find-your-way-around), or drop files
 onto the native app window. The details button shows the number of files.
 
+Choose **Select** in Attachments to remove several chat copies together.
+Review the names before confirming. This permanently removes the copies from
+the chat, including a temporary chat, and leaves original source files intact.
+
 Straggler extracts text, labels it with the
 filename, and keeps attachments in insertion order. The available context
 determines whether text goes in full or as
@@ -76,6 +80,11 @@ included files. Removing a chat from a project leaves it with its own prompt
 or the Settings default.
 
 ### Shared files and context limits
+
+Choose **Select** under Files to include, exclude or remove several files
+together. Review the names and confirm. Use **Undo** promptly after removal to
+restore the group in its original order, or **Undo file selection** to revert
+an inclusion change before further file edits.
 
 Choose **Add files** in the project view or drop files onto the project. Turn off a file's **Include** switch to leave it
 stored without adding it to requests. While the files fit the allowance, Straggler sends them in full
