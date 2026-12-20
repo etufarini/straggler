@@ -17,12 +17,11 @@ use std::{
 
 const MAX_RECORD_BYTES: u64 = 256 * 1024;
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
-#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileSettings {
     pub read: bool,
     pub edit: Option<EditPolicy>,
-    #[serde(alias = "execute", deserialize_with = "read_bash")]
     pub bash: Option<super::Bash>,
 }
 
@@ -170,16 +169,27 @@ impl RememberedFolder {
     }
 }
 
-// Old records stored a boolean execution grant. It never authorizes Bash.
-fn read_bash<'de, D: serde::Deserializer<'de>>(
-    input: D,
-) -> std::result::Result<Option<super::Bash>, D::Error> {
-    let value = serde_json::Value::deserialize(input)?;
-    if value.is_boolean() {
-        return Ok(None);
+// Accept the old boolean only under its historical key. It grants no permissions.
+impl<'de> Deserialize<'de> for FileSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize, Default)]
+        #[serde(default, deny_unknown_fields)]
+        struct Record {
+            read: bool,
+            edit: Option<EditPolicy>,
+            bash: Option<super::Bash>,
+            #[serde(rename = "execute")]
+            _legacy: bool,
+        }
+        let record = Record::deserialize(input)?;
+        Ok(Self {
+            read: record.read,
+            edit: record.edit,
+            bash: record.bash,
+        })
     }
-    serde_json::from_value(value).map_err(serde::de::Error::custom)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,6 +197,11 @@ mod tests {
 
     #[test]
     fn legacy_execution_never_enables_bash() {
+        assert!(serde_json::from_value::<FileSettings>(
+            json!({"execute":{"automatic":true,"writable":true}})
+        )
+        .is_err());
+        assert!(serde_json::from_value::<FileSettings>(json!({"bash":true})).is_err());
         for old in [true, false] {
             let settings: FileSettings =
                 serde_json::from_value(json!({"read":true,"execute":old})).unwrap();

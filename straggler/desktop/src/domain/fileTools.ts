@@ -79,7 +79,6 @@ interface FileToolExecution {
   output: string;
   code: number;
   elapsedMs: number;
-  completed: boolean;
 }
 
 export interface FileToolPreview {

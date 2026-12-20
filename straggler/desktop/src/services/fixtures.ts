@@ -1356,7 +1356,6 @@ export function createFixture(scenario: Scenario) {
                   output: '42',
                   code: 0,
                   elapsedMs: 4,
-                  completed: true,
                 },
               ],
             }),

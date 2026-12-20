@@ -334,6 +334,14 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(askFirst).toHaveAttribute('aria-pressed', 'false');
   await expect(automatic).toHaveAttribute('aria-pressed', 'false');
   await run.click();
+  const access = menu.getByRole('combobox', { name: 'Bash access' });
+  const commands = menu.getByRole('combobox', { name: 'Bash commands' });
+  await expect(access).toContainText('Read only');
+  await expect(commands).toContainText('Ask first');
+  await access.click();
+  await menu.getByRole('option', { name: 'Read and write' }).click();
+  await commands.click();
+  await menu.getByRole('option', { name: 'Automatic', exact: true }).click();
 
   await page.reload();
   await savedChat.click();
@@ -343,6 +351,8 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(read).toBeChecked();
   await expect(write).toBeChecked();
   await expect(run).toBeChecked();
+  await expect(access).toContainText('Read and write');
+  await expect(commands).toContainText('Automatic');
   await expect(custom).toBeVisible();
   await expect(menu.getByRole('combobox', { name: 'Move and rename', exact: true })).toContainText(
     'Off',

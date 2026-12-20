@@ -238,11 +238,13 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                     </div>
                   ))}
                   <p>
-                    {preset === 'Ask first'
-                      ? 'You approve each change in chat.'
-                      : preset === 'Automatic'
-                        ? 'Changes apply right away inside this folder. Deleting still asks. Undo from the chat.'
-                        : 'Actions set to Off are hidden from the model.'}
+                    {bash && canRun
+                      ? 'Bash changes always require review. These settings also apply when you turn Bash off.'
+                      : preset === 'Ask first'
+                        ? 'You approve each change in chat.'
+                        : preset === 'Automatic'
+                          ? 'Changes apply right away inside this folder. Deleting still asks. Undo from the chat.'
+                          : 'Actions set to Off are hidden from the model.'}
                   </p>
                 </fieldset>
               )}
@@ -262,7 +264,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                       ? 'Requires an isolated runtime and at least 8K local context.'
                       : 'Uses an offline copy of allowed text files instead of other file tools. Changes always require review.'
                 }
-                checked={!!bash && canRun}
+                checked={!!bash && !cloud && !!folder.read && !fileToolUnavailable}
                 disabled={
                   busy || (!canRun && !(bash && folder.read && !fileToolUnavailable && !cloud))
                 }

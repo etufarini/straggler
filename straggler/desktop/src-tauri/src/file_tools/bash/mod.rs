@@ -17,6 +17,7 @@ pub struct Bash {
 pub(super) struct Session {
     machine: Option<vm::Machine>,
     stopped: bool,
+    previous: Option<(String, u8)>,
     pub confirm: Option<Confirm>,
 }
 
@@ -102,15 +103,28 @@ impl Turn {
             let proposal = match text {
                 Some(text) if policy.edit != ActionPolicy::Off => {
                     folder::validate_content(&text)?;
-                    let before=original.as_ref().and_then(|s|s.text.as_deref()).unwrap_or_default();
-                    let hunks=operations::preview_hunks(before,&text)?;
-                    Pending::new(&self.folder,Operation::Write{path,text,version:original.map(|s|s.version)},parent,hunks)?
+                    let before = original
+                        .as_ref()
+                        .and_then(|s| s.text.as_deref())
+                        .unwrap_or_default();
+                    let hunks = operations::preview_hunks(before, &text)?;
+                    let operation = Operation::Write {
+                        path,
+                        text,
+                        version: original.map(|s| s.version),
+                    };
+                    Pending::new(&self.folder, operation, parent, hunks)?
                 }
                 None if policy.delete != ActionPolicy::Off => {
-                    let version=original.ok_or(STALE_READ)?.version;
-                    Pending::new(&self.folder,Operation::Delete{path,version},parent,Vec::new())?
+                    let version = original.ok_or(STALE_READ)?.version;
+                    Pending::new(
+                        &self.folder,
+                        Operation::Delete { path, version },
+                        parent,
+                        Vec::new(),
+                    )?
                 }
-                _=>return Err("The change is outside the permitted file actions. Restore it in the workspace.".into()),
+                _ => return Err("File action disabled. Undo this workspace change.".into()),
             };
             pending.push(proposal);
         }
@@ -126,6 +140,14 @@ impl Turn {
         if self.bash.stopped {
             return Err("This Bash session has ended.".into());
         }
+        let repeats = match &self.bash.previous {
+            Some((previous, count)) if previous == &command => *count + 1,
+            _ => 1,
+        };
+        if repeats > 2 {
+            return Err("This command was already run twice. Try a different command or summarize the results.".into());
+        }
+        self.bash.previous = Some((command.clone(), repeats));
         if !policy.automatic {
             let confirm = self
                 .bash
@@ -170,7 +192,6 @@ impl Turn {
             program: command,
             output: output.to_owned(),
             elapsed_ms: reply.elapsed_ms,
-            completed: reply.code == 0,
             code: reply.code,
         });
         if reply.review_error {
@@ -179,10 +200,103 @@ impl Turn {
         if policy.writable {
             self.proposals = self.bash_review(reply.changes)?;
         }
-        let mut value = json!({"status":if reply.code==0 {"ok"}else{"error"},"exit_code":reply.code,"output":output,"truncated":truncated,"pending_review":self.proposals.len()});
+        let mut value = json!({
+            "status": if reply.code == 0 { "ok" } else { "error" },
+            "exit_code": reply.code,
+            "output": output,
+            "truncated": truncated,
+            "pending_review": self.proposals.len(),
+        });
         if truncated && reply.log.len() < 32 {
             value["log"] = json!(reply.log);
         }
         Ok(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::file_tools::tests::test_turn;
+
+    #[test]
+    fn bash_snapshot_and_review_recheck_untrusted_paths_and_versions() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("folder");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("a"), "before").unwrap();
+        fs::write(root.join(".env"), "synthetic secret").unwrap();
+        fs::write(root.join(".gitignore"), "ignored").unwrap();
+        fs::write(root.join("ignored"), "synthetic secret").unwrap();
+        std::os::unix::fs::symlink(".env", root.join("link")).unwrap();
+        let mut turn = test_turn(&root);
+        let snapshot = turn.bash_snapshot(true).unwrap();
+        assert_eq!(snapshot["files"]["a"], "before");
+        assert!(!snapshot.to_string().contains("synthetic secret"));
+        let change = |path: &str| BTreeMap::from([(path.to_owned(), Some("after".into()))]);
+        for path in [
+            "../escape",
+            "/absolute",
+            "link",
+            ".env",
+            "ignored",
+            ".git/config",
+            "id_ed25519",
+            "a\0",
+        ] {
+            assert!(turn.bash_review(change(path)).is_err(), "{path}");
+        }
+        assert!(turn
+            .bash_review(BTreeMap::from([("a".into(), None)]))
+            .is_err());
+        assert_eq!(turn.bash_review(change("a")).unwrap().len(), 1);
+        assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "before");
+        fs::write(root.join("a"), "external").unwrap();
+        assert!(turn.bash_review(change("a")).is_err());
+        turn.cancel.cancel();
+        assert!(turn.bash_snapshot(true).is_err());
+    }
+
+    #[test]
+    fn bash_permissions_cannot_be_broadened_or_bypass_approval() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("folder");
+        fs::create_dir(&root).unwrap();
+        let mut turn = test_turn(&root);
+        turn.access.bash = Some(Bash {
+            automatic: true,
+            writable: true,
+        });
+        assert!(turn.access.restrict(FileSettings::default()).bash.is_none());
+        turn.access = turn.access.restrict(FileSettings {
+            read: true,
+            edit: None,
+            bash: Some(Bash::default()),
+        });
+        let policy = turn.access.bash.unwrap();
+        assert!(!policy.automatic && !policy.writable);
+        turn.set_confirmation(Some(Arc::new(|command| {
+            assert_eq!(command, "echo ok");
+            let (send, recv) = std::sync::mpsc::channel();
+            send.send(false).unwrap();
+            recv
+        })));
+        for command in ["", "\0", "   "] {
+            assert!(turn
+                .run_bash(
+                    Command {
+                        command: command.into()
+                    },
+                    8192
+                )
+                .is_err());
+        }
+        let denied = turn.dispatch("bash", r#"{"command":"echo ok"}"#, 8192);
+        assert!(denied.value["message"]
+            .as_str()
+            .unwrap()
+            .contains("declined"));
+        assert!(turn.bash.machine.is_none());
+        assert!(turn.tool_denial("write_file").is_some());
     }
 }

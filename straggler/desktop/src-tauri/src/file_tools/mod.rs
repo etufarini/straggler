@@ -146,7 +146,6 @@ pub struct Execution {
     output: String,
     elapsed_ms: u64,
     code: i32,
-    completed: bool,
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -1514,7 +1513,7 @@ fn schema(name: &str, description: &str, properties: Value, required: &[&str]) -
 pub(crate) mod tests {
     use super::*;
 
-    fn test_turn(root: &Path) -> Turn {
+    pub(super) fn test_turn(root: &Path) -> Turn {
         let (folder, _) = Folder::open(root, root.parent().unwrap(), &[]).unwrap();
         Turn {
             folder: Arc::new(folder),

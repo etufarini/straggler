@@ -95,7 +95,7 @@ fn launcher() -> Result<Command> {
             "-sandbox",
             "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
             "-append",
-            "console=ttyS0 quiet panic=-1",
+            "console=ttyS0,115200 quiet panic=-1",
             "-kernel",
         ])
         .arg(kernel)
@@ -183,7 +183,7 @@ impl Machine {
                     if frame.len() > MAX_FRAME {
                         return Err("Guest response too large.".into());
                     }
-                    if frame.contains(&b'\n') {
+                    if buf[..n].contains(&b'\n') {
                         self.remaining = self.remaining.saturating_sub(start.elapsed());
                         return serde_json::from_slice(&frame).map_err(|_| BROKEN.into());
                     }
@@ -195,5 +195,40 @@ impl Machine {
                 Err(_) => return Err(BROKEN.into()),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "Requires the prepared Linux guest and hardware virtualization"]
+    fn bash_real_guest_cancels_an_active_command_and_reaps_the_vm() {
+        let cancel = CancellationToken::new();
+        let mut vm =
+            Machine::start(serde_json::json!({"files":{},"writable":false}), &cancel).unwrap();
+        let stop = cancel.clone();
+        let pid = vm.child.id();
+        let trigger = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            stop.cancel();
+        });
+        let result = vm.exchange(
+            Some(serde_json::json!({"command":"sleep 60 & wait"})),
+            &cancel,
+        );
+        assert_eq!(result.unwrap_err(), "Bash was cancelled.");
+        drop(vm);
+        trigger.join().unwrap();
+        // waitpid cannot reap this owned child twice.
+        assert_eq!(
+            unsafe { libc::waitpid(pid as i32, std::ptr::null_mut(), libc::WNOHANG) },
+            -1
+        );
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ECHILD)
+        );
     }
 }
