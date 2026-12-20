@@ -740,6 +740,55 @@ async fn file_recovery_list(
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
+async fn file_recovery_batch(
+    ids: Vec<Uuid>,
+    deleting: bool,
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: State<'_, Application>,
+) -> Result<bool> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.recover_selected_files(
+            ids,
+            deleting,
+            |names| {
+                let (action, warning) = if deleting {
+                    ("Delete permanently", "This action cannot be undone.")
+                } else {
+                    ("Restore", "Select each original folder when prompted.")
+                };
+                app.dialog()
+                    .message(format!(
+                        "{} items\n{}\n\n{warning}",
+                        names.len(),
+                        names.join("\n")
+                    ))
+                    .title(format!("{action}?"))
+                    .parent(&window)
+                    .buttons(MessageDialogButtons::OkCancelCustom(
+                        action.into(),
+                        "Cancel".into(),
+                    ))
+                    .blocking_show()
+            },
+            |name| {
+                app.dialog()
+                    .file()
+                    .set_title(format!("Select original folder: {name}"))
+                    .blocking_pick_folder()
+                    .map(|selected| selected.into_path().map_err(|e| e.to_string()))
+                    .transpose()
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
 async fn file_recovery_restore(
     id: Uuid,
     app: tauri::AppHandle,
@@ -1542,6 +1591,8 @@ fn main() {
             file_tools_undo,
             #[cfg(target_os = "macos")]
             file_recovery_list,
+            #[cfg(target_os = "macos")]
+            file_recovery_batch,
             #[cfg(target_os = "macos")]
             file_recovery_restore,
             #[cfg(target_os = "macos")]

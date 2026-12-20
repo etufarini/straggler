@@ -287,7 +287,16 @@ its snapshots.
 On macOS, **Settings → File recovery** lists items independently of the chat.
 Choose **Restore** and select the original folder. Straggler keeps the item if
 the original location is occupied or the folder has changed. **Delete
-permanently** asks for confirmation for that item. The store holds up to 256
+permanently** asks for confirmation for that item.
+
+Use **Select** to restore or permanently delete a group. Review the list in
+the native dialog. For restoration, choose each original folder when prompted.
+Cancelling before the transfer leaves all items in place. Straggler checks
+each destination before starting. If a transfer fails after work begins,
+completed changes remain in place. Review the refreshed list before retrying.
+Permanent deletion cannot be undone.
+
+The store holds up to 256
 items and 64 MiB of payloads. If it fills up, restore or clear items before
 deleting more. Older macOS deletions recorded in system Trash still use the
 original Undo behavior when macOS allows access.

@@ -192,10 +192,12 @@ baseline smoke cases or jobs. CI wait impact needs ten comparable runs.
 The list selection and project file cases exercise filtered selection, keyboard
 focus, checkbox ranges, confirmation, write failure and grouped undo in WebKit.
 Native tests validate stale snapshots, invalid identifiers and atomic writes.
-They cannot check DOM events or focus. The editor cases also check the missing-section choice and literal replacement preview. Six cases took about seven worker
-seconds locally. They run with changed specs and in the full suite, without
-adding baseline smoke cases or jobs. Compare ten CI runs before estimating
-merge wait, recording queue time separately.
+They cannot check DOM events or focus. The editor cases check missing sections,
+literal replacement previews, export scope and the warning before undoing an
+active copy. The recovery fixture checks cancellation and conflict feedback.
+Eight cases took about nine worker seconds locally. They run with changed specs
+and in the full suite, without adding baseline smoke cases or jobs. Compare ten
+CI runs before estimating merge wait, recording queue time separately.
 
 ### Continuous integration
 

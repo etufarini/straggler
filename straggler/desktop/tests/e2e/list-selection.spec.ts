@@ -138,3 +138,53 @@ test('prompt batch replacement is literal and previews exact changes', async ({ 
   await expect(page.getByText('Write a summary for $& B')).toBeVisible();
   await expect(page.getByText('Write a summary for Personal')).toBeVisible();
 });
+
+test('recovery selection keeps the group on conflict or native cancellation', async ({ page }) => {
+  await page.goto('/?scenario=file-recovery');
+  await button(page, 'Settings').click();
+  await button(page, 'File recovery').click();
+  await button(page, 'Select recoverable items').click();
+  const all = page.getByLabel('Select all 2 recoverable items');
+  await all.check();
+  await button(page, 'Restore…').click();
+  await expect(page.getByRole('alert')).toContainText('occupied');
+  await expect(all).toBeChecked();
+  await button(page, 'Delete permanently…').click();
+  await expect(all).toBeEnabled();
+  await expect(all).toBeChecked();
+  await button(page, 'Restore…').click();
+  await expect(page.getByText('2 items restored.')).toBeVisible();
+  await expect(page.getByText('No recoverable items.')).toBeVisible();
+});
+
+test('undo warns before deleting an activated copy and selected export omits the rest', async ({
+  page,
+}) => {
+  await seed(page);
+  await chooseConfiguration(page, ':manage');
+  await page.getByRole('searchbox', { name: 'Search configurations' }).fill('Work');
+  const select = async () => {
+    await button(page, 'Select configurations').click();
+    await page.getByLabel('Select all 2 configurations').check();
+  };
+  await select();
+  await button(page, 'Export…').click();
+  await button(page, 'Export selected').click();
+  await expect(button(page, 'Select configurations')).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('straggler-fixture-configuration-exports')!),
+    ),
+  ).toEqual(['Work A', 'Work B']);
+  await select();
+  await button(page, 'Duplicate').click();
+  await button(page, 'Duplicate selected').click();
+  await expect(page.getByRole('article', { name: 'Work B copy' })).toBeVisible();
+  await chooseConfiguration(page, 'Work B copy');
+  await button(page, 'Load configuration').click();
+  await button(page, 'Undo').click();
+  const review = page.getByRole('alertdialog');
+  await expect(review).toContainText('“Work B copy” is active');
+  await review.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('article', { name: 'Work B copy' })).toBeVisible();
+});

@@ -33,6 +33,25 @@ export default function SystemPromptsSettings({
   const links = Object.entries(entries)
     .filter(([, setup]) => setup.promptId && selectedIds.has(setup.promptId))
     .map(([name]) => name);
+  function undoSummary(before: SystemPromptPreset[], after: SystemPromptPreset[]) {
+    const previous = new Map(before.map((item) => [item.id, item]));
+    const current = new Set(after.map((item) => item.id));
+    const affected = new Set<string>();
+    const lines = before
+      .filter((item) => !current.has(item.id))
+      .map((item) => 'Restore ' + item.name + ' as an independent preset');
+    for (const item of after) {
+      const old = previous.get(item.id);
+      if (old?.prompt === item.prompt) continue;
+      affected.add(item.id);
+      lines.push((old ? 'Revert ' : 'Delete copy ') + item.name);
+    }
+    for (const [name, setup] of Object.entries(entries)) {
+      if (setup.promptId && affected.has(setup.promptId))
+        lines.push('Linked configuration: ' + name);
+    }
+    return lines.join('\n');
+  }
   async function apply(next: SystemPromptPreset[]) {
     await controller.batch(presets, next);
     setUndo({ before: presets, after: next });
@@ -122,7 +141,8 @@ export default function SystemPromptsSettings({
           onClick={() =>
             confirm({
               title: 'Undo preset changes?',
-              text: 'Restore the previous preset list if it has not changed.',
+              text: undoSummary(undo.before, undo.after),
+              destructive: undo.before.length <= undo.after.length,
               actionLabel: 'Undo',
               action: async () => {
                 await controller.batch(undo.after, undo.before);

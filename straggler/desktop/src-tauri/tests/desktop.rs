@@ -3270,8 +3270,43 @@ async fn file_recovery_survives_chat_deletion_and_requires_a_matching_folder() {
         .restore_recoverable_file(item_id("relink.txt"), &wrong)
         .is_err());
     assert!(!wrong.join("relink.txt").exists());
+    let selected = vec![item_id("remove.txt"), item_id("restore.txt")];
+    assert!(!reopened
+        .recover_selected_files(
+            selected.clone(),
+            true,
+            |names| {
+                assert_eq!(names.len(), 2);
+                false
+            },
+            |_| panic!()
+        )
+        .unwrap());
+    assert!(reopened
+        .recover_selected_files(
+            vec![selected[0], selected[0]],
+            true,
+            |_| panic!(),
+            |_| panic!()
+        )
+        .is_err());
+    assert!(!reopened
+        .recover_selected_files(selected.clone(), false, |_| true, |_| Ok(None))
+        .unwrap());
+    assert!(reopened
+        .recover_selected_files(
+            selected.clone(),
+            false,
+            |_| true,
+            |_| Ok(Some(wrong.clone()))
+        )
+        .is_err());
     let conflict = folder.join("restore.txt");
     fs::write(&conflict, "Later file").unwrap();
+    assert!(reopened
+        .recover_selected_files(selected, false, |_| true, |_| Ok(Some(folder.clone())))
+        .is_err());
+    assert!(!folder.join("remove.txt").exists());
     assert!(reopened
         .restore_recoverable_file(item_id("restore.txt"), &folder)
         .is_err());
@@ -3291,6 +3326,18 @@ async fn file_recovery_survives_chat_deletion_and_requires_a_matching_folder() {
     let remaining = serde_json::to_value(reopened.file_recovery_list().unwrap()).unwrap();
     assert_eq!(remaining["items"].as_array().unwrap().len(), 1);
     assert_eq!(remaining["items"][0]["path"], "relink.txt");
+    assert!(reopened
+        .recover_selected_files(
+            vec![item_id("relink.txt")],
+            false,
+            |_| true,
+            |_| Ok(Some(folder.clone()))
+        )
+        .unwrap());
+    assert_eq!(
+        fs::read_to_string(folder.join("relink.txt")).unwrap(),
+        "Original disposable bytes"
+    );
 }
 
 #[tokio::test]

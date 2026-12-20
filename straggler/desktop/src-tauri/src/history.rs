@@ -429,7 +429,7 @@ impl History {
         Ok(conversation)
     }
 
-    pub(crate) fn read_original(&self, id: Uuid, attachment: &Attachment) -> Result<Vec<u8>> {
+    fn open_original(&self, id: Uuid, attachment: &Attachment) -> Result<fs::File> {
         let path = self.original_path(id, attachment);
         let folder = path.parent().ok_or("Missing attachment directory.")?;
         if path.is_symlink()
@@ -439,13 +439,24 @@ impl History {
         {
             return Err("Missing or invalid attachment file.".into());
         }
-        // The stored file may have grown since import. Read at most one extra byte.
-        let mut bytes = Vec::new();
-        fs::File::options()
+        let file = fs::File::options()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(path)
-            .and_then(|file| file.take(attachment.size + 1).read_to_end(&mut bytes))
+            .map_err(|e| format!("Cannot open stored attachment: {e}"))?;
+        let metadata = file.metadata().map_err(|e| e.to_string())?;
+        if !metadata.is_file() || metadata.len() != attachment.size {
+            return Err("Stored attachment size has changed.".into());
+        }
+        Ok(file)
+    }
+
+    pub(crate) fn read_original(&self, id: Uuid, attachment: &Attachment) -> Result<Vec<u8>> {
+        // The stored file may have grown since import. Read at most one extra byte.
+        let mut bytes = Vec::new();
+        self.open_original(id, attachment)?
+            .take(attachment.size + 1)
+            .read_to_end(&mut bytes)
             .map_err(|e| format!("Cannot read stored attachment: {e}"))?;
         if bytes.len() as u64 != attachment.size {
             return Err("Stored attachment size has changed.".into());
@@ -506,7 +517,8 @@ impl History {
         if count == 0 || next.attachments.len() + count != previous.attachments.len() {
             return Err("Review the selected attachments again.".into());
         }
-        // Retain original bytes until removal completes so a failed unlink can roll back.
+        // Open handles keep unlinked files available for rollback without loading
+        // all selected documents into memory. Open every handle before committing.
         let mut originals = Vec::new();
         for item in previous
             .attachments
@@ -515,15 +527,27 @@ impl History {
         {
             let path = self.original_path(id, item);
             if path.try_exists().map_err(|e| e.to_string())? {
-                originals.push((path, self.read_original(id, item)?));
+                originals.push((path, self.open_original(id, item)?, item.size));
             }
         }
         next.updated_at = timestamp_millis();
         self.write(&next, false)?;
-        for (index, (path, _)) in originals.iter().enumerate() {
+        for (index, (path, _, _)) in originals.iter().enumerate() {
             if let Err(error) = fs::remove_file(path) {
-                for (target, bytes) in &originals[..index] {
-                    crate::files::write_atomic(target, bytes).map_err(|e| {
+                for (target, file, size) in &originals[..index] {
+                    let folder = target.parent().ok_or("Missing attachment directory.")?;
+                    let restore = || -> std::io::Result<()> {
+                        let mut copy = tempfile::NamedTempFile::new_in(folder)?;
+                        if std::io::copy(&mut file.take(size + 1), copy.as_file_mut())? != *size {
+                            return Err(std::io::Error::other(
+                                "Attachment changed during rollback.",
+                            ));
+                        }
+                        copy.as_file().sync_all()?;
+                        copy.persist_noclobber(target)?;
+                        Ok(())
+                    };
+                    restore().map_err(|e| {
                         format!("Cannot remove attachments: {error}. Rollback failed: {e}")
                     })?;
                 }

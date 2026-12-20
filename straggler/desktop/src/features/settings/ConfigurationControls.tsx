@@ -107,6 +107,13 @@ export function ConfigurationsPage({ library, config }: Props) {
   const [editing, setEditing] = useState(false);
   const [undo, setUndo] = useState<SetupChange[] | null>(null);
   const names = selection.selected.map((item) => item.name);
+  function describeRemoval(target: string) {
+    return target === name
+      ? '“' +
+          target +
+          '” is active. Its selection will be cleared and temporary chat settings will revert to defaults.'
+      : target;
+  }
   async function apply(changes: SetupChange[]) {
     await library.batch(changes);
     setUndo(changes.map(({ name, before, after }) => ({ name, before: after, after: before })));
@@ -129,14 +136,9 @@ export function ConfigurationsPage({ library, config }: Props) {
         return name + ' → ' + target;
       }
       if (deleting) changes.push({ name, before: setup, after: null });
-      return name;
+      return deleting ? describeRemoval(name) : name;
     });
-    if (deleting && name && names.includes(name))
-      lines.push(
-        '“' +
-          name +
-          '” is active. Its selection will be cleared and temporary chat settings will revert to defaults. Undo restores the saved entry only.',
-      );
+    if (deleting && name && names.includes(name)) lines.push('Undo restores the saved entry only.');
     if (operation === 'Export')
       lines.push(
         'The unencrypted ZIP contains individual JSON files, including any local paths and prompt text. Save it somewhere private.',
@@ -179,7 +181,14 @@ export function ConfigurationsPage({ library, config }: Props) {
             onClick={() =>
               library.confirm({
                 title: 'Undo configuration changes?',
-                text: undo.map((item) => item.name).join('\n'),
+                text: undo
+                  .map((item) =>
+                    item.after
+                      ? (item.before ? 'Revert ' : 'Restore ') + item.name
+                      : 'Delete copy ' + describeRemoval(item.name),
+                  )
+                  .join('\n'),
+                destructive: undo.some((item) => !item.after),
                 actionLabel: 'Undo',
                 action: async () => {
                   await library.batch(undo);

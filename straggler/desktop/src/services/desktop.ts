@@ -88,6 +88,7 @@ export type DesktopCommand =
   | 'file_recovery_list'
   | 'file_recovery_restore'
   | 'file_recovery_delete'
+  | 'file_recovery_batch'
   | 'open_web_url'
   | 'preferences_read'
   | 'preferences_save'
@@ -375,6 +376,8 @@ export const fileToolService = {
 };
 
 export const fileRecoveryService = {
+  batch: (ids: string[], deleting: boolean) =>
+    invoke<boolean>('file_recovery_batch', { ids, deleting }),
   list: () => invoke<RecoveryList>('file_recovery_list'),
   restore: (id: string) => invoke<boolean>('file_recovery_restore', { id }),
   delete: (id: string) => invoke<boolean>('file_recovery_delete', { id }),

@@ -419,6 +419,24 @@ export function createFixture(scenario: Scenario) {
     switch (command) {
       case 'file_recovery_list':
         return { items: [...recoverable], unavailable: false };
+      case 'file_recovery_batch': {
+        const ids = args.ids as string[];
+        if (
+          !ids.length ||
+          recoverable.filter((item) => ids.includes(item.id)).length !== ids.length
+        )
+          throw new Error('Review recovery items again.');
+        if (args.deleting && removalCancelled) {
+          removalCancelled = false;
+          return false;
+        }
+        if (!args.deleting && restoreConflict) {
+          restoreConflict = false;
+          throw new Error('The original location is occupied. The recoverable item was kept.');
+        }
+        ids.forEach(removeRecoverable);
+        return true;
+      }
       case 'file_recovery_restore':
         if (restoreConflict) {
           restoreConflict = false;
