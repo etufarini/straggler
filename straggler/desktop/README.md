@@ -663,6 +663,7 @@ npm install --prefix packaging/generated/pi --ignore-scripts --no-audit --no-fun
 BENCH_PI=1 cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop bash_model_benchmark -- --ignored --nocapture
 ```
 
+See the [Apple Silicon comparison](tests/fixtures/file-tools-benchmark/bash-results.md) for measured results.
 Each JSON result reports task correctness, elapsed milliseconds, command exit
 codes and input/output tokens per inference request. A completed benchmark
 can contain incorrect answers. Inspect the records, including the first
