@@ -13,11 +13,28 @@ Work only in this Straggler checkout. Check the branch before starting each
 task. If it is `main`, create and switch to a new task branch here. Never work
 on `main` or create or use a separate worktree or checkout.
 
+## Local delegation
+
+Prefer offline delegation when it saves cloud tokens after prompting, review
+and retries. Use direct tools for simple lookups. For delegation use llama.cpp from
+`~/Documents/ai/llama.cpp` and GGUFs from `~/Documents/ai/modelli_ai`.
+Check CLI flags, available memory and context fit. Choose the lightest model
+proven on similar work. If unsure, try one small, verifiable case.
+Use its `build/bin/llama-cli --offline --single-turn --no-display-prompt`.
+Cap context, output and runtime. Deny tools, writes, network and sensitive data.
+
+Filter inputs locally before reading bulk output into the main context.
+Pass minimal sanitized excerpts via file with one task and acceptance criteria.
+Request concise findings with source locations for log or code triage, or
+small draft tests, docs or mechanical patches. If unavailable, over budget
+or unreliable, finish directly. The main agent owns planning, architecture,
+security decisions and edits. Verify claims against sources, review every
+diff for correctness and regressions, and run all applicable checks.
+
 ## Purpose and boundaries
 
-Inspect the repository and confirm the requested outcome. Follow documented
-interfaces and workflows, and make the smallest change that fulfills the scope.
-Verify tool, service, and hardware availability before relying on them.
+Inspect the repo, confirm the goal and follow documented interfaces and workflows.
+Minimize changes. Verify tools, services and hardware before relying on them.
 
 Straggler is a desktop-only llama.cpp supervisor. Do not add a TUI, public CLI
 launcher, installer script, or inference engine. Delegate inference and device
@@ -28,17 +45,15 @@ diagnostics are optional.
 
 ## Human-readable code
 
-Use clear names, explicit control flow and error handling, and focused modules
-with shared rules at their owning boundary. Keep async operations explicit.
-Explain constraints and non-obvious decisions in comments. Write comments, UI
-messages, and documentation in English. Add abstractions only to remove concrete
-duplication or clarify ownership. Avoid arbitrary size targets and style-only
-churn.
+Use clear names, explicit control flow and error handling, focused modules and
+explicit async operations. Centralize shared rules at their owning boundary.
+Explain constraints and non-obvious decisions in comments. Use English for
+comments, UI messages and docs. Abstract only to remove concrete duplication
+or clarify ownership. Avoid arbitrary size targets and style-only churn.
 
-Review changed code and immediate dependencies for redundant or unnecessary
-content. Remove it only within scope while preserving compatibility, validation,
-and useful diagnostics. Report the cleanup or state that none was needed.
-Documentation-only tasks require no code cleanup.
+Review changed code and immediate dependencies for unnecessary content. Remove it only
+within scope, preserving compatibility, validation and useful diagnostics.
+Report cleanup or why none was needed. Skip cleanup for documentation-only tasks.
 
 ## Architecture and compatibility
 
@@ -49,9 +64,8 @@ discovery, supervision, streaming, and persistence native. Keep native commands
 thin and use the typed desktop service for frontend IPC. Separate edited
 settings, saved settings, and the active server configuration.
 
-Resolve bundled resources independently of the working directory. Installed
-apps must start without shell or Python helpers, tool or package installation,
-or compilation.
+Resolve bundled resources independently of the working directory. Installed apps
+must start without shell or Python helpers, tool or package installation, or compilation.
 
 Preserve documented behavior, APIs, persisted data, configuration and export
 formats, legacy compatibility, and upgrade paths unless an approved change
@@ -110,18 +124,16 @@ data out of development tests and environment-specific configuration out of
 source. Update bundled backends through the documented distribution process and
 preserve external backend selection. Model files and drivers are external.
 
-Clean build artifacts as documented after final local native validation. Avoid
-immediately rebuilding or deleting caches, user data, prepared backends, release
-candidates, or diagnostic evidence.
+After final local native validation, clean build artifacts as documented. Avoid immediate
+rebuilds or deleting caches, user data, prepared backends, release candidates or diagnostic evidence.
 
 ## Verification
 
-Cover observable behavior, compatibility, and regressions with the cheapest
-effective checks. Prefer focused unit and integration tests. Use browser,
-end-to-end, native, device, or platform checks for boundaries that simpler tests
-cannot validate. Preserve accessibility, contrast, reduced motion, usable
-controls, and clear errors. Keep visual review separate from behavioral
-assertions.
+Test behavior, compatibility and regressions with the cheapest effective checks.
+Prefer focused unit and integration tests. Use browser, end-to-end, native,
+device or platform checks where simpler tests cannot validate a boundary.
+Preserve accessibility, contrast, reduced motion, usable controls and clear
+errors. Separate visual review from behavioral assertions.
 
 Run documented formatting, linting, type checks, and affected tests, then run
 required checks before handoff. Keep tests deterministic and isolated. Wait for
@@ -155,18 +167,16 @@ a budget. Compare timings over ten comparable successful runs and track runner
 queue time separately. Use the full suite on release candidates and run any
 additional platform or packaging checks required by the affected boundary.
 
-Keep required checks executable locally. Do not use GitHub Actions for private
-repositories. Report conflicting workflows and obtain approval for specific
-changes.
+Keep required checks runnable locally. Never use GitHub Actions for private repos.
+Report conflicting workflows and obtain approval for specific changes.
 
 ## Documentation and releases
 
-Update relevant documentation when behavior, setup, configuration, interfaces,
-or operations change. Keep installation and first use in the root README,
-operational details in the guide, and development commands and fixture contracts
-in the desktop README. Use real interface screenshots. Never fabricate readiness
-or inference results, and omit private paths. Keep one source of truth for each
-procedure.
+Document changes to behavior, setup, configuration, interfaces and operations.
+Keep installation and first use in the root README, operations in the guide,
+and development commands and fixture contracts in the desktop README.
+Use real UI screenshots, omit private paths and never fabricate readiness or
+inference results. Keep one source of truth per procedure.
 
 Claim test success or publication only when verified. Merging `main` does not
 publish a release. Get explicit approval before tagging, publishing packages,
@@ -177,13 +187,9 @@ changes, compatibility, validation, and outstanding risks.
 
 ## Repository references
 
-- [README](README.md) for installation and first use.
-- [User and developer guide](straggler/docs/guide.md) for operation,
-  architecture, compatibility, packaging, and troubleshooting.
-- [Desktop development](straggler/desktop/README.md) for development and
-  fixtures.
-- [Test runner](straggler/tests/run.sh) for supported checks.
-- [CI configuration](.github/workflows/) for configured checks and packaging.
+- [README](README.md) for installation and [guide](straggler/docs/guide.md) for operation and packaging.
+- [Desktop development](straggler/desktop/README.md) for commands and fixtures.
+- [Test runner](straggler/tests/run.sh) and [CI](.github/workflows/) for checks and packaging.
 
 ## Approval
 
