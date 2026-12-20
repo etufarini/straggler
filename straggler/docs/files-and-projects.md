@@ -174,9 +174,11 @@ live in memory, and temporary-chat cleanup clears their cache. Sidebar chat
 search also checks extracted attachment text. Images follow the selected model's
 vision capabilities and are excluded from text search.
 
-## Read, edit and run code in a linked folder
+<a name="read-edit-and-run-code-in-a-linked-folder"></a>
 
-In a regular chat, use a model that supports tools and advertises at least
+## Read, edit and run Bash in a linked folder
+
+For the standard file tools in a regular chat, use a model that supports tools and advertises at least
 65,536 tokens per request. For local models, this is the running llama.cpp
 slot context. For API models, Straggler uses the provider’s declared context.
 Open **Tools** in the message bar
@@ -186,7 +188,7 @@ Turn off **Read files** to pause access, or select **Unlink folder** to forget
 the folder and discard pending changes. If the folder moved or its system
 permission expired, use **Change folder…** to link it again.
 
-With less than 64K context, or when the model's context is unknown, the folder
+Unless [Run Bash](#run-bash) is active, with less than 64K context or an unknown context size the folder
 stays linked and messages are sent without file tools or folder instructions.
 For local models, increase the active context in **Model settings**. For API
 models, refresh the provider's model list or choose a model with a larger
@@ -269,23 +271,46 @@ items and 64 MiB of payloads. If it fills up, restore or clear items before
 deleting more. Older macOS deletions recorded in system Trash still use the
 original Undo behavior when macOS allows access.
 
-### Run a calculation on a linked file
+### Run Bash
 
-Turn on **Run code** to run small calculations
-or analyze one linked text file. For example, ask “Count the rows in `sales.csv`.”
-The selected model generates a WebAssembly text program (WAT).
-Expand the execution entry in the chat to see the program and its input file.
-This permission can be enabled independently of **Edit files**.
-Run code allows three attempts per reply, including invalid calls and failed
-runs. Other permitted file tools can continue after that limit.
+In a regular chat with a **local** model that advertises tool calling and at
+least 8,192 tokens per slot, choose **Tools → Link folder…** and enable
+**Run Bash**. It starts off, including after an upgrade. It replaces the other
+file tools for that turn. Turning it off restores their ordinary context and
+permission rules. Web search stays separate.
 
-Each program runs in fresh memory with limits on source size, memory,
-computation and output. It has no imports, shell, direct filesystem access,
-network access or environment variables. Straggler can copy one linked file
-into the program's memory. Its output goes back to the model. To save a
-result, enable **Edit files** as well and review the proposed
-file in the chat. Use a browser to verify HTML rendering or JavaScript behavior.
-Program activity is kept in memory for the current response.
+Start with a small project containing only material you want the model to
+read. Straggler copies eligible UTF-8 files into a temporary Linux VM when
+the first command is approved. It skips ignored paths, links, special files,
+documents, protected names and files over 1 MiB. The folder walk is bounded
+at 2,048 entries, 12 levels and 16 MiB of text. Ordinary files can contain
+secrets, even when their names look safe. Remove sensitive content first.
+Project instructions and scripts can also influence the model.
+
+- **Read only** keeps the project copy read-only. Scripts can use `/tmp`.
+- **Read and write** requires **Edit files → Edit and create**. The model
+  can change its copy and test edits before you review them. Deletions require
+  the separate Delete permission. A rename appears as a deletion and creation.
+- **Ask first** prompts before each command. Declining ends command execution
+  for the turn. **Automatic** lets the model run commands independently.
+  Neither setting applies edits to the original folder without your review.
+
+Try “Run the tests, fix the failing function, run the tests again and explain
+the change.” Expand each Bash result in chat to see its command, exit code,
+elapsed time and bounded output. The guest includes Bash, BusyBox utilities,
+Python 3, jq, make and GCC. It has no network, host mounts or package downloads.
+Dependencies must already be present. Builds target Linux and the guest CPU.
+Use `/tmp` for generated artifacts. Only reviewable text changes can be applied.
+Check the proposed paths and diffs before using **Apply** or **Apply all**.
+The existing conflict checks, history and Undo rules apply.
+
+Each command starts in `/workspace` in a fresh shell. Files persist across
+calls in this reply. Stop response cancels the VM. The temporary filesystem
+disappears on teardown, including on failure. Approved changes and their Undo
+records remain. A turn permits 30 calls, up to 30 seconds per command and
+300 seconds of guest communication and execution. The guest has two virtual
+CPUs, 1 GiB of RAM and separate limits on processes, file sizes and storage.
+If isolated execution is unavailable, commands cannot run on the host.
 
 ### Find and read linked files
 

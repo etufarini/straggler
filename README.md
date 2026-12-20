@@ -79,6 +79,10 @@ compilation or tool installation.
 
 *The local test backend reported Ready. No inference was run. Open Chat details at the top right for statistics, attachments and sources.*
 
+Development builds with the isolated runtime offer optional
+[Run Bash](straggler/docs/files-and-projects.md#run-bash) for local models.
+It starts disabled. Ubuntu amd64 requires KVM access for this feature.
+
 ## Your first chat
 
 1. Open **Settings → Model files**. Select **Choose existing folder** for your
