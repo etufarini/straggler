@@ -62,14 +62,12 @@ export default function FileToolReview({
       ))}
       {activity?.executions?.map((execution) => (
         <details key={execution.id} className="reasoning">
-          <summary>{execution.completed ? 'Program completed' : 'Program failed'}</summary>
-          {execution.inputPath && (
-            <p>
-              Input <code>{execution.inputPath}</code>
-            </p>
-          )}
-          <div className="file-tool-diff" tabIndex={0} aria-label="WebAssembly program">
+          <summary>
+            Bash · exit {execution.code} · {execution.elapsedMs} ms
+          </summary>
+          <div className="file-tool-diff" tabIndex={0} aria-label="Bash command and output">
             <pre>{visibleFileText(execution.program)}</pre>
+            <pre>{visibleFileText(execution.output)}</pre>
           </div>
         </details>
       ))}

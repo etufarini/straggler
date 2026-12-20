@@ -67,6 +67,9 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
   const unavailable = !!(fileToolUnavailable || fileToolContextWarning);
   const effectiveRead = !!folder?.read && !unavailable;
   const edit = folder?.edit;
+  const bash = folder?.bash;
+  const canWrite = !!edit && edit.edit !== 'off';
+  const canRun = controller.bashAvailable && !!folder?.read;
   const preset = edit ? editPreset(edit) : undefined;
   const minimum = fileToolContextWarning?.minimum;
   const minimumContext =
@@ -79,7 +82,9 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
     ? `Needs ${minimumContext}`
     : !effectiveRead
       ? 'Paused'
-      : (preset ?? 'Read only');
+      : bash && canRun
+        ? 'Bash'
+        : (preset ?? 'Read only');
   const current = fileToolContextWarning?.current;
   const context = current ? `${Math.floor(current / 1024)}K` : 'unknown';
   const cloud = controller.cloud.active;
@@ -249,12 +254,63 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
               )}
               <hr className="file-tool-divider" />
               <FileSwitch
-                label="Run code"
-                help="Sandboxed. Can't change your files."
-                checked={effectiveRead && folder.execute}
-                disabled={busy || !effectiveRead}
-                onChange={() => void fileTools.setExecute(!folder.execute)}
+                label="Run Bash"
+                help={
+                  cloud
+                    ? 'Available only for local models.'
+                    : !controller.bashAvailable
+                      ? 'Requires an isolated runtime and at least 8K local context.'
+                      : 'Uses an offline copy of allowed text files instead of other file tools. Changes always require review.'
+                }
+                checked={!!bash && canRun}
+                disabled={
+                  busy || (!canRun && !(bash && folder.read && !fileToolUnavailable && !cloud))
+                }
+                onChange={() =>
+                  void fileTools.setBash(bash ? null : { writable: false, automatic: false })
+                }
               />
+              {bash && canRun && (
+                <fieldset className="file-tool-permissions" disabled={busy}>
+                  <legend>Bash permissions</legend>
+                  <div className="file-tool-policy">
+                    <span>Access</span>
+                    <Select
+                      aria-label="Bash access"
+                      value={bash.writable && canWrite ? 'write' : 'read'}
+                      options={[
+                        { value: 'read', label: 'Read only' },
+                        { value: 'write', label: 'Read and write' },
+                      ]}
+                      disabled={busy || !canWrite}
+                      onChange={(value) =>
+                        void fileTools.setBash({ ...bash, writable: value === 'write' })
+                      }
+                    />
+                  </div>
+                  {!canWrite && <p>Enable Edit and create to allow workspace changes.</p>}
+                  <div className="file-tool-policy">
+                    <span>Commands</span>
+                    <Select
+                      aria-label="Bash commands"
+                      value={bash.automatic ? 'automatic' : 'ask'}
+                      options={[
+                        { value: 'ask', label: 'Ask first' },
+                        { value: 'automatic', label: 'Automatic' },
+                      ]}
+                      disabled={busy}
+                      onChange={(value) =>
+                        void fileTools.setBash({ ...bash, automatic: value === 'automatic' })
+                      }
+                    />
+                  </div>
+                  <p>
+                    {bash.automatic
+                      ? 'Commands run without asking inside the isolated workspace.'
+                      : 'Approve each command before it runs.'}
+                  </p>
+                </fieldset>
+              )}
               {agents && (
                 <>
                   <FileSwitch
