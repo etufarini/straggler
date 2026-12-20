@@ -419,6 +419,24 @@ export function createFixture(scenario: Scenario) {
     switch (command) {
       case 'file_recovery_list':
         return { items: [...recoverable], unavailable: false };
+      case 'file_recovery_batch': {
+        const ids = args.ids as string[];
+        if (
+          !ids.length ||
+          recoverable.filter((item) => ids.includes(item.id)).length !== ids.length
+        )
+          throw new Error('Review recovery items again.');
+        if (args.deleting && removalCancelled) {
+          removalCancelled = false;
+          return false;
+        }
+        if (!args.deleting && restoreConflict) {
+          restoreConflict = false;
+          throw new Error('The original location is occupied. The recoverable item was kept.');
+        }
+        ids.forEach(removeRecoverable);
+        return true;
+      }
       case 'file_recovery_restore':
         if (restoreConflict) {
           restoreConflict = false;
@@ -631,6 +649,7 @@ export function createFixture(scenario: Scenario) {
           throw new Error('Cannot read system prompts. The file was kept.');
         return JSON.parse(localStorage.getItem('straggler-fixture-presets') || '[]');
       case 'system_prompt_save':
+      case 'system_prompts_batch':
       case 'system_prompt_delete':
       case 'system_prompts_import': {
         if (localStorage.getItem('straggler-fixture-presets-write-error'))
@@ -638,7 +657,12 @@ export function createFixture(scenario: Scenario) {
         let presets: SystemPromptPreset[] = JSON.parse(
           localStorage.getItem('straggler-fixture-presets') || '[]',
         );
-        if (command === 'system_prompt_delete') presets = presets.filter((p) => p.id !== args.id);
+        if (command === 'system_prompts_batch') {
+          if (!args.confirmed || JSON.stringify(presets) !== JSON.stringify(args.expected))
+            throw new Error('Review presets again.');
+          presets = args.next as SystemPromptPreset[];
+        } else if (command === 'system_prompt_delete')
+          presets = presets.filter((p) => p.id !== args.id);
         else {
           const choices =
             command === 'system_prompt_save'
@@ -728,6 +752,9 @@ export function createFixture(scenario: Scenario) {
         if (!chooseImportPath()) return null;
         return JSON.parse(localStorage.getItem('straggler-fixture-export') ?? 'null');
       }
+      case 'configurations_export':
+        localStorage.setItem('straggler-fixture-configuration-exports', JSON.stringify(args.names));
+        return;
       case 'configuration_action': {
         const action = args.action as SetupAction;
         if (
@@ -739,6 +766,25 @@ export function createFixture(scenario: Scenario) {
           localStorage.getItem('straggler-fixture-presets') || '[]',
         );
         switch (action.kind) {
+          case 'batch':
+            if (
+              !action.confirmed ||
+              action.active !== (currentProfile ?? null) ||
+              action.changes.some(
+                ({ name, before }) =>
+                  JSON.stringify(Object.hasOwn(entries, name) ? entries[name] : null) !==
+                  JSON.stringify(before),
+              )
+            )
+              throw new Error('Review configurations again.');
+            for (const { name, after } of action.changes) {
+              if (after) entries[name] = structuredClone(after);
+              else {
+                if (currentProfile === name) activate(null);
+                delete entries[name];
+              }
+            }
+            break;
           case 'list':
             for (const [name, entry] of Object.entries(entries)) {
               if (!entry.promptId || !entry.chat) continue;
@@ -984,11 +1030,21 @@ export function createFixture(scenario: Scenario) {
         persistHistory();
         return conversation;
       }
+      case 'attachments_remove':
       case 'attachment_remove': {
+        if (command === 'attachments_remove') {
+          if (!args.confirmed) throw new Error('Confirm removal first.');
+          if (args.temporary) {
+            if (!temporary || temporary.id !== args.id)
+              throw new Error('Temporary chat unavailable.');
+            for (const id of args.ids as string[]) temporary.attachments.delete(id);
+            return null;
+          }
+        }
         const conversation = structuredClone(history.find((item) => item.id === args.id));
         if (!conversation) throw new Error('Conversation does not exist');
         conversation.attachments = conversation.attachments?.filter(
-          (item) => item.id !== args.attachmentId,
+          (item) => !((args.ids as string[]) ?? [args.attachmentId]).includes(item.id),
         );
         history[history.findIndex((item) => item.id === args.id)] = conversation;
         persistHistory();

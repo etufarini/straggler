@@ -12,7 +12,7 @@ pub fn valid_prompt(text: &str) -> bool {
     text.len() <= 65_536 && !text.contains('\0')
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
     pub id: Uuid,
@@ -22,7 +22,7 @@ pub struct Preset {
     pub updated_at: u64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PresetText {
     pub name: String,
     #[serde(default)]
@@ -173,6 +173,20 @@ impl SystemPrompts {
         }
         self.write(&presets)?;
         Ok(presets)
+    }
+
+    pub fn batch(
+        &self,
+        expected: Vec<Preset>,
+        next: Vec<Preset>,
+        confirmed: bool,
+    ) -> Result<Vec<Preset>> {
+        let _guard = self.writer.lock().map_err(|e| e.to_string())?;
+        if !confirmed || expected == next || self.read()? != expected {
+            return Err("Presets changed or not confirmed. Review the selection again.".into());
+        }
+        self.write(&next)?;
+        Ok(next)
     }
 
     pub fn delete(&self, id: Uuid) -> Result<Vec<Preset>> {
@@ -361,6 +375,22 @@ mod tests {
         assert!(store.list().unwrap_err().contains("file was kept"));
         assert!(store.save(None, text("New", "safe")).is_err());
         assert_eq!(fs::read(&store.path).unwrap(), b"broken");
+    }
+
+    #[test]
+    fn batch_checks_snapshot_and_validates_before_replacing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SystemPrompts::new(dir.path().into());
+        let stale = store.save(None, text("First", "one")).unwrap();
+        let both = store.save(None, text("Second", "two")).unwrap();
+        let mut bad = both.clone();
+        bad[1].content.prompt = "\0".into();
+        assert!(store.batch(stale, vec![], true).is_err());
+        assert!(store.batch(both.clone(), bad, true).is_err());
+        assert!(store.batch(both.clone(), vec![], false).is_err());
+        assert_eq!(store.list().unwrap(), both);
+        assert!(store.batch(both.clone(), vec![], true).unwrap().is_empty());
+        assert_eq!(store.batch(vec![], both.clone(), true).unwrap(), both);
     }
 
     #[test]

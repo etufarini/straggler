@@ -217,8 +217,21 @@ impl Store {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Change {
+    pub name: String,
+    pub before: Option<Setup>,
+    pub after: Option<Setup>,
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
+    Batch {
+        changes: Vec<Change>,
+        active: Option<String>,
+        confirmed: bool,
+    },
     List,
     Prompt {
         name: String,
@@ -347,6 +360,46 @@ impl Runtime {
         let rename = matches!(action, Action::Rename { .. });
         let replace = matches!(action, Action::Save { replace: true, .. });
         let write = match action {
+            Action::Batch {
+                changes,
+                active: expected,
+                confirmed,
+            } => {
+                if !confirmed || changes.is_empty() || active != expected {
+                    return Err("Review the selected configurations again.".into());
+                }
+                let mut seen = std::collections::HashSet::new();
+                for Change {
+                    name,
+                    before,
+                    after,
+                } in changes
+                {
+                    check_name(&name)?;
+                    if !seen.insert(name.clone()) || entries.get(&name) != before.as_ref() {
+                        return Err("Configuration changed. Review the selection again.".into());
+                    }
+                    if let Some(setup) = after {
+                        setup.validate()?;
+                        if let Some(id) = setup.prompt_id {
+                            self.check_prompt(
+                                id,
+                                &setup.chat.as_ref().ok_or("Missing Chat settings.")?
+                                    ["chat_system_prompt"],
+                            )?;
+                        }
+                        // Editing the library must not apply saved values to the running session.
+                        entries.insert(name, setup);
+                    } else {
+                        entries.remove(&name).ok_or("Configuration not found.")?;
+                        if active.as_ref() == Some(&name) {
+                            active = None;
+                            change_chat = true;
+                        }
+                    }
+                }
+                true
+            }
             Action::List => self.sync_prompts(&mut entries, &mut config)?,
             Action::Prompt {
                 name,
@@ -502,6 +555,52 @@ impl Runtime {
             warning,
             entries,
             configuration: config,
+        })
+    }
+}
+
+impl Runtime {
+    pub fn export_configurations(&self, path: &Path, names: Vec<String>) -> Result<()> {
+        use std::io::Write;
+        let entries = self.native.store.library()?;
+        let mut selected = Entries::new();
+        for name in names {
+            check_name(&name)?;
+            let mut setup = entries
+                .get(&name)
+                .ok_or("Configuration not found.")?
+                .clone();
+            setup.prompt_id = None;
+            if selected.insert(name, setup).is_some() {
+                return Err("Duplicate selection.".into());
+            }
+        }
+        if selected.is_empty() {
+            return Err("Select configurations first.".into());
+        }
+        crate::files::write_export(path, |file| {
+            let mut archive = zip::ZipWriter::new(file);
+            for (index, (name, setup)) in selected.into_iter().enumerate() {
+                // User-defined names remain data, never archive paths.
+                archive
+                    .start_file(
+                        format!("configuration-{}.json", index + 1),
+                        zip::write::SimpleFileOptions::default(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let data = serde_json::to_vec_pretty(&Transfer {
+                    version: 1,
+                    name,
+                    setup,
+                })
+                .map_err(|e| e.to_string())?;
+                if data.len() as u64 > MAX_TRANSFER {
+                    return Err("Configuration exceeds the import limit.".into());
+                }
+                archive.write_all(&data).map_err(|e| e.to_string())?;
+            }
+            archive.finish().map_err(|e| e.to_string())?;
+            Ok(())
         })
     }
 }

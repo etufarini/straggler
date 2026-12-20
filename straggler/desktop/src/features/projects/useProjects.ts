@@ -276,6 +276,8 @@ export function useProjects(
     context,
     estimate,
     create: (project: Project) => mutation(() => projectService.save(project)),
+    removeFiles: (projectId: string, ids: string[]) =>
+      mutation(() => projectService.removeFiles(projectId, ids)),
     removeFile: (projectId: string, fileId: string) =>
       mutation(() => projectService.removeFile(projectId, fileId)),
     moveChat: (conversationId: string, projectId: string | null) =>

@@ -429,7 +429,7 @@ impl History {
         Ok(conversation)
     }
 
-    pub(crate) fn read_original(&self, id: Uuid, attachment: &Attachment) -> Result<Vec<u8>> {
+    fn open_original(&self, id: Uuid, attachment: &Attachment) -> Result<fs::File> {
         let path = self.original_path(id, attachment);
         let folder = path.parent().ok_or("Missing attachment directory.")?;
         if path.is_symlink()
@@ -439,13 +439,24 @@ impl History {
         {
             return Err("Missing or invalid attachment file.".into());
         }
-        // The stored file may have grown since import. Read at most one extra byte.
-        let mut bytes = Vec::new();
-        fs::File::options()
+        let file = fs::File::options()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(path)
-            .and_then(|file| file.take(attachment.size + 1).read_to_end(&mut bytes))
+            .map_err(|e| format!("Cannot open stored attachment: {e}"))?;
+        let metadata = file.metadata().map_err(|e| e.to_string())?;
+        if !metadata.is_file() || metadata.len() != attachment.size {
+            return Err("Stored attachment size has changed.".into());
+        }
+        Ok(file)
+    }
+
+    pub(crate) fn read_original(&self, id: Uuid, attachment: &Attachment) -> Result<Vec<u8>> {
+        // The stored file may have grown since import. Read at most one extra byte.
+        let mut bytes = Vec::new();
+        self.open_original(id, attachment)?
+            .take(attachment.size + 1)
+            .read_to_end(&mut bytes)
             .map_err(|e| format!("Cannot read stored attachment: {e}"))?;
         if bytes.len() as u64 != attachment.size {
             return Err("Stored attachment size has changed.".into());
@@ -492,6 +503,61 @@ impl History {
             };
         }
         Ok(conversation)
+    }
+
+    pub fn remove_attachments(&self, id: Uuid, ids: Vec<Uuid>) -> Result<Conversation> {
+        let _guard = self.writer.lock().map_err(|e| e.to_string())?;
+        self.recover()?;
+        let previous = self.read_one(id)?;
+        self.ensure_writable(&previous)?;
+        let mut next = previous.clone();
+        let count = ids.len();
+        let selected: std::collections::HashSet<_> = ids.into_iter().collect();
+        next.attachments.retain(|a| !selected.contains(&a.id));
+        if count == 0 || next.attachments.len() + count != previous.attachments.len() {
+            return Err("Review the selected attachments again.".into());
+        }
+        // Open handles keep unlinked files available for rollback without loading
+        // all selected documents into memory. Open every handle before committing.
+        let mut originals = Vec::new();
+        for item in previous
+            .attachments
+            .iter()
+            .filter(|a| selected.contains(&a.id))
+        {
+            let path = self.original_path(id, item);
+            if path.try_exists().map_err(|e| e.to_string())? {
+                originals.push((path, self.open_original(id, item)?, item.size));
+            }
+        }
+        next.updated_at = timestamp_millis();
+        self.write(&next, false)?;
+        for (index, (path, _, _)) in originals.iter().enumerate() {
+            if let Err(error) = fs::remove_file(path) {
+                for (target, file, size) in &originals[..index] {
+                    let folder = target.parent().ok_or("Missing attachment directory.")?;
+                    let restore = || -> std::io::Result<()> {
+                        let mut copy = tempfile::NamedTempFile::new_in(folder)?;
+                        if std::io::copy(&mut file.take(size + 1), copy.as_file_mut())? != *size {
+                            return Err(std::io::Error::other(
+                                "Attachment changed during rollback.",
+                            ));
+                        }
+                        copy.as_file().sync_all()?;
+                        copy.persist_noclobber(target)?;
+                        Ok(())
+                    };
+                    restore().map_err(|e| {
+                        format!("Cannot remove attachments: {error}. Rollback failed: {e}")
+                    })?;
+                }
+                self.write(&previous, false).map_err(|e| {
+                    format!("Cannot remove attachments: {error}. Rollback failed: {e}")
+                })?;
+                return Err(format!("Cannot remove attachments: {error}"));
+            }
+        }
+        Ok(next)
     }
 
     pub fn remove_attachment(&self, id: Uuid, attachment_id: Uuid) -> Result<Conversation> {
@@ -1085,6 +1151,37 @@ mod tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
+    #[test]
+    fn attachment_batch_validates_every_id_before_removing_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = History::new(dir.path().join("history")).unwrap();
+        let chat = conversation();
+        history.save(&chat).unwrap();
+        let mut ids = Vec::new();
+        for name in ["one.txt", "two.txt"] {
+            let path = dir.path().join(name);
+            fs::write(&path, "content").unwrap();
+            let saved = history.add_attachment(chat.id, &path).unwrap();
+            ids.push(saved.attachments.last().unwrap().id);
+        }
+        assert!(history
+            .remove_attachments(chat.id, vec![ids[0], ids[0]])
+            .is_err());
+        assert!(history
+            .remove_attachments(chat.id, vec![ids[0], Uuid::new_v4()])
+            .is_err());
+        let previous = history.read_one(chat.id).unwrap();
+        assert_eq!(previous.attachments.len(), 2);
+        assert!(history
+            .remove_attachments(chat.id, ids)
+            .unwrap()
+            .attachments
+            .is_empty());
+        for item in previous.attachments {
+            assert!(!history.original_path(chat.id, &item).exists());
+        }
+        assert!(dir.path().join("one.txt").exists());
+    }
     #[test]
     fn attachment_copies_survive_source_deletion_and_are_removed_with_their_conversation() {
         let directory = tempfile::tempdir().unwrap();

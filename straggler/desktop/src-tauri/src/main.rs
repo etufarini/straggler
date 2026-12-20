@@ -740,6 +740,55 @@ async fn file_recovery_list(
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
+async fn file_recovery_batch(
+    ids: Vec<Uuid>,
+    deleting: bool,
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: State<'_, Application>,
+) -> Result<bool> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.recover_selected_files(
+            ids,
+            deleting,
+            |names| {
+                let (action, warning) = if deleting {
+                    ("Delete permanently", "This action cannot be undone.")
+                } else {
+                    ("Restore", "Select each original folder when prompted.")
+                };
+                app.dialog()
+                    .message(format!(
+                        "{} items\n{}\n\n{warning}",
+                        names.len(),
+                        names.join("\n")
+                    ))
+                    .title(format!("{action}?"))
+                    .parent(&window)
+                    .buttons(MessageDialogButtons::OkCancelCustom(
+                        action.into(),
+                        "Cancel".into(),
+                    ))
+                    .blocking_show()
+            },
+            |name| {
+                app.dialog()
+                    .file()
+                    .set_title(format!("Select original folder: {name}"))
+                    .blocking_pick_folder()
+                    .map(|selected| selected.into_path().map_err(|e| e.to_string()))
+                    .transpose()
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
 async fn file_recovery_restore(
     id: Uuid,
     app: tauri::AppHandle,
@@ -927,6 +976,33 @@ async fn system_prompt_save(
 ) -> Result<Vec<straggler_desktop::system_prompts::Preset>> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || runtime.system_prompts.save(id, preset))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn system_prompts_batch(
+    expected: Vec<straggler_desktop::system_prompts::Preset>,
+    next: Vec<straggler_desktop::system_prompts::Preset>,
+    confirmed: bool,
+    state: State<'_, Application>,
+) -> Result<Vec<straggler_desktop::system_prompts::Preset>> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.system_prompts.batch(expected, next, confirmed)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn configurations_export(
+    path: PathBuf,
+    names: Vec<String>,
+    state: State<'_, Application>,
+) -> Result<()> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.export_configurations(&path, names))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1229,6 +1305,48 @@ async fn project_file_add(
 }
 
 #[tauri::command]
+async fn project_files_remove(
+    project_id: Uuid,
+    ids: Vec<Uuid>,
+    confirmed: bool,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::projects::ProjectMutation> {
+    if !confirmed {
+        return Err("Confirm removal first.".into());
+    }
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime
+            .projects
+            .remove_files(&runtime.history, project_id, ids)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn attachments_remove(
+    id: Uuid,
+    ids: Vec<Uuid>,
+    temporary: bool,
+    confirmed: bool,
+    state: State<'_, Application>,
+) -> Result<Option<straggler_desktop::history::Conversation>> {
+    if !confirmed {
+        return Err("Confirm removal first.".into());
+    }
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if temporary {
+            runtime.remove_temporary_attachments(id, ids)?;
+            Ok(None)
+        } else {
+            runtime.history.remove_attachments(id, ids).map(Some)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
 async fn project_file_remove(
     project_id: Uuid,
     file_id: Uuid,
@@ -1474,6 +1592,8 @@ fn main() {
             #[cfg(target_os = "macos")]
             file_recovery_list,
             #[cfg(target_os = "macos")]
+            file_recovery_batch,
+            #[cfg(target_os = "macos")]
             file_recovery_restore,
             #[cfg(target_os = "macos")]
             file_recovery_delete,
@@ -1488,6 +1608,8 @@ fn main() {
             system_prompts_export,
             system_prompt_save,
             system_prompt_delete,
+            system_prompts_batch,
+            configurations_export,
             system_prompts_import,
             system_prompts_read_import,
             history_list,
@@ -1514,6 +1636,8 @@ fn main() {
             project_file_text,
             project_file_add,
             project_file_remove,
+            project_files_remove,
+            attachments_remove,
             project_move_chat,
             project_batch,
             project_delete,

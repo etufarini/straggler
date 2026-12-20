@@ -146,6 +146,64 @@ async function openResearch(page: Page) {
   await expect(page.getByRole('heading', { name: 'Thesis research', exact: true })).toBeVisible();
 }
 
+test('project and chat columns adapt to the available space', async ({ page }) => {
+  await page.setViewportSize({ width: 1680, height: 900 });
+  const project = projects()[0];
+  project.instructions = 'Use the research project instructions. '.repeat(15);
+  await seed(page, { projects: [project] });
+  await openResearch(page);
+
+  const bounds = (selector: string) =>
+    page.locator(selector).evaluate((element) => {
+      const { x, y, width, bottom } = element.getBoundingClientRect();
+      return { x, y, width, bottom };
+    });
+  const title = await bounds('.project-detail-head');
+  expect((await bounds('.project-side')).y).toBe(title.y);
+  expect((await bounds('.project-start')).width).toBe((await bounds('.project-chat-list')).width);
+  const preview = page.locator('#project-instructions-text');
+  const more = page.getByRole('button', { name: 'Show more', exact: true });
+  await expect(more).toBeVisible();
+  const collapsed = (await bounds('#project-instructions-text')).bottom;
+  await more.click();
+  await expect(preview).toHaveText(project.instructions.trim());
+  expect((await bounds('#project-instructions-text')).bottom).toBeGreaterThan(collapsed);
+  await page.getByRole('button', { name: 'Show less', exact: true }).click();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await loadModel(page);
+  const draft = control(page, 'textarea-start-chat');
+  await draft.fill('Keep this draft');
+  await page.getByRole('button', { name: 'Stop server', exact: true }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Stop server', exact: true })
+    .click();
+  await expect(page.locator('.project-start-note')).toContainText('Load a model');
+  await expect(draft).toHaveText('Keep this draft');
+  await page.setViewportSize({ width: 760, height: 560 });
+  expect((await bounds('.project-side')).y).toBeGreaterThan(
+    (await bounds('.project-detail-main')).bottom,
+  );
+  await control(page, 'button-open-existing-research-chat').click();
+  await expect(page.locator('.message-column')).toBeVisible();
+  for (const width of [760, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 820 });
+    if (width === 1440) {
+      await page.locator('#open-details').click();
+      await expect(page.locator('#chat-details')).toBeVisible();
+    }
+    const main = await bounds('.chat-main');
+    const column = await bounds('.message-column');
+    expect(column.width).toBeGreaterThanOrEqual(Math.min(1100, main.width - 64));
+    expect(column.width).toBeLessThanOrEqual(1100);
+    for (const selector of ['.project-crumb', '.chat-main .composer']) {
+      const box = await bounds(selector);
+      expect(box.x).toBeCloseTo(column.x, 0);
+      expect(box.width).toBeCloseTo(column.width, 0);
+    }
+  }
+});
+
 test('exports a Markdown transcript from a project chat menu at minimum size with enlarged text', async ({
   page,
 }) => {
@@ -1510,4 +1568,25 @@ test('edit and search tags on chats and projects', async ({ page }) => {
   await control(page, 'input-search-projects').fill('#work');
   await expect(control(page, 'button-open-project-thesis-research')).toBeVisible();
   await expect(control(page, 'button-open-project-home-server-setup')).toHaveCount(0);
+});
+
+test('selected project files change together and restore in order', async ({ page }) => {
+  await seed(page);
+  await openResearch(page);
+  const select = async () => {
+    await page.getByRole('button', { name: 'Select project files' }).click();
+    await page.getByLabel('Select all 2 project files').check();
+  };
+  await select();
+  await page.getByRole('button', { name: 'Exclude', exact: true }).click();
+  await page.getByRole('button', { name: 'Exclude selected' }).click();
+  await expect(page.locator('.project-start-note')).toContainText('0 of 2 files');
+  await page.getByRole('button', { name: 'Undo file selection' }).click();
+  await expect(page.locator('.project-start-note')).toContainText('1 of 2 files');
+  await select();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove selected' }).click();
+  await expect(page.getByText('No files yet.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.file-name')).toHaveText(['notes.md', 'excluded.txt']);
 });

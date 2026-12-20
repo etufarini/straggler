@@ -29,7 +29,9 @@ export default function PresencePanel({
   expanded: boolean;
   overlay: boolean;
   onClose: () => void;
-  attachments: AttachmentController;
+  attachments: AttachmentController & {
+    confirm: (value: import('../../domain/types').Confirmation) => void;
+  };
 }) {
   return (
     <aside
@@ -49,7 +51,7 @@ export default function PresencePanel({
         </button>
       )}
       <AssistantPresence state={state} metrics={metrics} provider={cloudProvider} />
-      <AttachmentSection controller={attachments} />
+      <AttachmentSection key={attachments.chatId} controller={attachments} />
       <Sources
         sources={sources}
         projectSources={projectSources}

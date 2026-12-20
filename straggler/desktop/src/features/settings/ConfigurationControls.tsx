@@ -1,3 +1,7 @@
+import BatchConfigurationEditor from './BatchConfigurationEditor';
+import { useListSelection } from '../../app/useListSelection';
+import { exportConfigurations } from '../../services/desktop';
+import type { SetupChange } from './configurations';
 import ActionMenu from '../../components/ActionMenu';
 import ConfigurationDetails from './ConfigurationDetails';
 import StatusChip from '../../components/StatusChip';
@@ -93,27 +97,160 @@ function Summary({ setup, config }: { setup: Setup; config: Configuration }) {
 
 export function ConfigurationsPage({ library, config }: Props) {
   const { busy, entries, name } = library;
+  const selection = useListSelection(
+    'configurations',
+    Object.keys(entries)
+      .sort((a, b) => a.localeCompare(b))
+      .map((id) => ({ id, name: id, setup: entries[id] })),
+    busy,
+  );
+  const [editing, setEditing] = useState(false);
+  const [undo, setUndo] = useState<SetupChange[] | null>(null);
+  const names = selection.selected.map((item) => item.name);
+  function describeRemoval(target: string) {
+    return target === name
+      ? '“' +
+          target +
+          '” is active. Its selection will be cleared and temporary chat settings will revert to defaults.'
+      : target;
+  }
+  async function apply(changes: SetupChange[]) {
+    await library.batch(changes);
+    setUndo(changes.map(({ name, before, after }) => ({ name, before: after, after: before })));
+    setEditing(false);
+    selection.exit();
+  }
+  function review(operation: 'Duplicate' | 'Delete' | 'Export') {
+    const deleting = operation === 'Delete';
+    const used = new Set(Object.keys(entries));
+    const changes: SetupChange[] = [];
+    const lines = selection.selected.map(({ name, setup }) => {
+      if (operation === 'Duplicate') {
+        let target = name;
+        for (let i = 1; used.has(target); i++) {
+          const suffix = i === 1 ? ' copy' : ' copy ' + i;
+          target = name.slice(0, 80 - suffix.length).trimEnd() + suffix;
+        }
+        used.add(target);
+        changes.push({ name: target, before: null, after: setup });
+        return name + ' → ' + target;
+      }
+      if (deleting) changes.push({ name, before: setup, after: null });
+      return deleting ? describeRemoval(name) : name;
+    });
+    if (deleting && name && names.includes(name)) lines.push('Undo restores the saved entry only.');
+    if (operation === 'Export')
+      lines.push(
+        'The unencrypted ZIP contains individual JSON files, including any local paths and prompt text. Save it somewhere private.',
+      );
+    library.confirm({
+      title: operation + ' ' + names.length + ' configurations?',
+      text: lines.join('\n'),
+      destructive: deleting,
+      actionLabel: operation + ' selected',
+      action: async () => {
+        if (operation === 'Export') {
+          if (await exportConfigurations(names)) selection.exit();
+        } else await apply(changes);
+      },
+    });
+  }
   const [expanded, setExpanded] = useState<string | null | undefined>();
   const open =
     expanded === undefined || (expanded && !Object.hasOwn(entries, expanded)) ? name : expanded;
   return (
     <>
       <div className="row-actions">
-        <button className="primary-button" disabled={busy} onClick={library.saveNew}>
-          Save as new…
-        </button>
-        <button disabled={busy} onClick={library.importFile}>
-          Import…
-        </button>
+        {selection.search}
+        {selection.button}
+        {!selection.active && (
+          <>
+            <button className="primary-button" disabled={busy} onClick={library.saveNew}>
+              Save as new…
+            </button>
+            <button disabled={busy} onClick={library.importFile}>
+              Import…
+            </button>
+          </>
+        )}
       </div>
+      {undo && !selection.active && (
+        <div className="row-actions" role="status">
+          Configurations updated.
+          <button
+            onClick={() =>
+              library.confirm({
+                title: 'Undo configuration changes?',
+                text: undo
+                  .map((item) =>
+                    item.after
+                      ? (item.before ? 'Revert ' : 'Restore ') + item.name
+                      : 'Delete copy ' + describeRemoval(item.name),
+                  )
+                  .join('\n'),
+                destructive: undo.some((item) => !item.after),
+                actionLabel: 'Undo',
+                action: async () => {
+                  await library.batch(undo);
+                  setUndo(null);
+                },
+              })
+            }
+          >
+            Undo
+          </button>
+        </div>
+      )}
+      {selection.bar(
+        <>
+          <button onClick={() => setEditing(!editing)}>Edit…</button>
+          <button onClick={() => review('Duplicate')}>Duplicate</button>
+          <button onClick={() => review('Export')}>Export…</button>
+          <button
+            ref={selection.remove}
+            className="selection-delete"
+            onClick={() => review('Delete')}
+          >
+            Delete
+          </button>
+        </>,
+      )}
+      {editing && !!selection.selected.length && (
+        <BatchConfigurationEditor
+          rows={selection.selected}
+          config={config}
+          library={library}
+          key={JSON.stringify(selection.selected.map((row) => row.id))}
+          apply={apply}
+          close={() => setEditing(false)}
+        />
+      )}
+      {!!Object.keys(entries).length && !selection.visible.length && (
+        <p>No matching configurations.</p>
+      )}
       {!Object.keys(entries).length && (
         <p>No configurations yet. Save a setup from here or the top bar.</p>
       )}
-      <div className="setup-list">
-        {Object.entries(entries)
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([target, setup]) => (
-            <article className="setup-card" key={target} aria-label={target}>
+      <div className="setup-list collection-list" onKeyDown={selection.keyDown}>
+        {selection.visible.map((item) => {
+          const { name: target, setup } = item;
+          return selection.active ? (
+            <div key={target}>
+              {selection.row(
+                item,
+                <small>
+                  {target === name ? 'Active · ' : ''}
+                  {configurationBadges(setup).join(' · ')}
+                </small>,
+              )}
+            </div>
+          ) : (
+            <article
+              onClickCapture={selection.modifier(target)}
+              className="setup-card"
+              key={target}
+              aria-label={target}
+            >
               <details open={target === open}>
                 <summary
                   onClick={(event) => {
@@ -185,7 +322,8 @@ export function ConfigurationsPage({ library, config }: Props) {
                 </div>
               </details>
             </article>
-          ))}
+          );
+        })}
       </div>
     </>
   );

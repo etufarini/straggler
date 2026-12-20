@@ -836,7 +836,7 @@ export function useWorkspace() {
     startProjectChat,
     ...ui,
     chatOptionsDisabled,
-    attachments,
+    attachments: { ...attachments, confirm: setConfirmation },
     contextEstimate,
     largerContextPending,
     canCompactDraft,
