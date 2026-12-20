@@ -112,6 +112,7 @@ export function useWorkspace() {
     cloud.ensureConsent,
     serverDetails,
     config?.fileToolMinimumContext,
+    config?.bashRuntimeAvailable,
   );
   const webSearch = useWebSearch(
     ui.preferences,
@@ -749,6 +750,7 @@ export function useWorkspace() {
     disableWebSearch: conversation.disableWebSearch,
     fileTools: conversation.fileTools,
     fileToolUnavailable: conversation.fileToolUnavailable,
+    bashAvailable: conversation.bashAvailable,
     fileToolContextWarning: conversation.fileToolContextWarning,
     fileToolBlock: conversation.fileToolBlock,
     huggingFace,

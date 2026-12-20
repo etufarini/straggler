@@ -43,15 +43,6 @@ impl EditPolicy {
         ..Self::OFF
     };
 
-    pub(super) fn for_tool(self, name: &str) -> ActionPolicy {
-        match name {
-            "edit_file" | "write_file" => self.edit,
-            "move_file" => self.r#move,
-            "delete_file" => self.delete,
-            _ => ActionPolicy::Off,
-        }
-    }
-
     pub(super) fn has_automatic(self) -> bool {
         [self.edit, self.r#move, self.delete].contains(&ActionPolicy::Automatic)
     }
@@ -161,6 +152,7 @@ impl Pending {
             destination: operation.destination().map(str::to_owned),
             folders,
             hunks,
+            approximate: false,
         };
         Ok(Self {
             preview,
@@ -191,6 +183,8 @@ pub struct Preview {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<String>,
     pub hunks: Vec<Hunk>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub approximate: bool,
 }
 
 #[derive(Deserialize)]
@@ -231,11 +225,70 @@ impl Edit {
     }
 }
 
-pub(super) fn replace_exact(original: &str, edits: &[Replacement]) -> Result<String> {
+// Fold only punctuation and non-breaking spaces. Indentation, case and
+// identifiers remain significant. Keep source offsets for an exact preview.
+fn normalized(text: &str, typography: bool) -> impl Iterator<Item = (usize, char)> + '_ {
+    text.char_indices().filter_map(move |(offset, c)| {
+        if c == '\r' && text[offset..].starts_with("\r\n") {
+            return None;
+        }
+        let folded = match c {
+            '\r' => '\n',
+            '‘' | '’' if typography => '\'',
+            '“' | '”' if typography => '"',
+            '–' | '—' | '‐' | '‑' if typography => '-',
+            '\u{00a0}' | '\u{202f}' if typography => ' ',
+            _ => c,
+        };
+        // Include both bytes of CRLF when a match begins with a newline.
+        let start = if c == '\n' && text[..offset].ends_with('\r') {
+            offset - 1
+        } else {
+            offset
+        };
+        Some((start, folded))
+    })
+}
+
+fn resolve_match<'a>(text: &'a str, old: &str) -> Result<&'a str> {
+    for typography in [false, true] {
+        let needle: String = normalized(old, typography).map(|(_, c)| c).collect();
+        let haystack: String = normalized(text, typography).map(|(_, c)| c).collect();
+        let Some(start) = haystack.find(&needle) else {
+            continue;
+        };
+        if haystack.rfind(&needle) != Some(start) {
+            return Err(
+                "Several passages match after normalization. Include more surrounding text.".into(),
+            );
+        }
+        let mut offsets = normalized(text, typography)
+            .map(|(i, _)| i)
+            .chain(std::iter::once(text.len()));
+        let from = offsets
+            .nth(haystack[..start].chars().count())
+            .ok_or(NO_EXACT_MATCH)?;
+        let to = offsets
+            .nth(needle.chars().count() - 1)
+            .ok_or(NO_EXACT_MATCH)?;
+        return Ok(&text[from..to]);
+    }
+    Err(NO_EXACT_MATCH.into())
+}
+
+pub(super) fn replace_text(original: &str, edits: &mut [Replacement]) -> Result<(String, bool)> {
     let mut text = original.to_owned();
+    let mut approximate = false;
     for edit in edits {
         if edit.old_text.is_empty() || edit.old_text == edit.new_text {
             return Err("Supply existing text and a different replacement.".into());
+        }
+        if !edit.replace_all && !text.contains(&edit.old_text) {
+            edit.old_text = resolve_match(&text, &edit.old_text)?.to_owned();
+            approximate = true;
+        }
+        if edit.old_text.contains("\r\n") && edit.new_text.contains('\n') {
+            edit.new_text = edit.new_text.replace("\r\n", "\n").replace('\n', "\r\n");
         }
         let matches = text
             .match_indices(&edit.old_text)
@@ -253,7 +306,7 @@ pub(super) fn replace_exact(original: &str, edits: &[Replacement]) -> Result<Str
     if text == original {
         return Err("The edits leave the file unchanged.".into());
     }
-    Ok(text)
+    Ok((text, approximate))
 }
 
 pub(super) fn preview_edit(before: &str, after: &str, edits: &[Replacement]) -> Result<Vec<Hunk>> {

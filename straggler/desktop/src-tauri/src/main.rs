@@ -1392,6 +1392,29 @@ fn main() {
                         &directory.canonicalize().unwrap_or(directory),
                     );
                 }
+                use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+                let handle = app.handle().clone();
+                let _ = runtime.bash_confirm.set(Arc::new(move |command| {
+                    let (send, receive) = std::sync::mpsc::channel();
+                    let escaped = command
+                        .chars()
+                        .flat_map(char::escape_debug)
+                        .collect::<String>();
+                    handle
+                        .dialog()
+                        .message(format!(
+                            "Run this command in the isolated Linux workspace?\n\n{escaped}"
+                        ))
+                        .title("Run Bash")
+                        .buttons(MessageDialogButtons::OkCancelCustom(
+                            "Run".into(),
+                            "Cancel".into(),
+                        ))
+                        .show(move |confirmed| {
+                            let _ = send.send(confirmed);
+                        });
+                    receive
+                }));
                 shutdown_on_signals(app.handle().clone(), runtime.clone());
             }
             app.manage(Application(runtime));

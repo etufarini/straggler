@@ -1,0 +1,151 @@
+{
+  "bash-5.3.3-r1.apk": {
+    "sha256": "5557dc5d3dbf3bb3e64f7aad4cfe535a6bffe4c2c13b81d527ef25dd6c438652",
+    "license": "GPL-3.0-or-later"
+  },
+  "binutils-2.45.1-r0.apk": {
+    "sha256": "8fe163aa9736136f9d78de191cb336e20bed741871511c5e83da1429d6a7e53a",
+    "license": "GPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-3-Clause"
+  },
+  "busybox-1.37.0-r31.apk": {
+    "sha256": "9bb7137e44588e72c42c8e2d013b940b0a6148fad06f17d1b22c5069ec689db4",
+    "license": "GPL-2.0-only"
+  },
+  "gcc-15.2.0-r2.apk": {
+    "sha256": "a06f4242b1e12a2449c1525a0e750c1503774de9e79db34f554b31241783ce48",
+    "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+  },
+  "gdbm-1.26-r0.apk": {
+    "sha256": "d8981e56b4c16722424ef642313bb710e42cc7181f204e14856a1f21887adf17",
+    "license": "GPL-3.0-or-later"
+  },
+  "gmp-6.3.0-r4.apk": {
+    "sha256": "dc1b69ae15ad58a9f933b750fd4463defc32f7467f1ce9b57d80f893a6635377",
+    "license": "LGPL-3.0-or-later OR GPL-2.0-or-later"
+  },
+  "isl26-0.26-r1.apk": {
+    "sha256": "bc3cb35a9d09ebb6401163ff605a9159679a64d91128f3ab96392e73b27af919",
+    "license": "MIT"
+  },
+  "jansson-2.14.1-r0.apk": {
+    "sha256": "3f2782a46b59b8ecfb8a15750026be0097b414c9e788074020a6c698e3b74b90",
+    "license": "MIT"
+  },
+  "jq-1.8.2-r0.apk": {
+    "sha256": "09ef43b27c0fdda6f863b680713c78964a12e61be18beaaea7eba14d1dc07941",
+    "license": "MIT"
+  },
+  "libatomic-15.2.0-r2.apk": {
+    "sha256": "1a44d408b77d92f1b3f002e1045399fad81c1d58409b895eeaba0bb5c3fe4402",
+    "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+  },
+  "libbz2-1.0.8-r6.apk": {
+    "sha256": "ccd478f4d5346a25911d4ee977690e2695e0ca3acf3e6b1a8c1300b2f4311e2f",
+    "license": "bzip2-1.0.6"
+  },
+  "libcrypto3-3.5.10-r0.apk": {
+    "sha256": "233e91c5384879545d29a74188591e6e8022936715703ca5bbb39035ef821650",
+    "license": "Apache-2.0"
+  },
+  "libexpat-2.11.0-r0.apk": {
+    "sha256": "9fedb90b0b9c206b0263fe3faa53860d02f2089d2edf5511406e281344d6780d",
+    "license": "MIT"
+  },
+  "libffi-3.8.3-r0.apk": {
+    "sha256": "989abaa6f097726b6165949a7ee40828bb55d01bf4a701f72bcc7c0d2a356a53",
+    "license": "MIT"
+  },
+  "libgcc-15.2.0-r2.apk": {
+    "sha256": "eaaafda78fde1c904e1741680ddea91649f051e29a343152c8a4327605704b0f",
+    "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+  },
+  "libgomp-15.2.0-r2.apk": {
+    "sha256": "d2989f9476a67085442d916c1e55ebe213e269f3221225b3285585f3e47a33af",
+    "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+  },
+  "libncursesw-6.5_p20251123-r0.apk": {
+    "sha256": "7fe332c8af8b97579e89df56466f83f4abda5040a18e1842c07d684320bbef4b",
+    "license": "X11"
+  },
+  "libpanelw-6.5_p20251123-r0.apk": {
+    "sha256": "d2d6c6eaf1ef0894ae777adb36e063c9fe1f08eba8d318163073557d901cdcd3",
+    "license": "X11"
+  },
+  "libssl3-3.5.10-r0.apk": {
+    "sha256": "ff7acc47c314b825b88f64b9dcbb79fa59d679bca04a27bb311412adb9b0863b",
+    "license": "Apache-2.0"
+  },
+  "libstdc++-15.2.0-r2.apk": {
+    "sha256": "10d72e25f6fcc0f3d9fdd801c9bdaed81d6e836aa2b65b63f25d2d97f860a7d1",
+    "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+  },
+  "linux-virt-6.18.68-r0.apk": {
+    "sha256": "59b1fee473bdfb3809b408800925334a74231e984d31859f45a3d5436764b2e8",
+    "license": "GPL-2.0-only"
+  },
+  "make-4.4.1-r3.apk": {
+    "sha256": "e15217cadc367b7fc52871e3cc82fe7193bc82f75087db0598aa2e5e941f734c",
+    "license": "GPL-3.0-or-later"
+  },
+  "mpc1-1.3.1-r1.apk": {
+    "sha256": "753858c93308a54fd2c578e67ce5f3947e4b7946052b1e66a892cd5ee7efd4a4",
+    "license": "LGPL-3.0-or-later"
+  },
+  "mpdecimal-4.0.1-r0.apk": {
+    "sha256": "65f85194314576a50e0d3755ed42726c0ce37c846d2f22f558ea81a5ceb8278f",
+    "license": "BSD-2-Clause"
+  },
+  "mpfr4-4.2.2-r0.apk": {
+    "sha256": "da8b196bad532b4a82ea62f0b1609fc4bbdadb8ac9fed7c7792a84be8084a04f",
+    "license": "LGPL-3.0-or-later"
+  },
+  "musl-1.2.5-r24.apk": {
+    "sha256": "d7043c549029c98d438e9bc94213b006e5c88540eb58d1f5b0f0d1d56dbf9c98",
+    "license": "MIT"
+  },
+  "musl-dev-1.2.5-r24.apk": {
+    "sha256": "8e3a2e5b78069ebd1307cb092972de2f95deb0b21b866a788d1ac7d6972db43e",
+    "license": "MIT"
+  },
+  "ncurses-terminfo-base-6.5_p20251123-r0.apk": {
+    "sha256": "6952a6b39abaf7bbc498cb085f0f59bf23619b53b3f7328b08fe50c0198a2bd4",
+    "license": "X11"
+  },
+  "oniguruma-6.9.10-r0.apk": {
+    "sha256": "7d3a4db63c59aaa2dc6d2d9ac197085c5a5ae224cc2f2c3775aadfc751de623b",
+    "license": "BSD-2-Clause"
+  },
+  "pcre2-10.49-r0.apk": {
+    "sha256": "a0af38fe98cb22c358aca1e1e504141c6673efef7635c539a914b83fb5c13b58",
+    "license": "BSD-3-Clause"
+  },
+  "python3-3.12.16-r0.apk": {
+    "sha256": "a4ea335bd189fca31e002e63cb2b9a11679b302934d4c326aa0433948fb65af9",
+    "license": "PSF-2.0"
+  },
+  "readline-8.3.1-r0.apk": {
+    "sha256": "70d288a6c3d8daf19b10fb220120d2ebd6f154011c96ca5bc84923b658cb21f7",
+    "license": "GPL-3.0-or-later"
+  },
+  "ripgrep-15.1.0-r0.apk": {
+    "sha256": "f162a28ef9e46b3ee55e238edb43b4e649bb52e1fddac52d3222f66717f1b7c6",
+    "license": "MIT OR Unlicense",
+    "repository": "community"
+  },
+  "sqlite-libs-3.53.4-r0.apk": {
+    "sha256": "badbc86e4586a716f98a1da9087a694a276a002e3c9f73d4a8efd14f3a9881e2",
+    "license": "blessing"
+  },
+  "xz-libs-5.8.5-r0.apk": {
+    "sha256": "4a14c05e188a22dc9c0c38159109504db1d5bf25155b81741832b411d9d1cfde",
+    "license": "GPL-2.0-or-later AND 0BSD AND Public-Domain AND LGPL-2.1-or-later"
+  },
+  "zlib-1.4-r0.apk": {
+    "sha256": "c9bc3c75104ffba5785277b38eb83bf90ea83539e3bb26c617864fb78dcb4462",
+    "license": "Zlib"
+  },
+  "zstd-libs-1.6.0-r1.apk": {
+    "sha256": "621c9247644e398fd3d32bba10fbf68c18f05b7941f1d055c4d48311fbfa9673",
+    "license": "BSD-3-Clause OR GPL-2.0-or-later"
+  }
+}

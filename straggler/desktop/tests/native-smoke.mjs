@@ -1007,10 +1007,11 @@ try {
       );
     }
     await sendMessage('wait');
+    // The earlier OOM response has the same text until the new stream renders.
     await until(
       () =>
         evaluate(
-          'Array.from(document.querySelectorAll(".assistant .markdown")).at(-1)?.textContent === "caffè ☕"',
+          'document.querySelector(".message.assistant:has(.typing-indicator) .markdown")?.textContent === "caffè ☕"',
         ),
       'active partial response',
     );

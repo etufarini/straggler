@@ -67,6 +67,11 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
   const unavailable = !!(fileToolUnavailable || fileToolContextWarning);
   const effectiveRead = !!folder?.read && !unavailable;
   const edit = folder?.edit;
+  const bash = folder?.bash;
+  const canWrite = !!edit && edit.edit !== 'off';
+  const cloud = controller.cloud.active;
+  const bashChecked = !!bash && !cloud && effectiveRead;
+  const canRun = controller.bashAvailable && !!folder?.read;
   const preset = edit ? editPreset(edit) : undefined;
   const minimum = fileToolContextWarning?.minimum;
   const minimumContext =
@@ -79,15 +84,14 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
     ? `Needs ${minimumContext}`
     : !effectiveRead
       ? 'Paused'
-      : (preset ?? 'Read only');
+      : bash && canRun
+        ? 'Bash'
+        : (preset ?? 'Read only');
   const current = fileToolContextWarning?.current;
   const context = current ? `${Math.floor(current / 1024)}K` : 'unknown';
-  const cloud = controller.cloud.active;
   const running = controller.server.runningSettings;
   const recommendCache =
-    !controller.cloud.active &&
-    !!running &&
-    (running.cache_type_k === 'q4_0' || running.cache_type_v === 'q4_0');
+    !cloud && !!running && (running.cache_type_k === 'q4_0' || running.cache_type_v === 'q4_0');
 
   return (
     <Popover
@@ -233,28 +237,80 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                     </div>
                   ))}
                   <p>
-                    {preset === 'Ask first'
-                      ? 'You approve each change in chat.'
-                      : preset === 'Automatic'
-                        ? 'Changes apply right away inside this folder. Deleting still asks. Undo from the chat.'
-                        : 'Actions set to Off are hidden from the model.'}
+                    {bash && canRun
+                      ? 'These permissions limit changes in the shared workspace.'
+                      : preset === 'Ask first'
+                        ? 'You approve each change in chat.'
+                        : preset === 'Automatic'
+                          ? 'Changes apply right away inside this folder. Deleting still asks. Undo from the chat.'
+                          : 'Actions set to Off are hidden from the model.'}
                   </p>
                 </fieldset>
               )}
               {folder.automaticWarning && (
                 <p role="status">
-                  Changes apply right away, only inside {folder.name}. You can undo them from the
-                  chat.
+                  {bashChecked
+                    ? `Outside Bash, automatic actions apply immediately inside ${folder.name}. Bash changes always require review.`
+                    : `Changes apply right away, only inside ${folder.name}. You can undo them from the chat.`}
                 </p>
               )}
               <hr className="file-tool-divider" />
               <FileSwitch
-                label="Run code"
-                help="Sandboxed. Can't change your files."
-                checked={effectiveRead && folder.execute}
-                disabled={busy || !effectiveRead}
-                onChange={() => void fileTools.setExecute(!folder.execute)}
+                label="Run Bash"
+                help={
+                  cloud
+                    ? 'Available only for local models.'
+                    : !controller.bashAvailable && !unavailable
+                      ? 'Requires an isolated runtime.'
+                      : 'Bash and file tools share an offline copy of allowed text files. Changes always require review.'
+                }
+                checked={bashChecked}
+                disabled={busy || (!canRun && !bashChecked)}
+                onChange={() =>
+                  void fileTools.setBash(bash ? null : { writable: false, automatic: false })
+                }
               />
+              {bash && canRun && (
+                <fieldset className="file-tool-permissions bash-permissions" disabled={busy}>
+                  <legend>Bash permissions</legend>
+                  <div className="file-tool-policy">
+                    <span>Access</span>
+                    <Select
+                      aria-label="Bash access"
+                      value={bash.writable && canWrite ? 'write' : 'read'}
+                      options={[
+                        { value: 'read', label: 'Read only' },
+                        { value: 'write', label: 'Read and write' },
+                      ]}
+                      disabled={busy || !canWrite}
+                      onChange={(value) =>
+                        void fileTools.setBash({ ...bash, writable: value === 'write' })
+                      }
+                    />
+                  </div>
+                  {!canWrite && <p>Enable Edit and create to allow workspace changes.</p>}
+                  <div className="file-tool-policy">
+                    <span>Commands</span>
+                    <Select
+                      aria-label="Bash commands"
+                      value={bash.automatic ? 'automatic' : 'ask'}
+                      options={[
+                        { value: 'ask', label: 'Ask first' },
+                        { value: 'automatic', label: 'Automatic' },
+                      ]}
+                      disabled={busy}
+                      onChange={(value) =>
+                        void fileTools.setBash({ ...bash, automatic: value === 'automatic' })
+                      }
+                    />
+                  </div>
+                  <p>
+                    {bash.automatic
+                      ? 'Commands run without asking inside the isolated workspace.'
+                      : 'Approve each command before it runs.'}
+                  </p>
+                </fieldset>
+              )}
               {agents && (
                 <>
                   <FileSwitch

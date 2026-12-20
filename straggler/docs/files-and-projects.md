@@ -174,11 +174,15 @@ live in memory, and temporary-chat cleanup clears their cache. Sidebar chat
 search also checks extracted attachment text. Images follow the selected model's
 vision capabilities and are excluded from text search.
 
-## Read, edit and run code in a linked folder
+<a name="read-edit-and-run-code-in-a-linked-folder"></a>
 
-In a regular chat, use a model that supports tools and advertises at least
-65,536 tokens per request. For local models, this is the running llama.cpp
-slot context. For API models, Straggler uses the provider’s declared context.
+## Read, edit and run Bash in a linked folder
+
+All linked-folder tools, including [Run Bash](#run-bash), require a regular
+chat, a model that advertises tool support and at least 65,536 tokens of
+context. For local models this is the running llama.cpp slot size. For API
+models it is the provider’s declared context. Bash also requires a local
+model and an available VM.
 Open **Tools** in the message bar
 and select **Link folder…**. **Read files** enables listing, finding, searching
 and reading. The folder and its permissions are remembered for this chat.
@@ -186,7 +190,7 @@ Turn off **Read files** to pause access, or select **Unlink folder** to forget
 the folder and discard pending changes. If the folder moved or its system
 permission expired, use **Change folder…** to link it again.
 
-With less than 64K context, or when the model's context is unknown, the folder
+Below this minimum, or when the context is unknown, the folder
 stays linked and messages are sent without file tools or folder instructions.
 For local models, increase the active context in **Model settings**. For API
 models, refresh the provider's model list or choose a model with a larger
@@ -203,8 +207,9 @@ combination differs from both presets. Actions set to **Off** are hidden
 from the model. Changes to ordinary hidden files and directories always
 require approval. Save settings using the controls in **Tools**.
 
-When editing is enabled, Straggler asks the active model to identify the file
-writes explicitly requested in your latest message. Planning uses an additional
+When editing or Run Bash is enabled, Straggler asks the active model to
+identify file writes requested in your latest message. In Bash mode the plan
+can also flag a new file without a specified name. Planning uses an additional
 request to the active model. After each confirmed write, Straggler sends an update
 when context allows. The update reports applied changes, proposals awaiting review
 and outstanding paths from the plan. If the answer ends early or reaches its token
@@ -218,7 +223,14 @@ to see which limit ended the tool work.
 
 To edit, send a request such as “Find `pippo` in `notes.txt` and replace it with
 `pluto`.” Say “every occurrence” for repeated text, or provide surrounding text
-to identify one occurrence. Each message allows one file change per path.
+to identify one occurrence. For a single target, Straggler first tries an
+exact match. If that fails it checks for a unique match allowing differences
+in line endings, then typographic quotes, dashes and nonbreaking spaces.
+Such a match always requires review, even in Automatic. Check the original
+passage and proposed change before applying. Replacing all occurrences
+requires an exact match.
+
+Each message allows one file change per path.
 Include all replacements for the same file in that message so the model can
 group them into one edit. The model can still read the file to verify an
 applied change. Edits that require approval must fit a 24 KiB preview, counting
@@ -269,23 +281,75 @@ items and 64 MiB of payloads. If it fills up, restore or clear items before
 deleting more. Older macOS deletions recorded in system Trash still use the
 original Undo behavior when macOS allows access.
 
-### Run a calculation on a linked file
+### Run Bash
 
-Turn on **Run code** to run small calculations
-or analyze one linked text file. For example, ask “Count the rows in `sales.csv`.”
-The selected model generates a WebAssembly text program (WAT).
-Expand the execution entry in the chat to see the program and its input file.
-This permission can be enabled independently of **Edit files**.
-Run code allows three attempts per reply, including invalid calls and failed
-runs. Other permitted file tools can continue after that limit.
+With a **local** model that meets the file tool requirements, choose
+**Tools → Link folder…** and enable
+**Run Bash**. It starts off, including after an upgrade. Bash, listing,
+finding, searching, reading and editing share one offline workspace for
+the reply. Calls run in order. A command can test an edit immediately,
+and a file read sees the latest validated command changes. Turn Bash off
+for direct file access, document extraction or image reading.
 
-Each program runs in fresh memory with limits on source size, memory,
-computation and output. It has no imports, shell, direct filesystem access,
-network access or environment variables. Straggler can copy one linked file
-into the program's memory. Its output goes back to the model. To save a
-result, enable **Edit files** as well and review the proposed
-file in the chat. Use a browser to verify HTML rendering or JavaScript behavior.
-Program activity is kept in memory for the current response.
+Start with a small project containing only material you want the model to
+read. Straggler copies eligible UTF-8 files into a temporary Linux VM when
+the first workspace tool runs. It skips ignored paths, links, special files,
+documents, protected names and files over 1 MiB. The folder walk is bounded
+at 2,048 entries, 12 levels and 16 MiB of text. Ordinary files can contain
+secrets, even when their names look safe. Remove sensitive content first.
+Project instructions and scripts can also influence the model.
+
+- **Read only** keeps the project copy read-only. Scripts can use `/tmp`.
+- **Read and write** requires **Edit files → Edit and create**. The model
+  can change its copy and test edits before you review them. Deletions require
+  the separate Delete permission. A rename appears as a deletion and creation.
+  The move tool needs both Move and Delete permissions. Use read_file again
+  before overwriting a file that has changed.
+- **Ask first** prompts before each command. Declining ends command execution
+  for the turn. **Automatic** lets the model run commands independently.
+  Neither setting applies edits to the original folder without your review.
+
+Try “Run the tests, fix the failing function, run the tests again and explain
+the change.” Expand each Bash result in chat to see its command, exit code,
+elapsed time and bounded output. The guest includes Bash, BusyBox utilities,
+Python 3, ripgrep, jq, make and GCC. It has no network, host mounts or package downloads.
+Dependencies must already be present. Builds target Linux and the guest CPU.
+Keep requested files under `/workspace`. Use `/tmp` only for disposable build
+intermediates. A successful command alone cannot confirm file delivery.
+
+Straggler checks planned file writes against the final review. When a new
+file is missing and the answer identifies a single matching text file directly
+under `/tmp`, Straggler can recover it for review before the VM closes.
+This requires write permission and an unused destination. Links, protected
+names, binary files and files over 1 MiB are ineligible. Review limits still
+apply. Otherwise Straggler can ask the model to finish missing writes with
+structured file tools. Only one recovery attempt is allowed. A failed or
+incomplete plan can prevent recovery. Check the review before closing the
+chat. Temporary paths are never links to files on your computer.
+
+Each update replaces the pending diff. A reverted edit disappears from
+review. If the diff is invalid, file tools pause until a command restores a
+reviewable state. The status shows whether a later command exited successfully
+without changing the diff. Check the command and output to see what it tested.
+Check the proposed paths and diffs before using **Apply** or **Apply all**.
+The existing conflict checks, history and Undo rules apply.
+
+Each command starts in `/workspace` in a fresh shell. Files persist across
+calls in this reply. Stop response cancels the VM. The temporary filesystem
+disappears on teardown, including on failure. Approved changes and their Undo
+records remain. A turn permits 30 Bash attempts, up to 30 seconds per command and
+300 seconds of guest communication and execution. The guest has two virtual
+CPUs, 1 GiB of RAM and separate limits on processes, file sizes and storage.
+If isolated execution is unavailable, commands cannot run on the host.
+
+### Repeated tool calls
+
+For all linked-folder tools, Straggler looks for repeated sequences of one
+to three calls with the same arguments and results. After two matching
+sequences the model is prompted to change strategy. Starting the same
+cycle again stops tool use and requests a summary of incomplete work.
+A changed diff or a confirmed file action resets the comparison. The
+existing 50-round and context limits still apply.
 
 ### Find and read linked files
 
@@ -306,8 +370,17 @@ per turn, with a combined 16 MiB limit. It extracts the text again if the file
 changes. Listing and finding can locate these documents. Text search works
 line by line on UTF-8 files and skips converted documents.
 
+A local model that advertises vision can inspect one linked PNG, JPEG, GIF
+or WebP per response with **Read files** enabled. Images up to 10 MiB are
+decoded locally and sent to the running model at up to 768 pixels on the
+longer side. Only the first frame is used. The tool is unavailable for API
+models. A reply can still describe the image in chat history.
+
 File results are bounded by the available context. Each read reports which
-lines it returned, whether any were shortened and where to continue. Reaching
+lines it returned, whether any were shortened and where to continue. The
+model can resume a long line at the next Unicode character. Under context
+pressure the model may receive a summary of earlier listings, searches and
+file matches with sample paths and a continuation offset. Reaching
 the end of a requested range may leave other parts of the file unread. If the
 response reaches the tool limit before the whole file is read, chat reports
 the coverage. When a list, find or search result includes `next_offset`, the model
@@ -317,18 +390,21 @@ truncated without a continuation, narrow the folder or query, or request
 fewer surrounding lines. Straggler accesses linked files on demand and
 manages its own copies of attachments.
 
-The model can find files using root-relative globs with `*`, `**` and `?`.
+The model can find files using root-relative globs with `*`, `**`, `?`,
+character classes and alternatives such as `src/**/test[0-9].{js,ts}`.
 Text search is literal and case-sensitive by default. You can ask the model
 to ignore case, use a Rust regular expression, restrict matches to a file
 pattern such as `**/*.rs`, or include up to ten nearby lines on each side.
 For example, ask “Find function declarations in Rust files under src and
 show one line of context.” Search returns one result per matching line.
 
-Listing, finding and searching skip
-common generated directories such as `node_modules` and `build`, and apply
-simple patterns from the root `.gitignore`. Lines with negation (`!`), character
-classes (`[...]`) or escapes are skipped. Skipped negations cannot re-include a
-file. Skipped exclusion patterns can leave files visible in discovery.
+Listing, finding and searching skip common generated directories such as
+`node_modules` and `build`. They apply nested `.gitignore` rules from the
+linked folder, including escapes, character classes and negations. A rule
+cannot reopen a file inside an excluded parent. Rules are cached per turn.
+Global Git settings are never loaded. Very large rule sets can limit discovery.
+A scan visits up to 8,192 entries and 12 levels. Text search stops opening
+files once it has scanned 8 MiB. Narrow the folder to search larger projects.
 Files excluded from discovery can still be read by exact path when they pass
 the file access rules.
 

@@ -62,17 +62,16 @@ export default function FileToolReview({
       ))}
       {activity?.executions?.map((execution) => (
         <details key={execution.id} className="reasoning">
-          <summary>{execution.completed ? 'Program completed' : 'Program failed'}</summary>
-          {execution.inputPath && (
-            <p>
-              Input <code>{execution.inputPath}</code>
-            </p>
-          )}
-          <div className="file-tool-diff" tabIndex={0} aria-label="WebAssembly program">
+          <summary>
+            Bash · exit {execution.code} · {execution.elapsedMs} ms
+          </summary>
+          <div className="file-tool-diff" tabIndex={0} aria-label="Bash command and output">
             <pre>{visibleFileText(execution.program)}</pre>
+            <pre>{visibleFileText(execution.output)}</pre>
           </div>
         </details>
       ))}
+      {activity?.workspaceStatus && <p role="status">{activity.workspaceStatus}</p>}
       <div ref={heading} tabIndex={-1}>
         {notice && <p role="status">{notice}</p>}
       </div>
@@ -104,6 +103,12 @@ export default function FileToolReview({
               </>
             )}
           </h3>
+          {proposal.approximate && (
+            <p role="status">
+              The original text differed in punctuation, spacing or line endings. Review the match
+              before applying.
+            </p>
+          )}
           {!!proposal.folders?.length && (
             <ul aria-label="Folders to create">
               {proposal.folders.map((path) => (

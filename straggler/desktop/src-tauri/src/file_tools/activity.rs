@@ -65,12 +65,12 @@ impl OperationActivity {
             "list_files" => Action::List,
             "find_files" => Action::Find,
             "search_files" => Action::Search,
-            "read_file" => Action::Read,
+            "read_file" | "read_image" => Action::Read,
             "edit_file" => Action::Edit,
             "write_file" => Action::Write,
             "move_file" => Action::Move,
             "delete_file" => Action::Delete,
-            "execute_wat" => Action::Execute,
+            "bash" => Action::Execute,
             _ => Action::Unavailable,
         };
         let path = arguments.and_then(|args| match action {
@@ -80,7 +80,7 @@ impl OperationActivity {
                 Some(_) => display_path(args, "path"),
             },
             Action::Move => display_path(args, "from"),
-            Action::Execute => display_path(args, "input_path"),
+            Action::Execute => None,
             Action::Unavailable => None,
             _ => display_path(args, "path"),
         });
@@ -115,6 +115,8 @@ impl OperationActivity {
         self.status = match value["status"].as_str() {
             Some("ok") => Status::Completed,
             Some("applied") => Status::Applied,
+            // The final guest diff can replace or revert any intermediate edit.
+            Some("pending_review") if value["workspace_changed"] == true => Status::Completed,
             Some("pending_review") => Status::Proposed,
             _ => Status::Failed,
         };

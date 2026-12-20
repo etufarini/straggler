@@ -86,6 +86,7 @@ export interface Configuration {
   bundledAvailable: boolean;
   appStore: boolean;
   fileToolMinimumContext?: number;
+  bashRuntimeAvailable?: boolean;
   fileRecoveryAvailable?: boolean;
   port: number;
   portStatus: string;

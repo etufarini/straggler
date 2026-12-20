@@ -185,13 +185,15 @@ export default function useFileTools(
     update((current) => {
       const { turn } = current;
       if (turn?.messageId !== messageId || !turn.activity) return current;
+      const proposals = turn.activity.proposals.filter((item) => !outcomes.has(item.id));
       return {
         ...current,
         turn: {
           ...turn,
           activity: {
             ...turn.activity,
-            proposals: turn.activity.proposals.filter((item) => !outcomes.has(item.id)),
+            proposals,
+            workspaceStatus: proposals.length ? turn.activity.workspaceStatus : undefined,
           },
           operations: turn.operations.map((entry) => {
             const status = entry.changeId && outcomes.get(entry.changeId);
@@ -212,12 +214,12 @@ export default function useFileTools(
     refreshChanges,
     busy: busy || (saved && !hasFolder && checkedChat !== chatId),
     error: feedback?.chatId === chatId ? feedback.text : undefined,
-    getRequest(): FileToolAccess | undefined {
+    getRequest(local: boolean): FileToolAccess | undefined {
       if (folder?.read && folder.grantId)
         return {
           grantId: folder.grantId,
           ...(folder.edit && { edit: folder.edit }),
-          execute: folder.execute,
+          bash: local ? folder.bash : null,
         };
     },
     connect: () =>
@@ -227,7 +229,7 @@ export default function useFileTools(
         turnOffWebSearch();
         setChats((previous) => ({
           ...previous,
-          [chatId]: { ...connection, read: true, edit: null, execute: false },
+          [chatId]: { ...connection, read: true, edit: null, bash: null },
         }));
         if (!saved) onLinkedDraft(chat);
       }),
@@ -250,16 +252,24 @@ export default function useFileTools(
           granted = connection.grantId;
           update((value) => ({ ...value, ...connection }));
         }
-        await saveSettings({ read, edit: folder.edit, execute: folder.execute }, granted);
+        await saveSettings({ read, edit: folder.edit, bash: folder.bash }, granted);
         if (read) turnOffWebSearch();
       }),
     setEdit: (edit: EditPolicy | null) =>
       perform(async () => {
-        if (folder?.read) await saveSettings({ read: true, edit, execute: folder.execute });
+        if (folder?.read)
+          await saveSettings({
+            read: true,
+            edit,
+            bash:
+              folder.bash && (!edit || edit.edit === 'off')
+                ? { ...folder.bash, writable: false }
+                : folder.bash,
+          });
       }),
-    setExecute: (execute: boolean) =>
+    setBash: (bash: FileSettings['bash']) =>
       perform(async () => {
-        if (folder?.read) await saveSettings({ read: true, edit: folder.edit, execute });
+        if (folder?.read) await saveSettings({ read: true, edit: folder.edit, bash });
       }),
     setAgents: (approved: string | null) =>
       perform(async () => {

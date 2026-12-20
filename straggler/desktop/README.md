@@ -502,7 +502,7 @@ capabilities. `chat/file_tools.rs` replays calls and results, budgets context an
 tracks read coverage. `file_tools/mod.rs` intersects the request with saved
 permissions and dispatches operations. `folder.rs` owns paths and file identity,
 `journal.rs` owns change history, and `documents.rs` uses the attachment
-converters for document and legacy text reads. `execute.rs` runs WAT with Wasmi.
+converters for document and legacy text reads. `file_tools/bash/` owns guest sessions and turns guest diffs into pending journal operations.
 
 Web search uses the same chat stream with its own schemas, result budget and
 citation state. `chat.rs` checks the stream’s finish reason, validates calls against
@@ -601,8 +601,8 @@ fixture. It advertises tool support and streams each configured function name
 and JSON argument object in fragments. The fixture sequence specifies each
 function, arguments and finish reason. Tests use temporary folders for path
 isolation, proposal review, stale originals and interrupted tool calls. The
-Execute tests also cover the Wasmi guest boundary and send a real WAT tool call
-through the local fixture. Runtime tests verify activity arrives before publication
+Bash tests cover malformed calls, saved permissions and review boundaries.
+The optional guest test drives a real VM through the simulated chat server. Runtime tests verify activity arrives before publication
 and carries bounded metadata, including for rejected calls. They check that calls
 rejected after the execution limit still appear in the activity stream. File tool
 regressions check multi-file recovery, compaction before a write, and review of
@@ -632,8 +632,22 @@ of case and requests at most five matching lines.
 {"query":"^ *(pub )?fn ","regex":true,"ignore_case":true,"glob":"**/*.rs","limit":5}
 ```
 
+For long lines, resume `read_file` with `start_line` set to the returned
+`end_line` and `start_column` set to `next_column` when supplied. Columns
+count Unicode scalar values starting at one. A gap in a split line keeps the
+coverage incomplete. The linked-image fixture restarts the server to change
+its advertised vision capability. It checks the outgoing multipart message,
+including rejection of unauthorized reads, without performing inference.
+
 Run the deterministic file tool page and context benchmark from the repository root.
 It uses the loopback fixture's `TEST_CONTEXT` setting and temporary synthetic files.
+At 8K, 16K and 32K, all linked-folder tools must stay disabled and the
+request must omit folder content. At 64K and 128K, the model must receive a
+usable page after tool schemas and history consume context. These tests
+exercise request construction and replay, which the budget arithmetic
+alone cannot verify. The image and smaller context tests reuse the existing
+runtime job without adding browser cases, jobs or runners. Track their
+effect on runtime and runner minutes using the ten-run comparison above.
 
 ```bash
 cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
@@ -644,16 +658,73 @@ The [manual file tool benchmark](tests/fixtures/file-tools-benchmark/README.md)
 uses a versioned synthetic folder and a fixed prompt sequence. Real models,
 weights and GPU hardware are optional and used only for that evaluation.
 
-#### WAT fixture interface
+#### Isolated Bash fixtures
 
-The `execute_wat` tool accepts a WAT module with up to 4 KiB of source and an
-optional `input_path` relative to the granted folder. Export `run` with an
-`i64` result. For a file input, also export `memory` and give `run` an `i32`
-parameter for the UTF-8 byte count. The file is copied into linear memory at
-address 0 before calling `run`. A program can export an `i32` global
-`output_ptr` to return UTF-8 from memory, in which case `run` returns the
-output byte count. The runtime validates that range and clips its text result
-to at most 2 KiB and the remaining context budget.
+Run these commands from `straggler/desktop`. The image builder reads pinned
+Alpine 3.23 packages, verifies SHA-256 before use and copies regular files and
+links into a deterministic initramfs. No package scripts run on the host.
+Only image preparation needs downloads on a cold cache. The Apple helper
+needs the virtualization entitlement even for development.
+
+```bash
+python3 packaging/bash/image.py aarch64 packaging/generated/bash/aarch64 packaging/generated/bash
+swiftc packaging/bash/Runner.swift -o packaging/generated/bash/runner
+codesign -s - -f --entitlements packaging/bash/runner.plist packaging/generated/bash/runner
+python3 packaging/bash/smoke.py packaging/generated/bash
+```
+
+On Ubuntu amd64 use the image command with both occurrences of `aarch64`
+changed to `x86_64`. The Rust guest tests require access to KVM and the
+packaged QEMU system emulator there. Run the following on either platform.
+
+```bash
+cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features bash_real_guest -- --ignored --test-threads=1
+```
+
+The standard suite needs no guest. It checks permissions, malformed arguments,
+migration, call budgets and hostile diffs. The browser simulates command
+results and checks that automatic file actions still require review in Bash.
+Rebuild the guest whenever `agent.py` or `init` changes, including after
+switching branches. Cargo does not rebuild the image. Real VM checks exercise
+file-first and command-first turns, move and delete, stale reads, rejected
+links, cancellation, review and Undo without inference. The guest accepts
+structured file updates separately from command execution. A synthetic
+HTML fixture writes about 9 KiB to `/tmp` across commands and verifies that
+recovered bytes reach the linked folder only after Apply.
+
+For Bash planning, the loopback fixture supports `unnamed_file: true`
+alongside `plan` and `actions`. Two short runtime conversations cover the
+read-only response and the single repair request without a VM. These check
+stream replacement and tool availability across requests, which a path
+parser unit test cannot exercise. They reuse the runtime job with no new
+runner. Track the cost using the ten-run comparison above.
+
+The runtime fixture also checks the recovery hint, rejection of a repeated
+call and final request without tools. A detector unit test alone cannot check
+provider replay. This adds one short loopback conversation to the existing
+runtime job, with no new runner or browser case. Track the impact on merge
+time and runner minutes using the ten-run comparison above.
+
+For the optional real-model comparison set `BENCH_LLAMA_DIR` to an external
+backend directory with `bin/llama-server` or `build/bin/llama-server` and
+`BENCH_MODEL` to the absolute path of a local GGUF. The test starts the
+normal supervisor on a reserved loopback port and uses only synthetic tasks.
+On Apple Silicon the optional Pi comparison uses the Pi agent loop and
+Bash tool with a custom guest executor. It never gives Pi the host shell.
+Omit the npm command and `BENCH_PI=1` to run Straggler alone.
+
+```bash
+mkdir -p packaging/generated/pi
+npm install --prefix packaging/generated/pi --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0
+BENCH_PI=1 cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop bash_model_benchmark -- --ignored --nocapture
+```
+
+See the [Apple Silicon comparison](tests/fixtures/file-tools-benchmark/bash-results.md) for measured results.
+Each JSON result reports task correctness, elapsed milliseconds, command exit
+codes and input/output tokens per inference request. A completed benchmark
+can contain incorrect answers. Inspect the records, including the first
+failure and successful retest on the repair task. Compare repeated runs
+under the same load. The two tool schemas and result encodings differ.
 
 ## Optional visual diagnostics
 
