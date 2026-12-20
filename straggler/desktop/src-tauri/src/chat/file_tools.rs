@@ -295,7 +295,8 @@ impl Runtime {
                 execution_limit_reached && step.calls.iter().all(|call| call.name == "bash");
 
             let arguments = step.validate_calls(&body["tools"], round, |name| {
-                turn.tool_denial(name)
+                turn.tool_policy(name)
+                    .err()
                     .unwrap_or(file_tools::UNAVAILABLE_TOOL)
             });
             let messages = body["messages"].as_array_mut().unwrap();

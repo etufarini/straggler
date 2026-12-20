@@ -111,18 +111,17 @@ impl Access {
             (ActionPolicy::Ask, _) | (_, ActionPolicy::Ask) => ActionPolicy::Ask,
             _ => ActionPolicy::Automatic,
         };
+        let edit = strictest(requested.edit, allowed.edit);
         Self::new(
             self.grant_id,
             Some(EditPolicy {
-                edit: strictest(requested.edit, allowed.edit),
+                edit,
                 r#move: strictest(requested.r#move, allowed.r#move),
                 delete: strictest(requested.delete, allowed.delete),
             }),
             self.bash.zip(settings.bash).map(|(request, saved)| Bash {
                 automatic: request.automatic && saved.automatic,
-                writable: request.writable
-                    && saved.writable
-                    && strictest(requested.edit, allowed.edit) != ActionPolicy::Off,
+                writable: request.writable && saved.writable && edit != ActionPolicy::Off,
             }),
         )
     }
@@ -871,29 +870,35 @@ impl Turn {
         }
     }
 
-    pub(crate) fn tool_denial(&self, name: &str) -> Option<&'static str> {
-        if self.access.bash.is_some() {
-            match name {
-                "bash" | "list_files" | "find_files" | "search_files" | "read_file" => {}
-                "edit_file" | "write_file" | "delete_file" | "move_file" => {}
-                _ => return Some(UNAVAILABLE_TOOL),
-            }
-        }
-        match name {
-            "edit_file" | "write_file" | "move_file" | "delete_file"
-                if self.access.file_policy().for_tool(name) == ActionPolicy::Off =>
-            {
-                Some("This file action is off for this message.")
-            }
+    // Only mutations return an action policy. Validate both model calls and
+    // direct dispatch here so an unknown tool cannot fall back to host access.
+    pub(crate) fn tool_policy(
+        &self,
+        name: &str,
+    ) -> std::result::Result<Option<ActionPolicy>, &'static str> {
+        let policy = match name {
+            "edit_file" | "write_file" => self.access.file_policy().edit,
+            "move_file" => self.access.file_policy().r#move,
+            "delete_file" => self.access.file_policy().delete,
+            "read_image" if self.access.bash.is_some() => return Err(UNAVAILABLE_TOOL),
             "read_image" if !self.image_allowed || self.repairing_writes() => {
-                Some("Image reading is unavailable for this turn.")
+                return Err("Image reading is unavailable for this turn.");
             }
-            "bash" if self.access.bash.is_none() => Some("Run Bash is off for this message."),
+            "bash" if self.access.bash.is_none() => {
+                return Err("Run Bash is off for this message.")
+            }
             "bash" if self.repairing_writes() => {
-                Some("Run Bash is unavailable during file write recovery.")
+                return Err("Run Bash is unavailable during file write recovery.");
             }
-            _ => None,
+            "bash" | "read_image" | "list_files" | "find_files" | "search_files" | "read_file" => {
+                return Ok(None)
+            }
+            _ => return Err(UNAVAILABLE_TOOL),
+        };
+        if policy == ActionPolicy::Off {
+            return Err("This file action is off for this message.");
         }
+        Ok(Some(policy))
     }
 
     fn run(
@@ -910,17 +915,14 @@ impl Turn {
         if budget < MIN_RESULT_BYTES {
             return Err(CONTEXT_LIMIT.into());
         }
-        if let Some(message) = self.tool_denial(name) {
-            return Err(message.into());
-        }
+        let mutation = self.tool_policy(name)?;
         if self.access.bash.is_some() && name != "bash" {
             self.require_workspace_view()?;
-            if matches!(
-                name,
-                "edit_file" | "write_file" | "delete_file" | "move_file"
-            ) {
+            if mutation.is_some() {
                 return self.workspace_update(name, arguments);
             }
+        } else if let Some(policy) = mutation {
+            return self.mutate(name, arguments, policy, change);
         }
         match name {
             "list_files" => self.list(parse(arguments)?, budget),
@@ -928,9 +930,6 @@ impl Turn {
             "search_files" => self.search(parse(arguments)?, budget),
             "read_image" => self.read_image(parse(arguments)?, budget),
             "read_file" => self.read(parse(arguments)?, budget, page_limited),
-            "edit_file" | "write_file" | "move_file" | "delete_file" => {
-                self.mutate(name, arguments, self.access.policy().for_tool(name), change)
-            }
             "bash" => self.run_bash(parse(arguments)?, budget),
             _ => Err(UNAVAILABLE_TOOL.into()),
         }

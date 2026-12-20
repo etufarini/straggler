@@ -318,6 +318,7 @@ mod tests {
                 "move_file",
                 "delete_file",
                 "read_image",
+                "unknown_tool",
             ] {
                 let enabled = matches!(
                     name,
@@ -332,7 +333,7 @@ mod tests {
                     enabled,
                     "{name}"
                 );
-                assert_eq!(turn.tool_denial(name).is_none(), enabled, "{name}");
+                assert_eq!(turn.tool_policy(name).is_ok(), enabled, "{name}");
             }
         }
     }
@@ -481,6 +482,6 @@ mod tests {
             .unwrap()
             .contains("declined"));
         assert!(turn.bash.machine.is_none());
-        assert!(turn.tool_denial("write_file").is_some());
+        assert!(turn.tool_policy("write_file").is_err());
     }
 }
