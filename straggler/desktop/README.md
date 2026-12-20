@@ -492,7 +492,7 @@ capabilities. `chat/file_tools.rs` replays calls and results, budgets context an
 tracks read coverage. `file_tools/mod.rs` intersects the request with saved
 permissions and dispatches operations. `folder.rs` owns paths and file identity,
 `journal.rs` owns change history, and `documents.rs` uses the attachment
-converters for document and legacy text reads. `execute.rs` runs WAT with Wasmi.
+converters for document and legacy text reads. `file_tools/bash/` owns guest sessions and turns guest diffs into pending journal operations.
 
 Web search uses the same chat stream with its own schemas, result budget and
 citation state. `chat.rs` checks the stream’s finish reason, validates calls against
@@ -591,8 +591,8 @@ fixture. It advertises tool support and streams each configured function name
 and JSON argument object in fragments. The fixture sequence specifies each
 function, arguments and finish reason. Tests use temporary folders for path
 isolation, proposal review, stale originals and interrupted tool calls. The
-Execute tests also cover the Wasmi guest boundary and send a real WAT tool call
-through the local fixture. Runtime tests verify activity arrives before publication
+Bash tests cover malformed calls, saved permissions and review boundaries.
+The optional guest test drives a real VM through the simulated chat server. Runtime tests verify activity arrives before publication
 and carries bounded metadata, including for rejected calls. They check that calls
 rejected after the execution limit still appear in the activity stream. File tool
 regressions check multi-file recovery, compaction before a write, and review of
@@ -634,16 +634,55 @@ The [manual file tool benchmark](tests/fixtures/file-tools-benchmark/README.md)
 uses a versioned synthetic folder and a fixed prompt sequence. Real models,
 weights and GPU hardware are optional and used only for that evaluation.
 
-#### WAT fixture interface
+#### Isolated Bash fixtures
 
-The `execute_wat` tool accepts a WAT module with up to 4 KiB of source and an
-optional `input_path` relative to the granted folder. Export `run` with an
-`i64` result. For a file input, also export `memory` and give `run` an `i32`
-parameter for the UTF-8 byte count. The file is copied into linear memory at
-address 0 before calling `run`. A program can export an `i32` global
-`output_ptr` to return UTF-8 from memory, in which case `run` returns the
-output byte count. The runtime validates that range and clips its text result
-to at most 2 KiB and the remaining context budget.
+Run these commands from `straggler/desktop`. The image builder reads pinned
+Alpine 3.23 packages, verifies SHA-256 before use and copies regular files and
+links into a deterministic initramfs. No package scripts run on the host.
+Only image preparation needs downloads on a cold cache. The Apple helper
+needs the virtualization entitlement even for development.
+
+```bash
+python3 packaging/bash/image.py aarch64 packaging/generated/bash/aarch64 packaging/generated/bash
+swiftc packaging/bash/Runner.swift -o packaging/generated/bash/runner
+codesign -s - -f --entitlements packaging/bash/runner.plist packaging/generated/bash/runner
+python3 packaging/bash/smoke.py packaging/generated/bash
+```
+
+On Ubuntu amd64 use the image command with both occurrences of `aarch64`
+changed to `x86_64`. The Rust guest tests require access to KVM and the
+packaged QEMU system emulator there. Run the following on either platform.
+
+```bash
+cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features bash_real_guest -- --ignored --test-threads=1
+```
+
+The standard suite requires no guest. It replaces the previous execution
+tests with permission, malformed argument, migration, call budget and
+hostile diff checks. The browser test uses a simulated command result.
+The guest checks exercise cancellation, error recovery, snapshots, review
+and Undo through a real VM without inference.
+
+For the optional real-model comparison set `BENCH_LLAMA_DIR` to an external
+backend directory with `bin/llama-server` or `build/bin/llama-server` and
+`BENCH_MODEL` to the absolute path of a local GGUF. The test starts the
+normal supervisor on a reserved loopback port and uses only synthetic tasks.
+On Apple Silicon the optional Pi comparison uses the Pi agent loop and
+Bash tool with a custom guest executor. It never gives Pi the host shell.
+Omit the npm command and `BENCH_PI=1` to run Straggler alone.
+
+```bash
+mkdir -p packaging/generated/pi
+npm install --prefix packaging/generated/pi --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0
+BENCH_PI=1 cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop bash_model_benchmark -- --ignored --nocapture
+```
+
+See the [Apple Silicon comparison](tests/fixtures/file-tools-benchmark/bash-results.md) for measured results.
+Each JSON result reports task correctness, elapsed milliseconds, command exit
+codes and input/output tokens per inference request. A completed benchmark
+can contain incorrect answers. Inspect the records, including the first
+failure and successful retest on the repair task. Compare repeated runs
+under the same load. The two tool schemas and result encodings differ.
 
 ## Optional visual diagnostics
 

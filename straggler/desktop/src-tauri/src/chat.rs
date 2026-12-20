@@ -366,9 +366,15 @@ impl Runtime {
                 self.record_file_delivery(chat, cloud, emit)?;
             }
         }
-        if let Some(access) = request.file_tools {
+        if let Some(mut access) = request.file_tools {
+            if matches!(destination, Destination::Cloud(_)) {
+                access.bash = None;
+            }
             let details = self.destination_details(destination).await?;
-            if let Some(profile) = crate::file_tools::profile::Profile::new(details.context_size) {
+            if let Some(profile) = crate::file_tools::profile::Profile::for_turn(
+                details.context_size,
+                access.bash.is_some(),
+            ) {
                 if details.tools_supported != Some(true) {
                     return Err("The loaded chat template must advertise tool calling.".into());
                 }

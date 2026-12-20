@@ -3,11 +3,16 @@ export interface FileToolConnection {
   name: string;
 }
 
+export interface BashPolicy {
+  automatic: boolean;
+  writable: boolean;
+}
+
 export interface FileToolAccess {
   grantId: string;
   write?: boolean;
   edit?: EditPolicy;
-  execute: boolean;
+  bash: BashPolicy | null;
 }
 
 export type ActionPolicy = 'ask' | 'automatic' | 'off';
@@ -21,7 +26,7 @@ export interface EditPolicy {
 export interface FileSettings {
   read: boolean;
   edit: EditPolicy | null;
-  execute: boolean;
+  bash: BashPolicy | null;
 }
 
 export interface FilePreferences {
@@ -71,8 +76,9 @@ export interface FileUndoChoice {
 interface FileToolExecution {
   id: string;
   program: string;
-  inputPath?: string;
-  completed: boolean;
+  output: string;
+  code: number;
+  elapsedMs: number;
 }
 
 export interface FileToolPreview {

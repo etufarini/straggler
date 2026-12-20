@@ -134,6 +134,10 @@ def verify_package(package, prepared, target):
         root = Path(temporary)
         subprocess.run(["dpkg-deb", "--extract", str(package), str(root)], check=True)
         installed = root / INSTALL_BACKEND
+        if target.startswith("x86_64"):
+            for name in ("kernel", "initrd.gz"):
+                if (root / "usr/lib/straggler/bash" / name).read_bytes() != (prepared / "bash" / name).read_bytes():
+                    raise ValueError(f"Incorrect Bash guest resource: {name}")
         for source in (prepared / "backend").iterdir():
             output = installed / source.name
             if output.is_symlink() or not output.is_file() or output.read_bytes() != source.read_bytes():
@@ -183,6 +187,16 @@ def main():
         return
     for binary in sorted((prepared / "backend").iterdir()):
         subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", str(binary)], check=True)
+    if expected == "x86_64":
+        from bash.image import build as build_guest
+        guest = prepared / "bash"
+        build_guest(expected, PACKAGING / "generated/bash/x86_64", guest)
+        config_path = prepared / "tauri.ubuntu.json"
+        config = json.loads(config_path.read_text())
+        deb = config["bundle"]["linux"]["deb"]
+        deb["depends"].append("qemu-system-x86")
+        deb["files"]["/usr/lib/straggler/bash"] = str(guest)
+        config_path.write_text(json.dumps(config, indent=2) + "\n")
     build = PACKAGING / "generated/build-ubuntu"
     environment = dict(os.environ, CARGO_TARGET_DIR=str(build))
     subprocess.run(["npm", "exec", "--", "tauri", "build", "--target", args.target,

@@ -1,7 +1,9 @@
 mod activity;
+pub(crate) mod bash;
 mod discovery;
 mod documents;
-mod execute;
+pub use bash::Bash;
+pub(crate) use bash::Confirm;
 mod folder;
 mod glob;
 mod journal;
@@ -67,16 +69,16 @@ pub struct Access {
     #[serde(rename = "write", default)]
     legacy_write: bool,
     #[serde(default)]
-    pub execute: bool,
+    pub bash: Option<Bash>,
 }
 
 impl Access {
-    pub fn new(grant_id: Uuid, edit: Option<EditPolicy>, execute: bool) -> Self {
+    pub fn new(grant_id: Uuid, edit: Option<EditPolicy>, bash: Option<Bash>) -> Self {
         Self {
             grant_id,
             edit,
             legacy_write: false,
-            execute,
+            bash,
         }
     }
 
@@ -103,7 +105,12 @@ impl Access {
                 r#move: strictest(requested.r#move, allowed.r#move),
                 delete: strictest(requested.delete, allowed.delete),
             }),
-            self.execute && settings.execute,
+            self.bash.zip(settings.bash).map(|(request, saved)| Bash {
+                automatic: request.automatic && saved.automatic,
+                writable: request.writable
+                    && saved.writable
+                    && strictest(requested.edit, allowed.edit) != ActionPolicy::Off,
+            }),
         )
     }
 }
@@ -138,9 +145,9 @@ pub struct Hunk {
 pub struct Execution {
     id: Uuid,
     program: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    input_path: Option<String>,
-    completed: bool,
+    output: String,
+    elapsed_ms: u64,
+    code: i32,
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -726,6 +733,7 @@ impl Runtime {
                 writes: 0,
                 read_versions: HashMap::new(),
                 write_plan: write_plan::WritePlan::default(),
+                bash: bash::Session::default(),
             },
             authored_request,
         ))
@@ -777,6 +785,7 @@ pub(crate) struct Turn {
     writes: usize,
     read_versions: HashMap<String, (Version, (u64, u64))>,
     write_plan: write_plan::WritePlan,
+    bash: bash::Session,
 }
 
 pub(crate) struct Output {
@@ -786,6 +795,9 @@ pub(crate) struct Output {
 }
 
 impl Turn {
+    pub(crate) fn set_confirmation(&mut self, confirm: Option<Confirm>) {
+        self.bash.confirm = confirm;
+    }
     pub fn access(&self) -> Access {
         self.access
     }
@@ -832,15 +844,18 @@ impl Turn {
     }
 
     pub(crate) fn tool_denial(&self, name: &str) -> Option<&'static str> {
+        if self.access.bash.is_some() && name != "bash" {
+            return Some(UNAVAILABLE_TOOL);
+        }
         match name {
             "edit_file" | "write_file" | "move_file" | "delete_file"
                 if self.access.policy().for_tool(name) == ActionPolicy::Off =>
             {
                 Some("This file action is off for this message.")
             }
-            "execute_wat" if !self.access.execute => Some("Execute is off for this message."),
-            "execute_wat" if self.repairing_writes() => {
-                Some("Run code is unavailable during file write recovery.")
+            "bash" if self.access.bash.is_none() => Some("Run Bash is off for this message."),
+            "bash" if self.repairing_writes() => {
+                Some("Run Bash is unavailable during file write recovery.")
             }
             _ => None,
         }
@@ -871,7 +886,7 @@ impl Turn {
             "edit_file" | "write_file" | "move_file" | "delete_file" => {
                 self.mutate(name, arguments, self.access.policy().for_tool(name), change)
             }
-            "execute_wat" => self.execute(parse(arguments)?, budget),
+            "bash" => self.run_bash(parse(arguments)?, budget),
             _ => Err(UNAVAILABLE_TOOL.into()),
         }
     }
@@ -997,29 +1012,6 @@ impl Turn {
         entries
             .retain(|entry| !ignore.excludes_entry(&join_relative(path, &entry.name), entry.kind));
         Ok(entries)
-    }
-
-    fn execute(&mut self, args: Execute, budget: usize) -> Result<Value> {
-        let sandbox = execute::Sandbox::new(&args.program)?;
-        let input = match &args.input_path {
-            Some(path) => {
-                if self.cancel.is_cancelled() {
-                    return Err("The request was stopped.".into());
-                }
-                let file = self.folder.read(path)?;
-                self.record_read(path);
-                Some(file.text)
-            }
-            None => None,
-        };
-        let result = sandbox.run(input.as_deref(), budget, &self.cancel);
-        self.activity.executions.push(Execution {
-            id: Uuid::new_v4(),
-            program: args.program,
-            input_path: args.input_path,
-            completed: result.is_ok(),
-        });
-        result
     }
 
     fn read(&mut self, args: Read, budget: usize, page_limited: &mut bool) -> Result<Value> {
@@ -1425,13 +1417,6 @@ struct Read {
     start_line: usize,
     end_line: Option<usize>,
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Execute {
-    program: String,
-    input_path: Option<String>,
-}
-
 const INSTRUCTION: &str = concat!(
     "Use paths relative to the user's linked folder. ",
     "Read an exact requested path directly, since discovery can omit ignored files. ",
@@ -1446,6 +1431,18 @@ const INSTRUCTION: &str = concat!(
 );
 
 pub(crate) fn instructions(access: Access) -> String {
+    if let Some(bash) = access.bash {
+        let mode = if bash.writable {
+            include_str!("bash/writable.txt")
+        } else {
+            "The workspace is read-only. Write only under /tmp."
+        };
+        return format!(
+            "{} {}",
+            include_str!("bash/instructions.txt").trim(),
+            mode.trim()
+        );
+    }
     let policy = access.policy();
     let mut instruction = INSTRUCTION.to_owned();
     for (name, action) in [
@@ -1472,6 +1469,14 @@ pub(crate) fn instructions(access: Access) -> String {
 }
 
 pub(crate) fn schemas(access: Access) -> Value {
+    if access.bash.is_some() {
+        return json!([schema(
+            "bash",
+            "Run a Bash command in the isolated Linux workspace.",
+            json!({"command":{"type":"string"}}),
+            &["command"]
+        )]);
+    }
     let path = json!({"type":"string","description":"Path relative to the linked folder"});
     let dir = json!({"type":"string","description":"Relative folder, or . for the root"});
     let offset = json!({"type":"integer","minimum":0,"description":"Set offset to next_offset when present to continue the same request."});
@@ -1555,26 +1560,6 @@ pub(crate) fn schemas(access: Access) -> Value {
             &["path"],
         ));
     }
-    if access.execute {
-        tools.push(schema(
-            "execute_wat",
-            &format!(
-                concat!(
-                    "Run a small WebAssembly text (WAT) program for a calculation or text analysis the user requests. ",
-                    "For HTML, this tool can only inspect source text. Up to {} attempts per reply, including invalid calls and failed runs. ",
-                    "No imports. With no file, e.g. (module (func (export \"run\") (result i64) i64.const 42)). ",
-                    "With input_path, export memory and run(i32)->i64. The file's UTF-8 bytes start at address 0 and the argument is their length. ",
-                    "run returns a signed integer. For UTF-8 output instead, export an i32 global output_ptr and return the output byte count."
-                ),
-                profile::MAX_EXECUTION_ATTEMPTS
-            ),
-            json!({
-                "program":{"type":"string","description":"Complete WAT module, up to 4 KiB"},
-                "input_path":{"type":"string","description":"Optional text file path relative to the linked folder"}
-            }),
-            &["program"],
-        ));
-    }
     json!(tools)
 }
 
@@ -1591,7 +1576,7 @@ pub(crate) mod tests {
         let (folder, _) = Folder::open(root, root.parent().unwrap(), &[]).unwrap();
         Turn {
             folder: Arc::new(folder),
-            access: Access::new(Uuid::nil(), Some(EditPolicy::ASK_EDIT), false),
+            access: Access::new(Uuid::nil(), Some(EditPolicy::ASK_EDIT), None),
             agents_fingerprint: None,
             cancel: CancellationToken::new(),
             activity: Activity::default(),
@@ -1604,6 +1589,7 @@ pub(crate) mod tests {
             writes: 0,
             read_versions: HashMap::new(),
             write_plan: write_plan::WritePlan::default(),
+            bash: bash::Session::default(),
         }
     }
 

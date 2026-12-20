@@ -93,8 +93,8 @@ impl HttpFixture {
                 {
                     let calls = json!({"choices":[{"delta":{"tool_calls":[
                         {"index":0,"id":"read","function":{"name":"read_file","arguments":r#"{"path":"fixture.txt"}"#}},
-                        {"index":1,"id":"run","function":{"name":"execute_wat","arguments":json!({
-                            "program": "(module (func (export \"run\") (result i64) i64.const 42))"
+                        {"index":1,"id":"run","function":{"name":"bash","arguments":json!({
+                            "command":"echo 42"
                         }).to_string()}}
                     ]},"finish_reason":"tool_calls"}]});
                     response_body = format!("data: {calls}\n\ndata: {{\"usage\":{{\"prompt_tokens\":100,\"completion_tokens\":50}}}}\n\ndata: [DONE]\n\n");
@@ -681,7 +681,7 @@ async fn cloud_linked_files_require_per_provider_consent_and_preserve_the_recipi
             FileSettings {
                 read: true,
                 edit: None,
-                execute: true,
+                bash: Some(Default::default()),
             },
         )
         .unwrap();
@@ -704,7 +704,7 @@ async fn cloud_linked_files_require_per_provider_consent_and_preserve_the_recipi
         let turn = || {
             let mut turn = request(selection.clone());
             turn.conversation_id = Some(chat.id);
-            turn.file_tools = tools.then(|| Access::new(grant, None, true));
+            turn.file_tools = tools.then(|| Access::new(grant, None, Some(Default::default())));
             turn
         };
         let before = fixture.count();
@@ -756,7 +756,8 @@ async fn cloud_linked_files_require_per_provider_consent_and_preserve_the_recipi
                 .iter()
                 .find(|msg| msg["tool_call_id"] == "run")
                 .unwrap();
-            assert!(run["content"].as_str().unwrap().contains("42"));
+            assert!(run["content"].as_str().unwrap().contains("Run Bash is off"));
+            assert!(!body["tools"].to_string().contains("\"bash\""));
         } else {
             assert_eq!(records.len(), before + 1);
         }
@@ -851,7 +852,7 @@ async fn advertised_cloud_models_round_trip_linked_file_calls() {
                 FileSettings {
                     read: true,
                     edit: None,
-                    execute: false,
+                    bash: None,
                 },
             )
             .unwrap();
@@ -863,7 +864,7 @@ async fn advertised_cloud_models_round_trip_linked_file_calls() {
         let turn = || {
             let mut turn = request(selection.clone());
             turn.conversation_id = Some(chat.id);
-            turn.file_tools = Some(Access::new(grant, None, false));
+            turn.file_tools = Some(Access::new(grant, None, None));
             turn.messages.insert(
                 0,
                 ChatMessage {
@@ -989,7 +990,7 @@ async fn cloud_models_with_missing_or_small_context_send_no_folder_tools() {
             "data: {\"choices\":[{\"delta\":{\"content\":\"Answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
         let mut turn = request(selection);
         turn.conversation_id = Some(chat.id);
-        turn.file_tools = Some(Access::new(grant, None, false));
+        turn.file_tools = Some(Access::new(grant, None, None));
         assert_eq!(
             runtime.generate(turn, |_| Ok(())).await.unwrap(),
             "complete"
