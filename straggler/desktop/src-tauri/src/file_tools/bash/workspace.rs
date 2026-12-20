@@ -114,6 +114,49 @@ struct UpdateReply {
 }
 
 impl Turn {
+    pub(crate) fn can_recover_workspace(&self) -> bool {
+        self.access.bash.is_some_and(|policy| policy.writable)
+            && self.access.policy().edit != ActionPolicy::Off
+            && !self.bash.stopped
+            && !self.bash.workspace.invalid
+            && self.writes < profile::MAX_WRITE_OPERATIONS
+            && !self.cancel.is_cancelled()
+    }
+
+    // Finalization only. Read one literal guest filename and stage its bytes
+    // through the normal review checks. Never execute model text or overwrite
+    // a file, and never publish an intermediate workspace diff.
+    pub(crate) fn recover_temporary(&mut self, name: &str, target: &str) -> Result<()> {
+        let unavailable = "The temporary file could not be recovered for review.";
+        self.activity.workspace_status = Some(unavailable);
+        let view = &self.bash.workspace;
+        if !self.can_recover_workspace()
+            || view.original.contains_key(target)
+            || view.current.contains_key(target)
+            || self.activity.executions.is_empty()
+        {
+            return Err(unavailable.into());
+        }
+        let reply = self
+            .bash
+            .machine
+            .as_mut()
+            .ok_or(unavailable)?
+            .exchange(Some(json!({"recover":name})), &self.cancel)?;
+        let text = reply["text"]
+            .as_str()
+            .filter(|text| !text.trim().is_empty())
+            .ok_or(unavailable)?;
+        folder::validate_content(text)?;
+        let mut changes = self.bash.workspace.changes.clone();
+        changes.insert(target.to_owned(), Some(text.to_owned()));
+        self.proposals = self.review_workspace(&changes)?;
+        self.activity.workspace_status = Some(
+            "A temporary file was recovered for review. Check its contents before applying it.",
+        );
+        Ok(())
+    }
+
     pub(in crate::file_tools) fn workspace(&self) -> Option<&Workspace> {
         self.bash.machine.as_ref().map(|_| &self.bash.workspace)
     }
@@ -146,6 +189,18 @@ impl Turn {
         Ok(())
     }
 
+    fn review_workspace(&mut self, changes: &Changes) -> Result<Vec<Pending>> {
+        let mut proposals = self.bash_review(changes)?;
+        for proposal in &mut proposals {
+            proposal.preview.approximate = self
+                .bash
+                .workspace
+                .approximate
+                .contains(&proposal.preview.path);
+        }
+        Ok(proposals)
+    }
+
     pub(super) fn refresh_workspace(
         &mut self,
         changes: Option<Changes>,
@@ -162,15 +217,8 @@ impl Turn {
             );
         }
         let changes = changes.ok_or("Missing workspace diff.")?;
-        let mut proposals = self.bash_review(&changes)?;
+        let proposals = self.review_workspace(&changes)?;
         self.bash.workspace.replace(changes);
-        for pending in &mut proposals {
-            pending.preview.approximate = self
-                .bash
-                .workspace
-                .approximate
-                .contains(&pending.preview.path);
-        }
         self.activity.workspace_status = if proposals.is_empty() {
             None
         } else if self.bash.workspace.changed {
@@ -234,6 +282,7 @@ impl Turn {
         folder::validate_path(&path)?;
         documents::require_text_path(&path)?;
         let before = view.current.get(&path).map(AsRef::as_ref);
+        self.check_write_repair(name, &path, before.is_none())?;
         if before == text.as_deref() {
             return Err("The file already contains this text.".into());
         }

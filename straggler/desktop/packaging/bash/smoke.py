@@ -27,6 +27,10 @@ def check(directory, writable):
             assert run("echo abc > /tmp/test; sleep 40 &")["code"] == 0
             assert run("cat /tmp/test; ! pgrep -x sleep")["output"] == "abc\n"
             assert run("pgrep -x sleep")["code"] == 1
+            assert exchange({"recover": "test"})["text"] == ("abc\n" if writable else None)
+            assert run("ln -s /etc/passwd /tmp/link; printf '\\0' >/tmp/binary")["code"] == 0
+            for name in ("../etc/passwd", "/etc/passwd", "link", "binary", ".hidden", "missing"):
+                assert exchange({"recover": name})["text"] is None
             assert run("python3 -c 'print(1/0)'")["code"] != 0
             assert run("python3 -c 'print(4/2)'")["output"] == "2.0\n"
             assert run("echo 'int main(){return 3;}' >/tmp/t.c; gcc /tmp/t.c -o /tmp/t && /tmp/t")["code"] == 3

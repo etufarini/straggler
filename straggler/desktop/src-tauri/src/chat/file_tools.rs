@@ -51,8 +51,7 @@ impl Runtime {
         })?;
         let expected = match authored_request.as_deref().map(str::trim) {
             Some(authored)
-                if access.bash.is_none()
-                    && access.policy().edit != ActionPolicy::Off
+                if (access.bash.is_some() || access.policy().edit != ActionPolicy::Off)
                     && !authored.is_empty()
                     && request
                         .messages
@@ -215,7 +214,22 @@ impl Runtime {
                 let unstructured =
                     turn.can_report_unstructured_write() && standalone_write_markup(&step.content);
                 saw_unstructured_write |= unstructured;
-                if allow_calls && round + 1 < MAX_ROUNDS {
+                let mut recovered = false;
+                if allow_calls && !execution_limit_reached {
+                    if let Some((name, target)) = turn.recovery_target(&step.content) {
+                        turn.start_write_repair();
+                        (turn, recovered) = tokio::task::spawn_blocking(move || {
+                            let success = turn.recover_temporary(&name, &target).is_ok();
+                            (turn, success)
+                        })
+                        .await
+                        .map_err(|_| "File recovery was interrupted.")?;
+                        if cancel.is_cancelled() {
+                            return Err("The request was stopped.".into());
+                        }
+                    }
+                }
+                if allow_calls && !execution_limit_reached && round + 1 < MAX_ROUNDS {
                     if let Some(prompt) = turn.write_repair_prompt() {
                         let messages = body["messages"].as_array_mut().unwrap();
                         let cost = json!(prompt).to_string().len() + MESSAGE_OVERHEAD;
@@ -241,14 +255,24 @@ impl Runtime {
                 if status == "length" {
                     turn.set_limit(RESPONSE_LIMIT);
                 }
-                if let Some(issue) = turn.write_issue(saw_unstructured_write) {
+                let delivery = if recovered {
+                    Some("The temporary file was recovered for review. Select Apply to save it in the linked folder.".to_owned())
+                } else {
+                    turn.temporary_notice(&step.content)
+                };
+                if let Some(issue) = turn.write_issue(saw_unstructured_write).or(delivery) {
+                    let replace = if access.bash.is_some() {
+                        recovered || turn.missing_delivery()
+                    } else {
+                        status == "complete"
+                    };
                     emit(stream::Delta {
-                        content: if status == "complete" {
+                        content: if replace {
                             issue
                         } else {
                             format!("\n\n{issue}")
                         },
-                        replace_content: status == "complete",
+                        replace_content: replace,
                         ..Default::default()
                     })?;
                 }
@@ -432,7 +456,7 @@ impl Runtime {
             file_tools::PLAN_INSTRUCTION,
             authored
         )}]);
-        planning["tools"] = json!([file_tools::write_plan_tool()]);
+        planning["tools"] = json!([file_tools::write_plan_tool(turn.access().bash.is_some())]);
         if let Some(parallel) = planning.get_mut("parallel_tool_calls") {
             *parallel = json!(false);
         }

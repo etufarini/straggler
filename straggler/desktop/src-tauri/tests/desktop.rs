@@ -3622,6 +3622,174 @@ async fn bash_limits_attempts_including_invalid_calls() {
 }
 
 #[tokio::test]
+async fn bash_delivery_read_only_rejects_a_false_temporary_success() {
+    use serde_json::json;
+    let prompt = "Create stella-di-natale.html.";
+    let script = json!({
+        "plan":[{"path":"stella-di-natale.html","action":"create"}],
+        "actions":[{"content":"Created and verified: /tmp/stella-di-natale.html","finish":"stop"}]
+    });
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, script, false).await;
+    persist_file_tool_prompt(&runtime, chat, prompt);
+    let mut request = file_tool_request(chat, grant, prompt);
+    request.file_tools = Some(configure_file_tool_access(
+        &runtime, chat, grant, None, true,
+    ));
+    let mut content = String::new();
+    runtime
+        .generate(request, |delta| {
+            if delta.replace_content {
+                content.clear();
+            }
+            content.push_str(&delta.content);
+            if let Some(activity) = delta.file_tools {
+                assert!(activity.proposals.is_empty());
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(content.contains("read-only"), "{content}");
+    assert!(!content.contains("Created and verified"));
+    assert!(!folder.join("stella-di-natale.html").exists());
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(!body
+        .to_string()
+        .contains("finishing incomplete file writes"));
+}
+
+#[tokio::test]
+async fn bash_delivery_retries_only_planned_writes_and_reports_missing_files() {
+    use serde_json::json;
+    use straggler_desktop::file_tools::{Access, Bash, EditPolicy, FileSettings};
+    let prompt = "Create index.html.";
+    let script = json!({
+        "plan":[{"path":"index.html","action":"create"}],
+        "actions":[
+            {"content":"Done.","finish":"stop"},
+            {"content":"Created and verified.","finish":"stop"},
+            ["bash",{"command":"echo not-allowed"},"tool_calls"]
+        ]
+    });
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, script, false).await;
+    persist_file_tool_prompt(&runtime, chat, prompt);
+    let mut request = file_tool_request(chat, grant, prompt);
+    let edit = Some(EditPolicy::ASK_EDIT);
+    let bash = Some(Bash {
+        automatic: false,
+        writable: true,
+    });
+    runtime
+        .set_file_tool_preferences(
+            chat,
+            Some(grant),
+            FileSettings {
+                read: true,
+                edit,
+                bash,
+            },
+        )
+        .unwrap();
+    request.file_tools = Some(Access::new(grant, edit, bash));
+    let mut content = String::new();
+    runtime
+        .generate(request, |delta| {
+            if delta.replace_content {
+                content.clear();
+            }
+            content.push_str(&delta.content);
+            if let Some(activity) = delta.file_tools {
+                assert!(activity.proposals.is_empty());
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(content.contains("No file was delivered"), "{content}");
+    assert!(!content.contains("Created and verified"));
+    assert!(!folder.join("index.html").exists());
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(body
+        .to_string()
+        .contains("finishing incomplete file writes"));
+    assert!(!body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|tool| tool["function"]["name"] == "bash"));
+    assert_eq!(
+        fs::read_to_string(fixture.record.with_extension("json.turns"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+}
+
+#[tokio::test]
+#[ignore = "Requires the prepared Linux guest and hardware virtualization"]
+async fn bash_real_guest_recovers_the_temporary_poinsettia_only_for_review() {
+    use serde_json::json;
+    use straggler_desktop::file_tools::{Access, Bash, EditPolicy, FileSettings};
+    let prompt = "Crea una stella di Natale animata in un file HTML autonomo.";
+    let script = json!({
+        "unnamed_file":true,
+        "actions":[
+            ["bash",{"command":"printf '<html>' > /tmp/stella-di-natale.html"},"tool_calls"],
+            ["bash",{"command":"python3 -c 'print(chr(42) * 9240)' >> /tmp/stella-di-natale.html; printf '</html>' >> /tmp/stella-di-natale.html"},"tool_calls"],
+            {"content":"Creato e verificato: /tmp/stella-di-natale.html (9,2 KB).","finish":"stop"}
+        ]
+    });
+    let (_fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, script, false).await;
+    persist_file_tool_prompt(&runtime, chat, prompt);
+    let mut request = file_tool_request(chat, grant, prompt);
+    let edit = Some(EditPolicy::ASK_EDIT);
+    let bash = Some(Bash {
+        automatic: true,
+        writable: true,
+    });
+    runtime
+        .set_file_tool_preferences(
+            chat,
+            Some(grant),
+            FileSettings {
+                read: true,
+                edit,
+                bash,
+            },
+        )
+        .unwrap();
+    request.file_tools = Some(Access::new(grant, edit, bash));
+    let mut content = String::new();
+    let mut proposals = vec![];
+    runtime
+        .generate(request, |delta| {
+            if delta.replace_content {
+                content.clear();
+            }
+            content.push_str(&delta.content);
+            if let Some(activity) = delta.file_tools {
+                proposals = activity.proposals;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(content.contains("recovered for review"), "{content}");
+    assert!(!content.contains("/tmp/"));
+    assert_eq!(proposals.len(), 1);
+    let file = folder.join("stella-di-natale.html");
+    assert!(!file.exists());
+    runtime.review_all_file_tool_edits(chat, grant).unwrap();
+    assert_eq!(
+        fs::read_to_string(file).unwrap(),
+        format!("<html>{}\n</html>", "*".repeat(9240))
+    );
+}
+
+#[tokio::test]
 #[ignore = "Requires the prepared Linux guest and hardware virtualization"]
 async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
     use serde_json::{json, Value};

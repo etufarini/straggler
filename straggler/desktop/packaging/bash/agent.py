@@ -177,6 +177,23 @@ def update_file(update):
         os.chown(target, UID, UID)
 
 
+def temporary_text(name):
+    # Command children are gone. Only an unprivileged, single-link text file
+    # directly under /tmp can be considered for review.
+    if not name or name.startswith(".") or "/" in name:
+        return None
+    target = Path("/tmp") / name
+    try:
+        info = target.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != UID
+                or info.st_nlink != 1 or not 0 < info.st_size <= LIMIT):
+            return None
+        text = target.read_bytes().decode()
+        return text if "\0" not in text else None
+    except (OSError, ValueError):
+        return None
+
+
 def main():
     if os.getpid() != 1 or os.uname().sysname != "Linux":
         raise RuntimeError("Guest init only")
@@ -187,6 +204,9 @@ def main():
     send({"ready": True})
     for index, line in enumerate(sys.stdin, 1):
         request = json.loads(line)
+        if "recover" in request:
+            send({"text": temporary_text(request["recover"]) if writable else None})
+            continue
         if "update" in request:
             try:
                 if not writable:

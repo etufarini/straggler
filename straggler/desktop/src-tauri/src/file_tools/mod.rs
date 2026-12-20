@@ -1585,7 +1585,7 @@ pub(crate) fn instructions(access: Access) -> String {
         let mode = if bash.writable {
             include_str!("bash/writable.txt")
         } else {
-            "The workspace is read-only. Write only under /tmp."
+            "The workspace is read-only. If a file is requested, explain that delivery requires Edit and create and Bash Read and write. Do not write a substitute under /tmp."
         };
         return format!(
             "{} {}",

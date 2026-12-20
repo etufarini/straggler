@@ -207,8 +207,9 @@ combination differs from both presets. Actions set to **Off** are hidden
 from the model. Changes to ordinary hidden files and directories always
 require approval. Save settings using the controls in **Tools**.
 
-When editing is enabled, Straggler asks the active model to identify the file
-writes explicitly requested in your latest message. Planning uses an additional
+When editing or Run Bash is enabled, Straggler asks the active model to
+identify file writes requested in your latest message. In Bash mode the plan
+can also flag a new file without a specified name. Planning uses an additional
 request to the active model. After each confirmed write, Straggler sends an update
 when context allows. The update reports applied changes, proposals awaiting review
 and outstanding paths from the plan. If the answer ends early or reaches its token
@@ -313,7 +314,19 @@ the change.” Expand each Bash result in chat to see its command, exit code,
 elapsed time and bounded output. The guest includes Bash, BusyBox utilities,
 Python 3, ripgrep, jq, make and GCC. It has no network, host mounts or package downloads.
 Dependencies must already be present. Builds target Linux and the guest CPU.
-Use `/tmp` for generated artifacts. Only reviewable text changes can be applied.
+Keep requested files under `/workspace`. Use `/tmp` only for disposable build
+intermediates. A successful command alone cannot confirm file delivery.
+
+Straggler checks planned file writes against the final review. When a new
+file is missing and the answer identifies a single matching text file directly
+under `/tmp`, Straggler can recover it for review before the VM closes.
+This requires write permission and an unused destination. Links, protected
+names, binary files and files over 1 MiB are ineligible. Review limits still
+apply. Otherwise Straggler can ask the model to finish missing writes with
+structured file tools. Only one recovery attempt is allowed. A failed or
+incomplete plan can prevent recovery. Check the review before closing the
+chat. Temporary paths are never links to files on your computer.
+
 Each update replaces the pending diff. A reverted edit disappears from
 review. If the diff is invalid, file tools pause until a command restores a
 reviewable state. The status shows whether a later command exited successfully

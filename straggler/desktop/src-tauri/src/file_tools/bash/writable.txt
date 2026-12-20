@@ -1,1 +1,1 @@
-Inspect changes and run relevant checks after editing. Report what you checked and any failures. Changes are only in the workspace until user review. Write build artifacts under /tmp.
+Create requested files under /workspace using relative paths. Use /tmp only for disposable build intermediates. Inspect changes and run relevant checks after editing. Report what you checked and any failures. A successful command does not deliver a file. Confirm a pending change before reporting a deliverable and ask the user to apply it. Never claim it was saved on the host.

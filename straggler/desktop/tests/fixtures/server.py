@@ -184,9 +184,12 @@ class Handler(BaseHTTPRequestHandler):
             web_final_round = os.environ.get('TEST_WEB_FINAL_ROUND')
             if planning:
                 writes = tool_actions.get('plan', []) if isinstance(tool_actions, dict) else []
+                plan = {'writes': writes}
+                if isinstance(tool_actions, dict) and 'unnamed_file' in tool_actions:
+                    plan['unnamed_file'] = tool_actions['unnamed_file']
                 fragments = [{'index': 0, 'id': 'fixture_plan', 'type': 'function',
                               'function': {'name': 'plan_file_writes',
-                                           'arguments': json.dumps({'writes': writes})}}]
+                                           'arguments': json.dumps(plan)}}]
                 self.send_tool_fragments(fragments, 'tool_calls')
                 return
             if request.get('tools') and tool_actions:
