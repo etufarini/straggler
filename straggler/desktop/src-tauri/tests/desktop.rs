@@ -702,6 +702,14 @@ async fn native_configuration_stream_and_owned_shutdown() {
             .unwrap()
             .remove("fileToolMinimumContext")
             .unwrap(),
+        16_384
+    );
+    assert_eq!(
+        response
+            .as_object_mut()
+            .unwrap()
+            .remove("cloudFileToolMinimumContext")
+            .unwrap(),
         65_536
     );
     let legacy: straggler_desktop::Configuration = serde_json::from_value(response).unwrap();
@@ -2093,10 +2101,20 @@ async fn file_tool_context_benchmark(context: u32, minimum_page_bytes: usize) {
 
 #[tokio::test]
 async fn file_tool_context_benchmark_at_32k() {
-    let (fixture, runtime, chat, grant, path) = file_tool_benchmark_fixture(32_768).await;
+    file_tool_context_benchmark(32_768, 11 * 1024).await;
+}
+
+#[tokio::test]
+async fn file_tool_context_benchmark_at_16k() {
+    file_tool_context_benchmark(16_384, 4 * 1024).await;
+}
+
+#[tokio::test]
+async fn file_tools_stay_disabled_below_16k() {
+    let (fixture, runtime, chat, grant, path) = file_tool_benchmark_fixture(8192).await;
     fs::write(path, "The fixture must not be sent.\n").unwrap();
     let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
-    assert!(body.get("tools").is_none(), "tools were sent at 32K");
+    assert!(body.get("tools").is_none(), "tools were sent at 8K");
     assert!(body.get("parallel_tool_calls").is_none());
     assert_eq!(
         body["messages"],
@@ -2477,7 +2495,7 @@ async fn file_tool_discovery_filters_generated_and_ignored_paths_without_hiding_
     }
     fs::write(
         folder.join(".gitignore"),
-        "# comment\n\nscratch/\n*.tmp\n!scratch/noteC.txt\nnote[A].txt\n",
+        "# comment\n\nscratch/\n*.tmp\n!scratch/noteC.txt\nnote[AD].txt\n!noteA.txt\n",
     )
     .unwrap();
     std::os::unix::fs::symlink("reports", folder.join("linked")).unwrap();
@@ -3851,6 +3869,60 @@ async fn cancelling_remote_search_stops_the_turn_and_allows_the_next_local_respo
         "complete"
     );
     assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn linked_image_tool_requires_vision_and_sends_only_one_checked_image() {
+    use serde_json::{json, Value};
+    let actions = json!([{"calls":[
+        ["read_image",{"path":"../outside.png"}],
+        ["read_image",{"path":"link.png"}],
+        ["read_image",{"path":"bad.png"}],
+        ["read_image",{"path":"image.png"}],
+        ["read_image",{"path":"image.png"}]
+    ],"finish":"tool_calls"}]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(32_768, actions, true).await;
+    image::DynamicImage::new_rgb8(1024, 512)
+        .save(folder.join("image.png"))
+        .unwrap();
+    fs::write(folder.join("bad.png"), "private synthetic text").unwrap();
+    std::os::unix::fs::symlink("image.png", folder.join("link.png")).unwrap();
+    let denied = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    assert!(!denied.to_string().contains("data:image/"));
+    assert!(denied["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|tool| tool["function"]["name"] != "read_image"));
+    // Server capabilities are fixed for the lifetime of the running backend.
+    runtime.stop().unwrap();
+    fs::write(fixture.record.with_extension("json.vision"), "true").unwrap();
+    fixture.ready(&runtime).await;
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    let results: Vec<Value> = tool_results(&body)
+        .iter()
+        .map(|(_, text)| serde_json::from_str(text).unwrap())
+        .collect();
+    assert_eq!(results.len(), 5);
+    for i in [0, 1, 2, 4] {
+        assert_eq!(results[i]["status"], "error");
+    }
+    assert_eq!(results[3]["width"], 768);
+    assert_eq!(results[3]["height"], 384);
+    assert!(!format!("{results:?}").contains("data:image/"));
+    assert!(!body.to_string().contains("private synthetic text"));
+    assert_eq!(
+        body.to_string().matches("data:image/png;base64,").count(),
+        1
+    );
+    let last = body["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["role"], "user");
+    assert_eq!(last["content"][1]["type"], "image_url");
+    assert!(body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|tool| tool["function"]["name"] != "read_image"));
 }
 
 #[tokio::test]

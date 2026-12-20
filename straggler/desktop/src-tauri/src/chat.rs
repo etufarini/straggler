@@ -168,11 +168,10 @@ impl Runtime {
                 }
                 if let Some((cloud, preferences)) = cloud.as_ref().zip(cloud_preferences.as_ref()) {
                     shares_file_history = linked_history;
-                    let can_use_files =
-                        request.file_tools.is_some()
-                            && cloud.active.model.details.context_size.is_some_and(|size| {
-                                size >= crate::file_tools::profile::MIN_CONTEXT
-                            });
+                    let can_use_files = request.file_tools.is_some()
+                        && cloud.active.model.details.context_size.is_some_and(|size| {
+                            size >= crate::file_tools::profile::CLOUD_MIN_CONTEXT
+                        });
                     if (shares_file_history || can_use_files)
                         && preferences
                             .cloud_file_notice_seen
@@ -368,7 +367,11 @@ impl Runtime {
         }
         if let Some(access) = request.file_tools {
             let details = self.destination_details(destination).await?;
-            if let Some(profile) = crate::file_tools::profile::Profile::new(details.context_size) {
+            let context = details.context_size.filter(|&size| {
+                matches!(destination, Destination::Local { .. })
+                    || size >= crate::file_tools::profile::CLOUD_MIN_CONTEXT
+            });
+            if let Some(profile) = crate::file_tools::profile::Profile::new(context) {
                 if details.tools_supported != Some(true) {
                     return Err("The loaded chat template must advertise tool calling.".into());
                 }

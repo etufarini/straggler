@@ -11,8 +11,8 @@ files and leave Web search off. Enable Run code where indicated. Use Ask first
 for write tasks unless the task calls for Automatic. Restore or replace the
 copy before another run.
 
-Run the same sequence with a tool-capable local model at 65,536 tokens and
-131,072 tokens per request. At each context size run once with `q8_0` for both
+Run the same sequence with a tool-capable local model at 16,384, 32,768,
+65,536 and 131,072 tokens per request. At each context size run once with `q8_0` for both
 K and V, then once with `q4_0` for both. Restart the backend for each configuration
 and check the active model's per-request context. For an API run, select a
 tool-capable model that advertises at least 65,536 tokens and accept the folder

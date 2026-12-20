@@ -282,6 +282,7 @@ impl NativeConfiguration {
                 .is_some_and(|server| executable(server)),
             app_store: cfg!(feature = "app-store"),
             file_tool_minimum_context: Some(crate::file_tools::profile::MIN_CONTEXT),
+            cloud_file_tool_minimum_context: Some(crate::file_tools::profile::CLOUD_MIN_CONTEXT),
             file_recovery_available: cfg!(target_os = "macos"),
             port,
             port_status,

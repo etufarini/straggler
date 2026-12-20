@@ -5,7 +5,8 @@ pub(crate) const MAX_WRITE_OPERATIONS: usize = 20;
 pub(crate) const MAX_EXECUTION_ATTEMPTS: usize = 3;
 pub(crate) const MAX_LINE_CHARS: usize = 2000;
 pub(crate) const MIN_RESULT_BYTES: usize = 512;
-pub(crate) const MIN_CONTEXT: u64 = 65_536;
+pub(crate) const MIN_CONTEXT: u64 = 16_384;
+pub(crate) const CLOUD_MIN_CONTEXT: u64 = 65_536;
 const MAX_TOOL_BYTES: usize = 400 * 1024;
 pub(crate) const MAX_PAGE_BYTES: usize = 100 * 1024;
 
@@ -65,7 +66,10 @@ mod tests {
     fn profile_uses_the_declared_context_and_measured_ratio() {
         assert!(Profile::new(None).is_none());
         assert!(Profile::new(Some(MIN_CONTEXT - 1)).is_none());
-        let mut profile = Profile::new(Some(MIN_CONTEXT)).unwrap();
+        let mut small = Profile::new(Some(MIN_CONTEXT)).unwrap();
+        small.set_prompt_tokens(16_000);
+        assert_eq!(small.budget(), 0);
+        let mut profile = Profile::new(Some(65_536)).unwrap();
         profile.set_prompt_tokens(1000);
         assert_eq!(profile.budget(), 65_647);
         profile.measure(5000, 5000);

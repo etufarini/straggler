@@ -129,7 +129,8 @@ pub(super) struct Walk {
 impl Default for Walk {
     fn default() -> Self {
         Self {
-            remaining: MAX_ENTRIES,
+            // Traverse more entries than a single result page, including filtered paths.
+            remaining: 8192,
             truncated: false,
         }
     }

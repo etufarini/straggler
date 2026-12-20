@@ -18,6 +18,10 @@ pub fn supported(extension: &str) -> bool {
 }
 
 pub fn prepare(bytes: &[u8]) -> Result<(ImageMetadata, String)> {
+    prepare_scaled(bytes, 2048)
+}
+
+pub(crate) fn prepare_scaled(bytes: &[u8], max_side: u32) -> Result<(ImageMetadata, String)> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|error| format!("Cannot read this image: {error}"))?;
@@ -36,9 +40,9 @@ pub fn prepare(bytes: &[u8]) -> Result<(ImageMetadata, String)> {
     let decoded = reader
         .decode()
         .map_err(|error| format!("Cannot decode this image: {error}"))?;
-    let resized = decoded.width() > 2048 || decoded.height() > 2048;
+    let resized = decoded.width() > max_side || decoded.height() > max_side;
     let processed = if resized {
-        decoded.resize(2048, 2048, image::imageops::FilterType::Triangle)
+        decoded.resize(max_side, max_side, image::imageops::FilterType::Triangle)
     } else {
         decoded
     };

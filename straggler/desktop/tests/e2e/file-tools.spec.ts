@@ -361,24 +361,24 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   await expect(menu.getByRole('button', { name: 'Link folder…' })).toBeEnabled();
 });
 
-test('32K leaves permissions visible and sends an ordinary model request @smoke', async ({
+test('8K leaves permissions visible and sends an ordinary model request @smoke', async ({
   page,
 }) => {
-  await page.addInitScript(() => localStorage.setItem('straggler-fixture-context-size', '32768'));
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-context-size', '8192'));
   await page.goto('/?scenario=file-tools');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   const tools = page.getByRole('button', { name: 'Tools', exact: true });
   const menu = page.getByRole('dialog', { name: 'Tools', exact: true });
-  await expect(tools).toContainText('Needs 64K');
+  await expect(tools).toContainText('Needs 16K');
   await tools.click();
   await menu.getByRole('button', { name: 'Link folder…' }).click();
-  await expect(tools).toContainText('Needs 64K');
+  await expect(tools).toContainText('Needs 16K');
   await tools.click();
   for (const name of ['Read files', 'Edit files', 'Run code']) {
     await expect(menu.getByRole('switch', { name, exact: true })).toBeDisabled();
     await expect(menu.getByRole('switch', { name, exact: true })).not.toBeChecked();
   }
-  await expect(menu).toContainText('File tools need at least 64K context (current: 32K).');
+  await expect(menu).toContainText('File tools need at least 16K context (current: 8K).');
   await expect(menu.getByRole('button', { name: 'Model settings' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Answer without files');

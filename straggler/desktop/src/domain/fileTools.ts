@@ -82,6 +82,7 @@ export interface FileToolPreview {
   kind?: FileChangeKind;
   destination?: string;
   folders?: string[];
+  approximate?: boolean;
   hunks: { line: number; before: string; after: string }[];
 }
 

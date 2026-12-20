@@ -104,6 +104,12 @@ export default function FileToolReview({
               </>
             )}
           </h3>
+          {proposal.approximate && (
+            <p role="status">
+              The original text differed in punctuation, spacing or line endings. Review the match
+              before applying.
+            </p>
+          )}
           {!!proposal.folders?.length && (
             <ul aria-label="Folders to create">
               {proposal.folders.map((path) => (

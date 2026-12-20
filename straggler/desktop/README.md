@@ -622,8 +622,22 @@ of case and requests at most five matching lines.
 {"query":"^ *(pub )?fn ","regex":true,"ignore_case":true,"glob":"**/*.rs","limit":5}
 ```
 
+For long lines, resume `read_file` with `start_line` set to the returned
+`end_line` and `start_column` set to `next_column` when supplied. Columns
+count Unicode scalar values starting at one. A gap in a split line keeps the
+coverage incomplete. The linked-image fixture restarts the server to change
+its advertised vision capability. It checks the outgoing multipart message,
+including rejection of unauthorized reads, without performing inference.
+
 Run the deterministic file tool page and context benchmark from the repository root.
 It uses the loopback fixture's `TEST_CONTEXT` setting and temporary synthetic files.
+The 16K and 32K runs check that the model receives a usable page after tool
+schemas and history consume context. The 8K regression checks that folder
+content stays local. These tests exercise request construction and replay,
+which the budget arithmetic alone cannot verify. The image and smaller
+context tests reuse the existing runtime job without adding browser cases,
+jobs or runners. Track their effect on runtime and runner minutes using the
+ten-run comparison above.
 
 ```bash
 cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \
