@@ -1,3 +1,4 @@
+import { selectValue } from './select';
 import { expect, test, type Page } from '@playwright/test';
 import { chooseConfiguration, settingsSection } from './settings';
 
@@ -87,4 +88,53 @@ test('remove only selected attachments', async ({ page }) => {
   await button(page, 'Remove').click();
   await button(page, 'Remove selected').click();
   await expect(page.locator('.file-name')).toHaveText(['c.txt']);
+});
+
+test('batch edit reviews defaults before adding missing sections and preserves other entries', async ({
+  page,
+}) => {
+  await seed(page);
+  await chooseConfiguration(page, ':manage');
+  await button(page, 'Select configurations').click();
+  await page.getByLabel('Select Work A').check();
+  await page.getByLabel('Select Work B').check();
+  await button(page, 'Edit…').click();
+  await page.getByRole('checkbox', { name: 'Context size' }).check();
+  await page.getByRole('textbox', { name: 'Context size' }).fill('32768');
+  await page.getByRole('checkbox', { name: 'Temperature' }).check();
+  await page.getByRole('textbox', { name: 'Temperature' }).fill('0.45');
+  await expect(button(page, 'Review changes')).toBeDisabled();
+  await selectValue(page.getByRole('combobox', { name: 'Missing Model settings' }), 'add');
+  await selectValue(page.getByRole('combobox', { name: 'Missing Chat' }), 'add');
+  await button(page, 'Review changes').click();
+  await expect(page.getByRole('alertdialog')).toContainText('Add Chat using defaults');
+  await button(page, 'Save changes').click();
+  await expect(page.getByRole('article', { name: 'Work B' })).toBeVisible();
+  const entries = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('straggler-fixture-configurations-normal')!),
+  );
+  for (const name of ['Work A', 'Work B']) {
+    expect(entries[name].modelSettings.context).toBe('32768');
+    expect(entries[name].chat.temperature).toBe('0.45');
+    expect(entries[name].model).toBe('/fixture/model.gguf');
+  }
+  expect(entries.Personal).toEqual({ model: '/fixture/model.gguf' });
+});
+
+test('prompt batch replacement is literal and previews exact changes', async ({ page }) => {
+  await seed(page);
+  await button(page, 'Settings').click();
+  await settingsSection(page, 'System prompts');
+  await button(page, 'Select presets').click();
+  await page.getByLabel('Select all 3 presets').check();
+  await button(page, 'Replace text…').click();
+  await page.getByLabel('Find', { exact: true }).fill('Work');
+  await page.getByLabel('Replace with').fill('$&');
+  await expect(page.getByText('2 of 3 presets will change')).toBeVisible();
+  await page.locator('.batch-editor summary').first().click();
+  await expect(page.locator('.batch-editor pre').nth(1)).toHaveText('Write a summary for $& A');
+  await button(page, 'Review changes').click();
+  await button(page, 'Replace text').click();
+  await expect(page.getByText('Write a summary for $& B')).toBeVisible();
+  await expect(page.getByText('Write a summary for Personal')).toBeVisible();
 });

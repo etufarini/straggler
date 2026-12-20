@@ -1,3 +1,4 @@
+import ReplacePrompts from './ReplacePrompts';
 import { useListSelection } from '../../app/useListSelection';
 import type { Setup } from '../settings/configurations';
 import { useState } from 'react';
@@ -23,6 +24,7 @@ export default function SystemPromptsSettings({
   const controller = usePromptPresets();
   const { presets, ready, error } = controller;
   const selection = useListSelection('presets', presets, !ready);
+  const [editing, setEditing] = useState(false);
   const [undo, setUndo] = useState<{
     before: SystemPromptPreset[];
     after: SystemPromptPreset[];
@@ -35,6 +37,7 @@ export default function SystemPromptsSettings({
     await controller.batch(presets, next);
     setUndo({ before: presets, after: next });
     setNotice('Presets updated.');
+    setEditing(false);
     selection.exit();
   }
   function review(operation: 'Duplicate' | 'Delete' | 'Export') {
@@ -134,6 +137,7 @@ export default function SystemPromptsSettings({
       )}
       {selection.bar(
         <>
+          <button onClick={() => setEditing(!editing)}>Replace text…</button>
           <button onClick={() => review('Duplicate')}>Duplicate</button>
           <button onClick={() => review('Export')}>Export…</button>
           <button
@@ -144,6 +148,17 @@ export default function SystemPromptsSettings({
             Delete
           </button>
         </>,
+      )}
+      {editing && !!selection.selected.length && (
+        <ReplacePrompts
+          presets={presets}
+          selectedIds={selectedIds}
+          entries={entries}
+          confirm={confirm}
+          key={JSON.stringify(selection.selected.map((row) => row.id))}
+          apply={apply}
+          close={() => setEditing(false)}
+        />
       )}
       {!!presets.length && !selection.visible.length && <p>No matching presets.</p>}
       {(error || failure) && (

@@ -1,3 +1,4 @@
+import BatchConfigurationEditor from './BatchConfigurationEditor';
 import { useListSelection } from '../../app/useListSelection';
 import { exportConfigurations } from '../../services/desktop';
 import type { SetupChange } from './configurations';
@@ -103,11 +104,13 @@ export function ConfigurationsPage({ library, config }: Props) {
       .map((id) => ({ id, name: id, setup: entries[id] })),
     busy,
   );
+  const [editing, setEditing] = useState(false);
   const [undo, setUndo] = useState<SetupChange[] | null>(null);
   const names = selection.selected.map((item) => item.name);
   async function apply(changes: SetupChange[]) {
     await library.batch(changes);
     setUndo(changes.map(({ name, before, after }) => ({ name, before: after, after: before })));
+    setEditing(false);
     selection.exit();
   }
   function review(operation: 'Duplicate' | 'Delete' | 'Export') {
@@ -191,6 +194,7 @@ export function ConfigurationsPage({ library, config }: Props) {
       )}
       {selection.bar(
         <>
+          <button onClick={() => setEditing(!editing)}>Edit…</button>
           <button onClick={() => review('Duplicate')}>Duplicate</button>
           <button onClick={() => review('Export')}>Export…</button>
           <button
@@ -201,6 +205,16 @@ export function ConfigurationsPage({ library, config }: Props) {
             Delete
           </button>
         </>,
+      )}
+      {editing && !!selection.selected.length && (
+        <BatchConfigurationEditor
+          rows={selection.selected}
+          config={config}
+          library={library}
+          key={JSON.stringify(selection.selected.map((row) => row.id))}
+          apply={apply}
+          close={() => setEditing(false)}
+        />
       )}
       {!!Object.keys(entries).length && !selection.visible.length && (
         <p>No matching configurations.</p>
