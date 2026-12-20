@@ -115,6 +115,10 @@
     "sha256": "1738ccfd121036cee7edb2f7820cd8aa61badff5bc9e85c59d930a5cfc5b662f",
     "license": "BSD-2-Clause"
   },
+  "pcre2-10.49-r0.apk": {
+    "sha256": "d8057917531ed5eead1d4ccc8dd3ef630e4d90c0587e9b9feafe56c4f954265f",
+    "license": "BSD-3-Clause"
+  },
   "python3-3.12.16-r0.apk": {
     "sha256": "0f107d0a2179138115b2c41537f381f642c1181d1f004d9e90898adcfb475d57",
     "license": "PSF-2.0"
@@ -122,6 +126,11 @@
   "readline-8.3.1-r0.apk": {
     "sha256": "6d29b98eafff4aebaed4e61fca8329fbf7b26489a29fefc1d4462610d687303b",
     "license": "GPL-3.0-or-later"
+  },
+  "ripgrep-15.1.0-r0.apk": {
+    "sha256": "eb1083f7c0ee057d3a3f0ba7fec8cc73933df9ed9d271e79f0f60d4e3c5efee9",
+    "license": "MIT OR Unlicense",
+    "repository": "community"
   },
   "sqlite-libs-3.54.1-r1.apk": {
     "sha256": "803006cf2eb4bd494858afa517a04aeffa5a15073b77dfae4d7880a27350ecc9",

@@ -241,7 +241,8 @@ def main():
             from bash.image import build
             guest = prepared / "bash"
             build("aarch64", PACKAGING / "generated/bash/aarch64", guest)
-            run("swiftc", "-O", str(PACKAGING / "bash/Runner.swift"), "-o", str(guest / "runner"))
+            run("swiftc", "-O", "-target", "arm64-apple-macos13.5",
+                str(PACKAGING / "bash/Runner.swift"), "-o", str(guest / "runner"))
             for name in ("kernel", "initrd.gz"):
                 config["bundle"]["resources"][str(guest / name)] = "bash/" + name
         config["bundle"]["icon"] = [str(prepared / "icon.icns")]

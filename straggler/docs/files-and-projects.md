@@ -298,7 +298,7 @@ Project instructions and scripts can also influence the model.
 Try “Run the tests, fix the failing function, run the tests again and explain
 the change.” Expand each Bash result in chat to see its command, exit code,
 elapsed time and bounded output. The guest includes Bash, BusyBox utilities,
-Python 3, jq, make and GCC. It has no network, host mounts or package downloads.
+Python 3, ripgrep, jq, make and GCC. It has no network, host mounts or package downloads.
 Dependencies must already be present. Builds target Linux and the guest CPU.
 Use `/tmp` for generated artifacts. Only reviewable text changes can be applied.
 Check the proposed paths and diffs before using **Apply** or **Apply all**.

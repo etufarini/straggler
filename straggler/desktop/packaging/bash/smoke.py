@@ -22,6 +22,7 @@ def check(directory, writable):
             assert exchange()["ready"]
             assert exchange({"files": {"a": "test\n" * 30000}, "writable": writable})["ready"]
             assert run("wc -c < a")["output"].strip() == "150000"
+            assert run("rg -c test a")["output"] == "30000\n"
             assert run("id -u")["output"] == "1000\n"
             assert run("echo abc > /tmp/test; sleep 40 &")["code"] == 0
             assert run("cat /tmp/test; ! pgrep -x sleep")["output"] == "abc\n"

@@ -15,17 +15,20 @@ import zlib
 HERE = Path(__file__).resolve().parent
 
 
-def package(cache, arch, name, digest):
+def package(cache, arch, name, metadata):
+    repository = metadata.get("repository", "main")
+    if repository not in {"main", "community"}:
+        raise ValueError("Invalid Alpine repository")
     if not re.fullmatch(r"[a-z0-9+._-]+\.apk", name):
         raise ValueError("Invalid package name")
     path = cache / name
     if not path.exists():
-        url = f"https://dl-cdn.alpinelinux.org/alpine/v3.23/main/{arch}/{name}"
+        url = f"https://dl-cdn.alpinelinux.org/alpine/v3.23/{repository}/{arch}/{name}"
         with urllib.request.urlopen(url, timeout=90) as response:
             data = response.read(128 << 20)
     else:
         data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != digest:
+    if hashlib.sha256(data).hexdigest() != metadata["sha256"]:
         raise ValueError(f"Digest mismatch for {name}")
     if not path.exists():
         path.write_bytes(data)
@@ -49,7 +52,7 @@ def build(arch, cache, out):
     files = {}
     packages = json.loads((HERE / f"{arch}.json").read_text())
     for name, metadata in packages.items():
-        with package(cache, arch, name, metadata["sha256"]) as apk:
+        with package(cache, arch, name, metadata) as apk:
             for entry in apk:
                 path = entry.name
                 if path == "boot/vmlinuz-virt":
@@ -71,6 +74,8 @@ def build(arch, cache, out):
                     files[path] = (stat.S_IFLNK | 0o777, entry.linkname.encode())
                 elif entry.islnk():
                     files[path] = files[entry.linkname]
+    if not all(name in files for name in ("bin/bash", "bin/busybox", "usr/bin/python3", "usr/bin/rg")):
+        raise ValueError("Missing required guest executable")
     for name in ("init", "agent.py"):
         files[name] = (stat.S_IFREG | 0o755, (HERE / name).read_bytes())
     for path in [*files, "dev/null", "proc/1", "tmp/x", "workspace/x", "sbin/x", "usr/sbin/x"]:
