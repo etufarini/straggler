@@ -69,6 +69,8 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
   const edit = folder?.edit;
   const bash = folder?.bash;
   const canWrite = !!edit && edit.edit !== 'off';
+  const cloud = controller.cloud.active;
+  const bashChecked = !!bash && !cloud && effectiveRead;
   const canRun = controller.bashAvailable && !!folder?.read;
   const preset = edit ? editPreset(edit) : undefined;
   const minimum = fileToolContextWarning?.minimum;
@@ -87,12 +89,9 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
         : (preset ?? 'Read only');
   const current = fileToolContextWarning?.current;
   const context = current ? `${Math.floor(current / 1024)}K` : 'unknown';
-  const cloud = controller.cloud.active;
   const running = controller.server.runningSettings;
   const recommendCache =
-    !controller.cloud.active &&
-    !!running &&
-    (running.cache_type_k === 'q4_0' || running.cache_type_v === 'q4_0');
+    !cloud && !!running && (running.cache_type_k === 'q4_0' || running.cache_type_v === 'q4_0');
 
   return (
     <Popover
@@ -239,7 +238,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                   ))}
                   <p>
                     {bash && canRun
-                      ? 'These permissions limit which Bash changes can be proposed.'
+                      ? 'These permissions limit changes in the shared workspace.'
                       : preset === 'Ask first'
                         ? 'You approve each change in chat.'
                         : preset === 'Automatic'
@@ -250,8 +249,9 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
               )}
               {folder.automaticWarning && (
                 <p role="status">
-                  Changes apply right away, only inside {folder.name}. You can undo them from the
-                  chat.
+                  {bashChecked
+                    ? `Outside Bash, automatic actions apply immediately inside ${folder.name}. Bash changes always require review.`
+                    : `Changes apply right away, only inside ${folder.name}. You can undo them from the chat.`}
                 </p>
               )}
               <hr className="file-tool-divider" />
@@ -262,10 +262,10 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                     ? 'Available only for local models.'
                     : !controller.bashAvailable && !unavailable
                       ? 'Requires an isolated runtime.'
-                      : 'Uses an offline copy of allowed text files instead of other file tools. Changes always require review.'
+                      : 'Bash and file tools share an offline copy of allowed text files. Changes always require review.'
                 }
-                checked={!!bash && !cloud && effectiveRead}
-                disabled={busy || (!canRun && !(bash && effectiveRead && !cloud))}
+                checked={bashChecked}
+                disabled={busy || (!canRun && !bashChecked)}
                 onChange={() =>
                   void fileTools.setBash(bash ? null : { writable: false, automatic: false })
                 }

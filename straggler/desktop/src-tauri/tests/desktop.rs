@@ -3554,13 +3554,32 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
 }
 
 #[tokio::test]
+async fn file_tool_cycle_stops_before_replaying_the_third_attempt() {
+    use serde_json::json;
+    let actions = json!([
+        ["read_file",{"path":"absent.txt"},"tool_calls"],
+        ["read_file",{"path":"absent.txt"},"tool_calls"],
+        ["read_file",{"path":"absent.txt"},"tool_calls"]
+    ]);
+    let (fixture, runtime, chat, grant, _) = file_tool_fixture(65_536, actions, false).await;
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    let results = tool_results(&body);
+    assert_eq!(results.len(), 3);
+    assert!(results[1].1.contains("Change the approach"));
+    assert!(results[2].1.contains("File tools stopped"));
+    assert!(body.get("tools").is_none());
+    assert!(body.get("parallel_tool_calls").is_none());
+}
+
+#[tokio::test]
 async fn bash_limits_attempts_including_invalid_calls() {
     use serde_json::{json, Value};
     let mut calls = vec![
         json!(["bash", "{"]),
         json!(["bash",{"command":"echo denied"}]),
     ];
-    calls.extend((0..29).map(|_| json!(["bash",{"unknown":true}])));
+    // Use distinct invalid calls to reach the hard cap independently of cycle detection.
+    calls.extend((0..29).map(|index| json!(["bash",{"unknown":index}])));
     let mut actions: Vec<_> = calls
         .chunks(4)
         .map(|batch| json!({"calls":batch,"finish":"tool_calls"}))
@@ -3603,6 +3622,174 @@ async fn bash_limits_attempts_including_invalid_calls() {
 }
 
 #[tokio::test]
+async fn bash_delivery_read_only_rejects_a_false_temporary_success() {
+    use serde_json::json;
+    let prompt = "Create stella-di-natale.html.";
+    let script = json!({
+        "plan":[{"path":"stella-di-natale.html","action":"create"}],
+        "actions":[{"content":"Created and verified: /tmp/stella-di-natale.html","finish":"stop"}]
+    });
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, script, false).await;
+    persist_file_tool_prompt(&runtime, chat, prompt);
+    let mut request = file_tool_request(chat, grant, prompt);
+    request.file_tools = Some(configure_file_tool_access(
+        &runtime, chat, grant, None, true,
+    ));
+    let mut content = String::new();
+    runtime
+        .generate(request, |delta| {
+            if delta.replace_content {
+                content.clear();
+            }
+            content.push_str(&delta.content);
+            if let Some(activity) = delta.file_tools {
+                assert!(activity.proposals.is_empty());
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(content.contains("read-only"), "{content}");
+    assert!(!content.contains("Created and verified"));
+    assert!(!folder.join("stella-di-natale.html").exists());
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(!body
+        .to_string()
+        .contains("finishing incomplete file writes"));
+}
+
+#[tokio::test]
+async fn bash_delivery_retries_only_planned_writes_and_reports_missing_files() {
+    use serde_json::json;
+    use straggler_desktop::file_tools::{Access, Bash, EditPolicy, FileSettings};
+    let prompt = "Create index.html.";
+    let script = json!({
+        "plan":[{"path":"index.html","action":"create"}],
+        "actions":[
+            {"content":"Done.","finish":"stop"},
+            {"content":"Created and verified.","finish":"stop"},
+            ["bash",{"command":"echo not-allowed"},"tool_calls"]
+        ]
+    });
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, script, false).await;
+    persist_file_tool_prompt(&runtime, chat, prompt);
+    let mut request = file_tool_request(chat, grant, prompt);
+    let edit = Some(EditPolicy::ASK_EDIT);
+    let bash = Some(Bash {
+        automatic: false,
+        writable: true,
+    });
+    runtime
+        .set_file_tool_preferences(
+            chat,
+            Some(grant),
+            FileSettings {
+                read: true,
+                edit,
+                bash,
+            },
+        )
+        .unwrap();
+    request.file_tools = Some(Access::new(grant, edit, bash));
+    let mut content = String::new();
+    runtime
+        .generate(request, |delta| {
+            if delta.replace_content {
+                content.clear();
+            }
+            content.push_str(&delta.content);
+            if let Some(activity) = delta.file_tools {
+                assert!(activity.proposals.is_empty());
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(content.contains("No file was delivered"), "{content}");
+    assert!(!content.contains("Created and verified"));
+    assert!(!folder.join("index.html").exists());
+    let body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(body
+        .to_string()
+        .contains("finishing incomplete file writes"));
+    assert!(!body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|tool| tool["function"]["name"] == "bash"));
+    assert_eq!(
+        fs::read_to_string(fixture.record.with_extension("json.turns"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+}
+
+#[tokio::test]
+#[ignore = "Requires the prepared Linux guest and hardware virtualization"]
+async fn bash_real_guest_recovers_the_temporary_poinsettia_only_for_review() {
+    use serde_json::json;
+    use straggler_desktop::file_tools::{Access, Bash, EditPolicy, FileSettings};
+    let prompt = "Crea una stella di Natale animata in un file HTML autonomo.";
+    let script = json!({
+        "unnamed_file":true,
+        "actions":[
+            ["bash",{"command":"printf '<html>' > /tmp/stella-di-natale.html"},"tool_calls"],
+            ["bash",{"command":"python3 -c 'print(chr(42) * 9240)' >> /tmp/stella-di-natale.html; printf '</html>' >> /tmp/stella-di-natale.html"},"tool_calls"],
+            {"content":"Creato e verificato: /tmp/stella-di-natale.html (9,2 KB).","finish":"stop"}
+        ]
+    });
+    let (_fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, script, false).await;
+    persist_file_tool_prompt(&runtime, chat, prompt);
+    let mut request = file_tool_request(chat, grant, prompt);
+    let edit = Some(EditPolicy::ASK_EDIT);
+    let bash = Some(Bash {
+        automatic: true,
+        writable: true,
+    });
+    runtime
+        .set_file_tool_preferences(
+            chat,
+            Some(grant),
+            FileSettings {
+                read: true,
+                edit,
+                bash,
+            },
+        )
+        .unwrap();
+    request.file_tools = Some(Access::new(grant, edit, bash));
+    let mut content = String::new();
+    let mut proposals = vec![];
+    runtime
+        .generate(request, |delta| {
+            if delta.replace_content {
+                content.clear();
+            }
+            content.push_str(&delta.content);
+            if let Some(activity) = delta.file_tools {
+                proposals = activity.proposals;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(content.contains("recovered for review"), "{content}");
+    assert!(!content.contains("/tmp/"));
+    assert_eq!(proposals.len(), 1);
+    let file = folder.join("stella-di-natale.html");
+    assert!(!file.exists());
+    runtime.review_all_file_tool_edits(chat, grant).unwrap();
+    assert_eq!(
+        fs::read_to_string(file).unwrap(),
+        format!("<html>{}\n</html>", "*".repeat(9240))
+    );
+}
+
+#[tokio::test]
 #[ignore = "Requires the prepared Linux guest and hardware virtualization"]
 async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
     use serde_json::{json, Value};
@@ -3612,7 +3799,16 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
         ["bash",{"command":"cat /tmp/input; test ! -e .env"},"tool_calls"],
         ["bash",{"command":"echo fixed > notes.txt"},"tool_calls"],
         ["bash",{"command":"cat notes.txt"},"tool_calls"],
-        ["write_file",{"path":"unexpected.txt","text":"no"},"tool_calls"]
+        ["read_file",{"path":"notes.txt"},"tool_calls"],
+        ["edit_file",{"path":"notes.txt","old_text":"fixed","new_text":"verified"},"tool_calls"],
+        ["bash",{"command":"cat notes.txt"},"tool_calls"],
+        ["search_files",{"query":"verified"},"tool_calls"],
+        ["find_files",{"pattern":"*.txt"},"tool_calls"],
+        ["list_files",{},"tool_calls"],
+        ["read_file",{"path":".env"},"tool_calls"],
+        ["write_file",{"path":"../unexpected.txt","text":"no"},"tool_calls"],
+        ["write_file",{"path":"notes.txt","text":"stale"},"tool_calls"],
+        ["bash",{"command":"grep -qx verified notes.txt"},"tool_calls"]
     ]);
     let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
     fs::write(folder.join("notes.txt"), "original").unwrap();
@@ -3639,10 +3835,12 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
     let message = turn.request_id;
     let mut counts = vec![];
     let mut proposals = vec![];
+    let mut workspace_status = None;
     runtime
         .generate(turn, |delta| {
             if let Some(activity) = delta.file_tools {
                 counts.push(activity.executions.len());
+                workspace_status = activity.workspace_status;
                 proposals = activity.proposals;
             }
             Ok(())
@@ -3650,16 +3848,26 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
         .await
         .unwrap();
     let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
-    assert_eq!(body["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(body["tools"].as_array().unwrap().len(), 7);
     assert_eq!(body["tools"][0]["function"]["name"], "bash");
     assert!(!body.to_string().contains("outside-secret"));
     let results = tool_results(&body);
     assert!(results[0].1.contains("No such file"), "{results:?}");
     assert!(results[1].1.contains("original"));
     assert!(results[3].1.contains("fixed"));
-    assert!(results[4].1.contains("unavailable"));
-    assert_eq!(counts, [0, 1, 2, 3, 4, 4]);
+    assert!(results[4].1.contains("fixed"));
+    assert!(results[5].1.contains("pending_review"));
+    assert!(results[6].1.contains("verified"));
+    for result in &results[7..10] {
+        assert!(result.1.contains("notes.txt"), "{result:?}");
+    }
+    for result in &results[10..13] {
+        assert!(result.1.contains("error"), "{result:?}");
+    }
+    assert!(results[13].1.contains("\"exit_code\":0"));
+    assert_eq!(counts, [0, 1, 2, 3, 4, 5, 6, 6]);
     assert_eq!(proposals.len(), 1);
+    assert!(workspace_status.unwrap().contains("exited successfully"));
     assert_eq!(
         fs::read_to_string(folder.join("notes.txt")).unwrap(),
         "original"
@@ -3668,7 +3876,7 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
     runtime.review_all_file_tool_edits(chat, grant).unwrap();
     assert_eq!(
         fs::read_to_string(folder.join("notes.txt")).unwrap(),
-        "fixed\n"
+        "verified\n"
     );
     runtime
         .undo_file_tool_change(

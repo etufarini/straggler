@@ -45,16 +45,22 @@ def changes(originals):
         if index >= 4096:
             raise ValueError("Too many workspace entries")
         name = str(path.relative_to(ROOT))
-        missing.discard(name)
         info = path.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > LIMIT:
+            if name in originals:
+                raise ValueError("An original file became inaccessible")
             continue
+        missing.discard(name)
         data = path.read_bytes()
-        if digest(data) == originals.get(name) or b"\0" in data:
+        if digest(data) == originals.get(name):
             continue
         try:
+            if b"\0" in data:
+                raise ValueError("Binary file")
             text = data.decode()
-        except UnicodeError:
+        except ValueError:
+            if name in originals:
+                raise
             continue
         size += len(data)
         if size > 2 * LIMIT or len(result) >= 20:
@@ -125,6 +131,69 @@ def send(value):
     print(json.dumps(value, separators=(",", ":")), flush=True)
 
 
+def workspace_target(name):
+    # All command processes have exited. Never follow a guest-created link
+    # or replace a file omitted from the validated text view.
+    path = Path(name)
+    if path.is_absolute() or ".." in path.parts or not path.parts:
+        raise ValueError("Invalid path")
+    parent = ROOT
+    for part in path.parts[:-1]:
+        parent /= part
+        try:
+            parent.mkdir()
+        except FileExistsError:
+            if not stat.S_ISDIR(parent.lstat().st_mode):
+                raise ValueError("Invalid parent")
+        else:
+            os.chown(parent, UID, UID)
+    return ROOT / path
+
+
+def update_file(update):
+    target = workspace_target(update["path"])
+    before = update["before"]
+    if before is not None:
+        info = target.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > LIMIT
+                or target.read_bytes() != before.encode()):
+            raise ValueError("Stale file")
+    if update["text"] is None:
+        if before is None:
+            raise ValueError("Missing file")
+        if update.get("destination") is None:
+            target.unlink()
+        else:
+            destination = workspace_target(update["destination"])
+            if os.path.lexists(destination):
+                raise ValueError("Destination exists")
+            target.rename(destination)
+    else:
+        data = update["text"].encode()
+        if len(data) > LIMIT or b"\0" in data:
+            raise ValueError("Invalid text")
+        with target.open("xb" if before is None else "wb") as stream:
+            stream.write(data)
+        os.chown(target, UID, UID)
+
+
+def temporary_text(name):
+    # Command children are gone. Only an unprivileged, single-link text file
+    # directly under /tmp can be considered for review.
+    if not name or name.startswith(".") or "/" in name:
+        return None
+    target = Path("/tmp") / name
+    try:
+        info = target.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != UID
+                or info.st_nlink != 1 or not 0 < info.st_size <= LIMIT):
+            return None
+        text = target.read_bytes().decode()
+        return text if "\0" not in text else None
+    except (OSError, ValueError):
+        return None
+
+
 def main():
     if os.getpid() != 1 or os.uname().sysname != "Linux":
         raise RuntimeError("Guest init only")
@@ -134,8 +203,20 @@ def main():
     originals = install(request["files"], writable)
     send({"ready": True})
     for index, line in enumerate(sys.stdin, 1):
-        command = json.loads(line)["command"]
-        result = execute(command, index)
+        request = json.loads(line)
+        if "recover" in request:
+            send({"text": temporary_text(request["recover"]) if writable else None})
+            continue
+        if "update" in request:
+            try:
+                if not writable:
+                    raise ValueError("Read only")
+                update_file(request["update"])
+                result = {"updated": True}
+            except (ValueError, OSError):
+                result = {"updated": False}
+        else:
+            result = execute(request["command"], index)
         if writable:
             try:
                 result["changes"] = changes(originals)

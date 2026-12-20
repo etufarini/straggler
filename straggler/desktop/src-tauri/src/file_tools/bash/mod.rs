@@ -1,4 +1,5 @@
 mod vm;
+mod workspace;
 pub(crate) use vm::available;
 
 use super::*;
@@ -17,8 +18,18 @@ pub struct Bash {
 pub(super) struct Session {
     machine: Option<vm::Machine>,
     stopped: bool,
-    previous: Option<(String, u8)>,
+    workspace: workspace::Workspace,
     pub confirm: Option<Confirm>,
+}
+
+impl Session {
+    fn begin_exchange(&mut self, proposals: &mut Vec<Pending>, activity: &mut Activity) {
+        // Never publish the old diff if the guest disconnects mid-operation.
+        self.stopped = true;
+        proposals.clear();
+        activity.workspace_status =
+            Some("The workspace update could not be confirmed. No changes are available to apply.");
+    }
 }
 
 #[derive(Deserialize)]
@@ -36,7 +47,7 @@ struct Reply {
     log: String,
     truncated: bool,
     #[serde(default)]
-    changes: BTreeMap<String, Option<String>>,
+    changes: Option<BTreeMap<String, Option<String>>>,
     #[serde(default)]
     review_error: bool,
 }
@@ -76,26 +87,31 @@ impl Turn {
         if walk.truncated {
             return Err("Link a smaller or shallower folder for Bash.".into());
         }
-        Ok(json!({"files":files,"writable":writable}))
+        let request = json!({"files":files,"writable":writable});
+        self.bash.workspace.install(files);
+        Ok(request)
     }
 
-    fn bash_review(&mut self, changes: BTreeMap<String, Option<String>>) -> Result<Vec<Pending>> {
+    fn bash_review(&mut self, changes: &BTreeMap<String, Option<String>>) -> Result<Vec<Pending>> {
         let mut pending = Vec::new();
         let mut paths = HashSet::new();
-        if changes.len() > profile::MAX_WRITE_OPERATIONS {
+        if changes.len() > profile::MAX_WRITE_OPERATIONS
+            || changes.values().flatten().map(String::len).sum::<usize>()
+                > 2 * profile::MAX_FILE_BYTES
+        {
             return Err("Too many Bash changes.".into());
         }
         for (path, text) in changes {
-            folder::validate_path(&path)?;
-            documents::require_text_path(&path)?;
-            if self.ignore.excludes(&self.folder, &path, Kind::File)?
+            folder::validate_path(path)?;
+            documents::require_text_path(path)?;
+            if self.ignore.excludes(&self.folder, path, Kind::File)?
                 || !paths.insert(path.to_lowercase())
             {
                 return Err("An excluded or duplicate path cannot be reviewed.".into());
             }
-            let parent = self.folder.plan_parent(&path)?;
-            let original = self.folder.snapshot(&path)?;
-            match (self.read_versions.get(&path), original.as_ref()) {
+            let parent = self.folder.plan_parent(path)?;
+            let original = self.folder.snapshot(path)?;
+            match (self.read_versions.get(path), original.as_ref()) {
                 (Some((version, identity)), Some(file))
                     if *version == file.version && *identity == parent.identity() => {}
                 (None, None) => {}
@@ -104,15 +120,15 @@ impl Turn {
             let policy = self.access.policy();
             let proposal = match text {
                 Some(text) if policy.edit != ActionPolicy::Off => {
-                    folder::validate_content(&text)?;
+                    folder::validate_content(text)?;
                     let before = original
                         .as_ref()
                         .and_then(|s| s.text.as_deref())
                         .unwrap_or_default();
-                    let hunks = operations::preview_hunks(before, &text)?;
+                    let hunks = operations::preview_hunks(before, text)?;
                     let operation = Operation::Write {
-                        path,
-                        text,
+                        path: path.clone(),
+                        text: text.clone(),
                         version: original.map(|s| s.version),
                     };
                     Pending::new(&self.folder, operation, parent, hunks)?
@@ -121,7 +137,10 @@ impl Turn {
                     let version = original.ok_or(STALE_READ)?.version;
                     Pending::new(
                         &self.folder,
-                        Operation::Delete { path, version },
+                        Operation::Delete {
+                            path: path.clone(),
+                            version,
+                        },
                         parent,
                         Vec::new(),
                     )?
@@ -142,14 +161,6 @@ impl Turn {
         if self.bash.stopped {
             return Err("This Bash session has ended.".into());
         }
-        let repeats = match &self.bash.previous {
-            Some((previous, count)) if previous == &command => *count + 1,
-            _ => 1,
-        };
-        if repeats > 2 {
-            return Err("This command was already run twice. Try a different command or summarize the results.".into());
-        }
-        self.bash.previous = Some((command.clone(), repeats));
         if !policy.automatic {
             let confirm = self
                 .bash
@@ -171,17 +182,14 @@ impl Turn {
         if self.cancel.is_cancelled() {
             return Err("Bash was cancelled.".into());
         }
-        self.bash.stopped = true;
-        let mut vm = match self.bash.machine.take() {
-            Some(vm) => vm,
-            None => vm::Machine::start(self.bash_snapshot(policy.writable)?, &self.cancel)?,
-        };
-        // Each reply replaces the entire diff. Never publish an earlier intermediate state.
-        self.proposals.clear();
+        self.ensure_workspace()?;
+        self.bash
+            .begin_exchange(&mut self.proposals, &mut self.activity);
+        let vm = self.bash.machine.as_mut().ok_or(UNAVAILABLE_TOOL)?;
         let reply: Reply =
             serde_json::from_value(vm.exchange(Some(json!({"command":command})), &self.cancel)?)
                 .map_err(|_| "Invalid Bash guest reply.")?;
-        self.bash.machine = Some(vm);
+
         self.bash.stopped = false;
         let mut output = reply.output.as_str();
         let limit = (budget.saturating_sub(384) / 2).min(8192);
@@ -196,19 +204,26 @@ impl Turn {
             elapsed_ms: reply.elapsed_ms,
             code: reply.code,
         });
-        if reply.review_error {
-            return Err("Reduce the workspace diff to 20 text files and 2 MiB.".into());
-        }
         if policy.writable {
-            self.proposals = self.bash_review(reply.changes)?;
+            self.refresh_workspace(reply.changes, reply.review_error)?;
+        } else {
+            self.activity.workspace_status = None;
         }
         let mut value = json!({
             "status": if reply.code == 0 { "ok" } else { "error" },
             "exit_code": reply.code,
+            "workspace_changed":self.bash.workspace.changed,
             "output": output,
             "truncated": truncated,
             "pending_review": self.proposals.len(),
         });
+        if reply.code != 0 {
+            value["recovery"] = json!(if reply.code == 124 {
+                "The command timed out or exited with 124. Narrow the task and inspect partial changes."
+            } else {
+                "Inspect the exit status and output before changing the command or correcting the file."
+            });
+        }
         if truncated && reply.log.len() < 32 {
             value["log"] = json!(reply.log);
         }
@@ -253,17 +268,178 @@ mod tests {
             "id_ed25519",
             "a\0",
         ] {
-            assert!(turn.bash_review(change(path)).is_err(), "{path}");
+            assert!(turn.bash_review(&change(path)).is_err(), "{path}");
         }
         assert!(turn
-            .bash_review(BTreeMap::from([("a".into(), None)]))
+            .bash_review(&BTreeMap::from([("a".into(), None)]))
             .is_err());
-        assert_eq!(turn.bash_review(change("a")).unwrap().len(), 1);
+        assert_eq!(turn.bash_review(&change("a")).unwrap().len(), 1);
         assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "before");
         fs::write(root.join("a"), "external").unwrap();
-        assert!(turn.bash_review(change("a")).is_err());
+        assert!(turn.bash_review(&change("a")).is_err());
         turn.cancel.cancel();
         assert!(turn.bash_snapshot(true).is_err());
+    }
+
+    #[test]
+    fn guest_schemas_match_dispatch_permissions() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("folder");
+        fs::create_dir(&root).unwrap();
+        let mut turn = test_turn(&root);
+        let all = EditPolicy {
+            edit: ActionPolicy::Automatic,
+            r#move: ActionPolicy::Ask,
+            delete: ActionPolicy::Ask,
+        };
+        for (writable, edit, allowed) in [
+            (false, all, vec![]),
+            (true, EditPolicy::ASK_EDIT, vec!["write_file", "edit_file"]),
+            (
+                true,
+                all,
+                vec!["write_file", "edit_file", "move_file", "delete_file"],
+            ),
+        ] {
+            turn.access.edit = Some(edit);
+            turn.access.bash = Some(Bash {
+                automatic: true,
+                writable,
+            });
+            let tools = schemas(turn.access, true);
+            for name in [
+                "bash",
+                "read_file",
+                "find_files",
+                "search_files",
+                "list_files",
+                "write_file",
+                "edit_file",
+                "move_file",
+                "delete_file",
+                "read_image",
+                "unknown_tool",
+            ] {
+                let enabled = matches!(
+                    name,
+                    "bash" | "read_file" | "find_files" | "search_files" | "list_files"
+                ) || allowed.contains(&name);
+                assert_eq!(
+                    tools
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|t| t["function"]["name"] == name),
+                    enabled,
+                    "{name}"
+                );
+                assert_eq!(turn.tool_policy(name).is_ok(), enabled, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "Requires the prepared Linux guest and hardware virtualization"]
+    fn bash_real_guest_file_first_moves_reverts_and_rejects_stale_views() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("folder");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("a"), "before").unwrap();
+        let mut turn = test_turn(&root);
+        turn.access.edit = Some(EditPolicy {
+            edit: ActionPolicy::Automatic,
+            r#move: ActionPolicy::Ask,
+            delete: ActionPolicy::Ask,
+        });
+        turn.access.bash = Some(Bash {
+            automatic: true,
+            writable: true,
+        });
+        let run = |turn: &mut Turn, name: &str, args: Value| {
+            turn.dispatch(name, &args.to_string(), 8192).value
+        };
+        assert_eq!(
+            run(&mut turn, "read_file", json!({"path":"a"}))["text"],
+            "before"
+        );
+        assert_eq!(
+            run(&mut turn, "write_file", json!({"path":"a","text":"after"}))["status"],
+            "pending_review"
+        );
+        assert_eq!(
+            run(&mut turn, "bash", json!({"command":"cat a"}))["output"],
+            "after"
+        );
+        assert_eq!(
+            run(
+                &mut turn,
+                "write_file",
+                json!({"path":"nested/new","text":"$USER"})
+            )["status"],
+            "pending_review"
+        );
+        assert_eq!(
+            run(
+                &mut turn,
+                "move_file",
+                json!({"from":"nested/new","to":"a"})
+            )["status"],
+            "error"
+        );
+        assert_eq!(
+            run(
+                &mut turn,
+                "move_file",
+                json!({"from":"nested/new","to":"b"})
+            )["status"],
+            "pending_review"
+        );
+        assert_eq!(
+            run(&mut turn, "bash", json!({"command":"cat b"}))["output"],
+            "$USER"
+        );
+        assert_eq!(
+            run(&mut turn, "delete_file", json!({"path":"b"}))["status"],
+            "ok"
+        );
+        assert_eq!(turn.proposals.len(), 1);
+        assert_eq!(
+            run(
+                &mut turn,
+                "bash",
+                json!({"command":"rm a; ln -s /etc/passwd a"})
+            )["status"],
+            "error"
+        );
+        assert!(turn.proposals.is_empty());
+        assert_eq!(
+            run(&mut turn, "read_file", json!({"path":"a"}))["status"],
+            "error"
+        );
+        assert_eq!(
+            run(
+                &mut turn,
+                "bash",
+                json!({"command":"rm a; printf before > a"})
+            )["status"],
+            "ok"
+        );
+        assert!(turn.proposals.is_empty());
+        fs::write(root.join("a"), "external").unwrap();
+        assert_eq!(
+            run(&mut turn, "read_file", json!({"path":"a"}))["text"],
+            "before"
+        );
+        assert_eq!(
+            run(
+                &mut turn,
+                "edit_file",
+                json!({"path":"a","old_text":"before","new_text":"stale"})
+            )["status"],
+            "error"
+        );
+        assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "external");
+        assert!(!root.join("nested").exists());
     }
 
     #[test]
@@ -306,6 +482,6 @@ mod tests {
             .unwrap()
             .contains("declined"));
         assert!(turn.bash.machine.is_none());
-        assert!(turn.tool_denial("write_file").is_some());
+        assert!(turn.tool_policy("write_file").is_err());
     }
 }

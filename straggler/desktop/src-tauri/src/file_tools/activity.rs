@@ -115,6 +115,8 @@ impl OperationActivity {
         self.status = match value["status"].as_str() {
             Some("ok") => Status::Completed,
             Some("applied") => Status::Applied,
+            // The final guest diff can replace or revert any intermediate edit.
+            Some("pending_review") if value["workspace_changed"] == true => Status::Completed,
             Some("pending_review") => Status::Proposed,
             _ => Status::Failed,
         };

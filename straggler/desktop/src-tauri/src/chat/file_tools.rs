@@ -1,3 +1,4 @@
+mod progress;
 use super::{append_message_text, append_system_text, Destination};
 use crate::{
     file_tools::{
@@ -50,8 +51,7 @@ impl Runtime {
         })?;
         let expected = match authored_request.as_deref().map(str::trim) {
             Some(authored)
-                if access.bash.is_none()
-                    && access.policy().edit != ActionPolicy::Off
+                if (access.bash.is_some() || access.policy().edit != ActionPolicy::Off)
                     && !authored.is_empty()
                     && request
                         .messages
@@ -126,6 +126,7 @@ impl Runtime {
         profile.set_prompt_tokens(baseline);
 
         let mut history = ToolHistory::default();
+        let mut progress = progress::Progress::default();
         let mut sample = Sample::default();
         let mut execution_attempts = 0;
         let mut next_operation = 0;
@@ -143,9 +144,13 @@ impl Runtime {
             {
                 sample.previous_prompt_and_output = None;
             }
-            let allow_calls = round < MAX_ROUNDS && history.remaining(&profile) >= MIN_RESULT_BYTES;
+            let allow_calls = !progress.stopped
+                && round < MAX_ROUNDS
+                && history.remaining(&profile) >= MIN_RESULT_BYTES;
             if !allow_calls {
-                let limit = if round == MAX_ROUNDS {
+                let limit = if progress.stopped {
+                    progress::STALLED
+                } else if round == MAX_ROUNDS {
                     ROUND_LIMIT
                 } else {
                     file_tools::CONTEXT_LIMIT
@@ -172,7 +177,11 @@ impl Runtime {
             }
             let mut step = match self.receive_step(destination, request, &body, emit).await {
                 Ok(step) => step,
-                Err(_) if turn.repairing_writes() && !cancel.is_cancelled() => break,
+                Err(_)
+                    if (progress.stopped || turn.repairing_writes()) && !cancel.is_cancelled() =>
+                {
+                    break
+                }
                 Err(error) => return Err(error),
             };
             match destination {
@@ -205,7 +214,22 @@ impl Runtime {
                 let unstructured =
                     turn.can_report_unstructured_write() && standalone_write_markup(&step.content);
                 saw_unstructured_write |= unstructured;
-                if allow_calls && round + 1 < MAX_ROUNDS {
+                let mut recovered = false;
+                if allow_calls && !execution_limit_reached {
+                    if let Some((name, target)) = turn.recovery_target(&step.content) {
+                        turn.start_write_repair();
+                        (turn, recovered) = tokio::task::spawn_blocking(move || {
+                            let success = turn.recover_temporary(&name, &target).is_ok();
+                            (turn, success)
+                        })
+                        .await
+                        .map_err(|_| "File recovery was interrupted.")?;
+                        if cancel.is_cancelled() {
+                            return Err("The request was stopped.".into());
+                        }
+                    }
+                }
+                if allow_calls && !execution_limit_reached && round + 1 < MAX_ROUNDS {
                     if let Some(prompt) = turn.write_repair_prompt() {
                         let messages = body["messages"].as_array_mut().unwrap();
                         let cost = json!(prompt).to_string().len() + MESSAGE_OVERHEAD;
@@ -231,14 +255,24 @@ impl Runtime {
                 if status == "length" {
                     turn.set_limit(RESPONSE_LIMIT);
                 }
-                if let Some(issue) = turn.write_issue(saw_unstructured_write) {
+                let delivery = if recovered {
+                    Some("The temporary file was recovered for review. Select Apply to save it in the linked folder.".to_owned())
+                } else {
+                    turn.temporary_notice(&step.content)
+                };
+                if let Some(issue) = turn.write_issue(saw_unstructured_write).or(delivery) {
+                    let replace = if access.bash.is_some() {
+                        recovered || turn.missing_delivery()
+                    } else {
+                        status == "complete"
+                    };
                     emit(stream::Delta {
-                        content: if status == "complete" {
+                        content: if replace {
                             issue
                         } else {
                             format!("\n\n{issue}")
                         },
-                        replace_content: status == "complete",
+                        replace_content: replace,
                         ..Default::default()
                     })?;
                 }
@@ -249,7 +283,7 @@ impl Runtime {
                 return Ok(status.into());
             }
             if !allow_calls || step.calls.is_empty() {
-                if turn.repairing_writes() && !cancel.is_cancelled() {
+                if (progress.stopped || turn.repairing_writes()) && !cancel.is_cancelled() {
                     break;
                 }
                 return Err(
@@ -261,7 +295,8 @@ impl Runtime {
                 execution_limit_reached && step.calls.iter().all(|call| call.name == "bash");
 
             let arguments = step.validate_calls(&body["tools"], round, |name| {
-                turn.tool_denial(name)
+                turn.tool_policy(name)
+                    .err()
                     .unwrap_or(file_tools::UNAVAILABLE_TOOL)
             });
             let messages = body["messages"].as_array_mut().unwrap();
@@ -271,7 +306,10 @@ impl Runtime {
             let first_result = messages.len();
 
             for (mut call, arguments) in step.calls.into_iter().zip(arguments) {
-                let arguments = if access.bash.is_some() && call.name == "bash" {
+                let input = progress.begin(&call.name, &call.arguments);
+                let arguments = if progress.stopped {
+                    Err(progress::STALLED)
+                } else if access.bash.is_some() && call.name == "bash" {
                     if execution_attempts == MAX_EXECUTION_ATTEMPTS {
                         Err(EXECUTION_LIMIT)
                     } else {
@@ -322,7 +360,7 @@ impl Runtime {
                     file_operation: Some(operation),
                     ..Default::default()
                 })?;
-                if value["status"] == "error" {
+                if access.bash.is_none() && value["status"] == "error" {
                     let reason = value["message"]
                         .as_str()
                         .unwrap_or("The write could not finish.");
@@ -338,7 +376,15 @@ impl Runtime {
                 let progress_budget = history
                     .remaining(&profile)
                     .saturating_sub(MIN_RESULT_BYTES + MESSAGE_OVERHEAD);
-                turn.add_write_progress(&call.name, &mut value, progress_budget);
+                if access.bash.is_none() {
+                    turn.add_write_progress(&call.name, &mut value, progress_budget);
+                }
+                if value["workspace_changed"] == true {
+                    for path in turn.invalidated_reads() {
+                        history.reads.remove(path);
+                    }
+                }
+                progress.observe(input, &mut value);
                 if call.name == "read_image" && value["status"] == "ok" {
                     history.used += file_tools::IMAGE_BUDGET;
                 }
@@ -348,7 +394,7 @@ impl Runtime {
             }
             // Report the rejected calls before ending a loop stuck on the removed tool.
             if only_exhausted_executions {
-                return Err(EXECUTION_LIMIT.into());
+                break;
             }
             for message in &messages[first_result..] {
                 sample
@@ -368,6 +414,7 @@ impl Runtime {
                 }
             }
             if !execution_limit_reached && execution_attempts == MAX_EXECUTION_ATTEMPTS {
+                // Stop the whole shared session, including structured updates.
                 body.as_object_mut().unwrap().remove("tools");
                 body.as_object_mut().unwrap().remove("parallel_tool_calls");
                 turn.set_limit(EXECUTION_LIMIT);
@@ -375,7 +422,13 @@ impl Runtime {
         }
         // A recovery stream can end before a final answer. Preserve confirmed
         // writes and proposals already staged by this turn.
-        let interruption = "The model’s file write recovery response was interrupted.";
+        let interruption = if progress.stopped {
+            progress::STALLED
+        } else if execution_attempts == MAX_EXECUTION_ATTEMPTS {
+            EXECUTION_LIMIT
+        } else {
+            "The model’s file write recovery response was interrupted."
+        };
         let content = match turn.write_issue(saw_unstructured_write) {
             Some(issue) => format!("{issue}\n\n{interruption}"),
             None => interruption.into(),
@@ -404,7 +457,7 @@ impl Runtime {
             file_tools::PLAN_INSTRUCTION,
             authored
         )}]);
-        planning["tools"] = json!([file_tools::write_plan_tool()]);
+        planning["tools"] = json!([file_tools::write_plan_tool(turn.access().bash.is_some())]);
         if let Some(parallel) = planning.get_mut("parallel_tool_calls") {
             *parallel = json!(false);
         }

@@ -100,6 +100,33 @@ mod tests {
     use std::{fs, os::unix::fs::symlink};
 
     #[test]
+    fn discovery_reports_requested_folder_errors_and_marks_partial_walks() {
+        let root = tempfile::tempdir().unwrap();
+        let nested = root.path().join("nested");
+        fs::create_dir(&nested).unwrap();
+        fs::write(nested.join(".gitignore"), "x".repeat(1025)).unwrap();
+        fs::write(nested.join("hidden.txt"), "marker").unwrap();
+        let mut turn = test_turn(root.path());
+        for (name, mut args) in [
+            ("list_files", json!({"depth":2})),
+            ("find_files", json!({"pattern":"**/*.txt"})),
+            ("search_files", json!({"query":"marker"})),
+        ] {
+            let partial = turn.dispatch(name, &args.to_string(), 4096).value;
+            assert_eq!(partial["status"], "ok");
+            assert_eq!(partial["truncated"], true);
+            assert!(!partial.to_string().contains("hidden.txt"));
+            args["path"] = json!("nested");
+            let failure = turn.dispatch(name, &args.to_string(), 4096).value;
+            assert_eq!(failure["status"], "error");
+            assert!(failure["message"]
+                .as_str()
+                .unwrap()
+                .contains("Ignore rules"));
+        }
+    }
+
+    #[test]
     fn file_tool_discovery_pages_visible_results_across_directories() {
         let root = tempfile::tempdir().unwrap();
         fs::create_dir(root.path().join("src")).unwrap();

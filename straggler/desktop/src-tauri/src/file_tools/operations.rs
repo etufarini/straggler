@@ -43,15 +43,6 @@ impl EditPolicy {
         ..Self::OFF
     };
 
-    pub(super) fn for_tool(self, name: &str) -> ActionPolicy {
-        match name {
-            "edit_file" | "write_file" => self.edit,
-            "move_file" => self.r#move,
-            "delete_file" => self.delete,
-            _ => ActionPolicy::Off,
-        }
-    }
-
     pub(super) fn has_automatic(self) -> bool {
         [self.edit, self.r#move, self.delete].contains(&ActionPolicy::Automatic)
     }

@@ -71,6 +71,7 @@ export default function FileToolReview({
           </div>
         </details>
       ))}
+      {activity?.workspaceStatus && <p role="status">{activity.workspaceStatus}</p>}
       <div ref={heading} tabIndex={-1}>
         {notice && <p role="status">{notice}</p>}
       </div>

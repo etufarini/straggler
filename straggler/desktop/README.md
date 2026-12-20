@@ -671,11 +671,29 @@ packaged QEMU system emulator there. Run the following on either platform.
 cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features bash_real_guest -- --ignored --test-threads=1
 ```
 
-The standard suite requires no guest. It replaces the previous execution
-tests with permission, malformed argument, migration, call budget and
-hostile diff checks. The browser test uses a simulated command result.
-The guest checks exercise cancellation, error recovery, snapshots, review
-and Undo through a real VM without inference.
+The standard suite needs no guest. It checks permissions, malformed arguments,
+migration, call budgets and hostile diffs. The browser simulates command
+results and checks that automatic file actions still require review in Bash.
+Rebuild the guest whenever `agent.py` or `init` changes, including after
+switching branches. Cargo does not rebuild the image. Real VM checks exercise
+file-first and command-first turns, move and delete, stale reads, rejected
+links, cancellation, review and Undo without inference. The guest accepts
+structured file updates separately from command execution. A synthetic
+HTML fixture writes about 9 KiB to `/tmp` across commands and verifies that
+recovered bytes reach the linked folder only after Apply.
+
+For Bash planning, the loopback fixture supports `unnamed_file: true`
+alongside `plan` and `actions`. Two short runtime conversations cover the
+read-only response and the single repair request without a VM. These check
+stream replacement and tool availability across requests, which a path
+parser unit test cannot exercise. They reuse the runtime job with no new
+runner. Track the cost using the ten-run comparison above.
+
+The runtime fixture also checks the recovery hint, rejection of a repeated
+call and final request without tools. A detector unit test alone cannot check
+provider replay. This adds one short loopback conversation to the existing
+runtime job, with no new runner or browser case. Track the impact on merge
+time and runner minutes using the ten-run comparison above.
 
 For the optional real-model comparison set `BENCH_LLAMA_DIR` to an external
 backend directory with `bin/llama-server` or `build/bin/llama-server` and
