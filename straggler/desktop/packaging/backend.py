@@ -100,10 +100,10 @@ class BackendArchive:
             name = member.linkname
 
 
-def prepare_backend(packaging, target, archive_path, populate, variant=""):
+def prepare_backend(packaging, target, archive_path, populate, variant="", *, artifact_key=None):
     manifest = json.loads((packaging / "llama-runtime.json").read_text())
     validate_release_metadata(manifest)
-    artifact = manifest["artifacts"][target]
+    artifact = manifest["artifacts"][artifact_key or target]
     url = (f"https://github.com/{manifest['repository']}/releases/download/"
            f"{manifest['tag']}/{artifact['name']}")
     generated = packaging / "generated"

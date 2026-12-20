@@ -5,6 +5,25 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
+## 1.3.0
+
+### Chat and file tools
+
+- Work with linked files in the agent workspace. Review file changes and
+  manage multiple files together, including grouped recovery on macOS.
+- Enable **Run Bash** for local models to execute commands in an isolated
+  Linux guest. This replaces the WebAssembly **Run code** tool. Bash starts
+  disabled. Ubuntu amd64 requires KVM access.
+- Adjust the local reasoning budget and use the responsive chat layout.
+
+### Configurations and presets
+
+- Relaunch the last successful configuration from the welcome screen or chat.
+- Review field changes across multiple configurations or replace literal text
+  across prompt presets.
+
+### Models and hardware
+
 - Updated the bundled llama.cpp build to `b13505` for NemoChonk Nano and Flash
   and Muse Glimmer 1.5 30B. macOS packaging targets Apple Silicon only.
 - Added per-model SSD offload for bundled and external llama.cpp builds that advertise

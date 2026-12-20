@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging"))
 import ubuntu
+import ubuntu_gpu
 
 TARGET = "x86_64-unknown-linux-gnu"
 
@@ -92,6 +93,39 @@ class UbuntuPackagingTests(unittest.TestCase):
                 self.prepare(self.archive({"llama-server": binary}))
             self.assertEqual((original / "backend/llama-server").read_bytes(),
                              elf("libllama-server-impl.so", "libc.so.6"))
+
+    def test_gpu_archives_require_their_own_digest_module_and_dependencies(self):
+        for gpu, libraries in ubuntu.GPU_LIBRARIES.items():
+            module = "libggml-" + gpu.split("-")[0] + ".so"
+            with self.subTest(gpu=gpu), patch.object(ubuntu, "PACKAGING", self.root):
+                source = self.archive({module: elf(*sorted(libraries))})
+                manifest = self.root / "llama-runtime.json"
+                data = json.loads(manifest.read_text())
+                data["artifacts"][TARGET + "-" + gpu] = data["artifacts"].pop(TARGET)
+                manifest.write_text(json.dumps(data))
+                output = ubuntu.prepare(TARGET, source, gpu)
+                self.assertTrue((output / "backend" / module).is_file())
+                source.write_bytes(b"tampered")
+                with self.assertRaisesRegex(ValueError, "SHA-256"):
+                    ubuntu.prepare(TARGET, source, gpu)
+                with self.assertRaisesRegex(ValueError, "Unsupported Ubuntu GPU"):
+                    ubuntu.prepare("aarch64-unknown-linux-gnu", source, gpu)
+                with self.assertRaisesRegex(ValueError, "Unsupported backend dependency"):
+                    self.prepare(self.archive({module: elf(*sorted(libraries))}))
+
+    def test_gpu_package_metadata(self):
+        (self.root / "DEBIAN").mkdir()
+        (self.root / "usr").mkdir()
+        (self.root / "usr/example").write_bytes(b"abc")
+        control = self.root / "DEBIAN/control"
+        for gpu, expected in [("vulkan", "Depends: libc6, libvulkan1"),
+                              ("cuda-12.8", "Suggests: cuda-cudart-12-8, libcublas-12-8")]:
+            control.write_text("Depends: libc6\nInstalled-Size: 5\n")
+            ubuntu_gpu.update_metadata(self.root, gpu)
+            self.assertIn(expected, control.read_text())
+            self.assertIn("Installed-Size: 1", control.read_text())
+            self.assertEqual((self.root / "DEBIAN/md5sums").read_text(),
+                             "900150983cd24fb0d6963f7d28e17f72  usr/example\n")
 
     def test_rejects_truncated_headers_segments_and_names(self):
         for binary in (b"", elf()[:50], elf("libc.so.6")[:-1],

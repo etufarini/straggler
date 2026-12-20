@@ -145,6 +145,25 @@ jobs:
           packages=("$PWD/packaging/generated/build-ubuntu/${{ matrix.target }}/release/bundle/deb/"*.deb)
           export STRAGGLER_PACKAGE_TEST_DEB="${packages[0]}"
           xvfb-run -a dbus-run-session -- node tests/package-smoke.mjs
+      - name: Build and verify Vulkan and CUDA variants from the same amd64 DEB
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          set -euo pipefail
+          packages=("$PWD/packaging/generated/build-ubuntu/x86_64-unknown-linux-gnu/release/bundle/deb/"*.deb)
+          runtime=$(mktemp -d)
+          (
+            cd "$runtime"
+            archive=cudart-llama-b13505-bin-ubuntu-cuda-12.8-x64
+            curl -fsSL --retry 2 "https://github.com/ggml-org/llama.cpp/releases/download/b13505/$archive.tar.gz" -o runtime.tar.gz
+            echo "1429cfa731bac3bf823e0eb2faf9410f8ef9f451f1fe7859d5dbf710b3b7432a  runtime.tar.gz" | sha256sum --check
+            tar -xzf runtime.tar.gz --strip-components=1 "$archive"/{libcudart.so.12,libcublas.so.12,libcublasLt.so.12}
+            # Extract the userspace driver for loader checks only.
+            apt-get download libnvidia-compute-580
+            dpkg-deb -x libnvidia-compute-580_*.deb driver
+            ln -s "$runtime/driver/usr/lib/x86_64-linux-gnu/libcuda.so.1" libcuda.so.1
+            test -f libcuda.so.1
+          )
+          xvfb-run -a dbus-run-session -- python3 packaging/ubuntu_gpu.py "${packages[0]}" --cuda-runtime "$runtime"
       - name: Retain the local candidate package
         if: always()
         uses: actions/upload-artifact@v7

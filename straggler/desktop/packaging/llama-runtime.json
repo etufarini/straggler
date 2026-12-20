@@ -15,6 +15,14 @@
     "aarch64-unknown-linux-gnu": {
       "name": "llama-b13505-bin-ubuntu-arm64.tar.gz",
       "sha256": "556099b3fff4df14bf0cfd316c30bac98687c06285f2f3f40d6bc8b7a20a94a3"
+    },
+    "x86_64-unknown-linux-gnu-vulkan": {
+      "name": "llama-b13505-bin-ubuntu-vulkan-x64.tar.gz",
+      "sha256": "13ee745df986ee5ec902a4810038987e60a4c9a67465a09c9553552aaff1679c"
+    },
+    "x86_64-unknown-linux-gnu-cuda-12.8": {
+      "name": "llama-b13505-bin-ubuntu-cuda-12.8-x64.tar.gz",
+      "sha256": "28a815e71c5719ddcb4293e4869f2928ff5ecfd3cca0421ec40f3ccf058c0318"
     }
   },
   "version": "1.2.0-dev",
