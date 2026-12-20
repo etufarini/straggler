@@ -4106,6 +4106,9 @@ input:focus-visible {
   align-items: center;
   column-gap: var(--ui-space-2);
 }
+.bash-permissions .file-tool-policy {
+  grid-template-columns: minmax(0, 1fr) 156px;
+}
 .file-tool-choice label {
   font-weight: var(--ui-fw-medium);
 }

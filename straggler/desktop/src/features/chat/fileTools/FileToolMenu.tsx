@@ -239,7 +239,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                   ))}
                   <p>
                     {bash && canRun
-                      ? 'Bash changes always require review. These settings also apply when you turn Bash off.'
+                      ? 'These permissions limit which Bash changes can be proposed.'
                       : preset === 'Ask first'
                         ? 'You approve each change in chat.'
                         : preset === 'Automatic'
@@ -273,7 +273,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                 }
               />
               {bash && canRun && (
-                <fieldset className="file-tool-permissions" disabled={busy}>
+                <fieldset className="file-tool-permissions bash-permissions" disabled={busy}>
                   <legend>Bash permissions</legend>
                   <div className="file-tool-policy">
                     <span>Access</span>
