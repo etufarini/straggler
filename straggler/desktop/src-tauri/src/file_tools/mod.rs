@@ -1,5 +1,6 @@
 mod activity;
 pub(crate) mod bash;
+mod discovery;
 mod documents;
 pub use bash::Bash;
 pub(crate) use bash::Confirm;
@@ -19,6 +20,7 @@ mod write_plan;
 use crate::{history::Conversation, Result, Runtime};
 pub use activity::OperationActivity;
 use activity::OperationChange;
+use discovery::{Page, Query};
 use folder::{join_relative, Entry, Folder, Kind, Version, Walk};
 use glob::{Glob, IgnoreRules};
 use journal::Store;
@@ -42,7 +44,7 @@ use uuid::Uuid;
 pub(crate) use write_plan::{tool as write_plan_tool, PLAN_INSTRUCTION};
 
 const MAX_GRANTS: usize = 32;
-const MAX_MATCHES: usize = 20;
+const DEFAULT_MATCHES: usize = 20;
 const MAX_FILE_MATCHES: usize = 100;
 const MAX_CONTEXT_LINES: usize = 10;
 const SEARCH_EXCERPT_BYTES: usize = 360;
@@ -896,8 +898,12 @@ impl Turn {
         self.require_discovery_folder(&args.path)?;
         let mut walk = Walk::default();
         let mut directories = vec![(args.path.clone(), String::new(), 1)];
-        let mut result = Vec::new();
-        let mut remaining = budget.saturating_sub(256 + args.path.len() * 2);
+        let mut page = Page::new(
+            args.offset,
+            args.limit.unwrap_or(folder::MAX_ENTRIES),
+            folder::MAX_ENTRIES,
+            budget.saturating_sub(args.path.len() * 2),
+        )?;
         'walk: while let Some((directory, prefix, level)) = directories.pop() {
             if self.cancel.is_cancelled() {
                 return Err("The request was stopped.".into());
@@ -913,12 +919,6 @@ impl Turn {
             let mut children = Vec::new();
             for Entry { name, kind, bytes } in entries {
                 let relative = format!("{prefix}{name}");
-                let size = relative.len().saturating_mul(2) + 64;
-                if size > remaining {
-                    walk.truncated = true;
-                    break 'walk;
-                }
-                remaining -= size;
                 let is_directory = kind == Kind::Directory;
                 let entry = if is_directory {
                     if level < args.depth {
@@ -932,11 +932,15 @@ impl Turn {
                 } else {
                     json!({"name":relative,"directory":false,"bytes":bytes})
                 };
-                result.push(entry);
+                if !page.skip() && !page.push(entry) {
+                    break 'walk;
+                }
             }
             directories.extend(children.into_iter().rev());
         }
-        Ok(json!({"status":"ok","path":args.path,"entries":result,"truncated":walk.truncated}))
+        let mut result = page.finish("entries", walk.truncated);
+        result["path"] = json!(args.path);
+        Ok(result)
     }
 
     fn find(&self, args: Find, budget: usize) -> Result<Value> {
@@ -944,8 +948,12 @@ impl Turn {
         self.require_discovery_folder(&args.path)?;
         let mut walk = Walk::default();
         let mut directories = vec![(args.path, true)];
-        let mut matches = Vec::new();
-        let mut remaining = budget.saturating_sub(256);
+        let mut page = Page::new(
+            args.offset,
+            args.limit.unwrap_or(MAX_FILE_MATCHES),
+            MAX_FILE_MATCHES,
+            budget,
+        )?;
         'walk: while let Some((directory, requested)) = directories.pop() {
             if self.cancel.is_cancelled() {
                 return Err("The request was stopped.".into());
@@ -968,17 +976,13 @@ impl Turn {
                 if !pattern.matches(&path) {
                     continue;
                 }
-                let bytes = path.len().saturating_mul(2) + 4;
-                if matches.len() == MAX_FILE_MATCHES || bytes > remaining {
-                    walk.truncated = true;
+                if !page.skip() && !page.push(Value::String(path)) {
                     break 'walk;
                 }
-                remaining -= bytes;
-                matches.push(path);
             }
             directories.extend(children.into_iter().rev());
         }
-        Ok(json!({"status":"ok","matches":matches,"truncated":walk.truncated}))
+        Ok(page.finish("matches", walk.truncated))
     }
 
     fn ignore(&self) -> &IgnoreRules {
@@ -1104,10 +1108,20 @@ impl Turn {
             path,
             query,
             context_lines,
+            regex,
+            ignore_case,
+            glob,
+            limit,
+            offset,
         } = args;
-        if query.is_empty() || query.len() > 256 || query.contains(['\n', '\r', '\0']) {
-            return Err("Search for a literal phrase of 1–256 UTF-8 bytes on one line.".into());
-        }
+        let query = Query::new(query, regex, ignore_case)?;
+        let filter = glob.as_deref().map(Glob::new).transpose()?;
+        let mut page = Page::new(
+            offset,
+            limit.unwrap_or(DEFAULT_MATCHES),
+            MAX_FILE_MATCHES,
+            budget,
+        )?;
         if context_lines > MAX_CONTEXT_LINES {
             return Err(format!(
                 "Choose between 0 and {MAX_CONTEXT_LINES} lines of search context."
@@ -1117,8 +1131,6 @@ impl Turn {
         let kind = self.discovery_kind(&path)?;
         let mut candidates = vec![(path, kind, true)];
         let mut scanned = 0;
-        let mut remaining = budget.saturating_sub(256);
-        let mut hits = Vec::new();
         let mut truncated = false;
         'scan: while let Some((path, kind, requested)) = candidates.pop() {
             if self.cancel.is_cancelled() {
@@ -1145,6 +1157,12 @@ impl Turn {
                 );
                 continue;
             }
+            if filter
+                .as_ref()
+                .is_some_and(|pattern| !pattern.matches(&path))
+            {
+                continue;
+            }
             if documents::document_extension(&path).is_some() {
                 if requested {
                     return Err("Use read_file to extract text from this document.".into());
@@ -1159,10 +1177,16 @@ impl Turn {
             scanned += file.text.len();
             let lines: Vec<_> = file.text.lines().collect();
             for (line, text) in lines.iter().enumerate() {
-                let Some(offset) = text.find(&query) else {
+                if self.cancel.is_cancelled() {
+                    return Err("The request was stopped.".into());
+                }
+                let Some(column) = query.find(text) else {
                     continue;
                 };
-                let start = text.ceil_char_boundary(offset.saturating_sub(64));
+                if page.skip() {
+                    continue;
+                }
+                let start = text.ceil_char_boundary(column.saturating_sub(64));
                 let excerpt = prefix(&text[start..], SEARCH_EXCERPT_BYTES);
                 let mut hit = json!({"path":path,"line":line + 1,"text":excerpt});
                 if context_lines > 0 {
@@ -1174,17 +1198,13 @@ impl Turn {
                         .collect();
                     hit["context"] = json!(context);
                 }
-                let size = hit.to_string().len() + 1;
-                if hits.len() == MAX_MATCHES || size > remaining {
-                    truncated = true;
+                if !page.push(hit) {
                     break 'scan;
                 }
-                remaining -= size;
                 self.record_read(&path);
-                hits.push(hit);
             }
         }
-        Ok(json!({"status":"ok","matches":hits,"truncated":truncated || walk.truncated}))
+        Ok(page.finish("matches", truncated || walk.truncated))
     }
 
     fn mutate(
@@ -1354,6 +1374,9 @@ fn first_line() -> usize {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct List {
+    #[serde(default)]
+    offset: usize,
+    limit: Option<usize>,
     #[serde(default = "root_path")]
     path: String,
     #[serde(default = "first_line")]
@@ -1362,6 +1385,14 @@ struct List {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Search {
+    #[serde(default)]
+    regex: bool,
+    #[serde(default)]
+    ignore_case: bool,
+    glob: Option<String>,
+    #[serde(default)]
+    offset: usize,
+    limit: Option<usize>,
     query: String,
     #[serde(default = "root_path")]
     path: String,
@@ -1371,6 +1402,9 @@ struct Search {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Find {
+    #[serde(default)]
+    offset: usize,
+    limit: Option<usize>,
     pattern: String,
     #[serde(default = "root_path")]
     path: String,
@@ -1445,23 +1479,44 @@ pub(crate) fn schemas(access: Access) -> Value {
     }
     let path = json!({"type":"string","description":"Path relative to the linked folder"});
     let dir = json!({"type":"string","description":"Relative folder, or . for the root"});
+    let offset = json!({"type":"integer","minimum":0,"description":"Set offset to next_offset when present to continue the same request."});
+    let limit = |max: usize, default: usize| json!({"type":"integer","minimum":1,"maximum":max,"default":default});
     let mut tools = vec![
         schema(
             "list_files",
             "List files and folders with file sizes in bytes. If truncated is true, narrow the folder or depth.",
-            json!({"path":dir,"depth":{"type":"integer","minimum":1,"maximum":2,"description":"Levels to list below path. Defaults to 1."}}),
+            json!({
+                "limit":limit(folder::MAX_ENTRIES,folder::MAX_ENTRIES),
+                "offset":offset,
+                "path":dir,
+                "depth":{"type":"integer","minimum":1,"maximum":2,"description":"Levels to list below path. Defaults to 1."}
+            }),
             &[],
         ),
         schema(
             "find_files",
             "Find files by a glob relative to the linked folder. Use ** to match across directory levels. If truncated is true, narrow the folder or pattern.",
-            json!({"pattern":{"type":"string","description":"Root-relative glob using *, ** or ?"},"path":dir}),
+            json!({
+                "limit":limit(MAX_FILE_MATCHES,MAX_FILE_MATCHES),
+                "offset":offset,
+                "pattern":{"type":"string","description":"Root-relative glob using *, ** or ?"},
+                "path":dir
+            }),
             &["pattern"],
         ),
         schema(
             "search_files",
-            "Find a literal phrase in text files. Returns paths, line numbers and excerpts. If truncated is true, narrow the path or query.",
-            json!({"query":{"type":"string"},"path":{"type":"string","description":"Relative file or folder, or . for the root"},"context_lines":{"type":"integer","minimum":0,"maximum":MAX_CONTEXT_LINES,"description":"Nearby lines on each side of a match. Defaults to 0."}}),
+            "Search text by line. Literal and case-sensitive by default. Returns paths, line numbers and excerpts. If truncated is true, narrow the path or query.",
+            json!({
+                "query":{"type":"string"},
+                "regex":{"type":"boolean","description":"Use a Rust regular expression."},
+                "ignore_case":{"type":"boolean"},
+                "glob":{"type":"string","description":"Root-relative file filter, e.g. **/*.rs"},
+                "limit":limit(MAX_FILE_MATCHES,DEFAULT_MATCHES),
+                "offset":offset,
+                "path":{"type":"string","description":"Relative file or folder, or . for the root"},
+                "context_lines":{"type":"integer","minimum":0,"maximum":MAX_CONTEXT_LINES,"description":"Nearby lines on each side of a match. Defaults to 0."}
+            }),
             &["query"],
         ),
         schema(

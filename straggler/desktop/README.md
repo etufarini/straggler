@@ -608,6 +608,20 @@ checks **Apply all** and history order. The runtime regression checks that
 applying a batch stops on the first version conflict. The browser fixture uses
 no host files.
 
+For `list_files`, `find_files` and `search_files`, pass a positive `limit`
+and a zero-based `offset` to page through visible results. Both are optional.
+Use the returned `next_offset` with the same filters. The default and maximum
+page sizes are 2,048 for listing and 100 for finding files. Search defaults
+to 20 matching lines and accepts up to 100. Context and traversal limits
+can shorten any page. Pagination repeats the scan within the same limits.
+
+For example, this `search_files` fixture finds Rust declarations regardless
+of case and requests at most five matching lines.
+
+```json
+{"query":"^ *(pub )?fn ","regex":true,"ignore_case":true,"glob":"**/*.rs","limit":5}
+```
+
 Run the deterministic file tool page and context benchmark from the repository root.
 It uses the loopback fixture's `TEST_CONTEXT` setting and temporary synthetic files.
 

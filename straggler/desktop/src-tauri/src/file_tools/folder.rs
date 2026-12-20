@@ -14,7 +14,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const MAX_ENTRIES: usize = 2048;
+pub(super) const MAX_ENTRIES: usize = 2048;
 pub(super) const MAX_DEPTH: usize = 12;
 
 pub(super) struct Folder {

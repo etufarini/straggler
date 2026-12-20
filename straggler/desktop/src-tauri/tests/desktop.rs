@@ -2457,7 +2457,10 @@ async fn file_tool_discovery_filters_generated_and_ignored_paths_without_hiding_
             "finish":"tool_calls"
         },
         ["read_file", {"path":".github/workflows/ci.yml"}, "tool_calls"],
-        ["read_file", {"path":"reports/.ENV.local"}, "tool_calls"]
+        {"calls":[
+            ["read_file", {"path":"reports/.ENV.local"}],
+            ["search_files", {"query":"^quartz$","regex":true,"ignore_case":true,"glob":"**/*.txt","limit":1}]
+        ],"finish":"tool_calls"}
     ]);
     let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
     for path in [
@@ -2483,7 +2486,7 @@ async fn file_tool_discovery_filters_generated_and_ignored_paths_without_hiding_
         .iter()
         .map(|(_, text)| serde_json::from_str(text).unwrap())
         .collect();
-    assert_eq!(results.len(), 6);
+    assert_eq!(results.len(), 7);
     let entries = results[0]["entries"].as_array().unwrap();
     assert!(entries
         .iter()
@@ -2508,6 +2511,22 @@ async fn file_tool_discovery_filters_generated_and_ignored_paths_without_hiding_
     assert_eq!(results[4]["text"], "before\nQUARTZ\nafter\n");
     assert_eq!(results[5]["status"], "error");
     assert!(!results[5].to_string().contains("QUARTZ"));
+    assert_eq!(
+        results[6]["matches"],
+        json!([{"path":"reports/noteA.txt","line":2,"text":"QUARTZ"}])
+    );
+    assert_eq!(results[6]["truncated"], false);
+    let search = body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| &tool["function"])
+        .find(|tool| tool["name"] == "search_files")
+        .unwrap();
+    let properties = &search["parameters"]["properties"];
+    for field in ["regex", "ignore_case", "glob", "limit", "offset"] {
+        assert!(properties[field].is_object(), "{field}");
+    }
 }
 
 #[tokio::test]
