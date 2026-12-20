@@ -337,6 +337,8 @@ test('linked folder permissions and the one-time Automatic warning survive resta
   const access = menu.getByRole('combobox', { name: 'Bash access' });
   const commands = menu.getByRole('combobox', { name: 'Bash commands' });
   await expect(access).toContainText('Read only');
+  await expect(menu.getByText(/Changes apply right away/)).toHaveCount(0);
+  await expect(menu.getByText(/Outside Bash, automatic actions/)).toBeVisible();
   await expect(commands).toContainText('Ask first');
   await access.click();
   await menu.getByRole('option', { name: 'Read and write' }).click();
