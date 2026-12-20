@@ -22,7 +22,8 @@ const MAX_RECORD_BYTES: u64 = 256 * 1024;
 pub struct FileSettings {
     pub read: bool,
     pub edit: Option<EditPolicy>,
-    pub execute: bool,
+    #[serde(alias = "execute", deserialize_with = "read_bash")]
+    pub bash: Option<super::Bash>,
 }
 
 #[derive(Serialize)]
@@ -169,10 +170,33 @@ impl RememberedFolder {
     }
 }
 
+// Old records stored a boolean execution grant. It never authorizes Bash.
+fn read_bash<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<Option<super::Bash>, D::Error> {
+    let value = serde_json::Value::deserialize(input)?;
+    if value.is_boolean() {
+        return Ok(None);
+    }
+    serde_json::from_value(value).map_err(serde::de::Error::custom)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn legacy_execution_never_enables_bash() {
+        for old in [true, false] {
+            let settings: FileSettings =
+                serde_json::from_value(json!({"read":true,"execute":old})).unwrap();
+            assert!(settings.read && settings.bash.is_none());
+            assert!(serde_json::to_value(settings)
+                .unwrap()
+                .get("execute")
+                .is_none());
+        }
+    }
 
     #[test]
     fn legacy_folder_records_keep_their_identity_and_start_paused() {
@@ -184,7 +208,7 @@ mod tests {
         assert_eq!(record.identity, (7, 42));
         assert!(!record.settings.read);
         assert!(record.settings.edit.is_none());
-        assert!(!record.settings.execute);
+        assert!(record.settings.bash.is_none());
         assert!(record.agents_fingerprint.is_none());
     }
 }

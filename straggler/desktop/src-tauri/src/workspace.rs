@@ -157,6 +157,8 @@ pub struct Configuration {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_tool_minimum_context: Option<u64>,
     #[serde(default)]
+    pub bash_minimum_context: Option<u64>,
+    #[serde(default)]
     pub file_recovery_available: bool,
     pub port: u16,
     pub port_status: String,
