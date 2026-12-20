@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[2]
@@ -15,8 +14,7 @@ with tempfile.TemporaryDirectory(prefix='straggler-runner-') as temporary:
     interpreter.symlink_to(shutil.which('bash'))
     for name in ('dirname', 'uname'):
         (commands/name).symlink_to(shutil.which(name))
-    (commands/'python3').symlink_to(sys.executable)
-    for name in ('npm', 'cargo'):
+    for name in ('npm', 'cargo', 'python3'):
         executable = commands/name
         executable.write_text('''#!/bin/sh
 printf '%s\n' "$*" >> "$TEST_TOOL_LOG"
@@ -71,15 +69,21 @@ printf '%s\n' "$*" >> "$TEST_TOOL_LOG"
 [ "$1" = -- ] || exit 99
 [ "$LIBGL_ALWAYS_SOFTWARE" = 1 ] && [ "$WEBKIT_DISABLE_COMPOSITING_MODE" = 1 ] || exit 99
 printf 'virtual display and private bus\n' >> "$TEST_TOOL_LOG"
+shift
+exec "$@"
 ''',
     }
     for name, body in display_tools.items():
         executable = commands/name
         executable.write_text(body)
         executable.chmod(0o755)
-    result = subprocess.run([str(interpreter), str(root/'tests/run.sh'), 'native'],
-                            env=headless, capture_output=True, text=True, timeout=5)
-    assert result.returncode == 0, result.stderr
-    assert (work/'commands').read_text().strip() == 'virtual display and private bus'
+    for suite, script in [('native', 'test:native'), ('all', 'test:native:prebuilt')]:
+        result = subprocess.run([str(interpreter), str(root/'tests/run.sh'), suite],
+                                env=headless, capture_output=True, text=True, timeout=5)
+        assert result.returncode == 0, result.stderr
+        issued = (work/'commands').read_text().splitlines()
+        assert issued[-2:] == ['virtual display and private bus', f'run {script}'], issued
+        assert issued.count('run build') == (1 if suite == 'all' else 0), issued
+        (work/'commands').unlink()
 print('PASS: frontend/browser checks need no Rust, runtime checks need no npm; invalid suites fail')
 print('PASS: headless native checks require display tools and request software rendering')

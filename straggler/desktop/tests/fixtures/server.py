@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
 """Test-only llama-server stand-in. No model inference is performed."""
 # Pinned upstream API and diagnostic references are in straggler/desktop/README.md.
-import argparse
-import csv
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json
 import os
 import sys
-import time
 
 if '--version' in sys.argv:
     print(os.environ.get('TEST_BACKEND_VERSION', 'version: 0.9.0-test (build 42, commit abc1234)'), file=sys.stderr)
@@ -29,6 +24,13 @@ if '--help' in sys.argv:
 if '--list-devices' in sys.argv:
     print('Available devices:\n  Test0: Test accelerator (8192 MiB, 6144 MiB free)')
     sys.exit()
+
+# Capability probes exit without loading the HTTP server.
+import argparse
+import csv
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import time
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--model')
@@ -125,10 +127,11 @@ class Handler(BaseHTTPRequestHandler):
         planning = any(tool.get('function', {}).get('name') == 'plan_file_writes'
                        for tool in request.get('tools', []))
         if not planning:
+            payload = json.dumps(request)
             with open(os.environ['TEST_REQUEST'], 'w') as record:
-                json.dump(request, record)
+                record.write(payload)
             with open(os.environ['TEST_REQUEST'] + '.turns', 'a') as record:
-                record.write(json.dumps(request) + '\n')
+                record.write(payload + '\n')
         # Failed assistant turns are omitted, so consecutive user turns can be
         # merged. Fixture control words belong to the final user paragraph.
         content = request['messages'][-1]['content']

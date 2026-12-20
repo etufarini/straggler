@@ -3,13 +3,6 @@ import { selectValue } from './select';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-async function mockDesktop(page: Page, mode = 'normal') {
-  await page.addInitScript((value) => {
-    if (!new URLSearchParams(location.search).has('scenario'))
-      history.replaceState(null, '', `/?scenario=${value}`);
-  }, mode);
-}
-
 async function loadModel(page: Page) {
   await page.getByRole('button', { name: /^Choose model · / }).click();
   await page.getByRole('button', { name: 'Use model' }).click();
@@ -25,12 +18,11 @@ test('browser preview reports that native services are unavailable', async ({ pa
 test('model selection, Markdown, persistence, reopening and confirmed deletion @smoke', async ({
   page,
 }) => {
-  await mockDesktop(page);
   const requests: string[] = [];
   page.on('request', (request) => {
     if (request.url().includes('tracker.png')) requests.push(request.url());
   });
-  await page.goto('/');
+  await page.goto('/?scenario=normal');
   await loadModel(page);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Explain local inference');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -55,8 +47,7 @@ test('model selection, Markdown, persistence, reopening and confirmed deletion @
 });
 
 test('cancel keeps partial response and permits the next conversation @smoke', async ({ page }) => {
-  await mockDesktop(page, 'cancel');
-  await page.goto('/');
+  await page.goto('/?scenario=cancel');
   await loadModel(page);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Write something');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -78,8 +69,7 @@ test('cancel keeps partial response and permits the next conversation @smoke', a
 test('typing during prompt validation preserves the next draft and the submitted request', async ({
   page,
 }) => {
-  await mockDesktop(page);
-  await page.goto('/');
+  await page.goto('/?scenario=normal');
   await loadModel(page);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
   await composer.fill('First question');
@@ -103,8 +93,7 @@ test('typing during prompt validation preserves the next draft and the submitted
 test('streaming permits multiline drafts without duplicate sends and keeps them after completion', async ({
   page,
 }) => {
-  await mockDesktop(page);
-  await page.goto('/');
+  await page.goto('/?scenario=normal');
   await loadModel(page);
   await page.evaluate(() => localStorage.setItem('straggler-fixture-response-paused', 'true'));
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -143,8 +132,7 @@ for (const edited of [false, true]) {
   test(`prompt rejection ${edited ? 'keeps a newer draft' : 'restores the untouched submitted text'}`, async ({
     page,
   }) => {
-    await mockDesktop(page);
-    await page.goto('/');
+    await page.goto('/?scenario=normal');
     await loadModel(page);
     const composer = page.getByRole('textbox', { name: 'Message', exact: true });
     await composer.fill('Rejected question');
@@ -168,8 +156,7 @@ for (const cleared of [false, true]) {
   test(`late server rejection preserves ${cleared ? 'a deliberately cleared draft' : 'a newer draft'}`, async ({
     page,
   }) => {
-    await mockDesktop(page);
-    await page.goto('/');
+    await page.goto('/?scenario=normal');
     await loadModel(page);
     await page.evaluate(() => {
       localStorage.setItem('straggler-fixture-generation-paused', 'true');
@@ -196,8 +183,7 @@ for (const cleared of [false, true]) {
 }
 
 test('a shortened draft fits without counting the rejected turn again', async ({ page }) => {
-  await mockDesktop(page);
-  await page.goto('/');
+  await page.goto('/?scenario=normal');
   await loadModel(page);
   await page.evaluate(() => localStorage.setItem('straggler-fixture-context-rejection', 'true'));
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -220,8 +206,7 @@ test('a shortened draft fits without counting the rejected turn again', async ({
 });
 
 test('clipboard failure stays beside its response without blocking chat', async ({ page }) => {
-  await mockDesktop(page);
-  await page.goto('/');
+  await page.goto('/?scenario=normal');
   await loadModel(page);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A response to copy');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -248,8 +233,7 @@ test('clipboard failure stays beside its response without blocking chat', async 
 test('storage failure preserves input in conversation and can be retried @smoke', async ({
   page,
 }) => {
-  await mockDesktop(page, 'save-error');
-  await page.goto('/');
+  await page.goto('/?scenario=save-error');
   await loadModel(page);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep this question');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -265,8 +249,7 @@ test('storage failure preserves input in conversation and can be retried @smoke'
 });
 
 test('unsupported chat is reported and leaves the conversation usable', async ({ page }) => {
-  await mockDesktop(page, 'model-error');
-  await page.goto('/');
+  await page.goto('/?scenario=model-error');
   await loadModel(page);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A question');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -276,9 +259,8 @@ test('unsupported chat is reported and leaves the conversation usable', async ({
 });
 
 test('small desktop window keeps model and chat controls accessible', async ({ page }) => {
-  await mockDesktop(page);
   await page.setViewportSize({ width: 760, height: 560 });
-  await page.goto('/');
+  await page.goto('/?scenario=normal');
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeInViewport();
   await loadModel(page);
   await expect(page.getByRole('button', { name: 'Send message' })).toBeInViewport();
@@ -286,8 +268,7 @@ test('small desktop window keeps model and chat controls accessible', async ({ p
 });
 
 test('empty setup gives a usable message and keeps launch disabled @smoke', async ({ page }) => {
-  await mockDesktop(page, 'empty');
-  await page.goto('/');
+  await page.goto('/?scenario=empty');
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Needs attention', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Select a llama.cpp build', exact: true }).click();
@@ -302,8 +283,7 @@ test('empty setup gives a usable message and keeps launch disabled @smoke', asyn
 test('settings retain generation and performance values through profile operations @smoke', async ({
   page,
 }) => {
-  await mockDesktop(page);
-  await page.goto('/');
+  await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Chat');
   await page.getByRole('textbox', { name: /^Seed/ }).fill('42');
@@ -348,8 +328,7 @@ test('settings retain generation and performance values through profile operatio
 test('folder selection separates browsing, hidden directories, cancel and confirmation', async ({
   page,
 }) => {
-  await mockDesktop(page);
-  await page.goto('/');
+  await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Model settings');
   await settingsSection(page, 'llama.cpp and hardware');
@@ -373,8 +352,7 @@ test('folder selection separates browsing, hidden directories, cancel and confir
 });
 
 test('invalid settings preserve the draft and display validation feedback', async ({ page }) => {
-  await mockDesktop(page);
-  await page.goto('/');
+  await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'llama.cpp and hardware');
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('0');
@@ -403,8 +381,8 @@ test('invalid settings preserve the draft and display validation feedback', asyn
 test('fatal OOM stays visible through polling, preserves partial text and supports reviewed recovery @smoke', async ({
   page,
 }) => {
-  await mockDesktop(page, 'oom');
-  await page.goto('/');
+  await page.clock.install();
+  await page.goto('/?scenario=oom');
   await loadModel(page);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep this response');
   await page.evaluate(() => localStorage.setItem('straggler-fixture-response-paused', 'true'));
@@ -420,21 +398,15 @@ test('fatal OOM stays visible through polling, preserves partial text and suppor
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).not.toBeEditable();
   await expect(page.getByRole('button', { name: 'Send message' })).toBeDisabled();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  await page.evaluate(() => {
-    const state = window as Window & { errorNode?: Element | null; contentNode?: Element | null };
-    state.errorNode = document.querySelector('.workspace-feedback .feedback');
-    state.contentNode = document.querySelector('.image-placeholder');
-  });
-  // Observe the same elements across background status/configuration updates.
-  await page.waitForTimeout(5500);
+  // Keep the original nodes across successive one-second status polls.
+  const error = await failure.elementHandle();
+  const content = await page.locator('.image-placeholder').elementHandle();
+  await page.clock.runFor(5500);
+  expect(await failure.evaluate((node, original) => node === original, error)).toBe(true);
   expect(
-    await page.evaluate(() => {
-      const state = window as Window & { errorNode?: Element | null; contentNode?: Element | null };
-      return (
-        state.errorNode === document.querySelector('.workspace-feedback .feedback') &&
-        state.contentNode === document.querySelector('.image-placeholder')
-      );
-    }),
+    await page
+      .locator('.image-placeholder')
+      .evaluate((node, original) => node === original, content),
   ).toBe(true);
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveText(
     'Keep this draft too',
@@ -470,8 +442,7 @@ test('fatal OOM stays visible through polling, preserves partial text and suppor
 test('startup OOM is persistent without opening a modal or accepting new requests', async ({
   page,
 }) => {
-  await mockDesktop(page, 'oom-startup');
-  await page.goto('/');
+  await page.goto('/?scenario=oom-startup');
   await page.getByRole('button', { name: /^Choose model · / }).click();
   await page.getByRole('button', { name: 'Use model', exact: true }).click();
   await expect(page.locator('.local-badge')).toHaveText('Needs restart');
@@ -483,9 +454,8 @@ test('startup OOM is persistent without opening a modal or accepting new request
 test('memory and storage failures remain independently actionable in a small window', async ({
   page,
 }) => {
-  await mockDesktop(page, 'oom-and-save-error');
   await page.setViewportSize({ width: 760, height: 560 });
-  await page.goto('/');
+  await page.goto('/?scenario=oom-and-save-error');
   await loadModel(page);
   await page
     .getByRole('textbox', { name: 'Message', exact: true })
@@ -510,8 +480,7 @@ test('memory and storage failures remain independently actionable in a small win
 test('unknown compute errors stay with the response and do not diagnose an OOM', async ({
   page,
 }) => {
-  await mockDesktop(page, 'compute-error');
-  await page.goto('/');
+  await page.goto('/?scenario=compute-error');
   await loadModel(page);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A request');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -524,8 +493,7 @@ test('unknown compute errors stay with the response and do not diagnose an OOM',
 });
 
 test('history and backend errors use their own context and recovery actions', async ({ page }) => {
-  await mockDesktop(page, 'history-error');
-  await page.goto('/');
+  await page.goto('/?scenario=history-error');
   await expect(page.locator('.composer-wrap').getByRole('alert')).toContainText(
     'Chat history unavailable',
   );

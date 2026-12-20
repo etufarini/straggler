@@ -103,23 +103,27 @@ if [[ "$suite" == isolation ]]; then
     python3 -I tests/test_desktop_isolation.py
 fi
 if [[ "$suite" == native || "$suite" == all ]]; then
-    if [[ $(uname -s) == Linux && -z ${DISPLAY:-} && -z ${WAYLAND_DISPLAY:-} ]]; then
-        if command -v xvfb-run >/dev/null && command -v dbus-run-session >/dev/null; then
-            LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
-                xvfb-run -a dbus-run-session -- "$BASH" "$runner" native
-        elif [[ "$suite" == native ]]; then
-            printf 'Native checks require a graphical session or xvfb-run and dbus-run-session.\n' >&2
-            exit 1
-        else
-            printf 'SKIP: native window needs a graphical session or xvfb-run and dbus-run-session; CI runs this check.\n'
-        fi
-    else
-        require_tools cargo python3 npm
-        python3 -I tests/test_desktop_isolation.py
-        cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-        if [[ $(uname -s) == Darwin ]]; then
-            cargo clippy --locked --manifest-path src-tauri/Cargo.toml --features app-store --all-targets -- -D warnings
-        fi
-        npm run test:native
+    native_command=(npm run test:native)
+    if [[ "$suite" == all ]]; then
+        native_command=(npm run test:native:prebuilt)
     fi
+    if [[ $(uname -s) == Linux && -z ${DISPLAY:-} && -z ${WAYLAND_DISPLAY:-} ]]; then
+        if ! command -v xvfb-run >/dev/null || ! command -v dbus-run-session >/dev/null; then
+            if [[ "$suite" == native ]]; then
+                printf 'Native checks require a graphical session or xvfb-run and dbus-run-session.\n' >&2
+                exit 1
+            fi
+            printf 'SKIP: native window needs a graphical session or xvfb-run and dbus-run-session; CI runs this check.\n'
+            exit 0
+        fi
+        export LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
+        native_command=(xvfb-run -a dbus-run-session -- "${native_command[@]}")
+    fi
+    require_tools cargo python3 npm
+    python3 -I tests/test_desktop_isolation.py
+    cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+    if [[ $(uname -s) == Darwin ]]; then
+        cargo clippy --locked --manifest-path src-tauri/Cargo.toml --features app-store --all-targets -- -D warnings
+    fi
+    "${native_command[@]}"
 fi

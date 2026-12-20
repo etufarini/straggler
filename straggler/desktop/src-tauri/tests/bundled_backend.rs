@@ -7,6 +7,9 @@ use std::{
 };
 use straggler_desktop::bundled_backend::{bundled_server, check_command, check_model};
 
+// Only shorten deadlines that the fixture deliberately exhausts.
+const EXPECTED_TIMEOUT: Duration = Duration::from_secs(2);
+
 struct Fixture {
     directory: tempfile::TempDir,
     server: PathBuf,
@@ -52,10 +55,10 @@ impl Fixture {
         );
     }
 
-    async fn cancel_when_started(&self, cancelled: &AtomicBool) -> bool {
+    async fn cancel_when_started(&self, cancelled: &AtomicBool, timeout: Duration) -> bool {
         // The fixture writes its PID after installing its signal handler.
         // File creation alone can precede that completed readiness record.
-        let ready = tokio::time::timeout(Duration::from_secs(5), async {
+        let ready = tokio::time::timeout(timeout, async {
             loop {
                 let ready = fs::read_to_string(self.directory.path().join("pid.txt"))
                     .ok()
@@ -138,7 +141,7 @@ async fn model_check_passes_literal_paths_and_stops_its_loopback_server() {
 
 #[tokio::test]
 async fn model_load_errors_and_loading_timeouts_keep_the_backend_log_and_cleanup() {
-    for loading in [false, true] {
+    for (loading, timeout) in [(false, Duration::from_secs(5)), (true, EXPECTED_TIMEOUT)] {
         let fixture = Fixture::new();
         if loading {
             fixture.flag("loading");
@@ -149,7 +152,7 @@ async fn model_load_errors_and_loading_timeouts_keep_the_backend_log_and_cleanup
             &fixture.server,
             &fixture.model,
             &AtomicBool::new(false),
-            Duration::from_secs(5),
+            timeout,
             &mut |_| false,
         )
         .await;
@@ -167,13 +170,13 @@ async fn model_load_errors_and_loading_timeouts_keep_the_backend_log_and_cleanup
 
 #[tokio::test]
 async fn cancellation_and_timeout_reap_owned_processes() {
-    for cancel in [false, true] {
+    for (cancel, timeout) in [(false, EXPECTED_TIMEOUT), (true, Duration::from_secs(5))] {
         let fixture = Fixture::new();
         fixture.flag("wait");
         let cancelled = AtomicBool::new(false);
         let cancellation = async {
             if cancel {
-                fixture.cancel_when_started(&cancelled).await
+                fixture.cancel_when_started(&cancelled, timeout).await
             } else {
                 true
             }
@@ -183,7 +186,7 @@ async fn cancellation_and_timeout_reap_owned_processes() {
             &fixture.server,
             "--version",
             &cancelled,
-            Duration::from_secs(5),
+            timeout,
             &mut refuse_force,
         );
         let (result, ready) = tokio::join!(check, cancellation);
@@ -214,7 +217,10 @@ async fn missing_readiness_still_cancels_and_reaps_the_owned_process() {
         Duration::from_secs(10),
         &mut refuse_force,
     );
-    let (result, ready) = tokio::join!(check, missing_readiness.cancel_when_started(&cancelled));
+    let (result, ready) = tokio::join!(
+        check,
+        missing_readiness.cancel_when_started(&cancelled, EXPECTED_TIMEOUT)
+    );
     assert!(!ready);
     assert!(!result.success);
     assert!(result.error.unwrap().contains("cancelled"));
@@ -243,7 +249,10 @@ async fn sigkill_requires_a_separate_confirmation_after_sigterm() {
         Duration::from_secs(10),
         &mut confirm_force,
     );
-    let (result, ready) = tokio::join!(check, fixture.cancel_when_started(&cancelled));
+    let (result, ready) = tokio::join!(
+        check,
+        fixture.cancel_when_started(&cancelled, Duration::from_secs(5))
+    );
     assert!(
         ready,
         "Backend fixture did not become ready for cancellation"
