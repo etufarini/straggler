@@ -20,7 +20,7 @@ def check(directory, writable):
                 return exchange({"command": command})
 
             assert exchange()["ready"]
-            assert exchange({"files": {"a": "test\n" * 30000}, "writable": writable})["ready"]
+            assert exchange({"files": {"a": "test\n" * 30000, "sub/file": "original"}, "writable": writable})["ready"]
             assert run("wc -c < a")["output"].strip() == "150000"
             assert run("rg -c test a")["output"] == "30000\n"
             assert run("id -u")["output"] == "1000\n"
@@ -50,6 +50,8 @@ def check(directory, writable):
                 assert run("sleep 60 & wait")["code"] == 124
                 assert run("pgrep -x sleep")["code"] == 1
                 assert result["changes"] == {"a": "changed\n"}
+                assert run("mv sub tmpdir; ln -s /tmp sub")["review_error"]
+                assert run("rm sub; mv tmpdir sub")["changes"] == {"a": "changed\n"}
                 assert run("rm a; ln -s /etc/passwd b")["changes"] == {"a": None}
             else:
                 assert result["code"] != 0 and "changes" not in result

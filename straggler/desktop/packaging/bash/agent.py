@@ -62,6 +62,17 @@ def changes(originals):
         result[name] = text
     if len(result) + len(missing) > 20:
         raise ValueError("Too many changed files")
+    # A replaced parent must not turn its former children into deletions.
+    for name in missing:
+        parent = ROOT
+        for part in Path(name).parts[:-1]:
+            parent /= part
+            try:
+                mode = parent.lstat().st_mode
+            except FileNotFoundError:
+                break
+            if not stat.S_ISDIR(mode):
+                raise ValueError("An original directory became inaccessible")
     result.update(dict.fromkeys(sorted(missing)))
     return result
 
