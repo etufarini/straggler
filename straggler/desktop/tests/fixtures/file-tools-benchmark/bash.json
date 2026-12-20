@@ -2,7 +2,9 @@
   {
     "name": "aggregate",
     "prompt": "Use bash to compute the sum of the second column of sales.csv, excluding the header. Reply with the integer alone.",
-    "files": { "sales.csv": "item,units\nred,389\nblue,721\ngreen,37\n" },
+    "files": {
+      "sales.csv": "item,units\nred,389\nblue,721\ngreen,37\n"
+    },
     "answer": "1147"
   },
   {
@@ -13,5 +15,13 @@
       "check.py": "from mathlib import twice\nassert twice(7) == 14\nassert twice(-3) == -6\nprint('PASS-731')\n"
     },
     "answer": "PASS-731"
+  },
+  {
+    "name": "compile",
+    "prompt": "Use bash to compile report.c to /tmp/report with gcc. Run the program and reply with its exact output alone.",
+    "files": {
+      "report.c": "#include <stdio.h>\nint main(void) { unsigned n = 37; for (int i = 0; i < 17; i++) n = (n * 11 + 3) % 997; printf(\"%u\\n\", n); }\n"
+    },
+    "answer": "458"
   }
 ]

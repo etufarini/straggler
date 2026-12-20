@@ -1,7 +1,6 @@
 // Optional development benchmark. Pi's only tool is backed by the same disposable guest.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 const generated = new URL('../../../packaging/generated/', import.meta.url);
@@ -28,6 +27,7 @@ const model = {
 for (const task of JSON.parse(readFileSync(new URL('bash.json', import.meta.url)))) {
   let vm, lines, last;
   const codes = [];
+  let verified = false;
   const usage = [];
   async function exchange(request) {
     if (request) vm.stdin.write(JSON.stringify(request) + '\n');
@@ -52,6 +52,7 @@ for (const task of JSON.parse(readFileSync(new URL('bash.json', import.meta.url)
       }
       last = await exchange({ command });
       codes.push(last.code);
+      verified ||= last.output.trim() === task.answer;
       onData(Buffer.from(last.output));
       return { exitCode: last.code };
     },
@@ -93,7 +94,10 @@ for (const task of JSON.parse(readFileSync(new URL('bash.json', import.meta.url)
       .trim();
     const correct =
       answer === task.answer &&
-      codes.length > 0 &&
+      final.stopReason === 'stop' &&
+      codes.at(-1) === 0 &&
+      (task.name !== 'compile' || verified) &&
+      (task.name === 'recover' || Object.keys(last.changes).length === 0) &&
       (task.name !== 'recover' ||
         (codes[0] !== 0 &&
           last.output === 'PASS-731\n' &&
@@ -104,7 +108,7 @@ for (const task of JSON.parse(readFileSync(new URL('bash.json', import.meta.url)
         task: task.name,
         correct,
         answer_matches: answer === task.answer,
-        verified: last?.output.trim() === task.answer,
+        verified,
         calls: codes,
         usage,
         ms: Math.round(performance.now() - start),
