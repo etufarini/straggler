@@ -671,10 +671,11 @@ packaged QEMU system emulator there. Run the following on either platform.
 cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features bash_real_guest -- --ignored --test-threads=1
 ```
 
-The standard suite requires no guest. It replaces the previous execution
-tests with permission, malformed argument, migration, call budget and
-hostile diff checks. The browser test uses a simulated command result.
-Rebuild the guest after changing `agent.py`. The real VM checks exercise
+The standard suite needs no guest. It checks permissions, malformed arguments,
+migration, call budgets and hostile diffs. The browser simulates command
+results and checks that automatic file actions still require review in Bash.
+Rebuild the guest whenever `agent.py` or `init` changes, including after
+switching branches. Cargo does not rebuild the image. Real VM checks exercise
 file-first and command-first turns, move and delete, stale reads, rejected
 links, cancellation, review and Undo without inference. The guest accepts
 structured file updates separately from command execution. A synthetic
