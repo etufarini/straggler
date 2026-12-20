@@ -20,7 +20,7 @@ def check(directory, writable):
                 return exchange({"command": command})
 
             assert exchange()["ready"]
-            assert exchange({"files": {"a": "test\n" * 30000}, "writable": writable})["ready"]
+            assert exchange({"files": {"a": "test\n" * 30000, "sub/file": "original"}, "writable": writable})["ready"]
             assert run("wc -c < a")["output"].strip() == "150000"
             assert run("rg -c test a")["output"] == "30000\n"
             assert run("id -u")["output"] == "1000\n"
@@ -39,6 +39,24 @@ def check(directory, writable):
             assert run("python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", 80), 1)'")["code"] != 0
             assert run("test ! -e /Users && test ! -e /home && test ! -e /run/docker.sock")["code"] == 0
             assert run("python3 -c 'import socket; print(socket.if_nameindex())'")["output"] == "[(1, 'lo')]\n"
+            def update(path, before, text):
+                return exchange({"update": {"path": path, "before": before, "text": text}})
+
+            assert not update("../outside", None, "escape")["updated"]
+            assert not update("a", "stale", "bad")["updated"]
+            assert update("nested/new", None, "literal $USER")["updated"] == writable
+            if writable:
+                assert run("cat nested/new")["output"] == "literal $USER"
+                assert not update("nested/new", None, "overwrite")["updated"]
+                move = {"path": "nested/new", "before": "literal $USER", "text": None}
+                assert not exchange({"update": dict(move, destination="a")})["updated"]
+                assert exchange({"update": dict(move, destination="moved")})["changes"] == {
+                    "moved": "literal $USER"
+                }
+                assert update("moved", "literal $USER", None)["changes"] == {}
+                assert run("ln -s /tmp link")["code"] == 0
+                assert not update("link/new", None, "escape")["updated"]
+                assert run("rm link")["code"] == 0
             result = run("echo changed > a")
             if writable:
                 # Match timestamp and byte count so a stale Python import is observable.
@@ -50,6 +68,8 @@ def check(directory, writable):
                 assert run("sleep 60 & wait")["code"] == 124
                 assert run("pgrep -x sleep")["code"] == 1
                 assert result["changes"] == {"a": "changed\n"}
+                assert run("mv sub tmpdir; ln -s /tmp sub")["review_error"]
+                assert run("rm sub; mv tmpdir sub")["changes"] == {"a": "changed\n"}
                 assert run("rm a; ln -s /etc/passwd b")["changes"] == {"a": None}
             else:
                 assert result["code"] != 0 and "changes" not in result

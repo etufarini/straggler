@@ -97,6 +97,7 @@ export interface FileToolActivity {
   incompleteReads?: { path: string; readLines: number; totalLines: number; partialLine: boolean }[];
   proposals: FileToolPreview[];
   executions?: FileToolExecution[];
+  workspaceStatus?: string;
   limit?: string;
 }
 

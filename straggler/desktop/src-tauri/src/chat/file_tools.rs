@@ -1,3 +1,4 @@
+mod progress;
 use super::{append_message_text, append_system_text, Destination};
 use crate::{
     file_tools::{
@@ -126,6 +127,7 @@ impl Runtime {
         profile.set_prompt_tokens(baseline);
 
         let mut history = ToolHistory::default();
+        let mut progress = progress::Progress::default();
         let mut sample = Sample::default();
         let mut execution_attempts = 0;
         let mut next_operation = 0;
@@ -143,9 +145,13 @@ impl Runtime {
             {
                 sample.previous_prompt_and_output = None;
             }
-            let allow_calls = round < MAX_ROUNDS && history.remaining(&profile) >= MIN_RESULT_BYTES;
+            let allow_calls = !progress.stopped
+                && round < MAX_ROUNDS
+                && history.remaining(&profile) >= MIN_RESULT_BYTES;
             if !allow_calls {
-                let limit = if round == MAX_ROUNDS {
+                let limit = if progress.stopped {
+                    progress::STALLED
+                } else if round == MAX_ROUNDS {
                     ROUND_LIMIT
                 } else {
                     file_tools::CONTEXT_LIMIT
@@ -172,7 +178,11 @@ impl Runtime {
             }
             let mut step = match self.receive_step(destination, request, &body, emit).await {
                 Ok(step) => step,
-                Err(_) if turn.repairing_writes() && !cancel.is_cancelled() => break,
+                Err(_)
+                    if (progress.stopped || turn.repairing_writes()) && !cancel.is_cancelled() =>
+                {
+                    break
+                }
                 Err(error) => return Err(error),
             };
             match destination {
@@ -249,7 +259,7 @@ impl Runtime {
                 return Ok(status.into());
             }
             if !allow_calls || step.calls.is_empty() {
-                if turn.repairing_writes() && !cancel.is_cancelled() {
+                if (progress.stopped || turn.repairing_writes()) && !cancel.is_cancelled() {
                     break;
                 }
                 return Err(
@@ -271,7 +281,10 @@ impl Runtime {
             let first_result = messages.len();
 
             for (mut call, arguments) in step.calls.into_iter().zip(arguments) {
-                let arguments = if access.bash.is_some() && call.name == "bash" {
+                let input = progress.begin(&call.name, &call.arguments);
+                let arguments = if progress.stopped {
+                    Err(progress::STALLED)
+                } else if access.bash.is_some() && call.name == "bash" {
                     if execution_attempts == MAX_EXECUTION_ATTEMPTS {
                         Err(EXECUTION_LIMIT)
                     } else {
@@ -322,7 +335,7 @@ impl Runtime {
                     file_operation: Some(operation),
                     ..Default::default()
                 })?;
-                if value["status"] == "error" {
+                if access.bash.is_none() && value["status"] == "error" {
                     let reason = value["message"]
                         .as_str()
                         .unwrap_or("The write could not finish.");
@@ -338,7 +351,15 @@ impl Runtime {
                 let progress_budget = history
                     .remaining(&profile)
                     .saturating_sub(MIN_RESULT_BYTES + MESSAGE_OVERHEAD);
-                turn.add_write_progress(&call.name, &mut value, progress_budget);
+                if access.bash.is_none() {
+                    turn.add_write_progress(&call.name, &mut value, progress_budget);
+                }
+                if value["workspace_changed"] == true {
+                    for path in turn.invalidated_reads() {
+                        history.reads.remove(path);
+                    }
+                }
+                progress.observe(input, &mut value);
                 if call.name == "read_image" && value["status"] == "ok" {
                     history.used += file_tools::IMAGE_BUDGET;
                 }
@@ -348,7 +369,7 @@ impl Runtime {
             }
             // Report the rejected calls before ending a loop stuck on the removed tool.
             if only_exhausted_executions {
-                return Err(EXECUTION_LIMIT.into());
+                break;
             }
             for message in &messages[first_result..] {
                 sample
@@ -368,6 +389,7 @@ impl Runtime {
                 }
             }
             if !execution_limit_reached && execution_attempts == MAX_EXECUTION_ATTEMPTS {
+                // Stop the whole shared session, including structured updates.
                 body.as_object_mut().unwrap().remove("tools");
                 body.as_object_mut().unwrap().remove("parallel_tool_calls");
                 turn.set_limit(EXECUTION_LIMIT);
@@ -375,7 +397,13 @@ impl Runtime {
         }
         // A recovery stream can end before a final answer. Preserve confirmed
         // writes and proposals already staged by this turn.
-        let interruption = "The model’s file write recovery response was interrupted.";
+        let interruption = if progress.stopped {
+            progress::STALLED
+        } else if execution_attempts == MAX_EXECUTION_ATTEMPTS {
+            EXECUTION_LIMIT
+        } else {
+            "The model’s file write recovery response was interrupted."
+        };
         let content = match turn.write_issue(saw_unstructured_write) {
             Some(issue) => format!("{issue}\n\n{interruption}"),
             None => interruption.into(),

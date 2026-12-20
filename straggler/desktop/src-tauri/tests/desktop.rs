@@ -3554,13 +3554,32 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
 }
 
 #[tokio::test]
+async fn file_tool_cycle_stops_before_replaying_the_third_attempt() {
+    use serde_json::json;
+    let actions = json!([
+        ["read_file",{"path":"absent.txt"},"tool_calls"],
+        ["read_file",{"path":"absent.txt"},"tool_calls"],
+        ["read_file",{"path":"absent.txt"},"tool_calls"]
+    ]);
+    let (fixture, runtime, chat, grant, _) = file_tool_fixture(65_536, actions, false).await;
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    let results = tool_results(&body);
+    assert_eq!(results.len(), 3);
+    assert!(results[1].1.contains("Change the approach"));
+    assert!(results[2].1.contains("File tools stopped"));
+    assert!(body.get("tools").is_none());
+    assert!(body.get("parallel_tool_calls").is_none());
+}
+
+#[tokio::test]
 async fn bash_limits_attempts_including_invalid_calls() {
     use serde_json::{json, Value};
     let mut calls = vec![
         json!(["bash", "{"]),
         json!(["bash",{"command":"echo denied"}]),
     ];
-    calls.extend((0..29).map(|_| json!(["bash",{"unknown":true}])));
+    // Use distinct invalid calls to reach the hard cap independently of cycle detection.
+    calls.extend((0..29).map(|index| json!(["bash",{"unknown":index}])));
     let mut actions: Vec<_> = calls
         .chunks(4)
         .map(|batch| json!({"calls":batch,"finish":"tool_calls"}))
@@ -3612,7 +3631,16 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
         ["bash",{"command":"cat /tmp/input; test ! -e .env"},"tool_calls"],
         ["bash",{"command":"echo fixed > notes.txt"},"tool_calls"],
         ["bash",{"command":"cat notes.txt"},"tool_calls"],
-        ["write_file",{"path":"unexpected.txt","text":"no"},"tool_calls"]
+        ["read_file",{"path":"notes.txt"},"tool_calls"],
+        ["edit_file",{"path":"notes.txt","old_text":"fixed","new_text":"verified"},"tool_calls"],
+        ["bash",{"command":"cat notes.txt"},"tool_calls"],
+        ["search_files",{"query":"verified"},"tool_calls"],
+        ["find_files",{"pattern":"*.txt"},"tool_calls"],
+        ["list_files",{},"tool_calls"],
+        ["read_file",{"path":".env"},"tool_calls"],
+        ["write_file",{"path":"../unexpected.txt","text":"no"},"tool_calls"],
+        ["write_file",{"path":"notes.txt","text":"stale"},"tool_calls"],
+        ["bash",{"command":"grep -qx verified notes.txt"},"tool_calls"]
     ]);
     let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
     fs::write(folder.join("notes.txt"), "original").unwrap();
@@ -3639,10 +3667,12 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
     let message = turn.request_id;
     let mut counts = vec![];
     let mut proposals = vec![];
+    let mut workspace_status = None;
     runtime
         .generate(turn, |delta| {
             if let Some(activity) = delta.file_tools {
                 counts.push(activity.executions.len());
+                workspace_status = activity.workspace_status;
                 proposals = activity.proposals;
             }
             Ok(())
@@ -3650,16 +3680,26 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
         .await
         .unwrap();
     let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
-    assert_eq!(body["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(body["tools"].as_array().unwrap().len(), 7);
     assert_eq!(body["tools"][0]["function"]["name"], "bash");
     assert!(!body.to_string().contains("outside-secret"));
     let results = tool_results(&body);
     assert!(results[0].1.contains("No such file"), "{results:?}");
     assert!(results[1].1.contains("original"));
     assert!(results[3].1.contains("fixed"));
-    assert!(results[4].1.contains("unavailable"));
-    assert_eq!(counts, [0, 1, 2, 3, 4, 4]);
+    assert!(results[4].1.contains("fixed"));
+    assert!(results[5].1.contains("pending_review"));
+    assert!(results[6].1.contains("verified"));
+    for result in &results[7..10] {
+        assert!(result.1.contains("notes.txt"), "{result:?}");
+    }
+    for result in &results[10..13] {
+        assert!(result.1.contains("error"), "{result:?}");
+    }
+    assert!(results[13].1.contains("\"exit_code\":0"));
+    assert_eq!(counts, [0, 1, 2, 3, 4, 5, 6, 6]);
     assert_eq!(proposals.len(), 1);
+    assert!(workspace_status.unwrap().contains("exited successfully"));
     assert_eq!(
         fs::read_to_string(folder.join("notes.txt")).unwrap(),
         "original"
@@ -3668,7 +3708,7 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
     runtime.review_all_file_tool_edits(chat, grant).unwrap();
     assert_eq!(
         fs::read_to_string(folder.join("notes.txt")).unwrap(),
-        "fixed\n"
+        "verified\n"
     );
     runtime
         .undo_file_tool_change(

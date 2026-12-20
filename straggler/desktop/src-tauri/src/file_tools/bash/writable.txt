@@ -1,1 +1,1 @@
-Workspace edits require user review. Write build artifacts under /tmp.
+Inspect changes and run relevant checks after editing. Report what you checked and any failures. Changes are only in the workspace until user review. Write build artifacts under /tmp.

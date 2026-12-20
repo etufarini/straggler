@@ -239,7 +239,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                   ))}
                   <p>
                     {bash && canRun
-                      ? 'These permissions limit which Bash changes can be proposed.'
+                      ? 'These permissions limit changes in the shared workspace.'
                       : preset === 'Ask first'
                         ? 'You approve each change in chat.'
                         : preset === 'Automatic'
@@ -262,7 +262,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                     ? 'Available only for local models.'
                     : !controller.bashAvailable && !unavailable
                       ? 'Requires an isolated runtime.'
-                      : 'Uses an offline copy of allowed text files instead of other file tools. Changes always require review.'
+                      : 'Bash and file tools share an offline copy of allowed text files. Changes always require review.'
                 }
                 checked={!!bash && !cloud && effectiveRead}
                 disabled={busy || (!canRun && !(bash && effectiveRead && !cloud))}

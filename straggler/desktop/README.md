@@ -674,8 +674,16 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features b
 The standard suite requires no guest. It replaces the previous execution
 tests with permission, malformed argument, migration, call budget and
 hostile diff checks. The browser test uses a simulated command result.
-The guest checks exercise cancellation, error recovery, snapshots, review
-and Undo through a real VM without inference.
+Rebuild the guest after changing `agent.py`. The real VM checks exercise
+file-first and command-first turns, move and delete, stale reads, rejected
+links, cancellation, review and Undo without inference. The guest accepts
+structured file updates separately from command execution.
+
+The runtime fixture also checks the recovery hint, rejection of a repeated
+call and final request without tools. A detector unit test alone cannot check
+provider replay. This adds one short loopback conversation to the existing
+runtime job, with no new runner or browser case. Track the impact on merge
+time and runner minutes using the ten-run comparison above.
 
 For the optional real-model comparison set `BENCH_LLAMA_DIR` to an external
 backend directory with `bin/llama-server` or `build/bin/llama-server` and

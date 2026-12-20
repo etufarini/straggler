@@ -284,13 +284,15 @@ original Undo behavior when macOS allows access.
 
 With a **local** model that meets the file tool requirements, choose
 **Tools → Link folder…** and enable
-**Run Bash**. It starts off, including after an upgrade. It replaces the other
-file tools for that turn. Turning it off restores their ordinary permissions.
-Web search stays separate.
+**Run Bash**. It starts off, including after an upgrade. Bash, listing,
+finding, searching, reading and editing share one offline workspace for
+the reply. Calls run in order. A command can test an edit immediately,
+and a file read sees the latest validated command changes. Turn Bash off
+for direct file access, document extraction or image reading.
 
 Start with a small project containing only material you want the model to
 read. Straggler copies eligible UTF-8 files into a temporary Linux VM when
-the first command is approved. It skips ignored paths, links, special files,
+the first workspace tool runs. It skips ignored paths, links, special files,
 documents, protected names and files over 1 MiB. The folder walk is bounded
 at 2,048 entries, 12 levels and 16 MiB of text. Ordinary files can contain
 secrets, even when their names look safe. Remove sensitive content first.
@@ -300,6 +302,8 @@ Project instructions and scripts can also influence the model.
 - **Read and write** requires **Edit files → Edit and create**. The model
   can change its copy and test edits before you review them. Deletions require
   the separate Delete permission. A rename appears as a deletion and creation.
+  The move tool needs both Move and Delete permissions. Use read_file again
+  before overwriting a file that has changed.
 - **Ask first** prompts before each command. Declining ends command execution
   for the turn. **Automatic** lets the model run commands independently.
   Neither setting applies edits to the original folder without your review.
@@ -310,16 +314,29 @@ elapsed time and bounded output. The guest includes Bash, BusyBox utilities,
 Python 3, ripgrep, jq, make and GCC. It has no network, host mounts or package downloads.
 Dependencies must already be present. Builds target Linux and the guest CPU.
 Use `/tmp` for generated artifacts. Only reviewable text changes can be applied.
+Each update replaces the pending diff. A reverted edit disappears from
+review. If the diff is invalid, file tools pause until a command restores a
+reviewable state. The status shows whether a later command exited successfully
+without changing the diff. Check the command and output to see what it tested.
 Check the proposed paths and diffs before using **Apply** or **Apply all**.
 The existing conflict checks, history and Undo rules apply.
 
 Each command starts in `/workspace` in a fresh shell. Files persist across
 calls in this reply. Stop response cancels the VM. The temporary filesystem
 disappears on teardown, including on failure. Approved changes and their Undo
-records remain. A turn permits 30 calls, up to 30 seconds per command and
+records remain. A turn permits 30 Bash attempts, up to 30 seconds per command and
 300 seconds of guest communication and execution. The guest has two virtual
 CPUs, 1 GiB of RAM and separate limits on processes, file sizes and storage.
 If isolated execution is unavailable, commands cannot run on the host.
+
+### Repeated tool calls
+
+For all linked-folder tools, Straggler looks for repeated sequences of one
+to three calls with the same arguments and results. After two matching
+sequences the model is prompted to change strategy. Starting the same
+cycle again stops tool use and requests a summary of incomplete work.
+A changed diff or a confirmed file action resets the comparison. The
+existing 50-round and context limits still apply.
 
 ### Find and read linked files
 

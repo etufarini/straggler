@@ -185,13 +185,15 @@ export default function useFileTools(
     update((current) => {
       const { turn } = current;
       if (turn?.messageId !== messageId || !turn.activity) return current;
+      const proposals = turn.activity.proposals.filter((item) => !outcomes.has(item.id));
       return {
         ...current,
         turn: {
           ...turn,
           activity: {
             ...turn.activity,
-            proposals: turn.activity.proposals.filter((item) => !outcomes.has(item.id)),
+            proposals,
+            workspaceStatus: proposals.length ? turn.activity.workspaceStatus : undefined,
           },
           operations: turn.operations.map((entry) => {
             const status = entry.changeId && outcomes.get(entry.changeId);
