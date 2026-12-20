@@ -48,6 +48,8 @@ pub type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    pub last_launch: Option<configuration::last_launch::Summary>,
+    pub last_launch_warning: Option<String>,
     pub run_id: Uuid,
     pub phase: String,
     pub model: Option<String>,
@@ -62,6 +64,7 @@ pub struct Status {
 }
 
 struct Server {
+    last: configuration::last_launch::LastLaunch,
     child: Option<Child>,
     #[cfg(target_os = "linux")]
     memory_scope: Option<platform::memory::Scope>,
@@ -201,6 +204,7 @@ impl Runtime {
         if unsafe { libc::flock(instance.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err("Another Straggler desktop session is already open.".into());
         }
+        let last = configuration::last_launch::LastLaunch::load(&native.store);
         let projects = projects::Projects::new(data.join("projects"), &history)?;
         Ok(Self {
             backend_releases: backend_release::ReleaseLookup::new()?,
@@ -218,6 +222,7 @@ impl Runtime {
             workspace: Mutex::new(workspace::Workspace::default()),
             temporary: Mutex::new(None),
             server: Arc::new(Mutex::new(Server {
+                last,
                 child: None,
                 #[cfg(target_os = "linux")]
                 memory_scope: None,

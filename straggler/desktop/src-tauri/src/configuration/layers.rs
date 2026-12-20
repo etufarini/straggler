@@ -61,7 +61,7 @@ pub(super) fn model_fields(fields: &Fields) -> Fields {
         .collect()
 }
 
-fn launch_fields(settings: &Settings) -> Fields {
+pub(super) fn launch_fields(settings: &Settings) -> Fields {
     let mut fields = settings.fields();
     for name in chat_default_fields() {
         fields.remove(name);

@@ -4565,3 +4565,113 @@ fn unavailable_ssd_offload_stops_before_launch() {
         .contains("--moe-cache-fit"));
     assert!(!fixture._directory.path().join("launch.json").exists());
 }
+
+#[tokio::test]
+async fn last_launch_restores_only_ready_runs_without_overwriting_newer_settings() {
+    use straggler_desktop::configuration::setups::{Action, Setup};
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    assert!(runtime.status().await.unwrap().last_launch.is_none());
+    let mut settings = runtime.inspect().unwrap().settings;
+    settings.context = "8192".into();
+    runtime.configure(settings.clone()).unwrap();
+    let mut chat = settings.fields();
+    chat.retain(|key, _| {
+        straggler_desktop::generation::chat_default_fields().any(|field| field == key)
+    });
+    chat.insert(
+        "chat_system_prompt".into(),
+        "Private saved instructions".into(),
+    );
+    runtime
+        .configuration_action(Action::Save {
+            name: "Writing".into(),
+            setup: Setup {
+                chat: Some(chat),
+                ..Default::default()
+            },
+            replace: false,
+        })
+        .unwrap();
+    let path = fixture.environment.config.join("last-launch-v1.json");
+    fixture.start(&runtime);
+    assert!(!path.exists());
+    let last = wait_phase(&runtime, "ready").await.last_launch.unwrap();
+    assert_eq!(last.profile.as_deref(), Some("Writing"));
+    assert_eq!(last.context, "8192");
+    let bytes = fs::read_to_string(&path).unwrap();
+    assert!(!bytes.contains("Private saved instructions"));
+    assert!(!bytes.contains("chat_system_prompt"));
+    runtime.stop().unwrap();
+    runtime.configuration_action(Action::Leave).unwrap();
+    settings.context = "2048".into();
+    runtime.configure(settings).unwrap();
+    drop(runtime);
+    let runtime = fixture.runtime();
+    assert_eq!(runtime.status().await.unwrap().phase, "stopped");
+    assert!(runtime.start_last("stale").is_err());
+    let hidden = fixture._directory.path().join("offline.gguf");
+    fs::rename(&fixture.model, &hidden).unwrap();
+    assert!(runtime.start_last(&last.revision).is_err());
+    fs::rename(hidden, &fixture.model).unwrap();
+    let occupied = TcpListener::bind(("127.0.0.1", fixture.port)).unwrap();
+    assert!(runtime.start_last(&last.revision).is_err());
+    assert!(runtime.inspect().unwrap().current_profile.is_none());
+    drop(occupied);
+    let restored = runtime.start_last(&last.revision).unwrap();
+    assert_eq!(
+        restored.settings.chat_system_prompt,
+        "Private saved instructions"
+    );
+    assert_eq!(restored.settings.context, "2048");
+    let running = wait_phase(&runtime, "ready")
+        .await
+        .running_settings
+        .unwrap();
+    assert_eq!(running.context, "8192");
+    runtime.stop().unwrap();
+    assert_eq!(runtime.inspect().unwrap().settings.context, "2048");
+    runtime
+        .configuration_action(Action::Delete {
+            name: "Writing".into(),
+            confirmed: true,
+        })
+        .unwrap();
+    assert!(runtime.start_last(&last.revision).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn last_launch_rejects_replaced_and_malformed_files_without_blocking_normal_start() {
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    fixture.ready(&runtime).await;
+    let last = runtime.status().await.unwrap().last_launch.unwrap();
+    runtime.stop().unwrap();
+    let path = fixture.environment.config.join("last-launch-v1.json");
+    fs::write(&path, "invalid").unwrap();
+    assert!(runtime.start_last(&last.revision).is_err());
+    drop(runtime);
+    let runtime = fixture.runtime();
+    let status = runtime.status().await.unwrap();
+    assert!(status.last_launch.is_none());
+    assert!(status.last_launch_warning.is_some());
+    fixture.ready(&runtime).await;
+    assert_eq!(fs::read_to_string(&path).unwrap(), "invalid");
+    runtime.stop().unwrap();
+}
+
+#[tokio::test]
+async fn temporary_server_does_not_create_last_launch() {
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    runtime.begin_temporary(Uuid::new_v4()).unwrap();
+    fixture.ready(&runtime).await;
+    assert!(runtime.status().await.unwrap().last_launch.is_none());
+    assert!(!fixture
+        .environment
+        .config
+        .join("last-launch-v1.json")
+        .exists());
+    runtime.stop().unwrap();
+}

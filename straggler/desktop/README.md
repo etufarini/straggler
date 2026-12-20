@@ -290,6 +290,16 @@ overrides and direct launch with a fake backend. The browser case took
 changed spec and full suite. The baseline smoke count and CI budgets stay
 unchanged. This local observation does not establish a CI timing trend.
 
+The last-launch test in `desktop.spec.ts` uses the scenario-specific
+`straggler-fixture-last-launch-<scenario>` key to check opt-in launch and
+the named selection across reloads. Only a browser exercises the controls
+and session reset together. One local WebKit run took 3.8 seconds (0.06
+worker minutes) in the affected spec, outside baseline smoke. Runtime tests
+use the existing loopback fixture to verify readiness, port conflicts,
+temporary chat, invalid records and preservation of newer settings across
+process sessions. They require no new job, hardware or change to CI budgets.
+These local observations do not establish a CI timing trend.
+
 The Direct search case checks the accessible search limit hint before and
 after key verification and service selection. This catches UI changes driven
 by key presence instead of service selection. The assertions reuse the

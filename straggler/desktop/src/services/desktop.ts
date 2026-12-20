@@ -109,6 +109,7 @@ export type DesktopCommand =
   | 'hf_download_control'
   | 'hf_pause_all'
   | 'start_server'
+  | 'start_last_server'
   | 'server_status'
   | 'server_details'
   | 'stop_server'

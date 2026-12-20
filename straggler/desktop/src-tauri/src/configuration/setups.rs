@@ -117,7 +117,7 @@ fn check_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
+pub(super) fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
     let metadata = path
         .symlink_metadata()
         .map_err(|error| format!("Cannot inspect configuration: {error}"))?;
@@ -171,7 +171,7 @@ pub fn read_import(path: &Path) -> Result<Transfer> {
 const LIBRARY_FILE: &str = "configurations-v1.json";
 
 impl Store {
-    fn library(&self) -> Result<Entries> {
+    pub(super) fn library(&self) -> Result<Entries> {
         let path = self.environment.config.join(LIBRARY_FILE);
         match path.symlink_metadata() {
             Ok(_) => {
@@ -278,7 +278,7 @@ impl Configuration {
 }
 
 impl Runtime {
-    fn check_prompt(&self, id: uuid::Uuid, text: &str) -> Result<()> {
+    pub(super) fn check_prompt(&self, id: uuid::Uuid, text: &str) -> Result<()> {
         if !self
             .system_prompts
             .list()?

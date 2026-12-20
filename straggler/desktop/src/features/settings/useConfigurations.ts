@@ -186,15 +186,24 @@ export default function useConfigurations(workspace: WorkspaceController) {
   function manage() {
     reviewSettings('profiles');
   }
+  const lastLaunch =
+    !workspace.active && !workspace.modelReady && !workspace.temporary ? server.lastLaunch : null;
   function choose(value: string) {
     if (value === '') void run(() => commit({ kind: 'leave' }, 'Configuration cleared.'));
-    else if (value === ':save') saveNew();
+    else if (value === ':launch') {
+      if (lastLaunch) void workspace.start(lastLaunch.revision);
+    } else if (value === ':save') saveNew();
     else if (value === ':update') update();
     else if (value === ':manage') manage();
     else load(value);
   }
   return {
     entries,
+    options: Object.keys(entries)
+      .sort()
+      .map((value) => ({ value, label: value })),
+    lastLaunch,
+    launchDisabled: !config?.serverAvailable || workspace.busy || busy || !ready,
     active,
     name,
     modified,
