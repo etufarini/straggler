@@ -243,7 +243,7 @@ def main():
             build("aarch64", PACKAGING / "generated/bash/aarch64", guest)
             run("swiftc", "-O", "-target", "arm64-apple-macos13.5",
                 str(PACKAGING / "bash/Runner.swift"), "-o", str(guest / "runner"))
-            for name in ("kernel", "initrd.gz"):
+            for name in ("kernel", "initrd.gz", "packages.json"):
                 config["bundle"]["resources"][str(guest / name)] = "bash/" + name
         config["bundle"]["icon"] = [str(prepared / "icon.icns")]
         config_path.write_text(json.dumps(config, indent=2) + "\n")
@@ -266,7 +266,7 @@ def main():
             shutil.copy2(guest / "runner", runner)
             run("codesign", "--force", "--sign", args.signing_identity, "--options", "runtime",
                 "--entitlements", str(PACKAGING / "bash/runner.plist"), str(runner))
-            for name in ("kernel", "initrd.gz"):
+            for name in ("kernel", "initrd.gz", "packages.json"):
                 if (app / "Contents/Resources/bash" / name).read_bytes() != (guest / name).read_bytes():
                     raise ValueError(f"Incorrect Bash guest resource: {name}")
         if args.provisioning_profile:

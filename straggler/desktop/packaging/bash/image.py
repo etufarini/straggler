@@ -83,6 +83,7 @@ def build(arch, cache, out):
             if str(directory) != ".":
                 files.setdefault(str(directory), (stat.S_IFDIR | 0o755, b""))
     archive(files, out / "initrd.gz")
+    (out / "packages.json").write_bytes((HERE / f"{arch}.json").read_bytes())
 
 
 if __name__ == "__main__":

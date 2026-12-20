@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a native Ubuntu 24.04+ Debian package with the pinned CPU backend."""
+"""Build a native Ubuntu 24.04+ Debian package with the pinned llama.cpp backend."""
 
 import argparse
 import json
@@ -84,7 +84,13 @@ def elf_dependencies(binary, machine):
     return result
 
 
-def copy_backend(source, stage, target, manifest):
+GPU_LIBRARIES = {
+    "vulkan": {"libvulkan.so.1"},
+    "cuda-12.8": {"libcuda.so.1", "libcudart.so.12", "libcublas.so.12", "libcublasLt.so.12"},
+}
+
+
+def copy_backend(source, stage, target, manifest, gpu=None):
     destination = stage / "backend"
     destination.mkdir()
     with tarfile.open(source, "r:gz") as package:
@@ -103,17 +109,23 @@ def copy_backend(source, stage, target, manifest):
             for dependency in elf_dependencies(binary, MACHINES[target]):
                 if dependency in archive.members:
                     pending.append(dependency)
-                elif dependency not in SYSTEM_LIBRARIES:
+                elif dependency not in SYSTEM_LIBRARIES and dependency not in GPU_LIBRARIES.get(gpu, ()):
                     raise ValueError(f"Unsupported backend dependency: {dependency}")
             output = destination / name
             output.write_bytes(binary)
             output.chmod(0o755)
+        if gpu and f"libggml-{gpu.split('-')[0]}.so" not in copied:
+            raise ValueError(f"Missing {gpu} backend module")
         (stage / "LICENSE.llama.cpp").write_bytes(archive.read("LICENSE"))
 
 
-def prepare(target, archive_path=None):
+def prepare(target, archive_path=None, gpu=None):
+    if gpu is not None and (target != "x86_64-unknown-linux-gnu" or gpu not in GPU_LIBRARIES):
+        raise ValueError("Unsupported Ubuntu GPU target")
+    suffix = "-" + gpu if gpu else ""
+
     def populate(source, stage, destination, manifest):
-        copy_backend(source, stage, target, manifest)
+        copy_backend(source, stage, target, manifest, gpu)
         files = {"/" + INSTALL_BACKEND: str(destination / "backend")}
         files.update({"/usr/share/doc/straggler/" + installed: str(destination / source)
                       for source, installed in DOCUMENTS.items()})
@@ -125,18 +137,22 @@ def prepare(target, archive_path=None):
             }},
         }}
         (stage / "tauri.ubuntu.json").write_text(json.dumps(config, indent=2) + "\n")
-    return backend.prepare_backend(PACKAGING, target, archive_path, populate)
+    return backend.prepare_backend(PACKAGING, target, archive_path, populate, suffix, artifact_key=target + suffix)
 
 
-def verify_package(package, prepared, target):
+def verify_package(package, prepared, target, *, cpu_root=None, cuda_runtime=None):
     """Check the actual package payload and loaders in an isolated user directory."""
     with tempfile.TemporaryDirectory(prefix="straggler-deb-check-") as temporary:
         root = Path(temporary)
         subprocess.run(["dpkg-deb", "--extract", str(package), str(root)], check=True)
         installed = root / INSTALL_BACKEND
+        if cpu_root is not None:
+            if (root / "usr/bin/straggler-desktop").read_bytes() != (cpu_root / "usr/bin/straggler-desktop").read_bytes():
+                raise ValueError("GPU package changed the desktop executable")
         if target.startswith("x86_64"):
-            for name in ("kernel", "initrd.gz"):
-                if (root / "usr/lib/straggler/bash" / name).read_bytes() != (prepared / "bash" / name).read_bytes():
+            guest = cpu_root / "usr/lib/straggler/bash" if cpu_root else prepared / "bash"
+            for name in ("kernel", "initrd.gz", "packages.json"):
+                if (root / "usr/lib/straggler/bash" / name).read_bytes() != (guest / name).read_bytes():
                     raise ValueError(f"Incorrect Bash guest resource: {name}")
         for source in (prepared / "backend").iterdir():
             output = installed / source.name
@@ -156,6 +172,8 @@ def verify_package(package, prepared, target):
                        if not key.startswith(("STRAGGLER_", "MIR_", "LLAMA_", "LD_", "XDG_"))}
         environment.update(HOME=str(root), PATH="/usr/bin:/bin",
                            XDG_CONFIG_HOME=str(root / "config"), XDG_DATA_HOME=str(root / "data"))
+        if cuda_runtime:
+            environment["LD_LIBRARY_PATH"] = str(cuda_runtime)
         for binary in [executable, *installed.iterdir()]:
             result = subprocess.run(["ldd", str(binary)], env=environment, capture_output=True, text=True, check=True)
             if "not found" in result.stdout:
@@ -169,6 +187,11 @@ def verify_package(package, prepared, target):
                 if manifest["commit"][:7] not in result.stdout + result.stderr:
                     raise ValueError("The packaged backend does not report the pinned source commit")
         print(f"Verified {target} package, resources, dynamic loaders and backend version/help: {package}")
+
+
+def patch_loaders(prepared):
+    for binary in sorted((prepared / "backend").iterdir()):
+        subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", str(binary)], check=True)
 
 
 def main():
@@ -185,8 +208,7 @@ def main():
     if args.action == "prepare":
         print(f"Verified backend prepared at {prepared}")
         return
-    for binary in sorted((prepared / "backend").iterdir()):
-        subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", str(binary)], check=True)
+    patch_loaders(prepared)
     if expected == "x86_64":
         from bash.image import build as build_guest
         guest = prepared / "bash"

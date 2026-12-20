@@ -126,8 +126,8 @@ Launch or restart the local server and look for **Vision** by the model. Then
 ## CPU and GPU support
 
 Straggler manages the backend process; llama.cpp discovers devices and performs
-inference. The 1.2.0 packages include llama.cpp `b12977`, source commit
-`1579b02545274244eb159d204218d8dfab37baf0`.
+inference. The 1.3.0 packages include llama.cpp `b13505`, source commit
+`918ce9594ed1b10777cc19cea9b0627758b2c53f`.
 
 | Package | Included backend | GPU setup |
 | --- | --- | --- |

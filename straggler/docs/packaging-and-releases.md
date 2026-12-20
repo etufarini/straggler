@@ -43,7 +43,8 @@ digests are recorded per architecture. Cache verified packages under
 licenses, corresponding source availability and redistribution notices
 before distribution. Updating a pin requires rebuilding the guest and
 running the [guest checks](../desktop/README.md#isolated-bash-fixtures).
-The kernel and compressed initramfs are additional package resources.
+The guest resources include the kernel, compressed initramfs and a
+`packages.json` inventory of package versions, licenses and SHA-256 digests.
 
 The macOS build signs a dedicated helper with the virtualization entitlement.
 Store and diagnostic variants omit it. The amd64 DEB depends on
@@ -159,20 +160,23 @@ libstdc++, OpenMP and OpenSSL 3; older distributions are not claimed compatible.
 
 ### Ubuntu GPU variants
 
-The Ubuntu packager and packaging workflow currently produce CPU packages.
-Prepare the Vulkan and CUDA DEBs separately from the verified amd64 CPU DEB.
-Keep its desktop executable, package name, version and architecture identical
-so users can switch variants by reinstalling the same package.
+The optional packaging workflow runs the following command after the amd64
+CPU build, with the verified CUDA libraries and driver in a temporary directory.
+Use the same command on Ubuntu with the CPU DEB and runtime paths substituted.
 
-For each variant, verify the upstream Ubuntu x64 archive digest against the
-official llama.cpp release at the same pin. Stage the matching server and
-libraries under `/usr/lib/straggler/backend/`. Update provenance, licenses,
-package dependencies, installed size and internal checksums. Keep GPU drivers
-and NVIDIA runtimes separate. Record the CUDA runtime and cuBLAS requirements.
+```bash
+python3 packaging/ubuntu_gpu.py CPU.deb --cuda-runtime /path/to/runtime
+```
 
-Extract each finished DEB and compare the desktop executable byte for byte with
-the CPU package. Repeat the resource, loader, version and help checks above
-with the matching runtime available. Check installation and replacement between
+The script verifies the pinned Vulkan and CUDA archives, replaces the private
+backend and its provenance and license, and updates Debian metadata and
+checksums. It extracts both DEBs, compares the desktop executable and Bash
+guest with the CPU package, and repeats the resource, loader and version/help
+checks. The CUDA libraries and driver are only used during verification.
+When updating llama.cpp, review the matching CUDA runtime archive and SHA-256
+in the workflow alongside the backend manifest.
+
+Check installation and replacement between
 variants and record which checks were simulated or skipped.
 
 ## Release candidates and approval
