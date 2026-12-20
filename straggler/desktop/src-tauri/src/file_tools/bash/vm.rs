@@ -59,7 +59,12 @@ fn launcher() -> Result<Command> {
     }
     #[cfg(target_os = "macos")]
     let mut command = {
-        let mut cmd = Command::new(dir.join("runner"));
+        let runner = if cfg!(debug_assertions) {
+            dir.join("runner")
+        } else {
+            dir.join("../../MacOS/straggler-bash")
+        };
+        let mut cmd = Command::new(runner);
         cmd.arg(kernel).arg(initrd);
         cmd
     };

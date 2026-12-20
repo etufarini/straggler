@@ -237,6 +237,13 @@ def main():
             shutil.copyfile(Path(temporary) / "icon.icns", prepared / "icon.icns")
         config_path = prepared / "tauri.packaging.json"
         config = json.loads(config_path.read_text())
+        if not (args.probe or args.app_store):
+            from bash.image import build
+            guest = prepared / "bash"
+            build("aarch64", PACKAGING / "generated/bash/aarch64", guest)
+            run("swiftc", "-O", str(PACKAGING / "bash/Runner.swift"), "-o", str(guest / "runner"))
+            for name in ("kernel", "initrd.gz"):
+                config["bundle"]["resources"][str(guest / name)] = "bash/" + name
         config["bundle"]["icon"] = [str(prepared / "icon.icns")]
         config_path.write_text(json.dumps(config, indent=2) + "\n")
         build = PACKAGING / ("generated/build-app-store-check" if args.store_check else
@@ -253,6 +260,14 @@ def main():
         product = config["productName"]
         app = build / args.target / ("debug" if args.debug else "release") / "bundle/macos" / (product + ".app")
         verify_bundle_resources(app, prepared)
+        if not (args.probe or args.app_store):
+            runner = app / "Contents/MacOS/straggler-bash"
+            shutil.copy2(guest / "runner", runner)
+            run("codesign", "--force", "--sign", args.signing_identity, "--options", "runtime",
+                "--entitlements", str(PACKAGING / "bash/runner.plist"), str(runner))
+            for name in ("kernel", "initrd.gz"):
+                if (app / "Contents/Resources/bash" / name).read_bytes() != (guest / name).read_bytes():
+                    raise ValueError(f"Incorrect Bash guest resource: {name}")
         if args.provisioning_profile:
             (app / "Contents/embedded.provisionprofile").write_bytes(args.provisioning_profile.read_bytes())
         sign_bundle(app, args.signing_identity, sandbox=args.probe or args.app_store,
