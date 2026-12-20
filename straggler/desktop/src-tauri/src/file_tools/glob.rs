@@ -1,5 +1,8 @@
 use super::folder::{valid_component, Folder, Kind, MAX_DEPTH};
 use crate::Result;
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use std::collections::HashMap;
 
 const MAX_PATTERN_BYTES: usize = 1024;
 const MAX_IGNORE_BYTES: usize = 32 * 1024;
@@ -23,6 +26,7 @@ pub(super) struct Glob(Vec<Segment>);
 enum Segment {
     Recursive,
     Literal(String),
+    Extended(GlobSet),
     Wildcard(Vec<char>),
 }
 
@@ -42,12 +46,27 @@ impl Glob {
         Ok(Self(
             segments
                 .into_iter()
-                .map(|segment| match segment {
-                    "**" => Segment::Recursive,
-                    name if name.contains(['*', '?']) => Segment::Wildcard(name.chars().collect()),
-                    name => Segment::Literal(name.into()),
+                .map(|segment| {
+                    Ok(match segment {
+                        "**" => Segment::Recursive,
+                        name if name.contains(['[', '{']) => {
+                            let error = "Use a valid character class or brace pattern.";
+                            let glob = GlobBuilder::new(name)
+                                .literal_separator(true)
+                                .build()
+                                .map_err(|_| error)?;
+                            Segment::Extended(
+                                GlobSetBuilder::new().add(glob).build().map_err(|_| error)?,
+                            )
+                        }
+                        // Preserve the existing single Unicode character semantics of '?'.
+                        name if name.contains(['*', '?']) => {
+                            Segment::Wildcard(name.chars().collect())
+                        }
+                        name => Segment::Literal(name.into()),
+                    })
                 })
-                .collect(),
+                .collect::<Result<Vec<_>>>()?,
         ))
     }
 
@@ -58,6 +77,7 @@ impl Glob {
             &names,
             |segment| matches!(segment, Segment::Recursive),
             |segment, name| match segment {
+                Segment::Extended(set) => set.is_match(name),
                 Segment::Literal(literal) => literal == name,
                 Segment::Wildcard(pattern) => {
                     let characters: Vec<_> = name.chars().collect();
@@ -107,73 +127,86 @@ fn matches_sequence<P, I>(
     pattern[segment..].iter().all(wildcard)
 }
 
+// Read through Folder only. Never let a filesystem walker read global Git
+// configuration, follow a link, or reach a parent of the granted directory.
 #[derive(Default)]
-pub(super) struct IgnoreRules(Vec<Rule>);
-
-struct Rule {
-    pattern: Glob,
-    directory_only: bool,
-    basename: bool,
+pub(super) struct IgnoreRules {
+    directories: HashMap<String, Gitignore>,
+    bytes: usize,
 }
 
 impl IgnoreRules {
-    pub fn load(folder: &Folder) -> Self {
-        match folder.read(".gitignore") {
-            Ok(file) => Self::parse(&file.text),
-            Err(_) => Self::default(),
+    fn load(&mut self, folder: &Folder, directory: &str) -> Result<()> {
+        if self.directories.contains_key(directory) {
+            return Ok(());
         }
+        let path = super::folder::join_relative(directory, ".gitignore");
+        let mut builder = GitignoreBuilder::new("");
+        if let Ok(Some(preview)) = folder.text_preview(&path, MAX_IGNORE_BYTES) {
+            let error =
+                "Ignore rules exceed the scan limit. Narrow the folder or read an exact path.";
+            if preview.truncated || self.bytes + preview.text.len() > 256 * 1024 {
+                return Err(error.into());
+            }
+            for (index, line) in preview
+                .text
+                .lines()
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                .enumerate()
+            {
+                if index >= MAX_IGNORE_RULES || line.len() > MAX_PATTERN_BYTES {
+                    return Err(error.into());
+                }
+                // Git skips malformed patterns. Keep the remaining valid rules.
+                let _ = builder.add_line(None, line);
+            }
+            self.bytes += preview.text.len();
+        }
+        let matcher = builder
+            .build()
+            .map_err(|_| "Cannot compile the folder's ignore rules.")?;
+        self.directories.insert(directory.to_owned(), matcher);
+        Ok(())
     }
 
-    fn parse(text: &str) -> Self {
-        let text = if text.len() > MAX_IGNORE_BYTES {
-            let prefix = &text[..text.floor_char_boundary(MAX_IGNORE_BYTES)];
-            prefix
-                .rsplit_once('\n')
-                .map_or("", |(complete, _)| complete)
-        } else {
-            text
-        };
-        let rules = text
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with(['#', '!']))
-            .filter(|line| !line.contains(['[', ']', '\\']))
-            .filter_map(|line| {
-                let directory_only = line.ends_with('/');
-                let pattern = line.strip_suffix('/').unwrap_or(line);
-                let basename = !pattern.contains('/');
-                let root_relative = pattern.strip_prefix('/').unwrap_or(pattern);
-                Some(Rule {
-                    pattern: Glob::new(root_relative).ok()?,
-                    directory_only,
-                    basename,
-                })
-            })
-            .take(MAX_IGNORE_RULES)
-            .collect();
-        Self(rules)
+    pub fn excludes(&mut self, folder: &Folder, path: &str, kind: Kind) -> Result<bool> {
+        if path == "." {
+            return Ok(false);
+        }
+        // An excluded directory cannot be reopened by a negation below it.
+        for (index, _) in path.match_indices('/') {
+            if self.excludes_entry(folder, &path[..index], Kind::Directory)? {
+                return Ok(true);
+            }
+        }
+        self.excludes_entry(folder, path, kind)
     }
 
-    pub fn excludes(&self, path: &str, kind: Kind) -> bool {
-        path != "."
-            && (path
-                .match_indices('/')
-                .any(|(index, _)| self.excludes_entry(&path[..index], Kind::Directory))
-                || self.excludes_entry(path, kind))
-    }
-
-    pub fn excludes_entry(&self, path: &str, kind: Kind) -> bool {
+    pub fn excludes_entry(&mut self, folder: &Folder, path: &str, kind: Kind) -> Result<bool> {
+        let directory = kind == Kind::Directory;
         let basename = path.rsplit('/').next().unwrap_or(path);
-        (kind == Kind::Directory
+        if directory
             && GENERATED_DIRECTORIES
                 .iter()
-                .any(|generated| basename.eq_ignore_ascii_case(generated)))
-            || self.0.iter().any(|rule| {
-                (!rule.directory_only || kind == Kind::Directory)
-                    && rule
-                        .pattern
-                        .matches(if rule.basename { basename } else { path })
-            })
+                .any(|name| basename.eq_ignore_ascii_case(name))
+        {
+            return Ok(true);
+        }
+        let mut current = path;
+        loop {
+            let parent = current.rsplit_once('/').map_or(".", |(parent, _)| parent);
+            self.load(folder, parent)?;
+            let relative = if parent == "." {
+                path
+            } else {
+                &path[parent.len() + 1..]
+            };
+            let matched = self.directories[parent].matched(relative, directory);
+            if !matched.is_none() || parent == "." {
+                return Ok(matched.is_ignore());
+            }
+            current = parent;
+        }
     }
 }
 
@@ -215,9 +248,17 @@ mod tests {
 
     #[test]
     fn ignore_patterns_support_simple_gitignore_scopes() {
-        let rules = IgnoreRules::parse(
-            "\n # comment\n*.tmp\n/root.log\nonly-at-root/*.txt\nprivate/\ncache/*\n!keep.tmp\nfile[12]\n",
-        );
+        let root = tempfile::tempdir().unwrap();
+        let (folder, _) = Folder::open(root.path(), root.path().parent().unwrap(), &[]).unwrap();
+        std::fs::create_dir(root.path().join("nested")).unwrap();
+        std::fs::write(root.path().join(".gitignore"),
+            "\n# comment\n*.tmp\n/root.log\nonly-at-root/*.txt\nprivate/\ncache/*\n!keep.tmp\nfile[12]\n\\#name\n!private/a.txt\n!node_modules/\n").unwrap();
+        std::fs::write(
+            root.path().join("nested/.gitignore"),
+            "!allow.tmp\n/local.txt\n",
+        )
+        .unwrap();
+        let mut rules = IgnoreRules::default();
         for path in [
             "root.log",
             "nested/result.tmp",
@@ -225,17 +266,28 @@ mod tests {
             "inside/private/a.txt",
             "cache/nested/child",
             "inside/node_modules/readme.txt",
-            "keep.tmp",
+            "file1",
+            "#name",
+            "nested/local.txt",
+            "private/a.txt",
         ] {
-            assert!(rules.excludes(path, Kind::File), "{path}");
+            assert!(rules.excludes(&folder, path, Kind::File).unwrap(), "{path}");
         }
         for path in [
             "nested/root.log",
             "nested/only-at-root/a.txt",
-            "file1",
+            "keep.tmp",
             "private",
+            "nested/allow.tmp",
+            "nested/deeper/local.txt",
         ] {
-            assert!(!rules.excludes(path, Kind::File), "{path}");
+            assert!(
+                !rules.excludes(&folder, path, Kind::File).unwrap(),
+                "{path}"
+            );
         }
+        let pattern = Glob::new("**/file[0-9].{rs,ts}").unwrap();
+        assert!(pattern.matches("a/file3.rs"));
+        assert!(!pattern.matches("a/file3.js"));
     }
 }

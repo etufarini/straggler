@@ -98,6 +98,7 @@ export function useConversation(
   ensureCloudConsent: (linkedFiles?: boolean) => Promise<boolean>,
   serverDetails: ServerDetails | null,
   fileToolMinimumContext: number | undefined,
+  bashRuntimeAvailable: boolean | undefined,
 ) {
   const systemRoleSupported = serverDetails?.systemRoleSupported ?? null;
   const visionSupported = serverDetails?.visionSupported === true;
@@ -208,14 +209,19 @@ export function useConversation(
       : serverDetails?.runId !== server.runId || serverDetails?.toolsSupported !== true
         ? 'Load a local model with a chat template that supports tools.'
         : undefined;
+  const usingBash = !!fileTools.folder?.bash && !cloud;
   const fileToolContextWarning =
     fileToolMinimumContext !== undefined &&
     (cloud || (server.phase === 'ready' && serverDetails?.runId === server.runId)) &&
     (contextSize ?? 0) < fileToolMinimumContext
       ? { minimum: fileToolMinimumContext, current: contextSize }
       : undefined;
+  const bashAvailable =
+    !cloud && !fileToolUnavailable && !fileToolContextWarning && !!bashRuntimeAvailable;
   const fileToolAccess =
-    fileToolContextWarning || fileToolUnavailable ? undefined : fileTools.getRequest();
+    fileToolContextWarning || fileToolUnavailable || (usingBash && !bashAvailable)
+      ? undefined
+      : fileTools.getRequest(!cloud);
   const reasoningProviderId =
     cloud?.kind === 'deepseek' &&
     cloud.model.details.toolsSupported === true &&
@@ -1381,6 +1387,7 @@ export function useConversation(
     enableWebSearch: setSearchProvider,
     fileTools,
     fileToolUnavailable,
+    bashAvailable,
     fileToolContextWarning,
     fileToolBlock,
     temporaryId,

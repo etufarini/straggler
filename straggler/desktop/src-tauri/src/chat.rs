@@ -366,7 +366,10 @@ impl Runtime {
                 self.record_file_delivery(chat, cloud, emit)?;
             }
         }
-        if let Some(access) = request.file_tools {
+        if let Some(mut access) = request.file_tools {
+            if matches!(destination, Destination::Cloud(_)) {
+                access.bash = None;
+            }
             let details = self.destination_details(destination).await?;
             if let Some(profile) = crate::file_tools::profile::Profile::new(details.context_size) {
                 if details.tools_supported != Some(true) {

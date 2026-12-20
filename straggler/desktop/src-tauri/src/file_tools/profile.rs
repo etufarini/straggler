@@ -2,7 +2,7 @@ pub(crate) const MAX_FILE_BYTES: usize = 1024 * 1024;
 pub(crate) const MAX_ROUNDS: usize = 50;
 pub(crate) const MAX_PAGE_LINES: usize = 2000;
 pub(crate) const MAX_WRITE_OPERATIONS: usize = 20;
-pub(crate) const MAX_EXECUTION_ATTEMPTS: usize = 3;
+pub(crate) const MAX_EXECUTION_ATTEMPTS: usize = 30;
 pub(crate) const MAX_LINE_CHARS: usize = 2000;
 pub(crate) const MIN_RESULT_BYTES: usize = 512;
 pub(crate) const MIN_CONTEXT: u64 = 65_536;
@@ -66,6 +66,8 @@ mod tests {
         assert!(Profile::new(None).is_none());
         assert!(Profile::new(Some(MIN_CONTEXT - 1)).is_none());
         let mut profile = Profile::new(Some(MIN_CONTEXT)).unwrap();
+        profile.set_prompt_tokens(65_000);
+        assert_eq!(profile.budget(), 0);
         profile.set_prompt_tokens(1000);
         assert_eq!(profile.budget(), 65_647);
         profile.measure(5000, 5000);

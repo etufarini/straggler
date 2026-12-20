@@ -846,6 +846,26 @@ h1 {
   color: var(--ui-accent-text);
   transform: rotate(45deg);
 }
+.last-launch {
+  display: grid;
+  gap: 5px;
+  margin-top: 24px;
+  font-size: var(--ui-fs-meta);
+  overflow-wrap: anywhere;
+}
+.last-launch > div {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.last-launch .ss {
+  width: auto;
+}
+.last-launch + .welcome-load {
+  margin-top: 10px;
+}
 .welcome-load {
   color: var(--ui-accent-text);
   font-size: var(--ui-fs-meta);
@@ -4105,6 +4125,9 @@ input:focus-visible {
   grid-template-columns: minmax(0, 1fr) 112px;
   align-items: center;
   column-gap: var(--ui-space-2);
+}
+.bash-permissions .file-tool-policy {
+  grid-template-columns: minmax(0, 1fr) 156px;
 }
 .file-tool-choice label {
   font-weight: var(--ui-fw-medium);

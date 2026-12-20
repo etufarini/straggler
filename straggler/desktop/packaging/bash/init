@@ -1,0 +1,17 @@
+#!/bin/busybox sh
+set -eu
+export PATH=/bin:/usr/bin:/sbin:/usr/sbin
+/bin/busybox --install -s
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t tmpfs -o size=128m,mode=1777,nosuid,nodev tmpfs /tmp
+mount -t tmpfs -o size=256m,nosuid,nodev tmpfs /workspace
+mkdir /logs
+mount -t tmpfs -o size=64m,nosuid,nodev,noexec tmpfs /logs
+chmod 600 /dev/console /dev/tty* /dev/hvc* 2>/dev/null || true
+ln -s /proc/self/fd /dev/fd
+ln -s /proc/self/fd/0 /dev/stdin
+ln -s /proc/self/fd/1 /dev/stdout
+ln -s /proc/self/fd/2 /dev/stderr
+stty raw -echo
+exec /usr/bin/python3 -IB /agent.py

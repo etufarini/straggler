@@ -575,3 +575,28 @@ test('occupying listeners require separate normal and force confirmations @smoke
   await page.getByRole('alertdialog').getByRole('button').last().click();
   await expect(page.getByText('Port 9931 is free')).toBeVisible();
 });
+
+test('last launch is opt-in after reopening and restores a saved configuration from chat', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=normal');
+  const launch = page.getByRole('button', { name: 'Launch last configuration' });
+  await expect(page.getByRole('button', { name: 'Choose a model to get started' })).toBeVisible();
+  await expect(launch).toHaveCount(0);
+  await openSave(page);
+  await page.getByRole('textbox', { name: 'New configuration name', exact: true }).fill('Writing');
+  await page.getByRole('button', { name: 'Save as new configuration', exact: true }).click();
+  await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  await expect(page.locator('.local-badge')).toContainText('Ready');
+  await page.reload();
+  await expect(launch).toBeEnabled();
+  await expect(page.locator('.last-launch')).toContainText('Writing');
+  await expect(page.getByRole('combobox', { name: 'Other saved configurations' })).toBeEnabled();
+  await launch.click();
+  await expect(page.locator('.local-badge')).toContainText('Ready');
+  await expect(page.getByRole('combobox', { name: 'Configuration', exact: true })).toContainText(
+    'Writing',
+  );
+  await expect(launch).toHaveCount(0);
+});

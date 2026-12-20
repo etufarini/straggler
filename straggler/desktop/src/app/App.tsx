@@ -122,6 +122,11 @@ export default function App() {
     cloudActive?.model.name ?? (displayModel ? fileName(displayModel) : 'Choose a local model');
   const setupNotices = (
     <>
+      {server.lastLaunchWarning && (
+        <div className="setup-notice" role="status">
+          {server.lastLaunchWarning}
+        </div>
+      )}
       {launchEdits.failed && (
         <div className="setup-notice">
           <span role="status">Couldn’t save {registry[launchEdits.failed].label}.</span>
@@ -459,6 +464,7 @@ export default function App() {
               {setupNotices}
               {workspaceFeedback}
               <ChatPanel
+                library={library}
                 showDetails={() => panels.showDetails(true)}
                 controller={controller}
                 onProjectSource={setProjectSource}

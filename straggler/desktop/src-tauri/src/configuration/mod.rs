@@ -3,6 +3,7 @@
 pub mod capabilities;
 pub mod chat_defaults;
 pub mod environment;
+pub mod last_launch;
 pub(crate) mod layers;
 pub mod model_files;
 pub mod models;

@@ -468,6 +468,17 @@ async fn start_server(model: String, state: State<'_, Application>) -> Result<()
 }
 
 #[tauri::command]
+async fn start_last_server(
+    revision: String,
+    state: State<'_, Application>,
+) -> Result<Configuration> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.start_last(&revision))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn stop_server(state: State<'_, Application>) -> Result<()> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || runtime.stop())
@@ -1381,6 +1392,29 @@ fn main() {
                         &directory.canonicalize().unwrap_or(directory),
                     );
                 }
+                use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+                let handle = app.handle().clone();
+                let _ = runtime.bash_confirm.set(Arc::new(move |command| {
+                    let (send, receive) = std::sync::mpsc::channel();
+                    let escaped = command
+                        .chars()
+                        .flat_map(char::escape_debug)
+                        .collect::<String>();
+                    handle
+                        .dialog()
+                        .message(format!(
+                            "Run this command in the isolated Linux workspace?\n\n{escaped}"
+                        ))
+                        .title("Run Bash")
+                        .buttons(MessageDialogButtons::OkCancelCustom(
+                            "Run".into(),
+                            "Cancel".into(),
+                        ))
+                        .show(move |confirmed| {
+                            let _ = send.send(confirmed);
+                        });
+                    receive
+                }));
                 shutdown_on_signals(app.handle().clone(), runtime.clone());
             }
             app.manage(Application(runtime));
@@ -1421,6 +1455,7 @@ fn main() {
             hf_download_control,
             hf_pause_all,
             start_server,
+            start_last_server,
             stop_server,
             server_status,
             server_details,
