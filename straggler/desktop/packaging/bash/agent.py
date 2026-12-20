@@ -83,7 +83,9 @@ def execute(command, index):
         process = subprocess.Popen(
             ["/bin/bash", "--noprofile", "--norc", "-c", command],
             cwd=ROOT, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT,
-            env={"PATH": "/usr/bin:/bin", "HOME": "/tmp", "LANG": "C.UTF-8"},
+            # A same-size edit and retest can share the one-second pyc timestamp.
+            env={"PATH": "/usr/bin:/bin", "HOME": "/tmp", "LANG": "C.UTF-8",
+                 "PYTHONDONTWRITEBYTECODE": "1"},
             preexec_fn=restrict, start_new_session=True,
         )
         try:

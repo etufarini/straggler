@@ -41,6 +41,12 @@ def check(directory, writable):
             assert run("python3 -c 'import socket; print(socket.if_nameindex())'")["output"] == "[(1, 'lo')]\n"
             result = run("echo changed > a")
             if writable:
+                # Match timestamp and byte count so a stale Python import is observable.
+                assert run("echo 'x = 1' > m.py; touch -t 202501010000 m.py; "
+                           "python3 -c 'import m; print(m.x)'")["output"] == "1\n"
+                assert run("echo 'x = 2' > m.py; touch -t 202501010000 m.py; "
+                           "python3 -c 'import m; print(m.x)'")["output"] == "2\n"
+                assert run("rm m.py")["code"] == 0
                 assert run("sleep 60 & wait")["code"] == 124
                 assert run("pgrep -x sleep")["code"] == 1
                 assert result["changes"] == {"a": "changed\n"}
