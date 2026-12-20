@@ -1,0 +1,17 @@
+[
+  {
+    "name": "aggregate",
+    "prompt": "Use bash to compute the sum of the second column of sales.csv, excluding the header. Reply with the integer alone.",
+    "files": { "sales.csv": "item,units\nred,389\nblue,721\ngreen,37\n" },
+    "answer": "1147"
+  },
+  {
+    "name": "recover",
+    "prompt": "Use bash. First run python3 check.py. Diagnose the failure, fix only mathlib.py and rerun python3 check.py. Reply with the exact success message alone.",
+    "files": {
+      "mathlib.py": "def twice(x):\n    return x + 2\n",
+      "check.py": "from mathlib import twice\nassert twice(7) == 14\nassert twice(-3) == -6\nprint('PASS-731')\n"
+    },
+    "answer": "PASS-731"
+  }
+]
