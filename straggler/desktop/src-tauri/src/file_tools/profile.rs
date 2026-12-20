@@ -5,7 +5,6 @@ pub(crate) const MAX_WRITE_OPERATIONS: usize = 20;
 pub(crate) const MAX_EXECUTION_ATTEMPTS: usize = 30;
 pub(crate) const MAX_LINE_CHARS: usize = 2000;
 pub(crate) const MIN_RESULT_BYTES: usize = 512;
-pub(crate) const BASH_MIN_CONTEXT: u64 = 8192;
 pub(crate) const MIN_CONTEXT: u64 = 65_536;
 const MAX_TOOL_BYTES: usize = 400 * 1024;
 pub(crate) const MAX_PAGE_BYTES: usize = 100 * 1024;
@@ -18,13 +17,8 @@ pub(crate) struct Profile {
 }
 
 impl Profile {
-    #[cfg(test)]
     pub fn new(context: Option<u64>) -> Option<Self> {
-        Self::for_turn(context, false)
-    }
-    pub fn for_turn(context: Option<u64>, bash: bool) -> Option<Self> {
-        let context = context
-            .filter(|&context| context >= if bash { BASH_MIN_CONTEXT } else { MIN_CONTEXT })?;
+        let context = context.filter(|&context| context >= MIN_CONTEXT)?;
         Some(Self {
             context: usize::try_from(context).ok()?,
             prompt: 0,
@@ -72,6 +66,8 @@ mod tests {
         assert!(Profile::new(None).is_none());
         assert!(Profile::new(Some(MIN_CONTEXT - 1)).is_none());
         let mut profile = Profile::new(Some(MIN_CONTEXT)).unwrap();
+        profile.set_prompt_tokens(65_000);
+        assert_eq!(profile.budget(), 0);
         profile.set_prompt_tokens(1000);
         assert_eq!(profile.budget(), 65_647);
         profile.measure(5000, 5000);

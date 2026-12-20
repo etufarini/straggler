@@ -112,7 +112,7 @@ export function useWorkspace() {
     cloud.ensureConsent,
     serverDetails,
     config?.fileToolMinimumContext,
-    config?.bashMinimumContext,
+    config?.bashRuntimeAvailable,
   );
   const webSearch = useWebSearch(
     ui.preferences,

@@ -2093,15 +2093,59 @@ async fn file_tool_context_benchmark(context: u32, minimum_page_bytes: usize) {
 
 #[tokio::test]
 async fn file_tool_context_benchmark_at_32k() {
-    let (fixture, runtime, chat, grant, path) = file_tool_benchmark_fixture(32_768).await;
+    assert_file_tools_disabled(32_768).await;
+}
+
+#[tokio::test]
+async fn file_tool_context_benchmark_at_16k() {
+    assert_file_tools_disabled(16_384).await;
+}
+
+#[tokio::test]
+async fn file_tool_context_benchmark_at_8k() {
+    assert_file_tools_disabled(8192).await;
+}
+
+async fn assert_file_tools_disabled(context: u32) {
+    let (fixture, runtime, chat, grant, path) = file_tool_benchmark_fixture(context).await;
     fs::write(path, "The fixture must not be sent.\n").unwrap();
     let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
-    assert!(body.get("tools").is_none(), "tools were sent at 32K");
+    assert!(
+        body.get("tools").is_none(),
+        "tools were sent at {context} tokens"
+    );
     assert!(body.get("parallel_tool_calls").is_none());
     assert_eq!(
         body["messages"],
         serde_json::json!([{"role":"user","content":"Read benchmark.txt."}])
     );
+    // A client can still send a saved Bash permission after a context change.
+    use straggler_desktop::file_tools::{Access, Bash, FileSettings};
+    let bash = Some(Bash {
+        automatic: false,
+        writable: false,
+    });
+    runtime
+        .set_file_tool_preferences(
+            chat,
+            Some(grant),
+            FileSettings {
+                read: true,
+                edit: None,
+                bash,
+            },
+        )
+        .unwrap();
+    let mut turn = file_tool_request(chat, grant, "Read benchmark.txt.");
+    turn.file_tools = Some(Access::new(grant, None, bash));
+    assert_eq!(
+        runtime.generate(turn, |_| Ok(())).await.unwrap(),
+        "complete"
+    );
+    let bash_body: serde_json::Value =
+        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    assert!(bash_body.get("tools").is_none());
+    assert_eq!(bash_body["messages"], body["messages"]);
     let saved = runtime.history.list().unwrap();
     assert!(
         !saved
@@ -2477,7 +2521,7 @@ async fn file_tool_discovery_filters_generated_and_ignored_paths_without_hiding_
     }
     fs::write(
         folder.join(".gitignore"),
-        "# comment\n\nscratch/\n*.tmp\n!scratch/noteC.txt\nnote[A].txt\n",
+        "# comment\n\nscratch/\n*.tmp\n!scratch/noteC.txt\nnote[AD].txt\n!noteA.txt\n",
     )
     .unwrap();
     std::os::unix::fs::symlink("reports", folder.join("linked")).unwrap();
@@ -3570,7 +3614,7 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
         ["bash",{"command":"cat notes.txt"},"tool_calls"],
         ["write_file",{"path":"unexpected.txt","text":"no"},"tool_calls"]
     ]);
-    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(8192, actions, false).await;
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
     fs::write(folder.join("notes.txt"), "original").unwrap();
     fs::write(folder.join(".env"), "outside-secret").unwrap();
     fs::write(folder.join("../outside.txt"), "outside-secret").unwrap();
@@ -3791,6 +3835,60 @@ async fn cancelling_remote_search_stops_the_turn_and_allows_the_next_local_respo
         "complete"
     );
     assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn linked_image_tool_requires_vision_and_sends_only_one_checked_image() {
+    use serde_json::{json, Value};
+    let actions = json!([{"calls":[
+        ["read_image",{"path":"../outside.png"}],
+        ["read_image",{"path":"link.png"}],
+        ["read_image",{"path":"bad.png"}],
+        ["read_image",{"path":"image.png"}],
+        ["read_image",{"path":"image.png"}]
+    ],"finish":"tool_calls"}]);
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
+    image::DynamicImage::new_rgb8(1024, 512)
+        .save(folder.join("image.png"))
+        .unwrap();
+    fs::write(folder.join("bad.png"), "private synthetic text").unwrap();
+    std::os::unix::fs::symlink("image.png", folder.join("link.png")).unwrap();
+    let denied = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    assert!(!denied.to_string().contains("data:image/"));
+    assert!(denied["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|tool| tool["function"]["name"] != "read_image"));
+    // Server capabilities are fixed for the lifetime of the running backend.
+    runtime.stop().unwrap();
+    fs::write(fixture.record.with_extension("json.vision"), "true").unwrap();
+    fixture.ready(&runtime).await;
+    let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
+    let results: Vec<Value> = tool_results(&body)
+        .iter()
+        .map(|(_, text)| serde_json::from_str(text).unwrap())
+        .collect();
+    assert_eq!(results.len(), 5);
+    for i in [0, 1, 2, 4] {
+        assert_eq!(results[i]["status"], "error");
+    }
+    assert_eq!(results[3]["width"], 768);
+    assert_eq!(results[3]["height"], 384);
+    assert!(!format!("{results:?}").contains("data:image/"));
+    assert!(!body.to_string().contains("private synthetic text"));
+    assert_eq!(
+        body.to_string().matches("data:image/png;base64,").count(),
+        1
+    );
+    let last = body["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["role"], "user");
+    assert_eq!(last["content"][1]["type"], "image_url");
+    assert!(body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|tool| tool["function"]["name"] != "read_image"));
 }
 
 #[tokio::test]
@@ -4527,7 +4625,7 @@ async fn bash_model_benchmark() {
     let runtime = fixture.runtime();
     let mut settings = runtime.inspect().unwrap().settings;
     settings.model = fixture.model.clone();
-    settings.context = "8192".into();
+    settings.context = "65536".into();
     settings.temperature = "0".into();
     settings.seed = "42".into();
     settings.max_tokens = "1024".into();
@@ -4556,7 +4654,7 @@ async fn bash_model_benchmark() {
         "context {:?}, tools {:?}",
         details.context_size, details.tools_supported
     );
-    if details.tools_supported != Some(true) || details.context_size != Some(8192) {
+    if details.tools_supported != Some(true) || details.context_size != Some(65_536) {
         let _ = runtime.stop();
         panic!("Unsupported benchmark configuration");
     }

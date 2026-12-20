@@ -178,9 +178,11 @@ vision capabilities and are excluded from text search.
 
 ## Read, edit and run Bash in a linked folder
 
-For the standard file tools in a regular chat, use a model that supports tools and advertises at least
-65,536 tokens per request. For local models, this is the running llama.cpp
-slot context. For API models, Straggler uses the provider’s declared context.
+All linked-folder tools, including [Run Bash](#run-bash), require a regular
+chat, a model that advertises tool support and at least 65,536 tokens of
+context. For local models this is the running llama.cpp slot size. For API
+models it is the provider’s declared context. Bash also requires a local
+model and an available VM.
 Open **Tools** in the message bar
 and select **Link folder…**. **Read files** enables listing, finding, searching
 and reading. The folder and its permissions are remembered for this chat.
@@ -188,7 +190,7 @@ Turn off **Read files** to pause access, or select **Unlink folder** to forget
 the folder and discard pending changes. If the folder moved or its system
 permission expired, use **Change folder…** to link it again.
 
-Unless [Run Bash](#run-bash) is active, with less than 64K context or an unknown context size the folder
+Below this minimum, or when the context is unknown, the folder
 stays linked and messages are sent without file tools or folder instructions.
 For local models, increase the active context in **Model settings**. For API
 models, refresh the provider's model list or choose a model with a larger
@@ -220,7 +222,14 @@ to see which limit ended the tool work.
 
 To edit, send a request such as “Find `pippo` in `notes.txt` and replace it with
 `pluto`.” Say “every occurrence” for repeated text, or provide surrounding text
-to identify one occurrence. Each message allows one file change per path.
+to identify one occurrence. For a single target, Straggler first tries an
+exact match. If that fails it checks for a unique match allowing differences
+in line endings, then typographic quotes, dashes and nonbreaking spaces.
+Such a match always requires review, even in Automatic. Check the original
+passage and proposed change before applying. Replacing all occurrences
+requires an exact match.
+
+Each message allows one file change per path.
 Include all replacements for the same file in that message so the model can
 group them into one edit. The model can still read the file to verify an
 applied change. Edits that require approval must fit a 24 KiB preview, counting
@@ -273,11 +282,11 @@ original Undo behavior when macOS allows access.
 
 ### Run Bash
 
-In a regular chat with a **local** model that advertises tool calling and at
-least 8,192 tokens per slot, choose **Tools → Link folder…** and enable
+With a **local** model that meets the file tool requirements, choose
+**Tools → Link folder…** and enable
 **Run Bash**. It starts off, including after an upgrade. It replaces the other
-file tools for that turn. Turning it off restores their ordinary context and
-permission rules. Web search stays separate.
+file tools for that turn. Turning it off restores their ordinary permissions.
+Web search stays separate.
 
 Start with a small project containing only material you want the model to
 read. Straggler copies eligible UTF-8 files into a temporary Linux VM when
@@ -331,8 +340,17 @@ per turn, with a combined 16 MiB limit. It extracts the text again if the file
 changes. Listing and finding can locate these documents. Text search works
 line by line on UTF-8 files and skips converted documents.
 
+A local model that advertises vision can inspect one linked PNG, JPEG, GIF
+or WebP per response with **Read files** enabled. Images up to 10 MiB are
+decoded locally and sent to the running model at up to 768 pixels on the
+longer side. Only the first frame is used. The tool is unavailable for API
+models. A reply can still describe the image in chat history.
+
 File results are bounded by the available context. Each read reports which
-lines it returned, whether any were shortened and where to continue. Reaching
+lines it returned, whether any were shortened and where to continue. The
+model can resume a long line at the next Unicode character. Under context
+pressure the model may receive a summary of earlier listings, searches and
+file matches with sample paths and a continuation offset. Reaching
 the end of a requested range may leave other parts of the file unread. If the
 response reaches the tool limit before the whole file is read, chat reports
 the coverage. When a list, find or search result includes `next_offset`, the model
@@ -342,18 +360,21 @@ truncated without a continuation, narrow the folder or query, or request
 fewer surrounding lines. Straggler accesses linked files on demand and
 manages its own copies of attachments.
 
-The model can find files using root-relative globs with `*`, `**` and `?`.
+The model can find files using root-relative globs with `*`, `**`, `?`,
+character classes and alternatives such as `src/**/test[0-9].{js,ts}`.
 Text search is literal and case-sensitive by default. You can ask the model
 to ignore case, use a Rust regular expression, restrict matches to a file
 pattern such as `**/*.rs`, or include up to ten nearby lines on each side.
 For example, ask “Find function declarations in Rust files under src and
 show one line of context.” Search returns one result per matching line.
 
-Listing, finding and searching skip
-common generated directories such as `node_modules` and `build`, and apply
-simple patterns from the root `.gitignore`. Lines with negation (`!`), character
-classes (`[...]`) or escapes are skipped. Skipped negations cannot re-include a
-file. Skipped exclusion patterns can leave files visible in discovery.
+Listing, finding and searching skip common generated directories such as
+`node_modules` and `build`. They apply nested `.gitignore` rules from the
+linked folder, including escapes, character classes and negations. A rule
+cannot reopen a file inside an excluded parent. Rules are cached per turn.
+Global Git settings are never loaded. Very large rule sets can limit discovery.
+A scan visits up to 8,192 entries and 12 levels. Text search stops opening
+files once it has scanned 8 MiB. Narrow the folder to search larger projects.
 Files excluded from discovery can still be read by exact path when they pass
 the file access rules.
 

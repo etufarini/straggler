@@ -26,6 +26,10 @@ are exploratory and sensitive to load, cache reuse and order. The guest
 gained ripgrep before the second pass and disabled Python bytecode writes
 before the third. These are development trials, not identical release builds.
 
+These historical results predate the shared 65,536-token minimum. Both
+benchmark drivers now use 65,536 tokens. Run both again before comparing
+results at the new context size.
+
 ## Results
 
 **Answer** counts exact final responses after trimming whitespace. **Strict**

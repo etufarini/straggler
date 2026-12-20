@@ -20,7 +20,7 @@ const model = {
   reasoning: false,
   input: ['text'],
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-  contextWindow: 8192,
+  contextWindow: 65536,
   maxTokens: 1024,
   compat: { supportsDeveloperRole: false, supportsStore: false, maxTokensField: 'max_tokens' },
 };

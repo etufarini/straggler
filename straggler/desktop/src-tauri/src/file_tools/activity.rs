@@ -65,7 +65,7 @@ impl OperationActivity {
             "list_files" => Action::List,
             "find_files" => Action::Find,
             "search_files" => Action::Search,
-            "read_file" => Action::Read,
+            "read_file" | "read_image" => Action::Read,
             "edit_file" => Action::Edit,
             "write_file" => Action::Write,
             "move_file" => Action::Move,

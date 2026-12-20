@@ -44,7 +44,7 @@ struct Reply {
 impl Turn {
     fn bash_snapshot(&mut self, writable: bool) -> Result<Value> {
         let mut files = BTreeMap::new();
-        let mut walk = Walk::default();
+        let mut walk = Walk::for_snapshot();
         let mut directories = vec![root_path()];
         let mut total = 0;
         while let Some(dir) = directories.pop() {
@@ -79,7 +79,7 @@ impl Turn {
         Ok(json!({"files":files,"writable":writable}))
     }
 
-    fn bash_review(&self, changes: BTreeMap<String, Option<String>>) -> Result<Vec<Pending>> {
+    fn bash_review(&mut self, changes: BTreeMap<String, Option<String>>) -> Result<Vec<Pending>> {
         let mut pending = Vec::new();
         let mut paths = HashSet::new();
         if changes.len() > profile::MAX_WRITE_OPERATIONS {
@@ -88,7 +88,9 @@ impl Turn {
         for (path, text) in changes {
             folder::validate_path(&path)?;
             documents::require_text_path(&path)?;
-            if self.ignore().excludes(&path, Kind::File) || !paths.insert(path.to_lowercase()) {
+            if self.ignore.excludes(&self.folder, &path, Kind::File)?
+                || !paths.insert(path.to_lowercase())
+            {
                 return Err("An excluded or duplicate path cannot be reviewed.".into());
             }
             let parent = self.folder.plan_parent(&path)?;
@@ -228,10 +230,15 @@ mod tests {
         fs::write(root.join(".env"), "synthetic secret").unwrap();
         fs::write(root.join(".gitignore"), "ignored").unwrap();
         fs::write(root.join("ignored"), "synthetic secret").unwrap();
+        fs::create_dir(root.join("nested")).unwrap();
+        fs::write(root.join("nested/.gitignore"), "*.tmp\n!public.tmp\n").unwrap();
+        fs::write(root.join("nested/private.tmp"), "synthetic secret").unwrap();
+        fs::write(root.join("nested/public.tmp"), "public").unwrap();
         std::os::unix::fs::symlink(".env", root.join("link")).unwrap();
         let mut turn = test_turn(&root);
         let snapshot = turn.bash_snapshot(true).unwrap();
         assert_eq!(snapshot["files"]["a"], "before");
+        assert_eq!(snapshot["files"]["nested/public.tmp"], "public");
         assert!(!snapshot.to_string().contains("synthetic secret"));
         let change = |path: &str| BTreeMap::from([(path.to_owned(), Some("after".into()))]);
         for path in [
@@ -240,6 +247,8 @@ mod tests {
             "link",
             ".env",
             "ignored",
+            "nested/private.tmp",
+            "nested/new.tmp",
             ".git/config",
             "id_ed25519",
             "a\0",
