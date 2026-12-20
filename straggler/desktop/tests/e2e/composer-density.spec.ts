@@ -123,12 +123,13 @@ for (const { width, height, web, reasoning } of [
       await inspectControls(page);
       await page.getByRole('button', { name: 'Send message', exact: true }).click({ trial: true });
       await page.getByRole('button', { name: 'Expand assistant panel', exact: true }).click();
-      if (width > 1100) await inspectControls(page);
-      // At <=1100px the existing panel intentionally overlays chat. Close it to send.
-      if (width > 1100)
+      // At <=1100px the panel intentionally overlays chat.
+      if (width > 1100) {
+        await inspectControls(page);
         await page
           .getByRole('button', { name: 'Send message', exact: true })
           .click({ trial: true });
+      }
       await page.getByRole('button', { name: 'Collapse assistant panel', exact: true }).click();
       await page.getByRole('button', { name: 'Send message', exact: true }).click({ trial: true });
     }
@@ -241,12 +242,14 @@ test('all four densities follow measured space with hysteresis and accessible ac
   await expect(composer).toHaveAttribute('data-density', 'full');
 });
 
-for (const close of ['Escape', 'button', 'outside']) {
-  test(`overlay protects covered controls and restores focus after ${close}`, async ({ page }) => {
-    await page.setViewportSize({ width: 760, height: 560 });
-    await prepare(page, 'on', true);
-    const message = page.getByRole('textbox', { name: 'Message', exact: true });
-    await message.focus();
+test('overlay protects covered controls and restores focus on Escape, button and outside click', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 760, height: 560 });
+  await prepare(page, 'on', true);
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  await message.focus();
+  for (const close of ['Escape', 'button', 'outside']) {
     await page.getByRole('button', { name: 'Expand assistant panel', exact: true }).click();
     await expect(page.locator('.chat-main')).toHaveJSProperty('inert', true);
     for (let index = 0; index < 12; index++) {
@@ -262,5 +265,5 @@ for (const close of ['Escape', 'button', 'outside']) {
     await expect(page.locator('.chat-main')).toHaveJSProperty('inert', false);
     await expect(message).toBeFocused();
     await page.getByRole('button', { name: 'Send message', exact: true }).click({ trial: true });
-  });
-}
+  }
+});

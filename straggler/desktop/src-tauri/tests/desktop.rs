@@ -95,6 +95,15 @@ impl Fixture {
         }
     }
 
+    fn recorded_launch(&self) -> serde_json::Value {
+        let path = self._directory.path().join("launch.json");
+        serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+    }
+
+    fn recorded_request(&self) -> serde_json::Value {
+        serde_json::from_slice(&fs::read(&self.record).unwrap()).unwrap()
+    }
+
     fn release_port(&self) {
         self.reservation.lock().unwrap().take();
     }
@@ -220,10 +229,7 @@ async fn supervised_launch_uses_saved_template_and_speculative_choices() {
         assert_eq!(loaded["settings"], serde_json::to_value(&settings).unwrap());
         assert_eq!(runtime.status().await.unwrap().phase, "stopped");
         fixture.ready(&runtime).await;
-        let launch: serde_json::Value = serde_json::from_slice(
-            &fs::read(fixture._directory.path().join("launch.json")).unwrap(),
-        )
-        .unwrap();
+        let launch = fixture.recorded_launch();
         assert_eq!(launch["jinja"], true);
         assert_eq!(launch["spec_type"], spec_type);
         if let Some(draft) = draft {
@@ -369,9 +375,7 @@ async fn alternate_engram_can_replace_a_missing_split_and_coexist_with_mtp() {
     assert_eq!(saved.engram_loading, "on");
     assert_eq!(saved.mtp, "model");
     fixture.ready(&runtime).await;
-    let launch: serde_json::Value =
-        serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
-            .unwrap();
+    let launch = fixture.recorded_launch();
     assert_eq!(launch["lazy_mode"], "on");
     assert_eq!(launch["shard"], serde_json::json!([chosen]));
     assert_eq!(launch["spec_type"], "draft-mtp");
@@ -419,10 +423,7 @@ async fn loading_and_reasoning_budget_respect_native_overrides_and_auto() {
         settings.engram_loading = mode.into();
         runtime.configure(settings).unwrap();
         fixture.ready(&runtime).await;
-        let launch: serde_json::Value = serde_json::from_slice(
-            &fs::read(fixture._directory.path().join("launch.json")).unwrap(),
-        )
-        .unwrap();
+        let launch = fixture.recorded_launch();
         assert_eq!(launch["lazy_mode"], serde_json::json!(expected));
         assert_eq!(
             launch["reasoning_budget"],
@@ -494,9 +495,7 @@ async fn an_explicit_native_engram_override_skips_the_gui_file_even_when_empty()
         .into();
     runtime.configure(settings).unwrap();
     fixture.ready(&runtime).await;
-    let launch: serde_json::Value =
-        serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
-            .unwrap();
+    let launch = fixture.recorded_launch();
     assert_eq!(launch.get("shard"), Some(&serde_json::Value::Null));
 }
 
@@ -540,10 +539,7 @@ async fn temporary_requests_disable_ram_cache_erase_the_advertised_slot_and_neve
         let id = Uuid::new_v4();
         runtime.begin_temporary(id).unwrap();
         wait_phase(&runtime, "ready").await;
-        let launch: serde_json::Value = serde_json::from_slice(
-            &fs::read(fixture._directory.path().join("launch.json")).unwrap(),
-        )
-        .unwrap();
+        let launch = fixture.recorded_launch();
         assert_eq!(launch["cache_ram"], "0");
         assert_eq!(launch["slots"], true);
         assert_eq!(launch["log_disable"], true);
@@ -551,8 +547,7 @@ async fn temporary_requests_disable_ram_cache_erase_the_advertised_slot_and_neve
         let mut temporary = request(Uuid::new_v4(), "private test prompt");
         temporary.temporary_id = Some(id);
         runtime.generate(temporary, |_| Ok(())).await.unwrap();
-        let recorded: serde_json::Value =
-            serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+        let recorded = fixture.recorded_request();
         assert_eq!(recorded["cache_prompt"], false);
         assert_eq!(recorded["id_slot"], 7);
         assert!(runtime.status().await.unwrap().logs.is_empty());
@@ -564,10 +559,7 @@ async fn temporary_requests_disable_ram_cache_erase_the_advertised_slot_and_neve
         assert!(fixture.record.with_extension("json.erase").exists());
         assert!(runtime.history.list().unwrap().is_empty());
         assert_eq!(stored_files(&fixture.data), before);
-        let launch: serde_json::Value = serde_json::from_slice(
-            &fs::read(fixture._directory.path().join("launch.json")).unwrap(),
-        )
-        .unwrap();
+        let launch = fixture.recorded_launch();
         assert!(launch["cache_ram"].is_null());
         assert_eq!(launch["slots"], false);
         runtime.stop().unwrap();
@@ -719,8 +711,7 @@ async fn native_configuration_stream_and_owned_shutdown() {
         .unwrap();
     assert_eq!(result, "complete");
     assert_eq!(content, "caffè ☕");
-    let recorded: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let recorded = fixture.recorded_request();
     assert_eq!(recorded["messages"][0]["content"], "hello");
     assert!(recorded.get("temperature").is_none());
     assert!(recorded.get("max_tokens").is_none());
@@ -1092,8 +1083,7 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
         .unwrap();
     assert_eq!(metrics.context_tokens, Some(32));
     assert_eq!(metrics.tokens_per_second, Some(20.0));
-    let recorded: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let recorded = fixture.recorded_request();
     assert!(recorded.get("reasoning_budget_tokens").is_none());
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], true);
     assert_eq!(recorded["reasoning_effort"], "high");
@@ -1103,15 +1093,13 @@ async fn model_properties_request_switches_and_stream_usage_match_upstream_contr
     query.options.reasoning = Some("off".into());
     query.options.effort = Some("unavailable".into());
     runtime.generate(query, |_| Ok(())).await.unwrap();
-    let recorded: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let recorded = fixture.recorded_request();
     assert_eq!(recorded["reasoning_effort"], "none");
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], false);
     let mut query = request(Uuid::new_v4(), "hello");
     query.options.effort = Some("low".into());
     runtime.generate(query, |_| Ok(())).await.unwrap();
-    let recorded: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let recorded = fixture.recorded_request();
     assert_eq!(recorded["reasoning_effort"], "low");
     assert_eq!(recorded["chat_template_kwargs"]["enable_thinking"], true);
     let mut query = request(Uuid::new_v4(), "hello");
@@ -1155,10 +1143,7 @@ async fn reasoning_default_requires_a_distinct_matching_template_render() {
         settings.reasoning_budget = "357".into();
         runtime.configure(settings).unwrap();
         fixture.ready(&runtime).await;
-        let launch: serde_json::Value = serde_json::from_slice(
-            &fs::read(fixture._directory.path().join("launch.json")).unwrap(),
-        )
-        .unwrap();
+        let launch = fixture.recorded_launch();
         assert!(launch["reasoning_budget"].is_null());
         let details = runtime.server_details().await.unwrap();
         assert_eq!(details.reasoning_default, default, "{mode}");
@@ -1500,8 +1485,7 @@ async fn project_storage_and_generation_use_identity_and_immutable_request_snaps
         .unwrap_err()
         .contains("Available when the response ends."));
     runtime.move_project_chat(other.id, None).unwrap();
-    let recorded: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let recorded = fixture.recorded_request();
     assert_eq!(recorded["messages"][0]["content"], snapshot);
     runtime.cancel(id).unwrap();
     assert_eq!(
@@ -1568,8 +1552,7 @@ async fn unknown_capacity_rejection_preserves_upstream_type_and_complete_submitt
         "{error}"
     );
     assert_eq!(deltas, 0);
-    let recorded: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let recorded = fixture.recorded_request();
     assert_eq!(recorded["stream"], true);
     assert_eq!(recorded["messages"][0]["content"], prefix);
     assert_eq!(recorded["messages"][1]["content"], user);
@@ -1706,16 +1689,13 @@ async fn web_search_is_false_when_omitted_and_never_passes_tools_or_calls_the_pr
         .await
         .unwrap();
     assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
-    let body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert!(body.get("tools").is_none());
     assert!(!body.to_string().contains("Web search is enabled"));
     assert!(!body
         .to_string()
         .contains("Today's date on the user's device"));
-    let launch: serde_json::Value =
-        serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
-            .unwrap();
+    let launch = fixture.recorded_launch();
     assert_eq!(launch["jinja"], true);
 }
 
@@ -1911,7 +1891,7 @@ async fn unfinished_web_tool_steps_preserve_text_and_never_reach_the_provider() 
 
 #[tokio::test]
 async fn web_tool_batches_replay_matching_results_and_run_only_valid_calls() {
-    use serde_json::{json, Value};
+    use serde_json::json;
 
     let mut fixture = Fixture::new();
     fixture.environment.variables.extend([
@@ -1944,7 +1924,7 @@ async fn web_tool_batches_replay_matching_results_and_run_only_valid_calls() {
     );
     assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
 
-    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     let calls = body["messages"]
         .as_array()
         .unwrap()
@@ -1987,8 +1967,7 @@ async fn web_tools_never_call_the_provider_after_the_last_tool_round() {
     request.web_search = true;
     let error = runtime.generate(request, |_| Ok(())).await.unwrap_err();
     assert!(error.contains("after the web tool limit"));
-    let body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert!(body.get("tools").is_none());
     assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
 }
@@ -2142,8 +2121,7 @@ async fn assert_file_tools_disabled(context: u32) {
         runtime.generate(turn, |_| Ok(())).await.unwrap(),
         "complete"
     );
-    let bash_body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let bash_body = fixture.recorded_request();
     assert!(bash_body.get("tools").is_none());
     assert_eq!(bash_body["messages"], body["messages"]);
     let saved = runtime.history.list().unwrap();
@@ -2206,7 +2184,7 @@ async fn file_tool_benchmark_request(
         runtime.generate(turn, |_| Ok(())).await.unwrap(),
         "complete"
     );
-    serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap()
+    fixture.recorded_request()
 }
 
 fn file_tool_request(chat: Uuid, grant: Uuid, prompt: &str) -> ChatRequest {
@@ -2255,7 +2233,7 @@ fn configure_file_tool_access(
     Access::new(grant, edit, execute.then(Default::default))
 }
 
-fn tool_results(body: &serde_json::Value) -> Vec<(&str, String)> {
+fn tool_results(body: &serde_json::Value) -> Vec<(&str, &str)> {
     body["messages"]
         .as_array()
         .unwrap()
@@ -2264,9 +2242,16 @@ fn tool_results(body: &serde_json::Value) -> Vec<(&str, String)> {
         .map(|message| {
             (
                 message["tool_call_id"].as_str().unwrap(),
-                message["content"].as_str().unwrap().to_owned(),
+                message["content"].as_str().unwrap(),
             )
         })
+        .collect()
+}
+
+fn json_tool_results(body: &serde_json::Value) -> Vec<serde_json::Value> {
+    tool_results(body)
+        .into_iter()
+        .map(|(_, text)| serde_json::from_str(text).unwrap())
         .collect()
 }
 
@@ -2324,21 +2309,21 @@ async fn file_tool_batches_keep_each_result_and_recover_from_invalid_json() {
         .find(|message| message["role"] == "assistant")
         .unwrap();
     assert_eq!(assistant["tool_calls"][1]["function"]["arguments"], "{}");
-    let list: Value = serde_json::from_str(&results[0].1).unwrap();
+    let list: Value = serde_json::from_str(results[0].1).unwrap();
     assert!(list["entries"]
         .as_array()
         .unwrap()
         .contains(&json!({"name":"catalog/note.txt","directory":false,"bytes":4})));
-    let error: Value = serde_json::from_str(&results[1].1).unwrap();
+    let error: Value = serde_json::from_str(results[1].1).unwrap();
     assert_eq!(error["status"], "error");
-    let read: Value = serde_json::from_str(&results[2].1).unwrap();
-    let oversized: Value = serde_json::from_str(&results[3].1).unwrap();
+    let read: Value = serde_json::from_str(results[2].1).unwrap();
+    let oversized: Value = serde_json::from_str(results[3].1).unwrap();
     assert_eq!(oversized["status"], "error");
     assert!(oversized["message"]
         .as_str()
         .unwrap()
         .contains("argument size"));
-    let next_list: Value = serde_json::from_str(&results[4].1).unwrap();
+    let next_list: Value = serde_json::from_str(results[4].1).unwrap();
     assert!(next_list["entries"].is_array());
     assert_eq!(read["start_line"], 2);
     assert_eq!(read["end_line"], 2);
@@ -2387,11 +2372,11 @@ async fn file_tool_compacts_old_reads_before_dispatching_a_write_at_the_context_
         fs::read_to_string(folder.join("summary.txt")).unwrap(),
         "Ready\n"
     );
-    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     let results = tool_results(&body);
     assert_eq!(results.len(), 2);
     assert!(results[0].1.starts_with("[read benchmark.txt lines 1–"));
-    let write: Value = serde_json::from_str(&results[1].1).unwrap();
+    let write: Value = serde_json::from_str(results[1].1).unwrap();
     assert_eq!(write["status"], "applied");
 }
 
@@ -2407,10 +2392,9 @@ async fn file_tool_read_keeps_complete_results_and_compacts_only_under_pressure(
     fs::write(folder.join("benchmark.txt"), line.repeat(300)).unwrap();
     fs::write(folder.join("more.txt"), line.repeat(300)).unwrap();
     let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
-    let results = tool_results(&body);
+    let results = json_tool_results(&body);
     assert_eq!(results.len(), 2);
-    for (_, result) in results {
-        let value: Value = serde_json::from_str(&result).unwrap();
+    for value in results {
         assert_eq!(value["text"], line.repeat(300));
         assert_eq!(value["next_line"], Value::Null);
     }
@@ -2419,12 +2403,12 @@ async fn file_tool_read_keeps_complete_results_and_compacts_only_under_pressure(
     fs::write(folder.join("more.txt"), line.repeat(3000)).unwrap();
     let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
     let results = tool_results(&body);
-    let first = &results[0].1;
+    let first = results[0].1;
     assert!(
         first.starts_with("[read benchmark.txt lines 1–"),
         "{first:.100}"
     );
-    let latest: Value = serde_json::from_str(&results[1].1).unwrap();
+    let latest: Value = serde_json::from_str(results[1].1).unwrap();
     assert_eq!(latest["total_lines"], 3000);
     assert!(latest["next_line"].is_number());
     assert!(latest["hint"]
@@ -2434,7 +2418,7 @@ async fn file_tool_read_keeps_complete_results_and_compacts_only_under_pressure(
     let turns = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
     let before_compaction: Value =
         serde_json::from_str(turns.lines().rev().nth(1).unwrap()).unwrap();
-    let first_page: Value = serde_json::from_str(&tool_results(&before_compaction)[0].1).unwrap();
+    let first_page: Value = serde_json::from_str(tool_results(&before_compaction)[0].1).unwrap();
     assert!(first_page["hint"]
         .as_str()
         .unwrap()
@@ -2476,8 +2460,7 @@ async fn file_tool_reasoning_exhaustion_reports_the_ranges_that_remain_unread() 
     );
     let progress = &result.incomplete_reads[0];
     assert_eq!((progress.read_lines, progress.total_lines), (160, 300));
-    let body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert!(body.get("tools").is_none());
     let message = body["messages"].as_array().unwrap().last().unwrap()["content"]
         .as_str()
@@ -2489,7 +2472,7 @@ async fn file_tool_reasoning_exhaustion_reports_the_ranges_that_remain_unread() 
 
 #[tokio::test]
 async fn file_tool_discovery_filters_generated_and_ignored_paths_without_hiding_direct_reads() {
-    use serde_json::{json, Value};
+    use serde_json::json;
     let actions = json!([
         {
             "calls":[
@@ -2526,10 +2509,7 @@ async fn file_tool_discovery_filters_generated_and_ignored_paths_without_hiding_
     .unwrap();
     std::os::unix::fs::symlink("reports", folder.join("linked")).unwrap();
     let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
-    let results: Vec<Value> = tool_results(&body)
-        .iter()
-        .map(|(_, text)| serde_json::from_str(text).unwrap())
-        .collect();
+    let results = json_tool_results(&body);
     assert_eq!(results.len(), 7);
     let entries = results[0]["entries"].as_array().unwrap();
     assert!(entries
@@ -2575,7 +2555,7 @@ async fn file_tool_discovery_filters_generated_and_ignored_paths_without_hiding_
 
 #[tokio::test]
 async fn file_tool_find_caps_results_and_keeps_paths_within_the_supported_depth() {
-    use serde_json::{json, Value};
+    use serde_json::json;
     let actions = json!([{
         "calls":[
             ["find_files", {"pattern":"many/*.txt"}],
@@ -2598,10 +2578,7 @@ async fn file_tool_find_caps_results_and_keeps_paths_within_the_supported_depth(
     fs::write(folder.join(format!("{allowed_depth}edge.txt")), "fixture").unwrap();
     fs::write(folder.join(format!("{denied_depth}/edge.txt")), "fixture").unwrap();
     let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
-    let results: Vec<Value> = tool_results(&body)
-        .iter()
-        .map(|(_, text)| serde_json::from_str(text).unwrap())
-        .collect();
+    let results = json_tool_results(&body);
     assert_eq!(results[0]["matches"].as_array().unwrap().len(), 100);
     assert_eq!(results[0]["truncated"], true);
     assert_eq!(
@@ -2662,7 +2639,7 @@ async fn file_tool_project_instructions_require_fresh_explicit_approval() {
 
 #[tokio::test]
 async fn file_tool_saved_preferences_cannot_be_broadened_by_a_request() {
-    use serde_json::{json, Value};
+    use serde_json::json;
     use straggler_desktop::file_tools::{Access, ActionPolicy, EditPolicy, FileSettings};
     let actions = json!([["write_file", {"path":"off.txt","text":"do not write"}, "tool_calls"]]);
     let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, false).await;
@@ -2676,7 +2653,7 @@ async fn file_tool_saved_preferences_cannot_be_broadened_by_a_request() {
         None,
     ));
     runtime.generate(turn, |_| Ok(())).await.unwrap();
-    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert!(tool_results(&body)[0].1.contains("off"));
     assert!(!folder.join("off.txt").exists());
     assert_eq!(body["tools"].as_array().unwrap().len(), 4);
@@ -2816,7 +2793,7 @@ async fn file_tool_repairs_text_markup_and_missing_writes_in_the_same_turn() {
         assert_eq!(repair["parallel_tool_calls"], false);
         if !markup {
             let results = tool_results(&repair);
-            let write: serde_json::Value = serde_json::from_str(&results[0].1).unwrap();
+            let write: serde_json::Value = serde_json::from_str(results[0].1).unwrap();
             assert_eq!(
                 write["write_progress"]["confirmed"],
                 json!({"computer.js":"applied"})
@@ -2956,10 +2933,10 @@ async fn file_tool_keeps_mixed_proposals_when_only_the_final_answer_is_truncated
     );
     assert!(!folder.join("new.txt").exists());
 
-    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     let results = tool_results(&body);
     assert_eq!(results.len(), 2);
-    let write: Value = serde_json::from_str(&results[1].1).unwrap();
+    let write: Value = serde_json::from_str(results[1].1).unwrap();
     assert_eq!(
         write["write_progress"]["confirmed"],
         json!({"original.txt":"pending_review", "new.txt":"pending_review"})
@@ -3025,7 +3002,7 @@ async fn file_tool_plan_does_not_turn_a_tool_example_into_a_write() {
 
 #[tokio::test]
 async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edits() {
-    use serde_json::{json, Value};
+    use serde_json::json;
     use straggler_desktop::file_tools::{ActionPolicy, EditPolicy, UndoChoice};
     let actions = json!([
         {
@@ -3113,17 +3090,14 @@ async fn file_tool_actions_enforce_policies_read_versions_and_review_atomic_edit
             .unwrap(),
         "complete"
     );
-    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     let instruction = body["messages"][0]["content"].as_str().unwrap();
     assert!(instruction.contains("Each path allows only one file change per message."));
     assert!(instruction.contains("select Apply or Discard before sending another message"));
     assert!(instruction.contains("must fit a 24 KiB preview"));
     assert!(tool_description(&body, "edit_file")
         .contains("Group multiple replacements for the same file in one ordered edits list."));
-    let results: Vec<Value> = tool_results(&body)
-        .iter()
-        .map(|(_, text)| serde_json::from_str(text).unwrap())
-        .collect();
+    let results = json_tool_results(&body);
     let statuses: Vec<_> = results.iter().map(|result| &result["status"]).collect();
     assert_eq!(operations.len(), results.len() * 2);
     for (id, pair) in operations.as_chunks::<2>().0.iter().enumerate() {
@@ -3321,7 +3295,7 @@ async fn file_recovery_survives_chat_deletion_and_requires_a_matching_folder() {
 
 #[tokio::test]
 async fn file_tool_apply_all_preserves_order_and_stops_at_the_first_conflict() {
-    use serde_json::{json, Value};
+    use serde_json::json;
     use straggler_desktop::file_tools::{ActionPolicy, EditPolicy};
     let actions = json!([{
         "calls":[
@@ -3346,7 +3320,7 @@ async fn file_tool_apply_all_preserves_order_and_stops_at_the_first_conflict() {
         false,
     ));
     runtime.generate(turn, |_| Ok(())).await.unwrap();
-    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert!(!body["tools"]
         .as_array()
         .unwrap()
@@ -3375,7 +3349,7 @@ async fn file_tool_apply_all_preserves_order_and_stops_at_the_first_conflict() {
 
 #[tokio::test]
 async fn file_tool_write_rechecks_the_version_seen_by_read_file() {
-    use serde_json::{json, Value};
+    use serde_json::json;
     use straggler_desktop::file_tools::{ActionPolicy, EditPolicy};
     let actions = json!([
         ["read_file", {"path":"notes.txt"}, "tool_calls"],
@@ -3404,7 +3378,7 @@ async fn file_tool_write_rechecks_the_version_seen_by_read_file() {
         })
         .await
         .unwrap();
-    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     let results = tool_results(&body);
     assert!(results[1].1.contains("changed after it was read"));
     assert_eq!(fs::read_to_string(path).unwrap(), "external change");
@@ -3481,8 +3455,7 @@ async fn file_tool_rounds_keep_files_local_and_require_exact_review_before_publi
     assert_eq!(read.reads, ["notes.txt"]);
     assert!(read.proposals.is_empty());
     assert!(read.executions.is_empty());
-    let body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert_eq!(body["parallel_tool_calls"], false);
     assert_eq!(body["tools"].as_array().unwrap().len(), 4);
     assert_eq!(body["tools"][1]["function"]["name"], "find_files");
@@ -3612,7 +3585,7 @@ async fn bash_limits_attempts_including_invalid_calls() {
     assert_eq!(finish, "complete");
     let error = "Run Bash is limited to 30 attempts per reply.";
     assert_eq!(rejected, [0, 30]);
-    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     let results = tool_results(&body);
     assert!(results[0].1.contains("valid JSON"));
     assert!(results[1].1.contains("approval is unavailable"));
@@ -3652,8 +3625,7 @@ async fn bash_delivery_read_only_rejects_a_false_temporary_success() {
     assert!(content.contains("read-only"), "{content}");
     assert!(!content.contains("Created and verified"));
     assert!(!folder.join("stella-di-natale.html").exists());
-    let body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert!(!body
         .to_string()
         .contains("finishing incomplete file writes"));
@@ -3709,8 +3681,7 @@ async fn bash_delivery_retries_only_planned_writes_and_reports_missing_files() {
     assert!(content.contains("No file was delivered"), "{content}");
     assert!(!content.contains("Created and verified"));
     assert!(!folder.join("index.html").exists());
-    let body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert!(body
         .to_string()
         .contains("finishing incomplete file writes"));
@@ -3792,7 +3763,7 @@ async fn bash_real_guest_recovers_the_temporary_poinsettia_only_for_review() {
 #[tokio::test]
 #[ignore = "Requires the prepared Linux guest and hardware virtualization"]
 async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
-    use serde_json::{json, Value};
+    use serde_json::json;
     use straggler_desktop::file_tools::{Access, Bash, EditPolicy, FileSettings};
     let actions = json!([
         ["bash",{"command":"cat notes.txt > /tmp/input; cat ../outside.txt"},"tool_calls"],
@@ -3847,7 +3818,7 @@ async fn bash_real_guest_recovers_and_stages_only_reviewed_changes() {
         })
         .await
         .unwrap();
-    let body: Value = serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert_eq!(body["tools"].as_array().unwrap().len(), 7);
     assert_eq!(body["tools"][0]["function"]["name"], "bash");
     assert!(!body.to_string().contains("outside-secret"));
@@ -3946,11 +3917,10 @@ async fn incomplete_streamed_edits_produce_no_reviewable_change() {
     );
     assert_eq!(rejections, 1);
     assert!(fs::read_dir(folder).unwrap().next().is_none());
-    let body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     let results = tool_results(&body);
     assert_eq!(results.len(), 1);
-    let error: serde_json::Value = serde_json::from_str(&results[0].1).unwrap();
+    let error: serde_json::Value = serde_json::from_str(results[0].1).unwrap();
     assert_eq!(error["status"], "error");
     assert!(error["message"].as_str().unwrap().contains("incomplete"));
 }
@@ -4047,7 +4017,7 @@ async fn cancelling_remote_search_stops_the_turn_and_allows_the_next_local_respo
 
 #[tokio::test]
 async fn linked_image_tool_requires_vision_and_sends_only_one_checked_image() {
-    use serde_json::{json, Value};
+    use serde_json::json;
     let actions = json!([{"calls":[
         ["read_image",{"path":"../outside.png"}],
         ["read_image",{"path":"link.png"}],
@@ -4073,10 +4043,7 @@ async fn linked_image_tool_requires_vision_and_sends_only_one_checked_image() {
     fs::write(fixture.record.with_extension("json.vision"), "true").unwrap();
     fixture.ready(&runtime).await;
     let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
-    let results: Vec<Value> = tool_results(&body)
-        .iter()
-        .map(|(_, text)| serde_json::from_str(text).unwrap())
-        .collect();
+    let results = json_tool_results(&body);
     assert_eq!(results.len(), 5);
     for i in [0, 1, 2, 4] {
         assert_eq!(results[i]["status"], "error");
@@ -4124,8 +4091,7 @@ async fn owned_images_use_the_existing_server_and_require_advertised_vision() {
     turn.conversation_id = Some(chat.id);
     turn.image_ids = vec![chat.attachments[0].id];
     runtime.generate(turn, |_| Ok(())).await.unwrap();
-    let body: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let body = fixture.recorded_request();
     assert_eq!(body["messages"][0]["content"][0]["type"], "text");
     assert!(body["messages"][0]["content"][1]["image_url"]["url"]
         .as_str()
@@ -4176,9 +4142,7 @@ async fn adjacent_projector_is_passed_to_the_supervised_server() {
     fs::write(&projector, bytes).unwrap();
     let runtime = fixture.runtime();
     fixture.ready(&runtime).await;
-    let launch: serde_json::Value =
-        serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
-            .unwrap();
+    let launch = fixture.recorded_launch();
     assert_eq!(
         launch["mmproj"],
         projector.canonicalize().unwrap().to_str().unwrap()
@@ -4220,8 +4184,7 @@ async fn saved_chat_defaults_reach_requests_without_restarting_or_applying_serve
     let mut message = request(Uuid::new_v4(), "generation defaults");
     message.max_output_tokens = Some(32);
     runtime.generate(message, |_| Ok(())).await.unwrap();
-    let recorded: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let recorded = fixture.recorded_request();
     for field in straggler_desktop::generation::fields() {
         assert_eq!(recorded[field], if field == "max_tokens" { 32 } else { 1 });
     }
@@ -4307,9 +4270,7 @@ async fn model_layers_restore_after_reopening_and_direct_launch_keeps_applied_st
         reopened.status().await.unwrap().running_settings,
         Some(first.clone())
     );
-    let launch: serde_json::Value =
-        serde_json::from_slice(&fs::read(fixture._directory.path().join("launch.json")).unwrap())
-            .unwrap();
+    let launch = fixture.recorded_launch();
     assert_eq!(launch["reasoning_budget"], 64);
     let viewed = reopened.inspect().unwrap();
     assert_eq!(viewed.settings, other);
@@ -4383,8 +4344,7 @@ async fn configuration_chat_is_temporary_for_edits_and_generation_and_does_not_r
         .generate(request(Uuid::new_v4(), "test"), |_| Ok(()))
         .await
         .unwrap();
-    let recorded: serde_json::Value =
-        serde_json::from_slice(&fs::read(&fixture.record).unwrap()).unwrap();
+    let recorded = fixture.recorded_request();
     assert_eq!(recorded["seed"], 42);
     let library = fixture.environment.config.join("configurations-v1.json");
     let valid_library = fs::read(&library).unwrap();
@@ -4780,10 +4740,7 @@ async fn ssd_offload_is_opt_in_and_respects_the_backend_environment() {
         settings.ssd_offload = mode.into();
         runtime.configure(settings.clone()).unwrap();
         fixture.ready(&runtime).await;
-        let launch: serde_json::Value = serde_json::from_slice(
-            &fs::read(fixture._directory.path().join("launch.json")).unwrap(),
-        )
-        .unwrap();
+        let launch = fixture.recorded_launch();
         assert_eq!(launch["moe_cache_fit"], expected);
         if expected {
             settings.ssd_offload = "off".into();

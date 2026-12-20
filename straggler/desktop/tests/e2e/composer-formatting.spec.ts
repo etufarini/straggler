@@ -23,8 +23,7 @@ async function moveToBlockStart(page: Page, text: string) {
 
 async function start(page: Page) {
   await page.goto('/?scenario=normal');
-  await page.getByRole('button', { name: /^Choose model · / }).click();
-  await page.getByRole('button', { name: 'Use model', exact: true }).click();
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await expect(page.locator('.local-badge')).toHaveText('Ready');
   await message(page).focus();
 }
@@ -92,30 +91,32 @@ test('the first local model preserves focus moved during loading', async ({ page
   await expect(page.getByRole('button', { name: 'Server log · Ready' })).toBeFocused();
 });
 
-for (const [typed, tag] of [
-  ['*bold*', 'strong'],
-  ['**bold**', 'strong'],
-  ['_italic_', 'em'],
-  ['~strike~', 's'],
-  ['~~strike~~', 's'],
-  ['`code`', 'code'],
-  ['1. ', 'ol'],
-  ['- ', 'ul'],
-  ['* ', 'ul'],
-  ['> ', 'blockquote'],
-  ['```', 'pre'],
-]) {
-  test(`converts ${JSON.stringify(typed)} and undo restores the exact symbols`, async ({
-    page,
-  }) => {
-    await start(page);
-    await message(page).pressSequentially(typed);
-    await expect(message(page).locator(tag)).toHaveCount(1);
-    await message(page).press('ControlOrMeta+z');
-    await expect(message(page)).toHaveText(typed, { useInnerText: true });
-    await expect(message(page).locator(tag)).toHaveCount(0);
-  });
-}
+test('undo restores the exact Markdown symbols after automatic formatting', async ({ page }) => {
+  await start(page);
+  const field = message(page);
+  for (const [typed, tag] of [
+    ['*bold*', 'strong'],
+    ['**bold**', 'strong'],
+    ['_italic_', 'em'],
+    ['~strike~', 's'],
+    ['~~strike~~', 's'],
+    ['`code`', 'code'],
+    ['1. ', 'ol'],
+    ['- ', 'ul'],
+    ['* ', 'ul'],
+    ['> ', 'blockquote'],
+    ['```', 'pre'],
+  ]) {
+    await test.step(`convert and undo ${JSON.stringify(typed)}`, async () => {
+      await field.clear();
+      await field.pressSequentially(typed);
+      await expect(field.locator(tag)).toHaveCount(1);
+      await field.press('ControlOrMeta+z');
+      await expect(field).toHaveText(typed, { useInnerText: true });
+      await expect(field.locator(tag)).toHaveCount(0);
+    });
+  }
+});
 
 const actions = [
   ['Bold', 'ControlOrMeta+b', 'strong'],
@@ -128,27 +129,25 @@ const actions = [
   ['Code block', 'ControlOrMeta+Alt+Shift+KeyC', 'pre'],
 ];
 for (const [name, shortcut, tag] of actions) {
-  for (const method of ['button', 'shortcut']) {
-    test(`${name} through ${method} formats the selection and reports pressed state`, async ({
-      page,
-    }) => {
-      await start(page);
-      await message(page).fill('selected text');
-      await message(page).press('ControlOrMeta+a');
-      if (method === 'button')
-        await toolbar(page).getByRole('button', { name, exact: true }).click();
+  test(`${name} formats the selection through the toolbar and shortcut`, async ({ page }) => {
+    await start(page);
+    const field = message(page);
+    const button = toolbar(page).getByRole('button', { name, exact: true });
+    for (const method of ['button', 'shortcut']) {
+      await field.fill('selected text');
+      await field.press('ControlOrMeta+a');
+      if (method === 'button') await button.click();
       else await page.keyboard.press(shortcut);
-      await expect(message(page).locator(tag)).toContainText('selected text');
-      await expect(toolbar(page).getByRole('button', { name, exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
-      await expect(toolbar(page).getByRole('button', { name, exact: true })).toHaveAttribute(
-        'aria-keyshortcuts',
-        /Control|Meta/,
-      );
-    });
-  }
+      await expect(field.locator(tag)).toContainText('selected text');
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await expect(button).toHaveAttribute('aria-keyshortcuts', /Control|Meta/);
+      if (method === 'button') {
+        await field.press('ControlOrMeta+z');
+        await expect(field.locator(tag)).toHaveCount(0);
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+      }
+    }
+  });
 }
 
 test('plain Enter sends; Shift+Enter preserves one newline in Markdown and display', async ({

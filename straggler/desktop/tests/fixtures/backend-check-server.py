@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Packaging lifecycle fixture. No weights, GPU, or inference services are used."""
 
-import argparse
-from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
@@ -30,6 +28,10 @@ if "--help" in sys.argv:
 
 # These options follow common/arg.cpp in upstream b12248. /health follows its
 # tools/server/README.md: 503 while loading and 200 when ready.
+# Capability probes exit without loading the HTTP server.
+import argparse
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--model", required=True)
 parser.add_argument("--host", required=True)

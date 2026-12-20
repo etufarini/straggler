@@ -82,6 +82,10 @@ cd ../..
 bash straggler/tests/run.sh
 ```
 
+The full suite builds the frontend once and reuses those assets for the native
+window via the internal `test:native:prebuilt` script. Standalone `native` and
+`npm run test:native` still build the frontend first.
+
 For focused checks, append a suite name:
 
 ```bash

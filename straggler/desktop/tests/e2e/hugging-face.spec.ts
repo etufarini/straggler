@@ -16,6 +16,7 @@ async function openRepository(page: Page, query = 'fixture-publisher/example-GGU
 test('Hub network actions are explicit; pause, resume and verified completion update local models', async ({
   page,
 }) => {
+  await page.clock.install();
   await page.goto('/?scenario=normal');
   await page.evaluate(() => {
     const actions: string[] = [];
@@ -26,7 +27,7 @@ test('Hub network actions are explicit; pause, resume and verified completion up
   });
   await openHub(page);
   await page.getByRole('textbox', { name: 'Search Hugging Face', exact: true }).fill('example');
-  await page.waitForTimeout(350);
+  await page.clock.runFor(350);
   expect(
     await page.evaluate(() => (window as unknown as { hubActions: string[] }).hubActions),
   ).toEqual([]);
