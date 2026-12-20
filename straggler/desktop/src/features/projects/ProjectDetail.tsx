@@ -114,40 +114,41 @@ export default function ProjectDetail({
         <ArrowLeft size={15} />
         All projects
       </button>
-      <div className="project-detail-head">
-        <div>
-          <h1 id="project-title" ref={pageHeading} tabIndex={-1}>
-            {project.name}
-          </h1>
-          <p>{project.description || 'No description.'}</p>
-        </div>
-        <div className="project-head-actions">
-          {project.archived ? (
-            <button data-control-id="button-restore-project" onClick={actions.onRestore}>
-              <RotateCcw size={15} />
-              Restore project
-            </button>
-          ) : (
-            <button
-              className="project-icon-button project-star"
-              data-control-id="button-star-current-project"
-              aria-label={`Star ${project.name}`}
-              aria-pressed={project.starred}
-              onClick={actions.onStar}
-            >
-              <Star size={18} />
-            </button>
-          )}
-          <ProjectMenu {...actions} controlId="button-options-for-current-project" />
-        </div>
-      </div>
-      {project.archived && (
-        <Feedback severity="warning" title="This project is archived">
-          Its chats stay readable. Restore it to start chats or change its instructions and files.
-        </Feedback>
-      )}
       <div className="project-detail-layout">
         <div className="project-detail-main">
+          <header className="project-detail-head">
+            <div className="project-title-row">
+              <h1 id="project-title" ref={pageHeading} tabIndex={-1}>
+                {project.name}
+              </h1>
+              <div className="project-head-actions">
+                {project.archived ? (
+                  <button data-control-id="button-restore-project" onClick={actions.onRestore}>
+                    <RotateCcw size={15} />
+                    Restore project
+                  </button>
+                ) : (
+                  <button
+                    className="project-icon-button project-star"
+                    data-control-id="button-star-current-project"
+                    aria-label={`Star ${project.name}`}
+                    aria-pressed={project.starred}
+                    onClick={actions.onStar}
+                  >
+                    <Star size={18} />
+                  </button>
+                )}
+                <ProjectMenu {...actions} controlId="button-options-for-current-project" />
+              </div>
+            </div>
+            <p>{project.description || 'No description.'}</p>
+          </header>
+          {project.archived && (
+            <Feedback severity="warning" title="This project is archived">
+              Its chats stay readable. Restore it to start chats or change its instructions and
+              files.
+            </Feedback>
+          )}
           {!context.search && limitFeedback}
           <form
             className="composer project-start"
@@ -163,7 +164,9 @@ export default function ProjectDetail({
               placeholder={
                 project.archived
                   ? 'Restore the project to start a chat'
-                  : `Start a chat in ${project.name}…`
+                  : !controller.modelReady
+                    ? 'Load a model to start chatting…'
+                    : `Start a chat in ${project.name}…`
               }
               controlId="textarea-start-chat"
               value={draft}
@@ -183,6 +186,10 @@ export default function ProjectDetail({
                   }
                 />
                 <span className="project-start-note">
+                  {!project.archived &&
+                    !controller.modelReady &&
+                    draft &&
+                    'Load a model to start chatting. '}
                   {project.instructions.trim()
                     ? 'Uses the project instructions'
                     : 'No instructions yet · uses the system prompt from Settings'}
@@ -205,10 +212,10 @@ export default function ProjectDetail({
             </div>
           </form>
           {controller.generating && <p className="field-help">Available when the response ends.</p>}
-          {!controller.modelReady && <p className="field-help">Load a model to start chatting.</p>}
           <div className="project-section-head">
-            <h2 id="project-chats-title">Chats</h2>
-            <span className="project-meta">{countLabel(chats.length, 'chat')}</span>
+            <h2 id="project-chats-title">
+              Chats <span className="project-meta">({chats.length})</span>
+            </h2>
             {!project.archived && selection.button}
           </div>
           <div className="project-toolbar">
@@ -312,11 +319,7 @@ export default function ProjectDetail({
                 </button>
               )}
             </div>
-            <p
-              className={`project-instructions-preview${project.instructions.trim() ? '' : ' is-empty'}`}
-            >
-              {project.instructions.trim() ? project.instructions : 'No shared instructions.'}
-            </p>
+            <InstructionsPreview key={project.instructions} instructions={project.instructions} />
             <p className="field-help">
               Shared instructions are added before each chat’s system prompt.
             </p>
@@ -327,16 +330,6 @@ export default function ProjectDetail({
               <h2 id="project-files-title" ref={filesHeading} tabIndex={-1}>
                 Files
               </h2>
-              {!project.archived && (
-                <button
-                  className="text-button"
-                  data-control-id="button-add-project-files"
-                  onClick={() => void projects.addFiles(project.id).catch(() => {})}
-                >
-                  <FileUp size={13} />
-                  Add
-                </button>
-              )}
             </div>
             <ProjectCapacity context={context} serverRunning={controller.modelReady} />
             {context.search && limitFeedback}
@@ -429,8 +422,8 @@ export default function ProjectDetail({
             )}
             {!project.archived && (
               <button
-                className="dropzone is-compact"
-                data-control-id="button-choose-project-files"
+                className="dropzone"
+                data-control-id="button-add-project-files"
                 aria-describedby="project-file-types"
                 onClick={() => void projects.addFiles(project.id).catch(() => {})}
               >
@@ -454,5 +447,42 @@ export default function ProjectDetail({
         </div>
       </div>
     </section>
+  );
+}
+
+function InstructionsPreview({ instructions }: { instructions: string }) {
+  const preview = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  useEffect(() => {
+    const element = preview.current;
+    if (!element || expanded) return;
+    const observer = new ResizeObserver(() => {
+      setTruncated(element.scrollHeight > element.clientHeight);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [instructions, expanded]);
+
+  return (
+    <div className={`project-instructions-box${instructions.trim() ? '' : ' is-empty'}`}>
+      <p
+        ref={preview}
+        id="project-instructions-text"
+        className={`project-instructions-preview${expanded ? '' : ' is-clamped'}`}
+      >
+        {instructions.trim() ? instructions : 'No shared instructions.'}
+      </p>
+      {truncated && (
+        <button
+          className="text-button"
+          aria-expanded={expanded}
+          aria-controls="project-instructions-text"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </div>
   );
 }

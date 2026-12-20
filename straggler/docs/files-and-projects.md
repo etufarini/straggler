@@ -62,6 +62,8 @@ and **Active**/**Archived** tabs. Sidebar **New chat** always starts outside pro
 
 ### Shared instructions
 
+Choose **Show more** to read long instructions in the project view and **Show less** to collapse them.
+
 Straggler sends the project's instructions first, followed by either the applied
 Settings prompt (**Default**) or the chat's custom prompt (**This chat**). An
 empty custom prompt leaves only the shared instructions. With empty project
@@ -75,7 +77,7 @@ or the Settings default.
 
 ### Shared files and context limits
 
-Add files from the project view. Turn off a file's **Include** switch to leave it
+Choose **Add files** in the project view or drop files onto the project. Turn off a file's **Include** switch to leave it
 stored without adding it to requests. While the files fit the allowance, Straggler sends them in full
 after the effective system prompt, in stable order. Above the allowance, it
 [searches the selected files](#search-attachments-and-project-files) and sends

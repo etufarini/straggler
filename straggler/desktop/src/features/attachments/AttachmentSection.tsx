@@ -77,7 +77,7 @@ export default function AttachmentSection({ controller }: { controller: Attachme
       )}
       <button
         type="button"
-        className={`dropzone ${controller.rows.length ? 'is-compact' : ''} ${controller.dragged.length ? 'is-dragover' : ''}`}
+        className={`dropzone ${controller.dragged.length ? 'is-dragover' : ''}`}
         aria-label="Choose files"
         aria-describedby={`${id}-hint${controller.disabled ? ` ${id}-busy` : ''}`}
         disabled={controller.disabled}

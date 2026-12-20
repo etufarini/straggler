@@ -183,6 +183,12 @@ copy menus and tag filters. These depend on browser focus, event routing
 and state updates. They add no baseline smoke cases. Four local cases take
 roughly 15 seconds on one worker, about 0.25 worker minutes. No CI budget changes.
 
+The project layout case checks column alignment with the details panel open and
+closed, the narrow single-column view and expansion of clipped instructions.
+These depend on WebKit layout and text measurement. It took about 1.4 seconds
+on one local worker (0.02 worker minutes) with the changed spec. It adds no
+baseline smoke cases or jobs. CI wait impact needs ten comparable runs.
+
 ### Continuous integration
 
 The `Straggler merge checks` status requires every selected suite to pass on
