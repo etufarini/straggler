@@ -303,19 +303,28 @@ its line numbers refer to the extraction. Extraction limits include 10 MiB of
 text, 64 MiB of expanded Office archive data and one million cells per Excel
 sheet. Straggler reuses extracted text for up to four recently read documents
 per turn, with a combined 16 MiB limit. It extracts the text again if the file
-changes. Listing and finding can locate these documents. Literal text search
-uses UTF-8 files.
+changes. Listing and finding can locate these documents. Text search works
+line by line on UTF-8 files and skips converted documents.
 
 File results are bounded by the available context. Each read reports which
 lines it returned, whether any were shortened and where to continue. Reaching
 the end of a requested range may leave other parts of the file unread. If the
 response reaches the tool limit before the whole file is read, chat reports
-the coverage. Narrow the folder or query when listing or search results are
-truncated. Straggler accesses linked files on demand and manages its own copies
-of attachments.
+the coverage. When a list, find or search result includes `next_offset`, the model
+can request another page with the same filters. Each page uses the current
+folder contents, so changes between pages can shift results. If a result is
+truncated without a continuation, narrow the folder or query, or request
+fewer surrounding lines. Straggler accesses linked files on demand and
+manages its own copies of attachments.
 
 The model can find files using root-relative globs with `*`, `**` and `?`.
-Literal text search can include nearby lines. Listing, finding and searching skip
+Text search is literal and case-sensitive by default. You can ask the model
+to ignore case, use a Rust regular expression, restrict matches to a file
+pattern such as `**/*.rs`, or include up to ten nearby lines on each side.
+For example, ask “Find function declarations in Rust files under src and
+show one line of context.” Search returns one result per matching line.
+
+Listing, finding and searching skip
 common generated directories such as `node_modules` and `build`, and apply
 simple patterns from the root `.gitignore`. Lines with negation (`!`), character
 classes (`[...]`) or escapes are skipped. Skipped negations cannot re-include a
