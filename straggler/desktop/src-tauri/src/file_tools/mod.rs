@@ -953,14 +953,7 @@ impl Turn {
             if self.cancel.is_cancelled() {
                 return Err("The request was stopped.".into());
             }
-            let entries = match self.discovery_entries(&directory, &mut walk) {
-                Ok(entries) => entries,
-                Err(error) if level == 1 => return Err(error),
-                Err(_) => {
-                    walk.truncated = true;
-                    continue;
-                }
-            };
+            let entries = self.walk_entries(&directory, &mut walk, level == 1)?;
             let mut children = Vec::new();
             for Entry { name, kind, bytes } in entries {
                 let relative = format!("{prefix}{name}");
@@ -1003,14 +996,7 @@ impl Turn {
             if self.cancel.is_cancelled() {
                 return Err("The request was stopped.".into());
             }
-            let entries = match self.discovery_entries(&directory, &mut walk) {
-                Ok(entries) => entries,
-                Err(error) if requested => return Err(error),
-                Err(_) => {
-                    walk.truncated = true;
-                    continue;
-                }
-            };
+            let entries = self.walk_entries(&directory, &mut walk, requested)?;
             let mut children = Vec::new();
             for entry in entries {
                 let path = join_relative(&directory, &entry.name);
@@ -1048,6 +1034,18 @@ impl Turn {
             );
         }
         Ok(kind)
+    }
+
+    // A requested folder must be readable. Nested failures leave a partial
+    // page. Bash snapshots use discovery_entries directly and fail on either.
+    fn walk_entries(&mut self, path: &str, walk: &mut Walk, requested: bool) -> Result<Vec<Entry>> {
+        match self.discovery_entries(path, walk) {
+            Err(_) if !requested => {
+                walk.truncated = true;
+                Ok(Vec::new())
+            }
+            result => result,
+        }
     }
 
     fn discovery_entries(&mut self, path: &str, walk: &mut Walk) -> Result<Vec<Entry>> {
@@ -1259,24 +1257,16 @@ impl Turn {
         let kind = self.discovery_kind(&path)?;
         let mut candidates = vec![(path, kind, true)];
         let mut scanned = 0;
-        let mut truncated = false;
         'scan: while let Some((path, kind, requested)) = candidates.pop() {
             if self.cancel.is_cancelled() {
                 return Err("The request was stopped.".into());
             }
             if scanned >= MAX_SCAN_BYTES {
-                truncated = true;
+                walk.truncated = true;
                 break;
             }
             if kind == Kind::Directory {
-                let entries = match self.discovery_entries(&path, &mut walk) {
-                    Ok(entries) => entries,
-                    Err(error) if requested => return Err(error),
-                    Err(_) => {
-                        truncated = true;
-                        continue;
-                    }
-                };
+                let entries = self.walk_entries(&path, &mut walk, requested)?;
                 candidates.extend(
                     entries
                         .into_iter()
@@ -1337,7 +1327,7 @@ impl Turn {
                 self.record_read(&path);
             }
         }
-        Ok(page.finish("matches", truncated || walk.truncated))
+        Ok(page.finish("matches", walk.truncated))
     }
 
     fn mutate(
