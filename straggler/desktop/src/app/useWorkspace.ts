@@ -111,9 +111,7 @@ export function useWorkspace() {
     cloud.active,
     cloud.ensureConsent,
     serverDetails,
-    cloud.active
-      ? (config?.cloudFileToolMinimumContext ?? config?.fileToolMinimumContext)
-      : config?.fileToolMinimumContext,
+    config?.fileToolMinimumContext,
     config?.bashMinimumContext,
   );
   const webSearch = useWebSearch(

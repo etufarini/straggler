@@ -631,13 +631,13 @@ including rejection of unauthorized reads, without performing inference.
 
 Run the deterministic file tool page and context benchmark from the repository root.
 It uses the loopback fixture's `TEST_CONTEXT` setting and temporary synthetic files.
-The 16K and 32K runs check that the model receives a usable page after tool
-schemas and history consume context. The 8K regression checks that folder
-content stays local. These tests exercise request construction and replay,
-which the budget arithmetic alone cannot verify. The image and smaller
-context tests reuse the existing runtime job without adding browser cases,
-jobs or runners. Track their effect on runtime and runner minutes using the
-ten-run comparison above.
+At 8K, 16K and 32K, the standard file tools must stay disabled and the
+request must omit folder content. At 64K and 128K, the model must receive a
+usable page after tool schemas and history consume context. These tests
+exercise request construction and replay, which the budget arithmetic
+alone cannot verify. The image and smaller context tests reuse the existing
+runtime job without adding browser cases, jobs or runners. Track their
+effect on runtime and runner minutes using the ten-run comparison above.
 
 ```bash
 cargo test --locked --manifest-path straggler/desktop/src-tauri/Cargo.toml \

@@ -702,14 +702,6 @@ async fn native_configuration_stream_and_owned_shutdown() {
             .unwrap()
             .remove("fileToolMinimumContext")
             .unwrap(),
-        16_384
-    );
-    assert_eq!(
-        response
-            .as_object_mut()
-            .unwrap()
-            .remove("cloudFileToolMinimumContext")
-            .unwrap(),
         65_536
     );
     let legacy: straggler_desktop::Configuration = serde_json::from_value(response).unwrap();
@@ -2101,20 +2093,27 @@ async fn file_tool_context_benchmark(context: u32, minimum_page_bytes: usize) {
 
 #[tokio::test]
 async fn file_tool_context_benchmark_at_32k() {
-    file_tool_context_benchmark(32_768, 11 * 1024).await;
+    assert_file_tools_disabled(32_768).await;
 }
 
 #[tokio::test]
 async fn file_tool_context_benchmark_at_16k() {
-    file_tool_context_benchmark(16_384, 4 * 1024).await;
+    assert_file_tools_disabled(16_384).await;
 }
 
 #[tokio::test]
-async fn file_tools_stay_disabled_below_16k() {
-    let (fixture, runtime, chat, grant, path) = file_tool_benchmark_fixture(8192).await;
+async fn file_tool_context_benchmark_at_8k() {
+    assert_file_tools_disabled(8192).await;
+}
+
+async fn assert_file_tools_disabled(context: u32) {
+    let (fixture, runtime, chat, grant, path) = file_tool_benchmark_fixture(context).await;
     fs::write(path, "The fixture must not be sent.\n").unwrap();
     let body = file_tool_benchmark_request(&fixture, &runtime, chat, grant).await;
-    assert!(body.get("tools").is_none(), "tools were sent at 8K");
+    assert!(
+        body.get("tools").is_none(),
+        "tools were sent at {context} tokens"
+    );
     assert!(body.get("parallel_tool_calls").is_none());
     assert_eq!(
         body["messages"],
@@ -3821,7 +3820,7 @@ async fn linked_image_tool_requires_vision_and_sends_only_one_checked_image() {
         ["read_image",{"path":"image.png"}],
         ["read_image",{"path":"image.png"}]
     ],"finish":"tool_calls"}]);
-    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(32_768, actions, true).await;
+    let (fixture, runtime, chat, grant, folder) = file_tool_fixture(65_536, actions, true).await;
     image::DynamicImage::new_rgb8(1024, 512)
         .save(folder.join("image.png"))
         .unwrap();

@@ -179,7 +179,7 @@ vision capabilities and are excluded from text search.
 ## Read, edit and run Bash in a linked folder
 
 In a regular chat, use a model that advertises tool support. Local models
-need at least 16,384 tokens per running llama.cpp slot. API models need
+need at least 65,536 tokens per running llama.cpp slot. API models need
 at least 65,536 tokens of context as reported by the provider.
 [Run Bash](#run-bash) needs at least 8,192 local tokens and an available VM.
 Open **Tools** in the message bar

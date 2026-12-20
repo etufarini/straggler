@@ -225,8 +225,7 @@ export function createFixture(scenario: Scenario) {
       fileRecoveryAvailable: scenario === 'file-recovery',
       bashMinimumContext: 8192,
       fileToolMinimumContext:
-        Number(localStorage.getItem('straggler-fixture-file-tool-minimum-context')) || 16384,
-      cloudFileToolMinimumContext: 65536,
+        Number(localStorage.getItem('straggler-fixture-file-tool-minimum-context')) || 65536,
       settings: structuredClone(settings),
       modelDefaults,
       modelOverrides: structuredClone(modelOverrides),
