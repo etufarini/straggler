@@ -4,6 +4,8 @@ import CloudNotice from '../cloud/CloudNotice';
 import { Paperclip } from 'lucide-react';
 import { approximateTokens, attachmentTypesLabel } from '../../domain/attachments';
 import RichComposer, { FormattingToggle, composerHint } from './composer/RichComposer';
+import Select from '../../components/Select';
+import type { ConfigurationController } from '../settings/useConfigurations';
 import FileToolMenu from './fileTools/FileToolMenu';
 import FileToolReview from './fileTools/FileToolReview';
 import { ActiveFileOperation } from './fileTools/FileOperationTimeline';
@@ -20,6 +22,7 @@ import {
   ArrowDown,
   ArrowUp,
   HardDrive,
+  Play,
   Check,
   Copy,
   Square,
@@ -42,12 +45,14 @@ import { isContextRejection } from '../../domain/errors';
 import { ProjectLimitFeedback } from '../projects/ProjectCapacity';
 import brandMark from '../../assets/brand-mark.svg';
 export default function ChatPanel({
+  library,
   showDetails,
   controller,
   onProjectSource,
 }: {
   showDetails: () => void;
   controller: WorkspaceController;
+  library: ConfigurationController;
   onProjectSource: (source: ProjectPassage) => void;
 }) {
   const [copied, setCopied] = useState('');
@@ -67,6 +72,7 @@ export default function ChatPanel({
     listEvents,
     toggleLiveReasoning,
   } = controller.messageScroll;
+  const last = library.lastLaunch;
   const hasMessages = controller.chat.messages.length > 0;
   useLayoutEffect(() => {
     if (hasMessages) return observeLayout();
@@ -298,6 +304,46 @@ export default function ChatPanel({
                 </button>
               ))}
             </div>
+            {last && (
+              <div className="last-launch">
+                <strong>
+                  {last.profile ? last.profile + ' · ' : ''}
+                  {fileName(last.model)}
+                </strong>
+                <span>
+                  Context{' '}
+                  {last.context === 'auto'
+                    ? 'auto'
+                    : last.context === '0'
+                      ? 'full'
+                      : Number(last.context).toLocaleString('en-US')}{' '}
+                  · Device {last.device}
+                </span>
+                <div>
+                  <button
+                    className="primary-button"
+                    disabled={library.launchDisabled}
+                    onClick={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      void controller.start(last.revision);
+                    }}
+                  >
+                    <Play size={14} /> Launch last configuration
+                  </button>
+                  {!!library.options.length && (
+                    <Select
+                      aria-label="Other saved configurations"
+                      displayValue="Other configurations"
+                      searchPlaceholder="Search configurations"
+                      disabled={controller.busy || library.busy}
+                      value=""
+                      options={library.options}
+                      onChange={library.load}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
             {!active && !controller.modelReady && (
               <button
                 className="welcome-load"
@@ -307,7 +353,7 @@ export default function ChatPanel({
                 }}
               >
                 <HardDrive size={15} />
-                Choose a model to get started <span>→</span>
+                {last ? 'Choose another model' : 'Choose a model to get started'} <span>→</span>
               </button>
             )}
           </div>

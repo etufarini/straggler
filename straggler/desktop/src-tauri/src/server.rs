@@ -1,6 +1,9 @@
+use crate::{
+    configuration::last_launch::Snapshot, workspace::configuration_paths, Configuration, Result,
+    Runtime, Server, Settings, Status,
+};
 #[cfg(target_os = "linux")]
 use crate::{diagnostics::MemoryStop, platform::memory};
-use crate::{workspace::configuration_paths, Result, Runtime, Server, Status};
 use std::{
     collections::VecDeque,
     io::{BufRead, BufReader},
@@ -15,9 +18,8 @@ use uuid::Uuid;
 impl Runtime {
     pub fn start(&self, model: String) -> Result<()> {
         let config = self.inspect()?;
-        let paths = configuration_paths(&config);
         let settings = if model == config.settings.model {
-            config.settings.validated()?
+            config.settings.clone().validated()?
         } else {
             let workspace = self.workspace.lock().map_err(|error| error.to_string())?;
             workspace
@@ -26,6 +28,39 @@ impl Runtime {
                 .ok_or("Load settings before starting the server.")?
                 .resolve(&config.settings, &model)?
         };
+        self.spawn_server(&config, settings, None)
+    }
+
+    pub fn start_last(&self, revision: &str) -> Result<Configuration> {
+        self.inspect()?;
+        let mut workspace = self.workspace.lock().map_err(|e| e.to_string())?;
+        let mut config = workspace
+            .configuration
+            .clone()
+            .ok_or("Load settings first.")?;
+        let snapshot = self
+            .server
+            .lock()
+            .map_err(|e| e.to_string())?
+            .last
+            .get(&self.native.store, revision)?;
+        let settings = snapshot.restore(self, &mut config)?;
+        self.spawn_server(&config, settings, Some(snapshot))?;
+        // Restore only the session overlay. Newer launch settings stay saved.
+        workspace.profile = config.current_profile.clone();
+        workspace.saved = config.saved_settings.clone();
+        workspace.configuration = Some(config.clone());
+        Ok(config)
+    }
+
+    fn spawn_server(
+        &self,
+        config: &Configuration,
+        settings: Settings,
+        replay: Option<Snapshot>,
+    ) -> Result<()> {
+        let paths = configuration_paths(config);
+        let model = settings.model.clone();
         if settings.engram_file.is_empty()
             && !self.native.engram_overridden()
             && config
@@ -40,6 +75,12 @@ impl Runtime {
         }
         let (executable, mut arguments) = self.native.launch(&paths, &settings)?;
         let temporary = self.temporary.lock().map_err(|e| e.to_string())?.is_some();
+        if temporary && replay.is_some() {
+            return Err("Leave temporary chat before restoring the last launch.".into());
+        }
+        let pending = (!temporary).then(|| {
+            replay.unwrap_or_else(|| Snapshot::capture(&self.native.store, config, &settings))
+        });
         if temporary {
             arguments.extend(self.native.temporary_arguments()?);
         }
@@ -86,7 +127,10 @@ impl Runtime {
         let stderr = child.stderr.take().ok_or("Server log is unavailable.")?;
         let url = format!("http://127.0.0.1:{}", settings.port);
         let resume_model = model.clone();
+        let mut last = std::mem::take(&mut state.last);
+        last.pending = pending;
         *state = Server {
+            last,
             child: Some(child),
             #[cfg(target_os = "linux")]
             memory_scope,
@@ -148,12 +192,20 @@ impl Runtime {
                 .unwrap_or(false);
             let mut state = self.server.lock().map_err(|e| e.to_string())?;
             refresh_child(&mut state)?;
-            if state.run == run && matches!(state.phase.as_str(), "loading" | "ready") {
+            if state.run == run
+                && state.diagnostics.issue.is_none()
+                && matches!(state.phase.as_str(), "loading" | "ready")
+            {
+                if ready {
+                    state.last.ready(&self.native.store);
+                }
                 state.phase = if ready { "ready" } else { "loading" }.into();
             }
         }
         let state = self.server.lock().map_err(|e| e.to_string())?;
         Ok(Status {
+            last_launch: state.last.summary.clone(),
+            last_launch_warning: state.last.warning.clone(),
             run_id: state.run,
             phase: if state.diagnostics.issue.is_some()
                 && matches!(state.phase.as_str(), "loading" | "ready")
@@ -403,6 +455,7 @@ mod tests {
             .spawn()
             .unwrap();
         let mut state = Server {
+            last: Default::default(),
             child: Some(child),
             memory_scope: None,
             memory_protection: None,

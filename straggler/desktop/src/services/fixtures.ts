@@ -334,6 +334,19 @@ export function createFixture(scenario: Scenario) {
     };
   }
 
+  const activate = (name: string | null) => {
+    const base = defaultChat ?? chatDefaults(settings);
+    const chat = name ? entries[name]?.chat : undefined;
+    defaultChat = chat ? base : null;
+    currentProfile = name;
+    settings = { ...settings, ...(chat ?? base) };
+  };
+
+  const lastKey = `straggler-fixture-last-launch-${scenario}`;
+  let last: { summary: NonNullable<ServerStatus['lastLaunch']>; launch: Partial<Settings> } | null =
+    JSON.parse(localStorage.getItem(lastKey) ?? 'null');
+  status.lastLaunch = last?.summary;
+
   function persistLaunch(next: Settings) {
     // This is a fixture response; numeric validation belongs to the native configuration tests.
     if (next.threads === '0') throw { field: 'threads', message: 'CPU threads must be positive.' };
@@ -717,13 +730,6 @@ export function createFixture(scenario: Scenario) {
       }
       case 'configuration_action': {
         const action = args.action as SetupAction;
-        const activate = (name: string | null) => {
-          const base = defaultChat ?? chatDefaults(settings);
-          const chat = name ? entries[name]?.chat : undefined;
-          defaultChat = chat ? base : null;
-          currentProfile = name;
-          settings = { ...settings, ...(chat ?? base) };
-        };
         if (
           !['list', 'activate', 'leave'].includes(action.kind) &&
           localStorage.getItem('straggler-fixture-profile-write-error')
@@ -838,18 +844,27 @@ export function createFixture(scenario: Scenario) {
             ? { ...status, phase: 'loading', logs: ['Fixture model loading'] }
             : status,
         );
-      case 'start_server':
-        cloud.clear();
+      case 'start_last_server':
+      case 'start_server': {
+        const replay = command === 'start_last_server';
+        if (replay && (!last || args.revision !== last.summary.revision))
+          throw new Error('Last launch changed.');
         if (occupied) throw new Error(`Port ${settings.port}: IN USE`);
+        if (replay && last?.summary.profile) activate(last.summary.profile);
+        const running = replay
+          ? { ...settings, ...last?.launch }
+          : { ...settings, model: String(args.model) };
+        cloud.clear();
         status = {
           phase: 'ready',
           runId: crypto.randomUUID(),
-          model: String(args.model),
+          model: running.model,
+          lastLaunch: last?.summary,
           url: 'http://127.0.0.1:9931',
           logs: ['Fixture server ready'],
           error: null,
           issue: null,
-          runningSettings: structuredClone(settings),
+          runningSettings: running,
         };
         if (scenario === 'oom-startup' && !memoryFailureSeen) failMemory();
         if (scenario === 'linux-memory-protection') {
@@ -869,7 +884,33 @@ export function createFixture(scenario: Scenario) {
             status.memoryProtection = { limitMib: 3072, monitoring: true };
           }
         }
-        return;
+        if (
+          !replay &&
+          !temporary &&
+          status.phase === 'ready' &&
+          !localStorage.getItem('straggler-fixture-model-loading')
+        ) {
+          const { model, context, device } = running;
+          last = {
+            summary: {
+              model,
+              context,
+              device,
+              profile: currentProfile,
+              revision: crypto.randomUUID(),
+            },
+            launch: pickSettings(running, [
+              ...scopeKeys.machine,
+              ...scopeKeys.app,
+              ...modelValueKeys,
+              'model',
+            ]),
+          };
+          localStorage.setItem(lastKey, JSON.stringify(last));
+          status.lastLaunch = last.summary;
+        }
+        return replay ? configuration() : undefined;
+      }
       case 'stop_server':
         status = { ...status, phase: 'stopped', url: null, runningSettings: undefined };
         finish?.();

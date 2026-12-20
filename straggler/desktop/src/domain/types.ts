@@ -139,6 +139,14 @@ export interface Configuration {
   restartRequired: boolean;
 }
 export interface ServerStatus {
+  lastLaunch?: {
+    model: string;
+    context: string;
+    device: string;
+    profile: string | null;
+    revision: string;
+  } | null;
+  lastLaunchWarning?: string | null;
   runId?: string;
   phase: 'stopped' | 'loading' | 'ready' | 'stopping' | 'error' | 'needs-restart';
   model: string | null;

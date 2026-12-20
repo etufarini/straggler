@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { ConfirmationFrame } from '../../app/ConfirmationDialog';
 import Feedback from '../../components/Feedback';
 import Select from '../../components/Select';
-import type { Configuration } from '../../domain/types';
+import { fileName, type Configuration } from '../../domain/types';
 import { PresetDialogFocus } from '../prompts/PromptPresets';
 import {
   capture,
@@ -29,7 +29,7 @@ export function ConfigurationPicker({
   library: ConfigurationController;
   modelName: string;
 }) {
-  const { name, entries, busy, modified, choose } = library;
+  const { name, options, busy, modified, choose, lastLaunch } = library;
   return (
     <div className="setup-picker">
       <Select
@@ -42,9 +42,17 @@ export function ConfigurationPicker({
         displayValue={<span className="model-name">{name || modelName}</span>}
         options={[
           { value: '', label: 'No configuration' },
-          ...Object.keys(entries)
-            .sort()
-            .map((value) => ({ value, label: value })),
+          ...(lastLaunch
+            ? [
+                {
+                  value: ':launch',
+                  label: 'Launch last configuration',
+                  description: lastLaunch.profile || fileName(lastLaunch.model),
+                  disabled: library.launchDisabled,
+                },
+              ]
+            : []),
+          ...options,
           ...(name ? [{ value: ':update', label: `Update “${name}”`, disabled: !modified }] : []),
           { value: ':save', label: 'Save as new…' },
           { value: ':manage', label: 'Manage configurations…' },

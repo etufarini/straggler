@@ -468,6 +468,17 @@ async fn start_server(model: String, state: State<'_, Application>) -> Result<()
 }
 
 #[tauri::command]
+async fn start_last_server(
+    revision: String,
+    state: State<'_, Application>,
+) -> Result<Configuration> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || runtime.start_last(&revision))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn stop_server(state: State<'_, Application>) -> Result<()> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || runtime.stop())
@@ -1444,6 +1455,7 @@ fn main() {
             hf_download_control,
             hf_pause_all,
             start_server,
+            start_last_server,
             stop_server,
             server_status,
             server_details,

@@ -18,6 +18,33 @@ in the top bar and confirm to restart with the saved settings.
 Closing the app asks you to confirm cancellation, saving and cleanup of its own
 server. If saving fails, keep the window open and follow [storage recovery](troubleshooting.md#recover-from-storage-errors).
 
+### Launch the last configuration
+
+After a local server reaches **Ready** outside temporary chat, **Launch last
+configuration** appears on the welcome screen the next time the server is
+off. In an existing chat, open the configuration selector in the top bar for
+the same action. It starts the previous model immediately. Reopening Straggler
+alone never starts it. **Other configurations** lets you review and load a
+saved configuration before starting it.
+
+The shortcut uses the model, context, device, port and other launch values
+from that run. **Launch server** still uses your latest saved settings. If
+these differ, **Settings changed · Restart** offers to switch to them.
+A failed launch leaves the previous successful run available.
+
+When a named configuration matched the run, the shortcut also restores its
+selection and saved Chat section for this session. Unsaved Chat edits and
+conversation overrides are never copied into the launch record. If the run
+had no matching configuration, your current Chat selection stays in effect.
+
+Straggler checks the selected backend folder, model access, launch options,
+port and any linked configuration and preset again. If the configuration
+changed or a resource is unavailable, review the current settings and use
+**Launch server**. Files and backend binaries are referenced by location,
+so replacing their contents can change results. To clear a damaged record,
+close Straggler and move [last-launch-v1.json](reference.md#storage-locations)
+to a private backup location.
+
 <a name="apply-save-and-restart"></a>
 ## Save settings and restart
 

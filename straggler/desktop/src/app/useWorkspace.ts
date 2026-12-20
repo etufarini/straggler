@@ -618,14 +618,15 @@ export function useWorkspace() {
           actionLabel: 'Close Straggler',
         });
 
-  async function launch(focus: LaunchFocus | null) {
-    if (!draft || !selected) return;
+  async function launch(focus: LaunchFocus | null, revision?: string) {
+    if (!draft || (!selected && !revision)) return;
     initialLaunchFocus.current = focus;
     setBusy(true);
     setError('');
     try {
       await launchEdits.finish();
-      await invoke('start_server', { model: selected });
+      if (revision) setConfig(await invoke<Configuration>('start_last_server', { revision }));
+      else await invoke('start_server', { model: selected });
       await cloud.reload();
       setServer(await invoke<ServerStatus>('server_status'));
       setPanel(null);
@@ -639,8 +640,9 @@ export function useWorkspace() {
     }
   }
 
-  async function start() {
-    if (busy || !selected) return;
+  async function start(revision?: string) {
+    if (busy || (!selected && !revision)) return;
+    if (revision && (serverActive(server) || cloud.active || conversation.temporaryId)) return;
     const focus = firstLocalModelReady.current
       ? null
       : {
@@ -660,7 +662,7 @@ export function useWorkspace() {
         actionLabel: 'Restart server',
       });
     } else {
-      await launch(focus).catch(() => {});
+      await launch(focus, revision).catch(() => {});
     }
   }
 
