@@ -92,7 +92,7 @@
             src="assets/desktop-chat.png"
             width="2400"
             height="1640"
-            alt="The Straggler desktop app before a model is selected: projects and chats in the sidebar, a new chat in the center, sources and attachments on the right."
+            alt="Straggler chat with the local test backend ready and Chat details closed."
           />
         </div>
       </section>
@@ -101,6 +101,11 @@
         <h2 id="features-title">
           A desktop app for the models you already have.
         </h2>
+        <p class="section-intro">
+          <a href="https://github.com/etufarini/straggler/releases/tag/straggler-v1.3.0">New in 1.3.0</a>
+          · Review file changes in chat, edit configurations in groups and run
+          Bash commands in an isolated environment with local models.
+        </p>
         <div class="features">
           <div class="feature">
             <h3>Chats stay on your device</h3>
@@ -119,8 +124,8 @@
           <div class="feature">
             <h3>llama.cpp, managed</h3>
             <p>
-              Choose a GGUF model and launch the server from the app. You decide
-              when it starts and stops, and its log is one click away.
+              Choose a GGUF model or relaunch your last configuration. Check
+              memory estimates before starting the server.
             </p>
           </div>
         </div>
@@ -152,7 +157,8 @@
         <h2 id="download-title">Download Straggler</h2>
         <p class="section-intro">
           Choose one package. Each includes llama.cpp. Download GGUF models
-          separately.
+          separately. On Ubuntu, the optional Run Bash feature requires
+          access to KVM. Bash starts disabled.
         </p>
         <div class="packages">
           <div class="package">

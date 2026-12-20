@@ -227,7 +227,7 @@ h3 {
 /* The screenshot ends with an empty strip below the app window; crop it. */
 .app-window {
   overflow: hidden;
-  aspect-ratio: 2400 / 1576;
+  aspect-ratio: 2400 / 1640;
   margin-block-start: clamp(var(--space-xlarge), 6vw, 4.5rem);
   border: 1px solid var(--outline);
   border-radius: clamp(0.5rem, 1.2vw, 1rem);
