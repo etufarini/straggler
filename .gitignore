@@ -1,3 +1,6 @@
+# Local delegation preferences
+/.local-delegation.json
+
 # Local design references
 straggler/docs/design/
 straggler/docs/design/to-be-implemented/
