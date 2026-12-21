@@ -55,9 +55,24 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
     platform_spec = e2e + "keyboard.spec.ts"
     write("README.md", "Example documentation\n")
     write(platform_spec, 'test("keyboard @platform", () => {});\n')
+    write(".gitignore", "target/\n")
     base = commit()
 
-    assert with_paths("README.md") == {"frontend": "none", "extra_grep": "", "desktop": []}
+    common = {"frontend": "none", "extra_grep": "", "desktop": []}
+    assert with_paths("README.md") == common
+    broad = with_paths(".gitignore")
+    assert broad["frontend"] == "smoke" and broad["desktop"] == [linux, macos]
+    rule = "/.local-delegation.json\n"
+    write(".gitignore", "# Local delegation preferences\n" + rule + "\ntarget/\n")
+    write("AGENTS.md", "Local delegation\n")
+    assert select("--base", base, "--head", commit()) == common
+    write(".gitignore", rule + "target/\n")
+    assert select("--base", base, "--head", commit()) == common
+    write("unknown.txt", "Application input\n")
+    assert select("--base", base, "--head", commit()) == broad
+    git("rm", "unknown.txt")
+    write(".gitignore", rule + "dist/\n")
+    assert select("--base", base, "--head", commit()) == broad
     assert with_paths(desktop + "src/style.css") == {
         "frontend": "smoke", "extra_grep": "", "desktop": [],
     }

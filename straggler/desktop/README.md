@@ -207,7 +207,7 @@ tracked screenshots. It selects further suites from the diff with the PR base.
 
 | Change | Additional suites |
 | --- | --- |
-| Documentation and documentation screenshots | Shared checks only |
+| Documentation, documentation screenshots and the local delegation ignore rule | Shared checks only |
 | Renderer, frontend tests or changed browser specs | Frontend and Linux WebKit smoke. Changed browser specs also run in full. Renderer logic and changed specs tagged `@platform` also run the platform cases on Linux and macOS |
 | Shared Playwright setup | Frontend, full Linux WebKit and macOS platform cases |
 | Isolated Rust logic or Rust tests | Runtime on Linux. Rust test changes also run the macOS runtime suite |
@@ -215,6 +215,12 @@ tracked screenshots. It selects further suites from the diff with the PR base.
 | Native fixtures | Both native platforms. Backend fixtures used by Rust tests also run the runtime suites |
 | Shared native and IPC paths, dependencies, packaging or unclassified paths | Frontend and smoke, runtime and native on both platforms, and platform browser cases |
 | CI workflow and runner changes | Full checks on both platforms |
+
+The root `.gitignore` exception covers only adding or removing
+`/.local-delegation.json` alone or with its standard comment and blank line.
+Other ignore edits keep broad coverage. A path filter cannot distinguish these
+changes. The common Git fixture tests the diff without adding jobs or changing
+the CI budget. Documentation-only PRs avoid the browser and native runners.
 
 Preview the scope of committed changes from the repository root with
 `python3 -I straggler/tests/ci_scope.py --base origin/main`. Run the listed
