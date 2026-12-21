@@ -94,12 +94,28 @@ def checks_for(path):
     return SHARED_NATIVE
 
 
+def delegation_only(before, after):
+    rule = b"/.local-delegation.json\n"
+    block = b"# Local delegation preferences\n" + rule + b"\n"
+    # Accept only an insertion or deletion. Moving a rule can change precedence.
+    shorter, longer = sorted((before, after), key=len)
+    for addition in (block, rule):
+        prefix, found, suffix = longer.partition(addition)
+        if found and (not prefix or prefix.endswith(b"\n")) and prefix + suffix == shorter:
+            return True
+    return False
+
+
 def scope_for(base, head):
     checks = set()
     specs = set()
     for status, path in changed_paths(base, head):
         if status not in ("A", "M", "D"):
             checks.update(SHARED_NATIVE | checks_for(path))
+            continue
+        if path == ".gitignore" and status == "M" and delegation_only(
+            git("show", base + ":.gitignore"), git("show", head + ":.gitignore")
+        ):
             continue
         spec = re.fullmatch(re.escape(E2E) + r"([a-zA-Z0-9_-]+)\.spec\.ts", path)
         if spec:
