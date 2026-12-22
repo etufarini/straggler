@@ -5171,9 +5171,13 @@ body {
   border-color: var(--ui-control-hover);
 }
 
-/* Chat messages and the chat composer use the entire text column. */
+/* Chat messages use the full text column when reading, composing and editing. */
 .markdown:where(
-    :not(.assistant *, .user .message-body > .markdown, .composer-wrap .rich-composer-field)
+    :not(
+      .assistant *,
+      .user .message-body > .markdown,
+      :is(.composer-wrap, .message-editor) .rich-composer-field
+    )
   )
   > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, dl) {
   max-inline-size: var(--ui-measure);
