@@ -1,5 +1,4 @@
 use crate::web_search::{fetch_local, rate_limit, types::*};
-use futures_util::StreamExt;
 use reqwest::{header, Client, RequestBuilder, Response, StatusCode};
 use serde_json::Value;
 use std::{
@@ -76,7 +75,7 @@ pub(super) fn media_type(response: &Response) -> Option<&str> {
 }
 
 pub(super) async fn read_body(
-    response: Response,
+    mut response: Response,
     content_type: &str,
 ) -> Result<Vec<u8>, SearchError> {
     if media_type(&response) != Some(content_type)
@@ -87,9 +86,7 @@ pub(super) async fn read_body(
         return Err(SearchError::InvalidResponse);
     }
     let mut bytes = Vec::new();
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(network_error)?;
+    while let Some(chunk) = response.chunk().await.map_err(network_error)? {
         if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES {
             return Err(SearchError::InvalidResponse);
         }

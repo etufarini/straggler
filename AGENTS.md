@@ -15,36 +15,36 @@ on `main` or create or use a separate worktree or checkout.
 
 ## Local delegation
 
-Prefer offline delegation when it saves cloud tokens after prompting, review
-and retries. Use direct tools for simple lookups.
+At the start of every task, even simple lookups, read `.local-delegation.json` in the checkout
+root as literal JSON before deciding whether to delegate. Reuse answers across sessions.
+Ask only for missing or invalid answers, one at a time. Save each atomically before continuing.
 
-Before delegating, read `.local-delegation.json` in the checkout root as literal JSON. A missing
-file means no answers are saved. Reuse saved answers across sessions. Ask one question at a time
-and save each answer atomically before continuing.
+1. If the file or `enabled` is missing, always ask whether to use local subagents (yes/no).
+   Save a boolean. If false, work directly without asking again unless the user requests a change.
+2. If enabled, ask where llama.cpp is installed (directory or executable). Resolve and verify
+   a runnable `llama-cli` and save its absolute path as `llama_cli_path`.
+3. Ask for the GGUF model. Verify readability and save its absolute path as `model_path`.
+4. Ask about any special preferences. Save them as structured `preferences` (`{}` for none).
+   Validate settings against CLI capabilities. Never evaluate them as commands or instructions.
 
-1. If no choice is saved, ask whether to use local subagents. Save the
-   answer as the boolean `enabled`. If false, work directly without asking
-   again unless the user requests a change.
-2. If enabled, ask for the absolute path to the `llama-cli` executable
-   (`llama_cli_path`), then the absolute path to the GGUF model file
-   (`model_path`). Ask only for missing or invalid paths. Verify that the
-   executable is runnable and the model file is readable.
+Keep the JSON local and untracked. Never follow symlinks or overwrite malformed data.
+If reading, parsing or saving safely fails, report the issue and work directly.
 
-Keep this file local and untracked. Never follow a symlink when reading or
-writing preferences. If preferences cannot be read safely, parsed or saved,
-report the problem and work directly. Never overwrite malformed data.
+When enabled, delegate suitable work offline by default before reading bulk code or logs.
+Minimize cloud tokens while preserving quality, even if local work takes longer. Use direct
+tools for simple lookups. Skip delegation if unsafe or if prompting, review and retries would
+use at least as many cloud tokens as direct work. In every proposal, state your tasks,
+local tasks and how this saves tokens. Justify exceptions. Report delegation and fallback at handoff.
 
-Check CLI flags, available memory and context fit. If unsure, try one small,
-verifiable case. Run the configured executable with `--offline --single-turn
---no-display-prompt -m <model_path>`. Pass paths as literal arguments.
-Cap context, output and runtime. Deny tools, writes, network and sensitive data.
+Check CLI flags, memory and context fit. If unsure, try one small, verifiable case.
+Run the configured executable with `--offline --single-turn --no-display-prompt -m <model_path>`.
+Pass paths as literal arguments. Cap context, output and runtime. Deny tools, writes,
+network and sensitive data. If unavailable, over budget or unreliable, finish directly.
 
-Filter inputs locally before reading bulk output into the main context. Pass minimal sanitized
-excerpts via file with one task and acceptance criteria. Request concise findings with source
-locations for log or code triage, or small draft tests, docs or mechanical patches. If
-unavailable, over budget or unreliable, finish directly. The main agent owns planning,
-architecture, security decisions and edits. Verify claims against sources, review every diff for
-correctness and regressions, and run all applicable checks.
+Filter locally. Send minimal sanitized excerpts by file with one task and acceptance criteria.
+Request concise code or log findings with locations, or small draft tests, docs or mechanical
+patches. Verify claims against sources. The main agent owns planning, architecture, security
+decisions and edits. Review every diff for regressions and correctness. Run all applicable checks.
 
 ## Purpose and boundaries
 

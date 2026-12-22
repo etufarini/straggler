@@ -1,5 +1,4 @@
 use crate::{stream, ChatRequest, Result, Runtime};
-use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::{collections::HashSet, time::Duration};
 use tokio_util::sync::CancellationToken;
@@ -28,7 +27,7 @@ enum Destination {
     Cloud(Box<crate::cloud::CloudDestination>),
 }
 
-async fn local_request_error(response: reqwest::Response, request: &ChatRequest) -> String {
+async fn local_request_error(mut response: reqwest::Response, request: &ChatRequest) -> String {
     let status = response.status();
     let restricted = request.temporary_id.is_some() || request.file_tools.is_some();
     let restricted_error = || {
@@ -44,10 +43,8 @@ async fn local_request_error(response: reqwest::Response, request: &ChatRequest)
     }
 
     let read_body = async {
-        let mut chunks = response.bytes_stream();
         let mut body = Vec::new();
-        while let Some(chunk) = chunks.next().await {
-            let chunk = chunk?;
+        while let Some(chunk) = response.chunk().await? {
             body.extend_from_slice(&chunk[..chunk.len().min(16384 - body.len())]);
             if body.len() == 16384 {
                 break;
@@ -509,7 +506,7 @@ impl Runtime {
                 crate::cloud::requests::wire_body(body, cloud),
             ),
         };
-        let response =
+        let mut response =
             builder
                 .json(&wire_body)
                 .send()
@@ -529,17 +526,16 @@ impl Runtime {
             }
             return Err(local_request_error(response, request).await);
         }
-        let mut bytes = response.bytes_stream();
         let mut decoder = stream::Decoder::default();
         let mut finish = None;
         let mut usage = None;
-        while let Some(chunk) = bytes.next().await {
-            for data in decoder.push(&chunk.map_err(|e| match destination {
-                Destination::Local { .. } => format!("Response interrupted: {e}"),
-                Destination::Cloud(_) => {
-                    "The cloud response was interrupted. Partial text was kept.".into()
-                }
-            })?)? {
+        while let Some(chunk) = response.chunk().await.map_err(|e| match destination {
+            Destination::Local { .. } => format!("Response interrupted: {e}"),
+            Destination::Cloud(_) => {
+                "The cloud response was interrupted. Partial text was kept.".into()
+            }
+        })? {
+            for data in decoder.push(&chunk)? {
                 if data == "[DONE]" {
                     return Ok(Step::new(
                         finish,

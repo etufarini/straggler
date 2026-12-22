@@ -10,7 +10,8 @@ import 'katex/dist/katex.min.css';
 import type { PluggableList } from 'unified';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import remarkBreaks from 'remark-breaks';
+import type { Root } from 'mdast';
+import { findAndReplace } from 'mdast-util-find-and-replace';
 import { memo, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { citationPlugin } from '../../domain/citations';
@@ -52,7 +53,14 @@ const mathPlugins: PluggableList = [
   [rehypeKatex, { trust: false, output: 'htmlAndMathml', errorColor: 'currentColor' }],
   rehypeMathErrors,
 ];
-const userPlugins = [...plugins, remarkBreaks];
+
+function userLineBreaks() {
+  return (tree: Root) => {
+    findAndReplace(tree, [/\r\n?|\n/g, () => ({ type: 'break' })]);
+  };
+}
+
+const userPlugins = [...plugins, userLineBreaks];
 const userComponents: Components = {
   ...components,
   a: ({ children, href }) =>
