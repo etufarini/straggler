@@ -5,6 +5,10 @@ import type { UiPreferences } from '../../domain/types';
 import { DIRECT_SEARCH_NOTICE_VERSION, enabledDirectEngines } from '../../domain/webSearch';
 import type { WebQuota, WebSearchStatus } from '../../domain/webSearch';
 
+function directEnginePreferences(engines: string[]) {
+  return { directSearchEngines: engines, directSearchParallel: engines.includes('parallel') };
+}
+
 export function useWebSearch(
   preferences: UiPreferences,
   onPreferences: (patch: Partial<UiPreferences>) => Promise<void>,
@@ -39,7 +43,7 @@ export function useWebSearch(
       setError(errorDetail(failure).message);
     }
   }, []);
-  async function setEnabled(enabled: boolean) {
+  async function setEnabled(enabled: boolean, initialEngines?: string[]) {
     if (!provider || busy) return false;
     setBusy(true);
     setError('');
@@ -52,6 +56,7 @@ export function useWebSearch(
           ...(provider.id === 'direct'
             ? { directSearchNoticeVersion: DIRECT_SEARCH_NOTICE_VERSION }
             : { webSearchNoticeSeen: true }),
+          ...(initialEngines && directEnginePreferences(initialEngines)),
         }),
       });
       setDisableError('');
@@ -124,8 +129,7 @@ export function useWebSearch(
     setEngineError('');
     try {
       await onPreferences({
-        directSearchEngines: engines,
-        directSearchParallel: engines.includes('parallel'),
+        ...directEnginePreferences(engines),
         ...(preferences.webSearchProvider === 'direct' && { webSearchEnabled: undefined }),
       });
       if (preferences.webSearchProvider === 'direct') setDisableError('');

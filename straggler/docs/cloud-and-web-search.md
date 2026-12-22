@@ -61,6 +61,14 @@ subsequent messages across chats, including temporary chats and projects,
 even after restarting Straggler. Select it again to turn it off everywhere.
 Chats that use linked files suspend search without changing this preference.
 
+If you haven’t chosen any Direct search engines yet, **Use both** enables
+search with Keenable first and Parallel as a fallback. **Choose search engines**
+opens Settings for a custom selection. **Not now** leaves search off.
+Review the [Keenable terms](https://keenable.ai/terms) and
+[Parallel terms](https://parallel.ai/customer-terms) before using these services.
+[Keenable stores keyless queries and results](https://docs.keenable.ai/data-privacy).
+Keep secrets and personal data out of searches, including in temporary chats.
+
 Choose a service in **Settings → Web search**:
 
 - **Direct search** works without an account or API key. In **Direct search

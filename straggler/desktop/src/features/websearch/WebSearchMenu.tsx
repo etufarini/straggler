@@ -14,6 +14,13 @@ export default function WebSearchMenu({
   const on = newProjectChat ? !!search.activeProvider : controller.webSearchOn;
   const { status, provider, preferences, maxSearches, available } = search;
   const direct = provider?.id === 'direct';
+  const firstEngines = ['keenable', 'parallel'];
+  const offerBoth =
+    direct &&
+    !available &&
+    preferences.directSearchEngines == null &&
+    !preferences.directSearchParallel &&
+    firstEngines.every((id) => status?.directEngines.some((engine) => engine.id === id));
   const linkedFiles =
     !newProjectChat && (controller.chat.localFiles || controller.fileTools.folder?.read);
   const title = available
@@ -53,7 +60,7 @@ export default function WebSearchMenu({
     >
       {(close) => (
         <>
-          {!available ? (
+          {!available && !offerBoth ? (
             <p>
               {direct
                 ? 'Enable Keenable or Parallel in Settings to use web search without a key.'
@@ -62,7 +69,13 @@ export default function WebSearchMenu({
           ) : (
             <>
               {provider && (
-                <p>{webSearchDisclosure(provider, preferences, status?.directEngines)}</p>
+                <p>
+                  {webSearchDisclosure(
+                    provider,
+                    offerBoth ? { ...preferences, directSearchEngines: firstEngines } : preferences,
+                    status?.directEngines,
+                  )}
+                </p>
               )}
               <p>
                 Queries can include conversation details. Up to {maxSearches} searches per message,{' '}
@@ -96,6 +109,17 @@ export default function WebSearchMenu({
             >
               {available ? 'Got it' : direct ? 'Choose search engines' : 'Add API key'}
             </button>
+            {offerBoth && (
+              <button
+                type="button"
+                disabled={search.busy}
+                onClick={async () => {
+                  if (await search.setEnabled(true, firstEngines)) close();
+                }}
+              >
+                Use both
+              </button>
+            )}
           </div>
         </>
       )}

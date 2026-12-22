@@ -281,7 +281,10 @@ test('Direct search works without a key and identifies the engine and pages read
   await ready(page, 'web-direct');
   await chip(page).click();
   const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
-  await expect(notice).toContainText('Enable Keenable or Parallel');
+  await expect(notice).toContainText('Queries go to Keenable first.');
+  await expect(notice).toContainText('If needed, Straggler can query Parallel.');
+  await expect(notice).toContainText('stays on across chats and restarts');
+  await expect(notice.getByRole('button', { name: 'Use both' })).toBeVisible();
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
   await notice.getByRole('button', { name: 'Choose search engines' }).click();
   await expect(page.getByRole('heading', { name: 'Direct search engines' })).toBeVisible();
@@ -430,6 +433,7 @@ test('turning off the last engine clears an armed search and returns to setup', 
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
   await chip(page).click();
   await expect(page.getByRole('button', { name: 'Choose search engines' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Use both' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await send(page, 'Local question with Direct search disabled');
   await expect(page.locator('.web-search-activity')).toHaveCount(0);
@@ -533,6 +537,35 @@ test('a failed consent save keeps search off and requires another acknowledgemen
   await notice.getByRole('button', { name: 'Got it' }).click();
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
   expect(await savedPreferences()).toHaveProperty('directSearchNoticeVersion', 4);
+});
+
+test('Use both saves the disclosed order and restores search after restart', async ({ page }) => {
+  await ready(page, 'web-direct-engines');
+  const notice = page.getByRole('dialog', { name: 'Web search', exact: true });
+  await chip(page).click();
+  await notice.getByRole('button', { name: 'Not now' }).click();
+  await send(page, 'No consent yet');
+  await expect(page.locator('.web-search-activity')).toHaveCount(0);
+  await chip(page).click();
+  await notice.getByRole('button', { name: 'Use both' }).click();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+  await send(page, 'Question after a restart');
+  const activity = page.locator('.web-search-activity');
+  await activity.locator('summary').click();
+  await expect(activity.locator('.web-search-engines li')).toHaveText([
+    'KeenableRate limited',
+    'Parallel2 results',
+  ]);
+  await chip(page).click();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await page.reload();
+  await expect(chip(page)).toBeEnabled();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await chip(page).click();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('failed switch-off prevents further searches and offers to retry saving', async ({ page }) => {
