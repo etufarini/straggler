@@ -172,12 +172,32 @@ export default function App() {
   const workspaceFeedback = (
     <>
       {!cloudActive && <ServerFeedback controller={controller} />}
-      {controller.preferenceError && (
+      {controller.webSearch.disableError ? (
         <div className="workspace-feedback">
-          <Feedback title="Couldn’t save preferences" details={controller.preferenceError}>
-            Changes last until you close the app.
+          <Feedback
+            title="Couldn’t save the Web search setting"
+            details={controller.webSearch.disableError}
+            actions={
+              <button
+                type="button"
+                disabled={controller.webSearch.busy}
+                onClick={() => void controller.webSearch.setEnabled(false)}
+              >
+                Retry saving
+              </button>
+            }
+          >
+            Web search is off for this session. It may turn back on after a restart.
           </Feedback>
         </div>
+      ) : (
+        controller.preferenceError && (
+          <div className="workspace-feedback">
+            <Feedback title="Couldn’t save preferences" details={controller.preferenceError}>
+              Changes last until you close the app.
+            </Feedback>
+          </div>
+        )
       )}
 
       {error && (
@@ -227,7 +247,7 @@ export default function App() {
 
       <main
         inert={panels.open === 'navigation'}
-        className={`workspace${area === 'temporary' ? ' is-temporary' : ''} ${error || controller.preferenceError || storageError || server.issue || server.error || settingsFailure || lastResponse?.error ? 'has-feedback' : ''}`}
+        className={`workspace${area === 'temporary' ? ' is-temporary' : ''} ${error || controller.webSearch.disableError || controller.preferenceError || storageError || server.issue || server.error || settingsFailure || lastResponse?.error ? 'has-feedback' : ''}`}
       >
         <header
           inert={panels.open === 'details'}

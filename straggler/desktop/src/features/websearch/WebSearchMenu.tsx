@@ -1,18 +1,23 @@
 import { Globe } from 'lucide-react';
-import { DIRECT_SEARCH_NOTICE_VERSION, webSearchDisclosure } from '../../domain/webSearch';
+import { webSearchDisclosure } from '../../domain/webSearch';
 import Popover from '../../components/Popover';
 import type { WorkspaceController } from '../../app/useWorkspace';
 
-export default function WebSearchMenu({ controller }: { controller: WorkspaceController }) {
-  const { webSearch: search, webSearchOn: on, disableWebSearch } = controller;
+export default function WebSearchMenu({
+  controller,
+  newProjectChat = false,
+}: {
+  controller: WorkspaceController;
+  newProjectChat?: boolean;
+}) {
+  const { webSearch: search } = controller;
+  const on = newProjectChat ? !!search.activeProvider : controller.webSearchOn;
   const { status, provider, preferences, maxSearches, available } = search;
   const direct = provider?.id === 'direct';
-  const noticeSeen = direct
-    ? (preferences.directSearchNoticeVersion ?? 0) >= DIRECT_SEARCH_NOTICE_VERSION
-    : preferences.webSearchNoticeSeen;
-  const linkedFiles = controller.chat.localFiles || controller.fileTools.folder?.read;
+  const linkedFiles =
+    !newProjectChat && (controller.chat.localFiles || controller.fileTools.folder?.read);
   const title = available
-    ? `${on ? 'Web search is on' : 'Turn on web search'} for this message · ${provider?.name}`
+    ? `${on ? 'Web search is on' : 'Turn on web search'} · ${provider?.name}`
     : direct
       ? 'Choose a web search engine'
       : `Web search needs a ${provider?.name ?? 'search service'} API key`;
@@ -23,10 +28,11 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
       pressed={on}
       className={`web-search-menu ${on ? 'is-on' : ''} ${!available ? 'is-unavailable' : ''}`}
       disabled={
+        !controller.preferencesReady ||
         controller.chatOptionsDisabled ||
         search.busy ||
         (direct && !!search.engineError) ||
-        !!controller.currentProject?.archived ||
+        (!newProjectChat && !!controller.currentProject?.archived) ||
         !status ||
         linkedFiles
       }
@@ -40,13 +46,8 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
         </>
       }
       onTrigger={() => {
-        if (!available) return true;
-        if (on) {
-          disableWebSearch();
-          return false;
-        }
-        if (!noticeSeen) return true;
-        if (provider) controller.enableWebSearch(provider.id);
+        if (!available || !search.noticeSeen) return true;
+        void search.setEnabled(!on);
         return false;
       }}
     >
@@ -64,8 +65,12 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
                 <p>{webSearchDisclosure(provider, preferences, status?.directEngines)}</p>
               )}
               <p>
-                Queries can include details from the conversation. Up to {maxSearches} searches,{' '}
-                {provider?.searchCostDescription}. Turns off after you send.
+                Queries can include conversation details. Up to {maxSearches} searches per message,{' '}
+                {provider?.searchCostDescription}.
+              </p>
+              <p>
+                Web search stays on across chats and restarts until you turn it off. This includes
+                projects and temporary chats.
               </p>
             </>
           )}
@@ -76,7 +81,7 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
             </button>
             <button
               type="button"
-              disabled={available && (search.busy || !provider)}
+              disabled={search.busy || !provider}
               onClick={async () => {
                 if (!available) {
                   close();
@@ -86,14 +91,7 @@ export default function WebSearchMenu({ controller }: { controller: WorkspaceCon
                   );
                   return;
                 }
-                if (!provider) return;
-                try {
-                  await search.acknowledge(provider.id);
-                } catch {
-                  return;
-                }
-                controller.enableWebSearch(provider.id);
-                close();
+                if (await search.setEnabled(true)) close();
               }}
             >
               {available ? 'Got it' : direct ? 'Choose search engines' : 'Add API key'}

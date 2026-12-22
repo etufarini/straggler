@@ -324,6 +324,7 @@ export interface UiPreferences {
   sidebarCollapsed: boolean;
   presenceExpanded: boolean | null;
   webSearchNoticeSeen?: boolean;
+  webSearchEnabled?: boolean;
   directSearchNoticeSeen?: boolean;
   directSearchNoticeVersion?: number;
   directSearchParallel?: boolean;

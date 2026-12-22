@@ -32,13 +32,14 @@ async function enableKeenable(page: Page) {
 }
 
 async function send(page: Page, text: string) {
+  const before = await chip(page).getAttribute('aria-pressed');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill(text);
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
-  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('button', { name: 'Stop response', exact: true })).toHaveCount(0);
+  await expect(chip(page)).toHaveAttribute('aria-pressed', before!);
 }
 
-test('search defaults off across startup, key saving, send, new chat, switching and reopen @smoke', async ({
+test('search starts off and stays on across sends and chat switches until disabled @smoke', async ({
   page,
 }) => {
   await ready(page, 'web-no-key');
@@ -70,25 +71,30 @@ test('search defaults off across startup, key saving, send, new chat, switching 
   await enable(page);
   await send(page, 'One web question');
   await expect(page.locator('.web-search-activity')).toHaveCount(1);
-  await enable(page);
+  await send(page, 'Second web question');
+  await expect(page.locator('.web-search-activity')).toHaveCount(2);
   await page.getByRole('button', { name: 'New chat', exact: true }).click();
-  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
-  await enable(page);
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'First ordinary local question', exact: true }).click();
-  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
   const stored = await page.evaluate(() => JSON.stringify(localStorage));
   expect(stored).not.toContain('demo-secret-never-stored');
   const preferences = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('straggler-fixture-ui-preferences')!),
   );
   expect(preferences.webSearchNoticeSeen).toBe(true);
+  expect(preferences.webSearchEnabled).toBe(true);
   expect(preferences).not.toHaveProperty('webSearchOn');
   const history = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('straggler-fixture-web-no-key')!),
   );
   expect(history[0]).not.toHaveProperty('webSearchOn');
+  expect(history[0]).not.toHaveProperty('webSearchEnabled');
   expect(history[0].options ?? {}).not.toHaveProperty('webSearch');
+  await chip(page).click();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
   await page.reload();
+  await expect(chip(page)).toBeEnabled();
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
 });
 
@@ -129,6 +135,8 @@ test('only enabled messages search; citations, external links and normalized sou
   expect(
     await page.evaluate(() => (window as unknown as { openedSource: string }).openedSource),
   ).toBe('https://example.org/overview');
+  await chip(page).click();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
   await send(page, 'Local again');
   expect(
     await page.evaluate(() => (window as unknown as { webCalls: unknown[] }).webCalls),
@@ -146,13 +154,13 @@ for (const [scenario, error] of [
   ['web-invalid', 'Mock search didn’t accept the API key'],
   ['web-exhausted', 'This month’s Mock search credits are used up'],
 ]) {
-  test(`${scenario}: the local response continues and search resets`, async ({ page }) => {
+  test(`${scenario}: the local response continues without disabling search`, async ({ page }) => {
     await ready(page, scenario);
     await enable(page);
     await send(page, 'Recent information');
     await expect(page.locator('.message.assistant .feedback')).toContainText(error);
     await expect(page.locator('.message.assistant .markdown')).toContainText('local');
-    await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
   });
 }
 
@@ -345,6 +353,7 @@ test('retrying with Tavily requires confirmation and leaves the default service 
   await confirmation.getByRole('button', { name: 'Retry with Tavily', exact: true }).click();
   await expect(page.locator('.web-search-activity summary')).toContainText('with Tavily');
   await expect(chip(page)).toHaveAttribute('title', /Direct search/);
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('Direct search reports each engine and recovers after explicit Parallel opt-in', async ({
@@ -523,5 +532,83 @@ test('a failed consent save keeps search off and requires another acknowledgemen
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
   await notice.getByRole('button', { name: 'Got it' }).click();
   await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
-  expect(await savedPreferences()).toHaveProperty('directSearchNoticeVersion', 3);
+  expect(await savedPreferences()).toHaveProperty('directSearchNoticeVersion', 4);
+});
+
+test('failed switch-off prevents further searches and offers to retry saving', async ({ page }) => {
+  await ready(page);
+  await enable(page);
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (
+        key === 'straggler-fixture-ui-preferences' &&
+        JSON.parse(value).webSearchEnabled === false
+      ) {
+        Storage.prototype.setItem = setItem;
+        throw new Error('Cannot save the switch.');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await chip(page).click();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('alert')).toContainText('off for this session');
+  await send(page, 'Keep this question local');
+  await expect(page.locator('.web-search-activity')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry saving' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.reload();
+  await expect(chip(page)).toBeEnabled();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('linked file history suspends search only in the affected chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'straggler-fixture-projects-web-normal',
+      JSON.stringify([
+        {
+          id: '10000000-0000-4000-8000-000000000001',
+          name: 'Research',
+          description: '',
+          instructions: '',
+          starred: true,
+          archived: false,
+          createdAt: 1,
+          updatedAt: 1,
+          files: [],
+        },
+      ]),
+    );
+    localStorage.setItem(
+      'straggler-fixture-web-normal',
+      JSON.stringify([
+        {
+          id: '20000000-0000-4000-8000-000000000001',
+          title: 'Linked history',
+          localFiles: true,
+          messages: [],
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ]),
+    );
+  });
+  await ready(page);
+  await enable(page);
+  await page.getByRole('button', { name: 'Linked history', exact: true }).click();
+  await expect(chip(page)).toBeDisabled();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+  await send(page, 'Continue without searching');
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('straggler-fixture-request')!).webSearch,
+    ),
+  ).toBe(false);
+  await page.locator('[data-control-id="button-project-research"]').click();
+  await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-control-id="textarea-start-chat"]').fill('Search again');
+  await page.locator('[data-control-id="button-start-chat"]').click();
+  await expect(page.locator('.web-search-activity')).toHaveCount(1);
 });

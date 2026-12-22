@@ -1,6 +1,7 @@
 import { useListSelection } from '../../app/useListSelection';
 import { useMultiSelection } from '../../app/useMultiSelection';
 import { SelectionBar } from '../../app/SelectionActions';
+import WebSearchMenu from '../websearch/WebSearchMenu';
 import RichComposer, { FormattingToggle, composerHint } from '../chat/composer/RichComposer';
 import type { ComposerContext } from '../chat/composer/commands';
 import useComposerDensity from '../chat/useComposerDensity';
@@ -125,6 +126,7 @@ export default function ProjectDetail({
     !project.archived &&
     (context.level !== 'over' || context.search) &&
     !controller.generating &&
+    !controller.webSearch.busy &&
     controller.modelReady &&
     controller.historyReady &&
     !controller.storageError &&
@@ -222,6 +224,9 @@ export default function ProjectDetail({
                     controller.changePreferences({ formattingToolbarVisible: visible })
                   }
                 />
+                {!project.archived && controller.webSearch.available && (
+                  <WebSearchMenu controller={controller} newProjectChat />
+                )}
                 <span className="project-start-note">
                   {!project.archived &&
                     !controller.modelReady &&
