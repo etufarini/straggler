@@ -3,7 +3,6 @@ use super::api::{
 };
 use super::catalog::file_group;
 use crate::{files::write_atomic, platform::available_disk_bytes, Result};
-use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -441,7 +440,7 @@ impl Downloads {
                 );
             }
             if offset < file.size {
-                let response = tokio::select! {
+                let mut response = tokio::select! {
                     _ = token.cancelled() => return Err("Download paused.".into()),
                     response = hub.download_response(&record.plan.repository, &record.plan.revision, &file.path, offset) => response?,
                 };
@@ -463,17 +462,16 @@ impl Downloads {
                     .seek(SeekFrom::Start(offset))
                     .map_err(|e| e.to_string())?;
                 self.progress(record.id, done + offset, "downloading")?;
-                let mut stream = response.bytes_stream();
                 loop {
                     let chunk = tokio::select! {
                         _ = token.cancelled() => return Err("Download paused.".into()),
-                        next = tokio::time::timeout(Duration::from_secs(30), stream.next()) => next.map_err(|_| "The download stalled. Resume to try again.")?,
+                        next = tokio::time::timeout(Duration::from_secs(30), response.chunk()) => next.map_err(|_| "The download stalled. Resume to try again.")?,
                     };
-                    let Some(chunk) = chunk else {
+                    let Some(chunk) =
+                        chunk.map_err(|_| "The download was interrupted. Resume to try again.")?
+                    else {
                         break;
                     };
-                    let chunk =
-                        chunk.map_err(|_| "The download was interrupted. Resume to try again.")?;
                     if chunk.len() as u64 > file.size - offset {
                         return Err(
                             "The server sent more bytes than the selected file size.".into()

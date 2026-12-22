@@ -3,7 +3,6 @@ use super::{
     types::*,
 };
 use dom_smoothie::{Config, Readability, TextMode};
-use futures_util::StreamExt;
 use reqwest::{header::HeaderMap, Client, StatusCode};
 use std::{
     collections::HashMap,
@@ -139,7 +138,7 @@ async fn fetch_page(
             break;
         }
     }
-    let (response, permit) =
+    let (mut response, permit) =
         final_response.ok_or_else(|| SearchError::FetchFailed { url: url.clone() })?;
     if !response.status().is_success()
         || validate_url(response.url()).is_err()
@@ -159,9 +158,11 @@ async fn fetch_page(
         return Err(SearchError::FetchFailed { url: url.clone() });
     }
     let mut bytes = Vec::new();
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| SearchError::FetchFailed { url: url.clone() })?;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| SearchError::FetchFailed { url: url.clone() })?
+    {
         if bytes.len() + chunk.len() > MAX_PAGE_BYTES {
             return Err(SearchError::FetchFailed { url: url.clone() });
         }

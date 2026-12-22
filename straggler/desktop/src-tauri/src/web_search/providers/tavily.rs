@@ -3,7 +3,6 @@ use crate::{
     Result as AppResult,
 };
 use async_trait::async_trait;
-use futures_util::StreamExt;
 use reqwest::{Client, Response};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
@@ -67,7 +66,7 @@ impl Tavily {
         }
         body
     }
-    async fn read(response: Response) -> std::result::Result<Value, SearchError> {
+    async fn read(mut response: Response) -> std::result::Result<Value, SearchError> {
         let status = response.status().as_u16();
         match status {
             200..=299 => {}
@@ -85,10 +84,8 @@ impl Tavily {
             }
             _ => return Err(SearchError::ProviderUnavailable),
         }
-        let mut stream = response.bytes_stream();
         let mut bytes = Vec::new();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(network_error)?;
+        while let Some(chunk) = response.chunk().await.map_err(network_error)? {
             if bytes.len() + chunk.len() > 2 * 1024 * 1024 {
                 return Err(SearchError::ProviderUnavailable);
             }

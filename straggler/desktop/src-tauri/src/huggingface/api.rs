@@ -3,7 +3,6 @@ use super::{
     credentials::TokenStore,
 };
 use crate::Result;
-use futures_util::StreamExt;
 use reqwest::{header, Client, Response, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -368,11 +367,13 @@ fn is_gated(value: &Value) -> bool {
             .is_some_and(|gate| gate != "false" && !gate.is_empty())
 }
 
-async fn read_json(response: Response) -> Result<Value> {
-    let mut stream = response.bytes_stream();
+async fn read_json(mut response: Response) -> Result<Value> {
     let mut bytes = Vec::new();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| "Hugging Face interrupted its response.")?;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| "Hugging Face interrupted its response.")?
+    {
         if bytes.len() + chunk.len() > 8 * 1024 * 1024 {
             return Err("The Hugging Face response exceeds the size limit.".into());
         }

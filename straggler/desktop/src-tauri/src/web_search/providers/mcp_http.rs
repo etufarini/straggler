@@ -2,7 +2,6 @@ use super::engine_http::{
     check_status, media_type, network_error, read_body, EngineHttp, MAX_RESPONSE_BYTES,
 };
 use crate::{stream::Decoder, web_search::types::SearchError};
-use futures_util::StreamExt;
 use reqwest::{header, Response};
 use serde_json::{json, Value};
 
@@ -62,7 +61,7 @@ pub(super) async fn call(
     rpc_result(response, 2).await
 }
 
-async fn rpc_result(response: Response, id: u64) -> Result<Value, SearchError> {
+async fn rpc_result(mut response: Response, id: u64) -> Result<Value, SearchError> {
     check_status(&response)?;
     if media_type(&response) != Some("text/event-stream") {
         let body = read_body(response, "application/json").await?;
@@ -71,9 +70,7 @@ async fn rpc_result(response: Response, id: u64) -> Result<Value, SearchError> {
     }
     let mut decoder = Decoder::default();
     let mut total = 0;
-    let mut stream = response.bytes_stream();
-    while let Some(bytes) = stream.next().await {
-        let bytes = bytes.map_err(network_error)?;
+    while let Some(bytes) = response.chunk().await.map_err(network_error)? {
         total += bytes.len();
         if total > MAX_RESPONSE_BYTES {
             return Err(SearchError::InvalidResponse);

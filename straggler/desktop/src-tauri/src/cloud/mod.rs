@@ -4,7 +4,6 @@ pub(crate) mod requests;
 
 use crate::{files::write_atomic, model::ServerDetails, Result};
 use credentials::{CloudKeys, SystemCloudKeys};
-use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -468,7 +467,7 @@ impl CloudService {
     }
     async fn fetch_models(&self, provider: &Provider, key: &str) -> Result<Vec<CloudModel>> {
         self.check_rate_limit(&provider.id)?;
-        let response = self
+        let mut response = self
             .client
             .get(format!("{}/models", self.request_base(&provider.base_url)?))
             .bearer_auth(key)
@@ -481,10 +480,13 @@ impl CloudService {
         if !response.status().is_success() {
             return Err(self.http_error(&provider.id, &response)?);
         }
-        let mut stream = response.bytes_stream();
         let mut bytes = Vec::new();
-        while let Some(chunk) = stream.next().await {
-            bytes.extend_from_slice(&chunk.map_err(|_| "The cloud model list was interrupted.")?);
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| "The cloud model list was interrupted.")?
+        {
+            bytes.extend_from_slice(&chunk);
             if bytes.len() > 16 * 1024 * 1024 {
                 return Err("The cloud model list exceeds 16 MiB.".into());
             }

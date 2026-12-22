@@ -35,7 +35,9 @@ test('math is accessible, left aligned, copyable and safe; long code expands wit
               id: crypto.randomUUID(),
               role: 'user',
               content:
-                String.raw`Keep $20 literal; inline \(a_b + 1\) and code ` + '`\\(literal\\)`',
+                'First\r\n**second\nthird**\r' +
+                String.raw`Keep $20 literal; inline \(a_b + 1\) and code ` +
+                '`\\(literal\\)`',
               reasoning: '',
               status: 'complete',
             },
@@ -43,7 +45,7 @@ test('math is accessible, left aligned, copyable and safe; long code expands wit
               id: crypto.randomUUID(),
               role: 'assistant',
               content:
-                'Inline \\(x^2\\).\n\n$$\n\\frac{a}{b}\n$$\n\n\\[\\notARealCommand{x}\\]\n\n```javascript\n' +
+                'First\nInline \\(x^2\\).\n\n$$\n\\frac{a}{b}\n$$\n\n\\[\\notARealCommand{x}\\]\n\n```javascript\n' +
                 code +
                 '\n```\n\n```math\n\\(literal fenced code\\)\n```',
               reasoning: '',
@@ -58,6 +60,9 @@ test('math is accessible, left aligned, copyable and safe; long code expands wit
   await page.getByRole('button', { name: 'Math and code', exact: true }).click();
   await expect(page.locator('.user .katex-mathml math')).toHaveCount(1);
   await expect(page.locator('.user .markdown')).toContainText('$20');
+  await expect(page.locator('.user .markdown p > br')).toHaveCount(2);
+  await expect(page.locator('.user .markdown strong > br')).toHaveCount(1);
+  await expect(page.locator('.assistant .markdown p > br')).toHaveCount(0);
   await expect(page.locator('.user code')).toHaveText(String.raw`\(literal\)`);
   await expect(page.locator('.assistant .katex-mathml math')).toHaveCount(2);
   await expect(page.getByText('Couldn’t render this formula · showing the source')).toBeVisible();
