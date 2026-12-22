@@ -215,5 +215,15 @@ for (const viewport of [
     await reasoning.locator('summary').click();
     await expect(reasoning).not.toHaveAttribute('open', '');
     await checkLayout();
+
+    await page.getByRole('button', { name: 'Edit message', exact: true }).click();
+    const edit = page.getByRole('textbox', { name: 'Edit message', exact: true });
+    await expect(edit).toBeFocused();
+    const unusedWidth = await edit.evaluate((field) => {
+      const style = getComputedStyle(field);
+      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      return field.clientWidth - padding - field.querySelector('p')!.getBoundingClientRect().width;
+    });
+    expect(Math.abs(unusedWidth)).toBeLessThan(1);
   });
 }

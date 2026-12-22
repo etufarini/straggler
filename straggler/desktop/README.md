@@ -574,9 +574,12 @@ engine if the first pages fail or have weak term overlap. The
 overlap check triggers retrieval and leaves the assessment of individual
 claims and dates to the model. Tests simulate blocked engines, unreadable
 and unrelated pages, cooldown, an exhausted deadline and a rate-limited
-fallback. Browser fixtures check disabled search when no engines are enabled,
-saved ordering, the consent prompt, and a confirmed retry with Tavily that
-leaves the selected service unchanged.
+fallback. Browser fixtures check first-use consent, explicit empty selections,
+saved ordering and one-time retries. The existing smoke case checks consecutive
+sends and chat switches. The changed spec also checks restart, failed saves
+and the linked-file restriction. These cases need the live composer, persisted
+preferences and the outgoing request to agree. They use mock providers and
+add no baseline smoke cases or CI jobs.
 
 The optional live benchmark sends the same public Italian and English queries
 through Keenable, Parallel, and Keenable with Parallel as fallback. It records

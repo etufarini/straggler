@@ -102,6 +102,9 @@ export function useWorkspace() {
   );
   const projectBusy = useRef(projects.busy);
   projectBusy.current = projects.busy;
+  const webSearch = useWebSearch(ui.preferences, (patch) =>
+    ui.changePreferences(patch, 'after-save'),
+  );
   const conversation = useConversation(
     server,
     config?.settings,
@@ -113,11 +116,7 @@ export function useWorkspace() {
     serverDetails,
     config?.fileToolMinimumContext,
     config?.bashRuntimeAvailable,
-  );
-  const webSearch = useWebSearch(
-    ui.preferences,
-    (patch) => ui.changePreferences(patch, 'after-save'),
-    conversation.disableWebSearch,
+    webSearch,
   );
   const currentProject = projects.projects.find(
     (project) => project.id === conversation.chat.projectId,
@@ -704,6 +703,7 @@ export function useWorkspace() {
     !cloud.notice &&
     (!!conversation.temporaryId || (historyReady && !storageError)) &&
     !chatOptionsDisabled &&
+    !webSearch.busy &&
     !conversation.fileTools.busy &&
     !conversation.fileToolBlock &&
     !busy &&
@@ -746,8 +746,6 @@ export function useWorkspace() {
     localServerDetails,
     webSearch,
     webSearchOn: conversation.webSearchOn,
-    enableWebSearch: conversation.enableWebSearch,
-    disableWebSearch: conversation.disableWebSearch,
     fileTools: conversation.fileTools,
     fileToolUnavailable: conversation.fileToolUnavailable,
     bashAvailable: conversation.bashAvailable,

@@ -1,6 +1,6 @@
 import type { UiPreferences } from './types';
 
-export const DIRECT_SEARCH_NOTICE_VERSION = 3;
+export const DIRECT_SEARCH_NOTICE_VERSION = 4;
 
 export interface WebSource {
   n: number;

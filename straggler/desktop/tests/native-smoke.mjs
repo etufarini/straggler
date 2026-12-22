@@ -524,7 +524,7 @@ try {
     await evaluate(
       'Array.from(document.querySelectorAll(".web-search-menu button")).find(button => button.textContent === "Got it").click()',
     );
-    // The notice saves consent asynchronously before enabling search for this turn.
+    // The notice saves consent asynchronously before enabling persistent search.
     await until(
       () =>
         evaluate(
@@ -544,7 +544,13 @@ try {
       await evaluate(
         'document.querySelector(".web-search-menu button").getAttribute("aria-pressed")',
       ),
-      'false',
+      'true',
+    );
+    assert.equal((await invokeNative('preferences_read')).webSearchEnabled, true);
+    await evaluate('document.querySelector(".web-search-menu button").click()');
+    await until(
+      async () => (await invokeNative('preferences_read')).webSearchEnabled === false,
+      'persistent web search turned off',
     );
     assert.match(
       await evaluate('document.querySelector(".message-sources").textContent'),

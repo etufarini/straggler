@@ -31,11 +31,8 @@ export default function useFileTools(
   chat: Conversation,
   saved: boolean,
   onLinkedDraft: (draft: Conversation) => void,
-  turnOffWebSearch: () => void,
 ) {
   const chatId = chat.id;
-  const turnOffWebSearchRef = useRef(turnOffWebSearch);
-  turnOffWebSearchRef.current = turnOffWebSearch;
   const [chats, setChats] = useState<Record<string, LinkedFolder>>({});
   const [feedback, setFeedback] = useState<{ chatId: string; text: string }>();
   const operation = useRef(false);
@@ -65,7 +62,6 @@ export default function useFileTools(
             const connection = await fileToolService.resume(chatId);
             if (!active) return;
             linked.grantId = connection.grantId;
-            turnOffWebSearchRef.current();
           } catch (error) {
             if (!active) return;
             linked.read = false;
@@ -226,7 +222,6 @@ export default function useFileTools(
       perform(async () => {
         const connection = await fileToolService.connect(chatId, saved ? undefined : chat);
         if (!connection) return;
-        turnOffWebSearch();
         setChats((previous) => ({
           ...previous,
           [chatId]: { ...connection, read: true, edit: null, bash: null },
@@ -253,7 +248,6 @@ export default function useFileTools(
           update((value) => ({ ...value, ...connection }));
         }
         await saveSettings({ read, edit: folder.edit, bash: folder.bash }, granted);
-        if (read) turnOffWebSearch();
       }),
     setEdit: (edit: EditPolicy | null) =>
       perform(async () => {

@@ -58,8 +58,9 @@ export default function WebSearchSettings({
   return (
     <>
       <p className="field-help">
-        Turn on Web search for a message to let the model look things up. Search queries can include
-        details from the conversation.
+        Web search stays on across chats and restarts until you turn it off in the composer. Queries
+        can include conversation details. Changing the active service or its search engines turns
+        search off.
       </p>
       <section className="web-search-settings-group" aria-labelledby="web-search-service">
         <h3 id="web-search-service">Service</h3>

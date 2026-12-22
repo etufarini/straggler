@@ -421,9 +421,6 @@ export default function ChatPanel({
                                 text: `${webSearchDisclosure(provider, controller.webSearch.preferences, controller.webSearch.status?.directEngines)} This replaces the last response.`,
                                 actionLabel: `Retry with ${provider.name}`,
                                 action: async () => {
-                                  if (provider.id === 'direct') {
-                                    await controller.webSearch.acknowledge(provider.id);
-                                  }
                                   await regenerate(
                                     chat.messages[index - 1].id,
                                     undefined,

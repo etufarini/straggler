@@ -12,6 +12,9 @@ pub struct UiPreferences {
     pub sidebar_collapsed: bool,
     #[serde(default)]
     pub web_search_notice_seen: bool,
+    // Missing in older profiles, where the notice only covered one message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_search_enabled: Option<bool>,
     #[serde(default)]
     pub direct_search_notice_seen: bool,
     #[serde(default)]
@@ -50,6 +53,7 @@ impl Default for UiPreferences {
             sidebar_collapsed: false,
             presence_expanded: None,
             web_search_notice_seen: false,
+            web_search_enabled: None,
             direct_search_notice_seen: false,
             direct_search_notice_version: 0,
             direct_search_parallel: false,
@@ -184,6 +188,24 @@ mod tests {
         let unavailable = Preferences::new(directory.path().join("missing"));
         assert!(unavailable.save(&selected).is_err());
         assert_eq!(fs::read(&preferences.path).unwrap(), b"{broken");
+    }
+
+    #[test]
+    fn persistent_search_requires_an_explicit_choice_and_round_trips() {
+        let directory = tempfile::tempdir().unwrap();
+        let preferences = Preferences::new(directory.path().to_owned());
+        fs::write(&preferences.path, br#"{"webSearchNoticeSeen":true}"#).unwrap();
+        let mut current = preferences.read().unwrap();
+        assert_eq!(current.web_search_enabled, None);
+        for enabled in [true, false] {
+            current.web_search_enabled = Some(enabled);
+            preferences.save(&current).unwrap();
+            assert_eq!(preferences.read().unwrap(), current);
+        }
+        let invalid = br#"{"webSearchEnabled":"yes"}"#;
+        fs::write(&preferences.path, invalid).unwrap();
+        assert!(preferences.read().is_err());
+        assert_eq!(fs::read(&preferences.path).unwrap(), invalid);
     }
 
     #[test]

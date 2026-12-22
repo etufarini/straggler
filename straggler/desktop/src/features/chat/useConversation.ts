@@ -59,6 +59,7 @@ import {
 } from '../../domain/conversationExport';
 import type { ConversationExportKind } from '../../domain/conversationExport';
 import { errorDetail, isContextRejection } from '../../domain/errors';
+import type { WebSearchController } from '../websearch/useWebSearch';
 import type { WebSearchRetry } from '../../domain/webSearch';
 import type {
   Conversation,
@@ -99,6 +100,7 @@ export function useConversation(
   serverDetails: ServerDetails | null,
   fileToolMinimumContext: number | undefined,
   bashRuntimeAvailable: boolean | undefined,
+  webSearch: WebSearchController,
 ) {
   const systemRoleSupported = serverDetails?.systemRoleSupported ?? null;
   const visionSupported = serverDetails?.visionSupported === true;
@@ -185,11 +187,6 @@ export function useConversation(
     null,
   );
   useEffect(() => setSummaryError(null), [chat.id]);
-  const [searchProvider, setSearchProvider] = useState<string>();
-  const webSearchOn = searchProvider !== undefined;
-  function disableWebSearch() {
-    setSearchProvider(undefined);
-  }
   const [temporaryId, setTemporaryId] = useState<string | null>(null);
   const fileTools = useFileTools(
     chat,
@@ -198,8 +195,8 @@ export function useConversation(
       setConversations((values) =>
         values.some((value) => value.id === draft.id) ? values : [draft, ...values],
       ),
-    disableWebSearch,
   );
+  const webSearchOn = !!webSearch.activeProvider && !chat.localFiles && !fileTools.folder?.read;
   const fileToolUnavailable = temporaryId
     ? 'File tools are available in regular chats.'
     : cloud
@@ -229,12 +226,7 @@ export function useConversation(
       ? cloud.selection.providerId
       : undefined;
   const fileToolBlock =
-    chat.localFiles && webSearchOn
-      ? linkedFilesWithoutSearch
-      : fileTools.folder?.read && !fileToolContextWarning
-        ? ((!cloud ? fileToolUnavailable : undefined) ??
-          (webSearchOn ? 'Turn Web search off to use file tools.' : undefined))
-        : undefined;
+    fileTools.folder?.read && !fileToolContextWarning && !cloud ? fileToolUnavailable : undefined;
   const [input, updateInput] = useState('');
   const inputRevision = useRef(0);
   const temporaryRef = useRef<string | null>(null);
@@ -301,7 +293,6 @@ export function useConversation(
       throw new Error(storageError);
   }
   function updateChat(value: Conversation) {
-    if (chatRef.current.id !== value.id) disableWebSearch();
     chatRef.current = value;
     setChat(value);
   }
@@ -376,15 +367,19 @@ export function useConversation(
       (!replacement && (!text || (editor && submittedText === undefined))) ||
       requestRef.current ||
       mutation.current ||
+      webSearch.busy ||
       fileTools.busy ||
       (!cloud && server.phase !== 'ready') ||
       (!temporaryRef.current && (!historyReady || storageError))
     )
       return;
+    // Starting a project chat updates chatRef before React renders the new chat.
+    // The previous chat's folder grant and search restrictions belong to it alone.
+    const sameChat = chatRef.current.id === chat.id;
+    const requestFileTools = sameChat ? fileToolAccess : undefined;
+    const linkedFiles = chatRef.current.localFiles || (sameChat && fileTools.folder?.read);
     const searchBlocked =
-      searchRetry && (chatRef.current.localFiles || fileTools.folder?.read)
-        ? linkedFilesWithoutSearch
-        : fileToolBlock;
+      searchRetry && linkedFiles ? linkedFilesWithoutSearch : sameChat && fileToolBlock;
     if (searchBlocked) {
       setContextError({ message: searchBlocked, kind: 'other' });
       return;
@@ -392,7 +387,7 @@ export function useConversation(
     if (
       cloud &&
       !compacted &&
-      !(await ensureCloudConsent(!!chatRef.current.localFiles || !!fileToolAccess))
+      !(await ensureCloudConsent(!!chatRef.current.localFiles || !!requestFileTools))
     )
       return;
     if (requestRef.current || (compacted && compacted.chat.id !== chatRef.current.id)) return;
@@ -408,7 +403,9 @@ export function useConversation(
       setContextError({ message: 'Restore this project to continue the chat.', kind: 'other' });
       return;
     }
-    const requestSearchProvider = searchRetry?.id ?? searchProvider;
+    const requestSearchProvider = linkedFiles
+      ? undefined
+      : (searchRetry?.id ?? webSearch.activeProvider);
     const useWebSearch = requestSearchProvider !== undefined;
     const requestId = crypto.randomUUID();
     requestRef.current = requestId;
@@ -437,7 +434,7 @@ export function useConversation(
       status: 'complete',
     };
     const assistant: Message = {
-      id: fileToolAccess ? requestId : crypto.randomUUID(),
+      id: requestFileTools ? requestId : crypto.randomUUID(),
       role: 'assistant',
       ...(cloud
         ? {
@@ -632,8 +629,7 @@ export function useConversation(
       setInput('');
       submittedInputRevision = inputRevision.current;
     }
-    disableWebSearch();
-    fileTools.beginTurn();
+    if (sameChat) fileTools.beginTurn();
     setContextError(null);
     rejectedDraft.current = null;
     const proposedSummary = compacted ? current.summary : undefined;
@@ -710,7 +706,7 @@ export function useConversation(
                 webSearch: useWebSearch,
                 webSearchQuery: query,
                 webSearchProvider: requestSearchProvider,
-                fileTools: fileToolAccess,
+                fileTools: requestFileTools,
                 conversationId: temporaryRef.current ? undefined : current.id,
                 temporaryId: temporaryRef.current ?? undefined,
                 messages,
@@ -792,7 +788,7 @@ export function useConversation(
           await save(current).catch(() => {});
         }
       }
-      if (fileToolAccess) {
+      if (requestFileTools) {
         void fileTools.refreshChanges();
         void fileTools.refreshAgents();
       }
@@ -1321,7 +1317,6 @@ export function useConversation(
 
   function openConversation(value: Conversation) {
     if (requestRef.current || mutation.current) return;
-    disableWebSearch();
     setEditor(null);
     updateChat(structuredClone(value));
     setInput('');
@@ -1383,8 +1378,6 @@ export function useConversation(
     attachmentSearch,
     reasoningProviderId,
     webSearchOn,
-    disableWebSearch,
-    enableWebSearch: setSearchProvider,
     fileTools,
     fileToolUnavailable,
     bashAvailable,

@@ -13,6 +13,8 @@ async function prepare(page: Page, web: string, reasoning: boolean) {
           sidebarCollapsed: false,
           presenceExpanded: false,
           webSearchNoticeSeen: true,
+          webSearchEnabled: false,
+          webSearchProvider: 'mock',
         }),
       );
       localStorage.setItem(
