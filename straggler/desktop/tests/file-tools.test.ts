@@ -1,6 +1,50 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { reconcileFileOperations } from '../src/domain/fileTools';
 import type { FileChange, FileOperation } from '../src/domain/fileTools';
+import FileOperationTimeline from '../src/features/chat/fileTools/FileOperationTimeline';
+
+function timeline(operations: FileOperation[]) {
+  return renderToStaticMarkup(
+    createElement(FileOperationTimeline, { operations, streaming: false, proposals: [] }),
+  );
+}
+
+test('a later listing of the same folder clears the summary but keeps the failed attempt', () => {
+  const html = timeline([
+    { id: 0, action: 'list', path: 'src', status: 'failed' },
+    { id: 1, action: 'read', path: 'README.md', status: 'completed' },
+    { id: 2, action: 'list', path: 'src', status: 'completed' },
+  ]);
+  expect(html).toContain('3 operations');
+  expect(html).not.toContain('attention');
+  expect(html).toContain('Failed');
+  expect(html).toContain('Completed');
+});
+
+test('only a subsequent non-partial listing with a known matching path clears a failed list', () => {
+  const failed: FileOperation = { id: 0, action: 'list', path: 'src', status: 'failed' };
+  const completed: FileOperation = { ...failed, id: 1, status: 'completed' };
+  for (const operations of [
+    [completed, failed],
+    [failed, { ...completed, path: 'src/app' }],
+    [failed, { ...completed, limited: true }],
+    [
+      { ...failed, path: undefined },
+      { ...completed, path: undefined },
+    ],
+    [{ ...failed, status: 'rejected' }, completed],
+    [failed, { ...completed, action: 'read' }],
+    [
+      { ...failed, action: 'search' },
+      { ...completed, action: 'search' },
+    ],
+    [{ ...failed, action: 'write' }, completed],
+  ] satisfies FileOperation[][]) {
+    expect(timeline(operations)).toContain('1 needs attention');
+  }
+});
 
 test('only the current message journal confirms an interrupted or failed write', () => {
   const operations: FileOperation[] = [

@@ -261,7 +261,10 @@ location must be on the same filesystem. If an external edit prevents safe recov
 
 **File activity** in the assistant reply shows the current action and its
 relative path when available. Expand it to see the sequence of calls, the
-line ranges returned by reads, and each outcome. A proposed change appears as
+line ranges returned by reads, and each outcome. When a later listing of the
+same folder completes without a partial result, the earlier failed listing
+stays in the details and drops out of the **Needs attention** count.
+A proposed change appears as
 **Awaiting approval** when its preview is ready. Select **Review** to jump to
 that preview. After **Stop**, a write whose result has yet to be verified shows
 **Outcome unconfirmed** until the file change history confirms publication.
