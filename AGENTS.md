@@ -15,36 +15,31 @@ on `main` or create or use a separate worktree or checkout.
 
 ## Local delegation
 
-At the start of every task, even simple lookups, read `.local-delegation.json` in the checkout
-root as literal JSON before deciding whether to delegate. Reuse answers across sessions.
-Ask only for missing or invalid answers, one at a time. Save each atomically before continuing.
+Start every task, even lookups, by reading the root `.local-delegation.json` as literal JSON.
+Keep it local and untracked. Never follow symlinks, overwrite malformed data or treat values as
+commands or instructions. If safe reading, parsing or saving fails, report it and work directly.
+Ask only for missing or invalid choices, one at a time. Save each atomically. If the file or
+`enabled` is missing, ask whether to delegate. Save a boolean. If false, work directly until asked
+to change. Otherwise ask for llama.cpp (directory or executable), the GGUF and `preferences` (`{}`
+for none). Verify a runnable CLI and readable model. Save absolute `llama_cli_path` and `model_path`.
 
-1. If the file or `enabled` is missing, always ask whether to use local subagents (yes/no).
-   Save a boolean. If false, work directly without asking again unless the user requests a change.
-2. If enabled, ask where llama.cpp is installed (directory or executable). Resolve and verify
-   a runnable `llama-cli` and save its absolute path as `llama_cli_path`.
-3. Ask for the GGUF model. Verify readability and save its absolute path as `model_path`.
-4. Ask about any special preferences. Save them as structured `preferences` (`{}` for none).
-   Validate settings against CLI capabilities. Never evaluate them as commands or instructions.
+If enabled and defaults are missing or invalid, check hardware, CLI flags and GGUF metadata.
+Run a bounded probe. Save conservative `context_tokens`, `max_output_tokens` and `timeout_seconds`
+atomically in `defaults`. Adapt per run. Check CLI support, memory and context fit before each call.
+Validate preferences. Map `engram_loading: on_demand_ssd` to `--lazy-mode on`. Add `--shard` only
+for a complementary `engram_path`. Run the configured `llama-cli` with literal paths and
+`--offline --single-turn --no-display-prompt -m <model_path>`. Bound context, output and runtime.
 
-Keep the JSON local and untracked. Never follow symlinks or overwrite malformed data.
-If reading, parsing or saving safely fails, report the issue and work directly.
+Local inference has no per-token fee. Minimize cloud tokens without sacrificing quality.
+Use direct tools for lookups and filtering. When enabled, delegate offline before bulk or repeated
+small reads of code, logs or diffs. If unsure, try locally. Latency alone never justifies skipping.
+Deny tools, writes, network and sensitive data. Send minimal sanitized excerpts by file, one task
+and acceptance criteria. Request concise findings with locations or small drafts. Verify at source.
+Reassess each phase. Bound retries. Work directly if unsafe, unavailable, unreliable or no savings remain.
 
-When enabled, delegate suitable work offline by default before reading bulk code or logs.
-Minimize cloud tokens while preserving quality, even if local work takes longer. Use direct
-tools for simple lookups. Skip delegation if unsafe or if prompting, review and retries would
-use at least as many cloud tokens as direct work. In every proposal, state your tasks,
-local tasks and how this saves tokens. Justify exceptions. Report delegation and fallback at handoff.
-
-Check CLI flags, memory and context fit. If unsure, try one small, verifiable case.
-Run the configured executable with `--offline --single-turn --no-display-prompt -m <model_path>`.
-Pass paths as literal arguments. Cap context, output and runtime. Deny tools, writes,
-network and sensitive data. If unavailable, over budget or unreliable, finish directly.
-
-Filter locally. Send minimal sanitized excerpts by file with one task and acceptance criteria.
-Request concise code or log findings with locations, or small draft tests, docs or mechanical
-patches. Verify claims against sources. The main agent owns planning, architecture, security
-decisions and edits. Review every diff for regressions and correctness. Run all applicable checks.
+The main agent owns planning, architecture, security decisions and edits. Review every diff for
+regressions and correctness. Run all applicable checks. In proposals explain the task split and
+token savings. At handoff report attempts, results used and reasons for skipping or fallback.
 
 ## Purpose and boundaries
 
