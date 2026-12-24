@@ -169,6 +169,7 @@ export default function App() {
         )}
     </>
   );
+  const preferenceReadFailed = controller.preferenceError?.operation === 'read';
   const workspaceFeedback = (
     <>
       {!cloudActive && <ServerFeedback controller={controller} />}
@@ -193,8 +194,16 @@ export default function App() {
       ) : (
         controller.preferenceError && (
           <div className="workspace-feedback">
-            <Feedback title="Couldn’t save preferences" details={controller.preferenceError}>
-              Changes last until you close the app.
+            <Feedback
+              title={
+                preferenceReadFailed ? 'Couldn’t load preferences' : 'Couldn’t save preferences'
+              }
+              details={controller.preferenceError.message}
+              onDismiss={controller.dismissPreferenceError}
+            >
+              {preferenceReadFailed
+                ? 'Your file was kept. Layout changes only last until you close the app.'
+                : 'The previous preferences are still in use. Try the change again.'}
             </Feedback>
           </div>
         )

@@ -27,8 +27,23 @@ accessible.
 
 If history could not be loaded, fix the storage problem and select **Retry
 loading**. Failed response edits keep the editor open and preserve the previously
-saved response. Preference errors are reported separately; the layout remains
-usable for the current session.
+saved response.
+
+### Desktop preferences
+
+**Couldn’t load preferences** means Straggler kept the original
+`ui-preferences.json` in the [data directory](reference.md#storage-locations).
+Layout changes work for this session. New cloud and search permissions require
+a successful save. Check **Technical details** before dismissing the notice.
+For an unknown field, reopen the file with a compatible version of Straggler.
+For example, 1.3.0 cannot read `webSearchEnabled` saved by a newer build.
+Avoid changing preferences in 1.3.0 after this error because that version can
+replace the file with defaults. For a damaged file, close the app and preserve
+the original before restoring a known good backup. Restart after recovery.
+
+**Couldn’t save preferences** means the change was rolled back. Check free
+space and write access, then try the change again. Dismissing either notice
+only closes that notice. A new failure will appear again.
 
 ## Recover from a backend failure
 
