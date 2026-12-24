@@ -98,6 +98,10 @@ impl Preferences {
 
     pub fn read(&self) -> Result<UiPreferences> {
         let _guard = self.writer.lock().map_err(|e| e.to_string())?;
+        self.read_locked()
+    }
+
+    fn read_locked(&self) -> Result<UiPreferences> {
         match fs::read(&self.path) {
             Ok(bytes) => {
                 let mut preferences: UiPreferences =
@@ -131,6 +135,9 @@ impl Preferences {
             );
         }
         let _guard = self.writer.lock().map_err(|e| e.to_string())?;
+        // A renderer using defaults after a failed load must not replace a
+        // newer or damaged file, even if it later saves a valid layout.
+        self.read_locked()?;
         let directory = self
             .path
             .parent()
@@ -184,10 +191,32 @@ mod tests {
         assert_eq!(preferences.read().unwrap(), selected);
         fs::write(&preferences.path, b"{broken").unwrap();
         assert!(preferences.read().unwrap_err().contains("file was kept"));
+        assert!(preferences.save(&selected).is_err());
         assert_eq!(fs::read(&preferences.path).unwrap(), b"{broken");
         let unavailable = Preferences::new(directory.path().join("missing"));
         assert!(unavailable.save(&selected).is_err());
         assert_eq!(fs::read(&preferences.path).unwrap(), b"{broken");
+    }
+
+    #[test]
+    fn a_layout_save_cannot_replace_preferences_from_a_newer_version() {
+        let directory = tempfile::tempdir().unwrap();
+        let preferences = Preferences::new(directory.path().to_owned());
+        let future = br#"{"webSearchEnabled":false,"futureSetting":true}"#;
+        fs::write(&preferences.path, future).unwrap();
+        assert!(preferences.read().is_err());
+        let layout = UiPreferences {
+            sidebar_collapsed: true,
+            ..Default::default()
+        };
+        assert!(preferences.save(&layout).is_err());
+        assert_eq!(fs::read(&preferences.path).unwrap(), future);
+
+        fs::write(&preferences.path, br#"{"webSearchEnabled":false}"#).unwrap();
+        let mut supported = preferences.read().unwrap();
+        supported.sidebar_collapsed = true;
+        preferences.save(&supported).unwrap();
+        assert_eq!(preferences.read().unwrap(), supported);
     }
 
     #[test]

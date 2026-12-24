@@ -76,9 +76,18 @@ export default function FileOperationTimeline({
   const last = rows.at(-1);
   const active = last?.status === 'running' ? last.operation : undefined;
   const awaiting = rows.filter((row) => row.status === 'awaiting').length;
-  const issues = rows.filter((row) =>
-    ['failed', 'rejected', 'interrupted', 'unconfirmed', 'expired'].includes(row.status),
-  ).length;
+  // Only listing a known folder can be matched by path. Searches and reads
+  // on the same path may have different queries or line ranges.
+  const listedLater = new Set<string>();
+  let issues = 0;
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const { operation, status } = rows[index];
+    if (operation.action === 'list' && operation.path) {
+      if (status === 'completed' && !operation.limited) listedLater.add(operation.path);
+      if (status === 'failed' && listedLater.has(operation.path)) continue;
+    }
+    if (['failed', 'rejected', 'interrupted', 'unconfirmed', 'expired'].includes(status)) issues++;
+  }
   return (
     <details className="reasoning file-activity">
       <summary>

@@ -227,6 +227,80 @@ fn parse_event(data: &str, cloud: bool) -> Result<(Delta, Option<String>)> {
     ))
 }
 
+// OpenAI streams can fragment the tool name, ID and JSON arguments independently.
+#[derive(Default)]
+pub struct ToolCalls(std::collections::BTreeMap<usize, ToolCall>);
+#[derive(Clone, Default)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub arguments: String,
+    pub invalid: bool,
+}
+impl ToolCalls {
+    pub fn push(
+        &mut self,
+        event: &Value,
+        argument_limit: usize,
+        recover_invalid: bool,
+        accept_object_arguments: bool,
+    ) -> Result<()> {
+        if let Some(calls) = event["choices"][0]["delta"]["tool_calls"].as_array() {
+            for call in calls {
+                let index = call["index"].as_u64().unwrap_or(0) as usize;
+                if index >= 8 {
+                    return Err("The model requested too many tools at once.".into());
+                }
+                let argument_bytes: usize = self.0.values().map(|call| call.arguments.len()).sum();
+                let current = self.0.entry(index).or_default();
+                if current.invalid {
+                    continue;
+                }
+                let available =
+                    argument_limit.saturating_sub(argument_bytes) + current.arguments.len();
+                let arguments = &call["function"]["arguments"];
+                // Mistral's Chat Completions stream accepts an object as well
+                // as string fragments. Apply the same size limit to either form.
+                let object_arguments;
+                let arguments = if accept_object_arguments && arguments.is_object() {
+                    object_arguments = arguments.to_string();
+                    Some(object_arguments.as_str())
+                } else {
+                    arguments.as_str()
+                };
+                for (target, value, limit) in [
+                    (&mut current.id, call["id"].as_str(), 16 * 1024),
+                    (
+                        &mut current.name,
+                        call["function"]["name"].as_str(),
+                        16 * 1024,
+                    ),
+                    (&mut current.arguments, arguments, available),
+                ] {
+                    if let Some(fragment) = value {
+                        if target.len() + fragment.len() > limit {
+                            if !recover_invalid {
+                                return Err("The model tool request is too large.".into());
+                            }
+                            target.clear();
+                            current.invalid = true;
+                            break;
+                        }
+                        target.push_str(fragment);
+                    }
+                }
+                if current.invalid {
+                    current.arguments.clear();
+                }
+            }
+        }
+        Ok(())
+    }
+    pub fn finish(self) -> Vec<ToolCall> {
+        self.0.into_values().collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,79 +392,5 @@ mod tests {
         );
         let mut decoder = Decoder::default();
         assert!(decoder.push(&vec![b'x'; 2 * 1024 * 1024 + 1]).is_err());
-    }
-}
-
-// OpenAI streams can fragment the tool name, ID and JSON arguments independently.
-#[derive(Default)]
-pub struct ToolCalls(std::collections::BTreeMap<usize, ToolCall>);
-#[derive(Clone, Default)]
-pub struct ToolCall {
-    pub id: String,
-    pub name: String,
-    pub arguments: String,
-    pub invalid: bool,
-}
-impl ToolCalls {
-    pub fn push(
-        &mut self,
-        event: &Value,
-        argument_limit: usize,
-        recover_invalid: bool,
-        accept_object_arguments: bool,
-    ) -> Result<()> {
-        if let Some(calls) = event["choices"][0]["delta"]["tool_calls"].as_array() {
-            for call in calls {
-                let index = call["index"].as_u64().unwrap_or(0) as usize;
-                if index >= 8 {
-                    return Err("The model requested too many tools at once.".into());
-                }
-                let argument_bytes: usize = self.0.values().map(|call| call.arguments.len()).sum();
-                let current = self.0.entry(index).or_default();
-                if current.invalid {
-                    continue;
-                }
-                let available =
-                    argument_limit.saturating_sub(argument_bytes) + current.arguments.len();
-                let arguments = &call["function"]["arguments"];
-                // Mistral's Chat Completions stream accepts an object as well
-                // as string fragments. Apply the same size limit to either form.
-                let object_arguments;
-                let arguments = if accept_object_arguments && arguments.is_object() {
-                    object_arguments = arguments.to_string();
-                    Some(object_arguments.as_str())
-                } else {
-                    arguments.as_str()
-                };
-                for (target, value, limit) in [
-                    (&mut current.id, call["id"].as_str(), 16 * 1024),
-                    (
-                        &mut current.name,
-                        call["function"]["name"].as_str(),
-                        16 * 1024,
-                    ),
-                    (&mut current.arguments, arguments, available),
-                ] {
-                    if let Some(fragment) = value {
-                        if target.len() + fragment.len() > limit {
-                            if !recover_invalid {
-                                return Err("The model tool request is too large.".into());
-                            }
-                            target.clear();
-                            current.invalid = true;
-                            break;
-                        }
-                        target.push_str(fragment);
-                    }
-                }
-                if current.invalid {
-                    current.arguments.clear();
-                }
-            }
-        }
-        Ok(())
-    }
-    pub fn finish(self) -> Vec<ToolCall> {
-        self.0.into_values().collect()
     }
 }

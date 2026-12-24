@@ -86,7 +86,7 @@ export function useWorkspace() {
   const closeAction = useRef<() => void>(() => {});
   const native = isTauri();
   const ui = useUiPreferences();
-  const cloud = useCloudModels(ui.preferences, ui.changePreferences);
+  const cloud = useCloudModels(ui.preferences, ui.savePreferences);
   const localServerDetails = useServerDetails(server);
   const serverDetails = cloud.active?.model.details ?? localServerDetails;
   const contextSize =
@@ -102,9 +102,7 @@ export function useWorkspace() {
   );
   const projectBusy = useRef(projects.busy);
   projectBusy.current = projects.busy;
-  const webSearch = useWebSearch(ui.preferences, (patch) =>
-    ui.changePreferences(patch, 'after-save'),
-  );
+  const webSearch = useWebSearch(ui.preferences, ui.savePreferences);
   const conversation = useConversation(
     server,
     config?.settings,

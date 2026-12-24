@@ -3,14 +3,19 @@ import { invoke, isTauri } from '../services/desktop';
 import { errorDetail } from '../domain/errors';
 import type { UiPreferences } from '../domain/types';
 
+type PreferenceError =
+  | { operation: 'read'; message: string }
+  | { operation: 'save'; message: string; pending: Promise<void> };
+
 export function useUiPreferences() {
   const [preferences, setPreferences] = useState<UiPreferences>({
     sidebarCollapsed: false,
     formattingToolbarVisible: true,
     presenceExpanded: null,
   });
-  const [preferenceError, setPreferenceError] = useState('');
+  const [preferenceError, setPreferenceError] = useState<PreferenceError | null>(null);
   const [preferencesReady, setPreferencesReady] = useState(!isTauri());
+  const loaded = useRef(false);
   const saved = useRef(preferences);
   const queue = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
@@ -20,11 +25,13 @@ export function useUiPreferences() {
         .then((value) => {
           if (!disposed) {
             saved.current = value;
+            loaded.current = true;
             setPreferences(value);
           }
         })
         .catch((error) => {
-          if (!disposed) setPreferenceError(errorDetail(error).message);
+          if (disposed) return;
+          setPreferenceError({ operation: 'read', message: errorDetail(error).message });
         })
         .finally(() => {
           if (!disposed) setPreferencesReady(true);
@@ -42,6 +49,13 @@ export function useUiPreferences() {
         setPreferences((visible) => ({ ...visible, ...patch }));
       }
       if (!desktop) return Promise.resolve();
+      // Without a saved baseline only layout changes can be applied for this session.
+      if (!loaded.current) {
+        if (display === 'optimistic') return Promise.resolve();
+        return Promise.reject(
+          new Error('Restore desktop preferences and restart Straggler first.'),
+        );
+      }
 
       const pending = queue.current
         .catch(() => {})
@@ -51,9 +65,9 @@ export function useUiPreferences() {
           try {
             await invoke('preferences_save', { preferences: next });
             saved.current = next;
-            setPreferenceError('');
+            setPreferenceError(null);
           } catch (error) {
-            setPreferenceError(errorDetail(error).message);
+            setPreferenceError({ operation: 'save', message: errorDetail(error).message, pending });
             throw error;
           } finally {
             if (queue.current === pending) setPreferences(saved.current);
@@ -65,11 +79,19 @@ export function useUiPreferences() {
     },
     [],
   );
+  function dismissPreferenceError() {
+    // Close waits on this queue. Acknowledge only the rejected save on screen.
+    if (preferenceError?.operation === 'save' && preferenceError.pending === queue.current)
+      queue.current = Promise.resolve();
+    setPreferenceError(null);
+  }
   return {
     preferences,
     preferencesReady,
     preferenceError,
+    dismissPreferenceError,
     changePreferences,
+    savePreferences: (patch: Partial<UiPreferences>) => changePreferences(patch, 'after-save'),
     preferenceSaveQueue: queue,
   };
 }

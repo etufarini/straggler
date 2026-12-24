@@ -258,6 +258,13 @@ reveals whether Dismiss shifts the panel. Saving and dismissing took about
 one second in a local WebKit sample (0.02 worker minutes). This adds no smoke
 case or browser launch and affects wait time only when that case runs.
 
+The two cases in `preferences.spec.ts` exercise keyboard dismissal, layout
+controls, search consent after a failed load and a second save failure after
+dismissal. Storage tests alone cannot verify the rendered alert or which
+controls remain usable. Together they took about six seconds in a local
+WebKit sample (0.1 worker minutes) when selected. They add no smoke cases,
+browser launches or jobs to the baseline.
+
 ## Composer contracts
 
 The rich composer uses MIT-licensed TipTap/ProseMirror 3.34.0, pinned in the npm
