@@ -1,31 +1,31 @@
 {
   "repository": "ggml-org/llama.cpp",
-  "tag": "b13505",
-  "commit": "918ce9594ed1b10777cc19cea9b0627758b2c53f",
+  "tag": "b13710",
+  "commit": "5090ef2882aa8c665218b633b840ef48afd186c0",
   "purpose": "Pinned llama.cpp backend bundled with Straggler desktop packages",
   "artifacts": {
     "aarch64-apple-darwin": {
-      "name": "llama-b13505-bin-macos-arm64.tar.gz",
-      "sha256": "fba9a6a887a2a65745724b142cf4eb80f3a4c1328593150b242d7d9e6592f9b6"
+      "name": "llama-b13710-bin-macos-arm64.tar.gz",
+      "sha256": "b7230e12bf630c17c6a152aed77c5c9f9e2e154203013c0e54d5c1be7febb55d"
     },
     "x86_64-unknown-linux-gnu": {
-      "name": "llama-b13505-bin-ubuntu-x64.tar.gz",
-      "sha256": "b10aa7570c53a60570aa23a41a50416738d4984bc8c6b63c0ce3022d94c06e25"
+      "name": "llama-b13710-bin-ubuntu-x64.tar.gz",
+      "sha256": "6ba5cdcfdaba4168a839c376a87619314eaa0fa2722d8e2653572556d8387c1c"
     },
     "aarch64-unknown-linux-gnu": {
-      "name": "llama-b13505-bin-ubuntu-arm64.tar.gz",
-      "sha256": "556099b3fff4df14bf0cfd316c30bac98687c06285f2f3f40d6bc8b7a20a94a3"
+      "name": "llama-b13710-bin-ubuntu-arm64.tar.gz",
+      "sha256": "e589a316a56925268b60adb13f9516f9f0a1d737b3175d5050fd1c925c70b8d8"
     },
     "x86_64-unknown-linux-gnu-vulkan": {
-      "name": "llama-b13505-bin-ubuntu-vulkan-x64.tar.gz",
-      "sha256": "13ee745df986ee5ec902a4810038987e60a4c9a67465a09c9553552aaff1679c"
+      "name": "llama-b13710-bin-ubuntu-vulkan-x64.tar.gz",
+      "sha256": "1dd42dd0b69bb98b264485ddcdd2b4c800de9323a975dc24252cf1055b9cc411"
     },
     "x86_64-unknown-linux-gnu-cuda-12.8": {
-      "name": "llama-b13505-bin-ubuntu-cuda-12.8-x64.tar.gz",
-      "sha256": "28a815e71c5719ddcb4293e4869f2928ff5ecfd3cca0421ec40f3ccf058c0318"
+      "name": "llama-b13710-bin-ubuntu-cuda-12.8-x64.tar.gz",
+      "sha256": "9a5cfdffc0db01695cebe2f8ee542669d8c8c75b01cdebcfb7ecf897e942d02e"
     }
   },
   "version": "1.2.0-dev",
-  "buildNumber": 13505,
-  "releaseDate": "2026-12-19T11:24:42Z"
+  "buildNumber": 13710,
+  "releaseDate": "2026-12-25T05:44:15Z"
 }

@@ -7,8 +7,8 @@
     "sha256": "8fe163aa9736136f9d78de191cb336e20bed741871511c5e83da1429d6a7e53a",
     "license": "GPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-3-Clause"
   },
-  "busybox-1.37.0-r31.apk": {
-    "sha256": "9bb7137e44588e72c42c8e2d013b940b0a6148fad06f17d1b22c5069ec689db4",
+  "busybox-1.37.0-r34.apk": {
+    "sha256": "1bb067732f47015db667dea7150e42e2162d8310151331e45d2f869ed56b8752",
     "license": "GPL-2.0-only"
   },
   "gcc-15.2.0-r2.apk": {
@@ -79,8 +79,8 @@
     "sha256": "10d72e25f6fcc0f3d9fdd801c9bdaed81d6e836aa2b65b63f25d2d97f860a7d1",
     "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
   },
-  "linux-virt-6.18.68-r0.apk": {
-    "sha256": "59b1fee473bdfb3809b408800925334a74231e984d31859f45a3d5436764b2e8",
+  "linux-virt-6.18.71-r0.apk": {
+    "sha256": "e17336fb4cae37b378595d0853c700af8a2336707f219b94308439c8a10e73a0",
     "license": "GPL-2.0-only"
   },
   "make-4.4.1-r3.apk": {
@@ -132,8 +132,8 @@
     "license": "MIT OR Unlicense",
     "repository": "community"
   },
-  "sqlite-libs-3.53.4-r0.apk": {
-    "sha256": "badbc86e4586a716f98a1da9087a694a276a002e3c9f73d4a8efd14f3a9881e2",
+  "sqlite-libs-3.54.1-r1.apk": {
+    "sha256": "217638b6da77881b75870a2358d49d0ec1f328989e8577416861a8309b84c06f",
     "license": "blessing"
   },
   "xz-libs-5.8.5-r0.apk": {

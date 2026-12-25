@@ -5,6 +5,10 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
+- Updated the bundled llama.cpp build to [`b13710`](https://github.com/ggml-org/llama.cpp/releases/tag/b13710).
+  It accounts for the vision projector when sizing the MoE cache with automatic
+  fitting disabled and fixes how Muse Glimmer passes nullable tool arguments.
+
 ## 1.3.0
 
 ### Chat and file tools

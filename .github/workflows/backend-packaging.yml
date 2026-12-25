@@ -153,9 +153,9 @@ jobs:
           runtime=$(mktemp -d)
           (
             cd "$runtime"
-            archive=cudart-llama-b13505-bin-ubuntu-cuda-12.8-x64
-            curl -fsSL --retry 2 "https://github.com/ggml-org/llama.cpp/releases/download/b13505/$archive.tar.gz" -o runtime.tar.gz
-            echo "1429cfa731bac3bf823e0eb2faf9410f8ef9f451f1fe7859d5dbf710b3b7432a  runtime.tar.gz" | sha256sum --check
+            archive=cudart-llama-b13710-bin-ubuntu-cuda-12.8-x64
+            curl -fsSL --retry 2 "https://github.com/ggml-org/llama.cpp/releases/download/b13710/$archive.tar.gz" -o runtime.tar.gz
+            echo "a2ad746f9e1b88e04dd6475ec2ef0d6c4e1081f050da7c9b47810caaa1469dda  runtime.tar.gz" | sha256sum --check
             tar -xzf runtime.tar.gz --strip-components=1 "$archive"/{libcudart.so.12,libcublas.so.12,libcublasLt.so.12}
             # Extract the userspace driver for loader checks only.
             apt-get download libnvidia-compute-580
