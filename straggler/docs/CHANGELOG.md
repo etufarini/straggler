@@ -5,9 +5,35 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
+## 1.4.0
+
+### Web search
+
+- Web search starts off. Once you enable it, it stays on across messages,
+  chats, projects and restarts, including temporary chats. Select **Web search On**
+  to turn it off everywhere. Chats with linked files suspend search.
+- On first use of Direct search, choose **Use both** to try Keenable first
+  and Parallel as a fallback, or choose individual engines in Settings.
+  Upgrades preserve existing engine choices and their order.
+
+### Chat and preferences
+
+- Edit a message using the full width of the conversation. Recovered folder
+  listings stay in file activity without an extra alert.
+- If Straggler cannot read your preferences, it preserves the original file
+  and keeps layout changes in memory for the session. Load and save errors
+  now have separate notices with technical details.
+- Before returning to 1.3.0, back up `ui-preferences.json`. That version
+  cannot read the new `webSearchEnabled` field and can overwrite preferences
+  if you change them after a load error.
+
+### Bundled runtime
+
 - Updated the bundled llama.cpp build to [`b13710`](https://github.com/ggml-org/llama.cpp/releases/tag/b13710).
   It accounts for the vision projector when sizing the MoE cache with automatic
   fitting disabled and fixes how Muse Glimmer passes nullable tool arguments.
+- Refreshed the Alpine Linux packages used by the isolated Bash environment
+  on Apple Silicon and Ubuntu x86-64.
 
 ## 1.3.0
 

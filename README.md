@@ -14,16 +14,16 @@ stars that appear bluer and younger than their neighbors in a star cluster.
 
 ## Download
 
-Choose one complete Straggler 1.3.0 package.
+Choose one complete Straggler 1.4.0 package.
 
 | Platform | Hardware | Download |
 | --- | --- | --- |
-| macOS 13.5+ · Apple Silicon | CPU and Metal | [Mac · Metal](https://github.com/etufarini/Straggler/releases/download/straggler-v1.3.0/Straggler-1.3.0-macos-arm64.dmg) |
-| Ubuntu 24.04+ · x86-64 | CPU or unsure which GPU to use | [Ubuntu · CPU](https://github.com/etufarini/Straggler/releases/download/straggler-v1.3.0/straggler_1.3.0_amd64.deb) |
-| Ubuntu 24.04+ · x86-64 | Vulkan-compatible AMD, Intel or NVIDIA GPU | [Ubuntu · Vulkan](https://github.com/etufarini/Straggler/releases/download/straggler-v1.3.0/straggler_1.3.0_vulkan_amd64.deb) |
-| Ubuntu 24.04+ · x86-64 | CUDA 12.8-compatible NVIDIA GPU | [Ubuntu · CUDA 12.8](https://github.com/etufarini/Straggler/releases/download/straggler-v1.3.0/straggler_1.3.0_cuda-12.8_amd64.deb) |
+| macOS 13.5+ · Apple Silicon | CPU and Metal | [Mac · Metal](https://github.com/etufarini/Straggler/releases/download/straggler-v1.4.0/Straggler-1.4.0-macos-arm64.dmg) |
+| Ubuntu 24.04+ · x86-64 | CPU or unsure which GPU to use | [Ubuntu · CPU](https://github.com/etufarini/Straggler/releases/download/straggler-v1.4.0/straggler_1.4.0_amd64.deb) |
+| Ubuntu 24.04+ · x86-64 | Vulkan-compatible AMD, Intel or NVIDIA GPU | [Ubuntu · Vulkan](https://github.com/etufarini/Straggler/releases/download/straggler-v1.4.0/straggler_1.4.0_vulkan_amd64.deb) |
+| Ubuntu 24.04+ · x86-64 | CUDA 12.8-compatible NVIDIA GPU | [Ubuntu · CUDA 12.8](https://github.com/etufarini/Straggler/releases/download/straggler-v1.4.0/straggler_1.4.0_cuda-12.8_amd64.deb) |
 
-Download [SHA256SUMS](https://github.com/etufarini/Straggler/releases/download/straggler-v1.3.0/SHA256SUMS)
+Download [SHA256SUMS](https://github.com/etufarini/Straggler/releases/download/straggler-v1.4.0/SHA256SUMS)
 and compare the listed digest with your package before installing. Close an
 existing Straggler window before replacing the app. GitHub's automatic source
 archives and CI candidate artifacts are separate from the desktop installers.
@@ -37,7 +37,7 @@ the native app's supported platforms.
 From the directory where you saved the disk image, run:
 
 ```bash
-shasum -a 256 Straggler-1.3.0-macos-arm64.dmg
+shasum -a 256 Straggler-1.4.0-macos-arm64.dmg
 ```
 
 Open the DMG, drag Straggler to Applications, then open it there. The app is ad
@@ -55,7 +55,7 @@ sha256sum PACKAGE.deb
 sudo apt install ./PACKAGE.deb
 ```
 
-All three DEBs install the same app. To switch variants within 1.3.0, use
+All three DEBs install the same app. To switch variants within 1.4.0, use
 `sudo apt install --reinstall ./PACKAGE.deb`. Open Straggler from the application
 menu. If you previously selected an external backend, stop the server and choose
 **Settings → llama.cpp and hardware → Use bundled version** to use the installed variant.
@@ -72,7 +72,7 @@ review Settings without a model or inference service. The installed app
 starts without Bash or the Python, Node.js, or Rust toolchains and performs no
 compilation or tool installation.
 
-[Release notes](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.3.0) ·
+[Release notes](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.4.0) ·
 [Update or remove the app](straggler/docs/server-and-data.md#update-or-remove-the-app)
 
 [<img src="straggler/docs/screenshots/desktop-chat.png" alt="Straggler chat with the local test backend ready and Chat details closed" width="960">](straggler/docs/screenshots/desktop-chat.png)
