@@ -18,8 +18,9 @@ HTTP contracts that Straggler uses on each update, and ship the validated pin wi
 the next Straggler package.
 
 `packaging/llama-runtime.json` pins the precompiled
-[llama.cpp b13505](https://github.com/ggml-org/llama.cpp/releases/tag/b13505)
-for NemoChonk Nano and Flash and Muse Glimmer 1.5 30B support.
+[llama.cpp b13710](https://github.com/ggml-org/llama.cpp/releases/tag/b13710)
+for fixes to [multimodal MoE cache sizing](https://github.com/ggml-org/llama.cpp/pull/35356)
+and [Muse tool arguments](https://github.com/ggml-org/llama.cpp/pull/35590).
 The manifest records the exact source commit,
 each archive's SHA-256 digest, the version reported by `llama-server --version`, the
 build number and the GitHub `published_at` of the pinned `bNNNN` release. To refresh

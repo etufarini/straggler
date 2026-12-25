@@ -236,7 +236,7 @@ distribution settings.
 ### SSD offload
 
 For a large Mixture of Experts (MoE) model, keep the GGUF and all its parts
-on a fast SSD, preferably NVMe. The bundled b13505 build advertises
+on a fast SSD, preferably NVMe. The bundled backend advertises
 `--moe-cache-fit`. If your selected build lacks this flag,
 [choose an external backend](models-and-backends.md#select-the-backend-in-straggler)
 that advertises this option.

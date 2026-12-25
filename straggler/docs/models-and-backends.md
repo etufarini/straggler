@@ -127,7 +127,8 @@ Launch or restart the local server and look for **Vision** by the model. Then
 
 Straggler manages the backend process; llama.cpp discovers devices and performs
 inference. The 1.3.0 packages include llama.cpp `b13505`, source commit
-`918ce9594ed1b10777cc19cea9b0627758b2c53f`.
+`918ce9594ed1b10777cc19cea9b0627758b2c53f`. For builds from source, see the
+[current backend pin](packaging-and-releases.md#building-packages).
 
 | Package | Included backend | GPU setup |
 | --- | --- | --- |
