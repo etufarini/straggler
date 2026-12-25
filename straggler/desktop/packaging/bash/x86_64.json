@@ -79,8 +79,8 @@
     "sha256": "d4be2967a06d78b499f5e136323f4ebe51ad367b381933b3369539499c4f5752",
     "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
   },
-  "linux-virt-6.18.69-r0.apk": {
-    "sha256": "9a9899fb55b1e21bdf20d726dc0e3461252cd29444d58fcf4b123bbd19f10992",
+  "linux-virt-6.18.71-r0.apk": {
+    "sha256": "56811235f60d1f3716fc1de2cce6b746c50c747b950bdbec8d7b106a1f80544e",
     "license": "GPL-2.0-only"
   },
   "make-4.4.1-r3.apk": {
