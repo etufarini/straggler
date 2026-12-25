@@ -88,6 +88,6 @@ outside a temporary panel to close it. Resizing preserves the desktop layout.
 
 ## Which version this guide describes
 
-This guide describes Straggler 1.3.0. See the [README](../../README.md) for
+This guide describes Straggler 1.4.0. See the [README](../../README.md) for
 installation, the [changelog](CHANGELOG.md) for release history and the
 [packaging guide](packaging-and-releases.md) for the bundled backend.
