@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Network, List, X } from 'lucide-react';
+import { Network, List, X, FileText, Copy } from 'lucide-react';
 import { botService } from '../../services/desktop';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
 import { describe, resultFields, summary, type Bot, type Row } from './domain';
 
+import { fileParts, fileLabels } from './fileNames';
 import { coverage, partition } from './network';
 import { BotNetwork, type NetworkMemory } from './BotNetwork';
 
@@ -44,6 +45,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     setGroup(name);
   }
   const [file, select] = useState('');
+  const [expanded, expand] = useState(false);
   const [original, show] = useState('');
   const [notice, notify] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
@@ -85,7 +87,10 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     const score = (r: Row) => topics(r).filter((tag) => tags.has(tag)).length;
     connections.sort((a, b) => score(b) - score(a));
   }
+  const selectedPath = selected && fileParts(selected.name);
+  const names = fileLabels(connections);
   function open(r: Row) {
+    expand(false);
     select(r.id);
     if (!filtered.includes(r)) {
       search('');
@@ -337,7 +342,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
           {selected && (
             <>
               {' '}
-              / <span title={selected.name}>{selected.name}</span>
+              / <span title={selected.name}>{selectedPath?.name}</span>
             </>
           )}
         </nav>
@@ -394,8 +399,14 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                   {rows.map((r) => (
                     <tr key={r.id} aria-selected={file === r.id}>
                       <td>
-                        <button onClick={() => open(r)}>
-                          {r.name} {r.badge}
+                        <button
+                          className="bot-filename"
+                          title={r.name}
+                          aria-label={[r.name, r.badge].filter(Boolean).join(' ')}
+                          onClick={() => open(r)}
+                        >
+                          {fileParts(r.name).name} {r.badge}
+                          {fileParts(r.name).folder && <small>{fileParts(r.name).folder}</small>}
                         </button>
                       </td>
                       <td>
@@ -441,18 +452,44 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             </div>
           )}
         </div>
-        {selected && (
-          <aside className="bot-detail">
-            <button aria-label="Close file detail" onClick={() => select('')}>
-              <X size={15} />
-            </button>
-            <h3>{selected.name}</h3>
+        {selected && selectedPath && (
+          <aside key={file} className="bot-detail" aria-label="File details">
+            <div className="bot-detail-heading">
+              <FileText size={18} aria-hidden="true" />
+              <h3>{selectedPath.name}</h3>
+              <button aria-label="Close file detail" onClick={() => select('')}>
+                <X size={15} />
+              </button>
+            </div>
+            {selectedPath.folder && (
+              <div className="bot-folder">
+                <span title={selected.name}>{selectedPath.folder}</span>
+                <button
+                  title="Copy relative path"
+                  aria-label="Copy relative path"
+                  onClick={() =>
+                    void perform(async () => {
+                      await navigator.clipboard.writeText(selected.name);
+                      notify('Path copied');
+                    })
+                  }
+                >
+                  <Copy size={14} />
+                </button>
+              </div>
+            )}
             <p>
-              {selected.status}
-              {selected.reason && ' · ' + selected.reason}
+              <span className="bot-status" data-status={selected.status}>
+                {selected.status}
+              </span>
             </p>
-            <strong>Result</strong>
-            <p>{selected.answer}</p>
+            {selected.reason && <p className="bot-reason">{selected.reason}</p>}
+            {selected.answer && (
+              <>
+                <strong>Result</strong>
+                <p>{selected.answer}</p>
+              </>
+            )}
             {Object.entries(selected.values).map(([k, v]) => (
               <p key={k}>
                 {k} · {v}
@@ -465,13 +502,31 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                 <small>{selected.location}</small>
               </>
             )}
-            {selected.groups.length > 0 && <p>{selected.groups.join(' · ')}</p>}
-            <h3>Connected to</h3>
+            {selected.groups.length > 0 && (
+              <div className="bot-tags detail-tags">
+                {selected.groups.map((tag) => (
+                  <span key={tag}>{tag}</span>
+                ))}
+              </div>
+            )}
+            <h3>
+              Connected to <span>{connections.length}</span>
+            </h3>
             {!connections.length && <p>No connections</p>}
-            {connections.map((r) => (
-              <div key={r.id} className="bot-tools">
-                <button onClick={() => open(r)}>
-                  {r.name} · Both in {connection(b, selected, r)}
+            {(expanded ? connections : connections.slice(0, 5)).map((r) => (
+              <div key={r.id} className="bot-connection">
+                <button
+                  title={r.name}
+                  aria-label={r.name + ' · Both in ' + connection(b, selected, r)}
+                  onClick={() => open(r)}
+                >
+                  <span>{names.get(r.id)}</span>
+                  <small>
+                    Both in{' '}
+                    {selected.groups
+                      .filter((tag) => topics(r).includes(tag.toLowerCase()))
+                      .join(' · ')}
+                  </small>
                 </button>
                 <button
                   aria-label={'Remove connection to ' + r.name}
@@ -485,6 +540,13 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                 </button>
               </div>
             ))}
+            {connections.length > 5 && (
+              <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
+                {expanded
+                  ? 'Show fewer connections'
+                  : 'Show all ' + connections.length + ' connections'}
+              </button>
+            )}
             <div className="bot-tools">
               <button
                 onClick={() =>

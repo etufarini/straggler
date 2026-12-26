@@ -324,9 +324,72 @@
   min-height: 0;
   overflow: auto;
 }
-.bot-detail > button {
-  float: right;
+.bot-detail-heading,
+.bot-folder,
+.bot-connection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
+.bot-detail-heading h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.bot-detail-heading svg,
+.bot-connection button:last-child {
+  flex: none;
+}
+.bot-folder {
+  color: var(--ui-muted);
+  font-size: 0.9em;
+  margin: 6px 0 12px;
+}
+.bot-folder span,
+.bot-filename small,
+.bot-connection span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bots .bot-folder button,
+.bots .bot-connection button {
+  background: transparent;
+  border-color: transparent;
+  padding: 6px;
+}
+.bots .bot-connection button:first-child,
+.bots .bot-filename {
+  display: block;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+}
+.bot-connection {
+  border-top: 1px solid var(--ui-border);
+  padding-block: 3px;
+}
+.bot-connection small,
+.bot-filename small {
+  margin: 3px 0 0;
+  font-weight: 400;
+}
+.bot-detail h3 span {
+  color: var(--ui-muted);
+  font-weight: 400;
+}
+.detail-tags {
+  margin: 16px 0;
+}
+.detail-tags span {
+  padding: 3px 9px;
+  border: 1px solid var(--ui-chip-border);
+  border-radius: 14px;
+  font-size: 0.9em;
+}
+
 .bots table {
   table-layout: fixed;
   border-spacing: 0;
@@ -403,16 +466,6 @@
   background: var(--ui-scrim-shadow);
 }
 
-.bot-detail .bot-tools:has([aria-label^='Remove connection']) {
-  flex-wrap: nowrap;
-}
-.bot-detail .bot-tools:has([aria-label^='Remove connection']) button:first-child {
-  flex: 1;
-  min-width: 0;
-}
-.bot-detail small {
-  color: var(--ui-muted);
-}
 .bot-overview,
 .bot-source {
   background: var(--ui-elev-1);
