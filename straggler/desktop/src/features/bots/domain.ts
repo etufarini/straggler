@@ -59,7 +59,16 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   issue: string;
   stale: boolean;
 };
-export type Job = { id: string; paused: boolean; waiting: boolean; done: number; total: number };
+export type Job = {
+  stage: string;
+  elapsed: number;
+  all: boolean;
+  id: string;
+  paused: boolean;
+  waiting: boolean;
+  done: number;
+  total: number;
+};
 export type Snapshot = { revision: number; bots: Bot[] | null; job: Job | null };
 export type Action =
   | { action: 'list'; revision?: number }

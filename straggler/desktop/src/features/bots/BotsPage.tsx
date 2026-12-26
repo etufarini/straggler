@@ -38,7 +38,7 @@ export function useBots(c: WorkspaceController) {
   const [id, select] = useState('');
   const [editor, edit] = useState<Editor | null>(null);
   const revision = useRef<number | undefined>(undefined);
-  const polling = useRef(0);
+  const polling = useRef<Promise<void> | null>(null);
   const context =
     c.localServerDetails?.runId === c.server.runId ? c.localServerDetails?.contextSize : null;
   const ready =
@@ -46,14 +46,25 @@ export function useBots(c: WorkspaceController) {
     !!context &&
     context >= (c.config?.fileToolMinimumContext ?? 65536);
   async function refresh() {
-    const ticket = ++polling.current;
-    const data = await botService.request<Snapshot>({ action: 'list', revision: revision.current });
-    if (ticket !== polling.current) return;
-    if (data.bots) {
-      setBots(data.bots);
-      revision.current = data.revision;
+    // User actions need a fresh snapshot after any in-flight read.
+    while (polling.current) await polling.current.catch(() => {});
+    const read = async () => {
+      const data = await botService.request<Snapshot>({
+        action: 'list',
+        revision: revision.current,
+      });
+      if (data.bots) {
+        setBots(data.bots);
+        revision.current = data.revision;
+      }
+      setJob(data.job);
+    };
+    polling.current = read();
+    try {
+      await polling.current;
+    } finally {
+      polling.current = null;
     }
-    setJob(data.job);
   }
   async function perform(work: () => Promise<unknown>) {
     setError('');
@@ -69,7 +80,10 @@ export function useBots(c: WorkspaceController) {
   const visible = c.panel === 'bots';
   useEffect(() => {
     if (!native) return;
-    const update = () => void refresh().catch((e) => setError(errorDetail(e).message));
+    // Slow snapshots must finish before the next timer tick can supersede them.
+    const update = () => {
+      if (!polling.current) void refresh().catch((e) => setError(errorDetail(e).message));
+    };
     update();
     const timer = setInterval(update, running || visible ? 700 : 8000);
     return () => clearInterval(timer);
@@ -408,11 +422,27 @@ export default function BotsPage({
       <div className="bot-tools bot-run">
         {job?.id === b.id ? (
           <>
-            <span role="status">
-              {job.paused ? 'Paused' : job.waiting ? 'Waiting for chat' : 'Working'} · {job.done} /{' '}
-              {job.total}
-            </span>
-            <progress value={job.done} max={job.total || 1} />
+            <div className="bot-progress">
+              <strong role="status">
+                {job.paused
+                  ? 'Paused'
+                  : job.waiting
+                    ? 'Waiting for chat'
+                    : job.all
+                      ? 'Reprocessing all files'
+                      : 'Working'}
+                {job.total > 0 && ` · ${job.done} / ${job.total}`}
+              </strong>
+              <progress
+                aria-label="Files completed"
+                value={job.total ? job.done : undefined}
+                max={job.total || 1}
+              />
+              <span>
+                {job.stage} · Elapsed {Math.floor(job.elapsed / 60)}:
+                {String(job.elapsed % 60).padStart(2, '0')}
+              </span>
+            </div>
             <button
               onClick={() =>
                 void perform(() =>

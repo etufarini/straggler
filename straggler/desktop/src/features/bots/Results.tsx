@@ -85,6 +85,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [file, c.confirmation]);
+  if (!b.rows.length && running) return null;
   if (!b.rows.length)
     return <p>{b.last ? 'No files found.' : 'Run this bot to see results here.'}</p>;
   const contents = rows.map(describe).join('\n\n');
@@ -132,7 +133,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             </strong>
           </button>
         ))}
-        <span>{b.changes}</span>
+        <span>{running ? 'Showing saved results as files finish' : b.issue ? '' : b.changes}</span>
       </div>
       <div className="bot-tools bot-filters">
         <input

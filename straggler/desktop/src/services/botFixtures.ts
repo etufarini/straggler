@@ -1,4 +1,4 @@
-import type { Action, Bot, Row } from '../features/bots/domain';
+import type { Action, Bot, Job, Row } from '../features/bots/domain';
 
 export function botFixture() {
   const bots: Bot[] = [];
@@ -23,6 +23,7 @@ export function botFixture() {
     badge: '',
   }));
   let revision = 0;
+  let job: Job | null = null;
   let picked = source;
   return (command: string, args: Record<string, unknown>) => {
     if (command === 'bot_pick') {
@@ -38,7 +39,24 @@ export function botFixture() {
       });
     if (command === 'bot_save') return true;
     const request = args.action as Action;
-    if (request.action === 'list') return { bots: structuredClone(bots), job: null, revision };
+    if (request.action === 'list') {
+      const snapshot = { bots: structuredClone(bots), job: job && { ...job }, revision };
+      if (job && !job.paused) {
+        const bot = bots.find((b) => b.id === job!.id)!;
+        job.done++;
+        if (job.done === rows.length) {
+          bot.changes = '3 files reprocessed';
+          job = null;
+          revision++;
+        } else {
+          job.elapsed++;
+          job.stage = 'Analyzing ' + rows[job.done].name;
+        }
+        // Slower than the normal polling interval.
+        return new Promise((resolve) => setTimeout(() => resolve(snapshot), 900));
+      }
+      return snapshot;
+    }
     if (request.action === 'samples') return rows.map((r) => ({ name: r.name, key: r.id }));
     if (request.action === 'try') return rows.find((r) => r.id === request.sample) ?? rows[0];
     revision++;
@@ -69,6 +87,21 @@ export function botFixture() {
     }
     if ('id' in request) {
       const b = bots.find((b) => b.id === request.id)!;
+      if (request.action === 'run' && request.all) {
+        job = {
+          id: b.id,
+          all: true,
+          paused: false,
+          waiting: false,
+          done: 0,
+          total: rows.length,
+          stage: 'Analyzing Board.md · Part 1 of 2',
+          elapsed: 0,
+        };
+        return;
+      }
+      if (request.action === 'pause' && job) job.paused = request.paused;
+      if (request.action === 'stop') job = null;
       if (request.action === 'run') {
         b.rows = structuredClone(rows);
         b.last = Date.now();
