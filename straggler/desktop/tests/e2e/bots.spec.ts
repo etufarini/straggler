@@ -47,6 +47,15 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await expect(headers).toHaveText(['Files', 'Status', 'Tags', 'Results']);
   await page.locator('tbody').getByRole('button', { name: 'Hardware' }).first().click();
   await expect(page.locator('tbody tr')).toHaveCount(2);
+  const merge = page.getByLabel('Merge selected tag into');
+  await merge.selectOption('Software');
+  await button('Cancel').click();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await merge.selectOption('Software');
+  await button('Merge tags').click();
+  await expect(page.getByLabel('Filter by tag')).toHaveValue('Software');
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await expect(page.locator('tbody').getByRole('button', { name: 'Software' })).toHaveCount(3);
   await page.getByLabel('Filter by tag').selectOption('');
   await button('Board.md').click();
   await expect(page.locator('.bot-detail')).toContainText('Only here');

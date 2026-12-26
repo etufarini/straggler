@@ -76,6 +76,7 @@ export type Action =
   | { action: 'delete' | 'stop'; id: string }
   | { action: 'pause'; id: string; paused: boolean }
   | { action: 'open' | 'chat' | 'seen'; id: string; file: string }
+  | { action: 'mergeTags'; id: string; from: string; into: string }
   | { action: 'hide'; id: string; pair: [string, string] }
   | { action: 'view'; id: string; graph: boolean };
 export const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

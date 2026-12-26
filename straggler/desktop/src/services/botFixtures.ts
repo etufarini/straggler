@@ -70,10 +70,14 @@ export function botFixture() {
     if ('id' in request) {
       const b = bots.find((b) => b.id === request.id)!;
       if (request.action === 'run') {
-        b.rows = rows;
+        b.rows = structuredClone(rows);
         b.last = Date.now();
       }
       if (request.action === 'open') return 'Hardware';
+      if (request.action === 'mergeTags') {
+        for (const row of b.rows)
+          row.groups = [...new Set(row.groups.map((g) => (g === request.from ? request.into : g)))];
+      }
       if (request.action === 'hide') b.hidden.push(request.pair);
       if (request.action === 'view') b.view = request.graph ? 'Graph' : 'List';
       if (request.action === 'delete') bots.splice(bots.indexOf(b), 1);

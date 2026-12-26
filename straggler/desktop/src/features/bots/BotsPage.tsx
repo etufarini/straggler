@@ -578,7 +578,7 @@ export default function BotsPage({
                 { systemPrompt: null, reasoning: d.reasoning ?? null, effort: d.effort ?? null },
                 c.config?.settings,
               )}
-              serverDetails={c.serverDetails}
+              serverDetails={c.localServerDetails}
               disabled={trying}
               inherited={d.reasoning == null && d.effort == null}
               update={({ reasoning = d.reasoning, effort = d.effort }) =>
@@ -633,6 +633,7 @@ export default function BotsPage({
                 <p>
                   {sample.answer} {sample.reason}
                 </p>
+                {sample.groups.length > 0 && <p>Tags · {sample.groups.join(' · ')}</p>}
                 <blockquote>{sample.quote}</blockquote>
                 {sample.location}
               </article>
@@ -726,7 +727,13 @@ export default function BotsPage({
               </p>
             )}
             {warning(bot.kind) && <p>{warning(bot.kind)}</p>}
-            <Results key={bot.id} bot={bot} controller={c} perform={perform} />
+            <Results
+              running={job?.id === bot.id}
+              key={bot.id}
+              bot={bot}
+              controller={c}
+              perform={perform}
+            />
           </>
         ) : (
           <>

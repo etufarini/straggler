@@ -189,11 +189,12 @@ function Constellation({
   );
 }
 type Props = {
+  running: boolean;
   bot: Bot;
   controller: WorkspaceController;
   perform: (work: () => Promise<unknown>) => Promise<void>;
 };
-export default function Results({ bot: b, controller: c, perform }: Props) {
+export default function Results({ bot: b, controller: c, perform, running }: Props) {
   const [query, search] = useState('');
   const [group, enter] = useState('');
   const [file, select] = useState('');
@@ -324,6 +325,38 @@ export default function Results({ bot: b, controller: c, perform }: Props) {
                 {g.name} · {g.files.length}
               </option>
             ))}
+          </select>
+        )}
+        {active && b.kind !== 'privacy' && allGroups.length > 1 && (
+          <select
+            aria-label="Merge selected tag into"
+            disabled={running}
+            value=""
+            onChange={(event) => {
+              const into = event.target.value;
+              const from = active.name;
+              if (!into) return;
+              c.setConfirmation({
+                title: 'Merge tags?',
+                text: `Replace “${from}” with “${into}” in this bot’s results and future runs. Existing notes will stay unchanged. This merge cannot be undone.`,
+                actionLabel: 'Merge tags',
+                destructive: true,
+                action: () =>
+                  perform(async () => {
+                    await botService.request({ action: 'mergeTags', id, from, into });
+                    enter(into);
+                  }),
+              });
+            }}
+          >
+            <option value="">Merge tag into…</option>
+            {allGroups
+              .filter((g) => g.name !== active.name)
+              .map((g) => (
+                <option key={g.name} value={g.name}>
+                  {g.name}
+                </option>
+              ))}
           </select>
         )}
         <div className="bot-switch">

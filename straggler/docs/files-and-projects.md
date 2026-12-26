@@ -72,6 +72,14 @@ Use **List** to compare values, or **Graph** to explore shared groups.
 Select a status count or a tag to filter results. **List** always shows **Files**,
 **Status**, **Tags** and **Results**. Invoice and contract values appear in a
 consistent order inside **Results**. Open a file to see all saved values.
+The model can reuse up to 20 suggested tags from this bot, ranked by matching
+words and frequency. It can still miss a synonym or suggest an unrelated tag.
+Case, spacing and typographic hyphens are normalized automatically.
+Select a tag in either view, choose **Merge tag into…**, then confirm the
+destination. The merge applies to existing results and future runs for this
+source. It cannot be undone. It leaves existing notes alone. Changing the
+source clears the mappings. Privacy Check uses fixed categories only.
+
 The sidebar indicator explains which bots need attention on hover or focus.
 Search and group selection carry between views. Select a group, then a file.
 Press Escape to go back one level. In **Connected to**, follow a shared topic
