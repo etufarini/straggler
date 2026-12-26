@@ -86,6 +86,10 @@ Use **List** to compare values, or **Graph** to explore shared groups.
 Select a status count or a tag to filter results. **List** always shows **Files**,
 **Status**, **Tags** and **Results**. Invoice and contract values appear in a
 consistent order inside **Results**. Open a file to see all saved values.
+Switching between views keeps the current filters and selection. The table
+scrolls independently. Returning to the same graph restores the last manual
+zoom and pan, adjusted if needed to reveal the selected file. Use **Copy
+relative path** beside the folder name to copy the path shown by the bot.
 
 In **Graph**, each circle represents a tag. A larger cyan dot marks a file
 that appears in multiple circles. A line between two circles means they
@@ -103,8 +107,11 @@ list opens automatically.
 
 Select a circle to see its files around the tag. Follow a file's line to
 another tag at the edge to see what the two groups share. Select a file to
-highlight its connections with dashed lines and read the reasons in the
-side panel. Press **Esc** to step back one level.
+see its connections in the side panel, ordered by shared tag count. In groups
+of more than 12 files, dashed lines highlight up to six files that share
+an additional tag. Hover or focus another connected file to trace that
+relationship. Use **Show all** to expand the list beyond five connections.
+Press **Esc** to step back one level.
 
 Drag the background to pan. With a node focused, use the arrow keys to pan,
 **+** and **−** to zoom, and **Enter** or **Space** to select. **Fit to view**
@@ -131,6 +138,14 @@ or remove an incorrect connection. **Open file** shows the extracted text
 inside Straggler. **Ask in chat** attaches the result to a new local chat
 without sending it. Copied results, saved results and chat attachments are
 independent copies and can contain private information.
+
+**Save results** offers Markdown and plain text. The toolbar saves the rows
+matching the current search, status and group, including rows outside the
+visible area. The control in the detail panel saves just that file. Markdown
+includes a summary, a comparison table and file details with available
+source passages and locations. Privacy Check keeps the displayed masking.
+Choose a new file name. Existing files are protected from replacement.
+Use **Export** on the bot itself to share only the bot definition.
 
 ### Starter behavior and sharing
 

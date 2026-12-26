@@ -71,8 +71,11 @@ The synthetic repair and persistent failure cases verify one corrective
 request and targeted retry without touching unrelated results. The Security
 Review browser fixture includes isolated files, a skipped input and one
 retryable failure. It exercises the coverage counts, keyboard access to
-isolates, merge cancellation and retry controls. The bot browser cases
-also check focus, selection across views, responsive
+isolates, merge cancellation and retry controls. The Paper Digest fixture
+provides 48 synthetic files to check label density, link prioritization and
+scroll position when switching views. Its in-memory save event lets the
+browser test inspect the filtered Markdown payload without writing to disk.
+The bot browser cases also check focus, selection across views, responsive
 overflow and context confirmation in the rendered controls. They run with the
 changed spec and full suite, outside the baseline smoke set. The native smoke
 window also round-trips one fileless definition through three IPC calls before
