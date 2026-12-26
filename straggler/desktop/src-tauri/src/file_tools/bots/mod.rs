@@ -191,6 +191,33 @@ impl Store {
                         return Err("Invalid bot schedule.".into());
                     }
                     bot.schedule.next(timestamp_millis())?;
+                    // Older results stored technical errors only as English messages.
+                    for record in &mut bot.rows {
+                        let row = &mut record.row;
+                        if row.status == "Needs review" && row.failure.is_none() {
+                            if record.incomplete {
+                                row.failure = Some("Processing interrupted.".into());
+                            } else if let Some(reason) = [
+                                "The model gave no answer.",
+                                "The original passage could not be verified.",
+                                "The model returned invalid JSON.",
+                                "The model returned unexpected result types.",
+                                "Model output was cut short.",
+                                "The local model did not respond.",
+                                "Incomplete local response.",
+                                "Missing local answer.",
+                                "Invalid local response.",
+                                "Local response exceeded the size limit.",
+                                "Could not combine all parts.",
+                                "Local model returned HTTP ",
+                            ]
+                            .into_iter()
+                            .find(|msg| row.reason.starts_with(msg))
+                            {
+                                row.failure = Some(reason.trim().to_owned());
+                            }
+                        }
+                    }
                     bot.normalize_tags();
                     bots.push(bot);
                 }
@@ -342,6 +369,9 @@ pub enum Action {
     Delete {
         id: Uuid,
     },
+    Retry {
+        id: Uuid,
+    },
     Run {
         id: Uuid,
         all: bool,
@@ -413,6 +443,7 @@ impl Runtime {
     }
     pub async fn bot_action(&self, action: Action) -> Result<Value> {
         use Action::*;
+        let retry = matches!(action, Retry { .. });
         let sample = match &action {
             Try { sample, .. } => sample.clone(),
             _ => None,
@@ -516,6 +547,7 @@ impl Runtime {
                         self.bot_open(&bot, record)
                     };
                 }
+                Retry { id } => (state.find(id)?.clone(), false, false),
                 Run { id, all } => (state.find(id)?.clone(), all, false),
                 Samples {
                     id,
@@ -617,6 +649,7 @@ impl Runtime {
             });
             (bot, all, trial)
         };
-        self.execute_bot(bot, all, trial, sample.as_deref()).await
+        self.execute_bot(bot, all, trial, retry, sample.as_deref())
+            .await
     }
 }

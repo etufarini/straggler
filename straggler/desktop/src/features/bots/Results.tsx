@@ -91,6 +91,9 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   if (!b.rows.length && running) return null;
   if (!b.rows.length)
     return <p>{b.last ? 'No files found.' : 'Run this bot to see results here.'}</p>;
+  const failures = new Map<string, number>();
+  for (const r of b.rows)
+    if (r.failure) failures.set(r.failure, (failures.get(r.failure) ?? 0) + 1);
   const contents = rows.map(describe).join('\n\n');
   function merge(from: string, into: string) {
     c.setConfirmation({
@@ -151,6 +154,27 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
         ))}
         <span>{running ? 'Showing saved results as files finish' : b.issue ? '' : b.changes}</span>
       </div>
+      {!running && failures.size > 0 && (
+        <div className="bot-tools">
+          <details>
+            <summary>
+              Analysis failed or incomplete · {b.rows.filter((r) => r.failure).length}
+            </summary>
+            <ul>
+              {[...failures].map(([reason, n]) => (
+                <li key={reason}>
+                  {n} · {reason}
+                </li>
+              ))}
+            </ul>
+          </details>
+          {!b.stale && (
+            <button onClick={() => void perform(() => botService.request({ action: 'retry', id }))}>
+              Retry failed files
+            </button>
+          )}
+        </div>
+      )}
       {!running && !!b.suggestions?.length && (
         <details>
           <summary>Possible synonyms · {b.suggestions.length}</summary>

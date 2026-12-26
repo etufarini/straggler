@@ -76,9 +76,10 @@ impl Runtime {
         mut bot: Bot,
         all: bool,
         trial: bool,
+        retry: bool,
         sample: Option<&str>,
     ) -> Result<Value> {
-        let result = self.process_bot(&mut bot, all, trial, sample).await;
+        let result = self.process_bot(&mut bot, all, trial, retry, sample).await;
         let ready = self.server.lock().map_err(|e| e.to_string())?.phase == "ready";
         let mut state = self.bots.lock()?;
         state.job = None;
@@ -88,11 +89,13 @@ impl Runtime {
                 bot.issue = message.clone();
             } else {
                 merge_preferences(&state, &mut bot)?;
-                bot.last = timestamp_millis();
+                if !retry {
+                    bot.last = timestamp_millis();
+                }
                 bot.stale = false;
             }
             // Coalesce missed periods. Keep overdue jobs pending until a model is available.
-            if result.is_ok() || ready {
+            if !retry && (result.is_ok() || ready) {
                 bot.next = bot.schedule.next(timestamp_millis())?;
             }
             self.bots.save(&mut state, bot)?;
@@ -104,6 +107,7 @@ impl Runtime {
         bot: &mut Bot,
         all: bool,
         trial: bool,
+        retry: bool,
         sample: Option<&str>,
     ) -> Result<Value> {
         let source = bot
@@ -113,7 +117,7 @@ impl Runtime {
         let (details, _, model) = self.bot_model().await?;
         let run = details.run_id;
         self.bot_stage("Scanning files")?;
-        let inputs = if trial {
+        let mut inputs = if trial {
             source
                 .samples(self, bot.kind == Kind::Security, sample)?
                 .into_iter()
@@ -122,7 +126,24 @@ impl Runtime {
         } else {
             source.scan(self)?
         };
-        self.bots.lock()?.job.as_mut().unwrap().total = inputs.len();
+        let mut unavailable = 0;
+        if retry {
+            let failed: std::collections::HashSet<_> = bot
+                .rows
+                .iter()
+                .filter(|r| r.incomplete || r.row.failure.is_some())
+                .map(|r| r.path.as_str())
+                .collect();
+            inputs.retain(|input| failed.contains(input.key.as_str()));
+            unavailable = failed.len().saturating_sub(inputs.len());
+            if inputs.is_empty() {
+                return Err(
+                    "No failed files are available to retry. Previous results were kept.".into(),
+                );
+            }
+        }
+        let count = inputs.len();
+        self.bots.lock()?.job.as_mut().unwrap().total = count;
         if trial || bot.last == 0 || bot.stale {
             self.bot_stage("Checking the task")?;
             self.clarify(run, bot).await?
@@ -157,7 +178,7 @@ impl Runtime {
                 Err(message) => format!("unreadable-{}", digest(message.as_bytes())),
             };
             let changed = old.is_none_or(|r| r.hash != hash);
-            if all || changed || old.is_some_and(|r| r.incomplete) {
+            if retry || all || changed || old.is_some_and(|r| r.incomplete) {
                 let badge = if !changed || first {
                     String::new()
                 } else if old.is_none() {
@@ -185,6 +206,7 @@ impl Runtime {
                             row.status = "Needs review".into();
                             row.reason =
                                 "Only part of this file was processed. Run again to finish.".into();
+                            row.failure = Some("Processing interrupted.".into());
                             interrupted = Some(reason);
                         }
                     }
@@ -252,6 +274,12 @@ impl Runtime {
         self.ready_for_bot().await?;
         if source.folder() {
             source.root(self, 0)?;
+        }
+        if retry {
+            bot.issue.clear();
+            bot.changes = format!("Retried {count} · {unavailable} unavailable");
+            self.compare_tags(bot, run).await?;
+            return Ok(Value::Null);
         }
         let removed = bot
             .rows

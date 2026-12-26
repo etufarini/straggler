@@ -144,6 +144,10 @@ class Handler(BaseHTTPRequestHandler):
             finding = {'answer': 'A test result.', 'quote': 'Hardware', 'groups': ['Hardware', ' hardware ']}
             if '<title>R&amp;D  5</title>' in content:
                 finding = {'answer': 'Title found.', 'quote': 'R&D 5', 'tags': ['Devices'], 'values': {'Count': 5}}
+            if 'repair-example' in content and not content.startswith('Correct this output error'):
+                finding = {'quote': 'Hardware', 'tags': ['Hardware']}
+            if 'persistent-example' in content:
+                finding = {'quote': 'Hardware', 'tags': ['Hardware']}
             if content.startswith('Identify only exact synonyms'):
                 finding = {'pairs': []}
             if content.startswith('Can this task'):

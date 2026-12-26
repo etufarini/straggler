@@ -5230,6 +5230,48 @@ async fn temporary_server_does_not_create_last_launch() {
 }
 
 #[tokio::test]
+async fn bot_repairs_incomplete_answers_and_retries_only_failed_files() {
+    use serde_json::json;
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("TEST_CONTEXT".into(), "65536".into());
+    let runtime = fixture.runtime();
+    let folder = fixture._directory.path().join("inputs");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("a.md"), "Hardware repair-example").unwrap();
+    fs::write(folder.join("b.md"), "Hardware persistent-example").unwrap();
+    let pick = runtime.bot_pick(vec![folder.clone()], true).unwrap();
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    let draft = json!({"name":"Example","task":"Summarize","kind":"custom","source":pick["key"],"notes":false,"schedule":{"mode":"manual"}});
+    let id = call(json!({"action":"save","draft":draft})).await.unwrap();
+    fixture.ready(&runtime).await;
+    call(json!({"action":"run","id":id,"all":false}))
+        .await
+        .unwrap();
+    let snapshot = call(json!({"action":"list"})).await.unwrap();
+    let rows = &snapshot["bots"][0]["rows"];
+    assert_eq!(rows[0]["status"], "Done");
+    assert_eq!(rows[1]["status"], "Needs review");
+    assert!(rows[1]["failure"].is_string());
+    assert_eq!(rows[1]["groups"], json!(["Hardware"]));
+    fs::write(folder.join("a.md"), "changed").unwrap();
+    fs::write(folder.join("b.md"), "Hardware").unwrap();
+    fs::write(folder.join("c.md"), "Hardware").unwrap();
+    let retry = json!({"action":"retry","id":id});
+    call(retry.clone()).await.unwrap();
+    let after = call(json!({"action":"list"})).await.unwrap();
+    let retried = &after["bots"][0]["rows"];
+    assert_eq!(retried.as_array().unwrap().len(), 2);
+    assert_eq!(retried[0], rows[0]);
+    assert_eq!(retried[1]["status"], "Done");
+    assert!(retried[1]["failure"].is_null());
+    assert!(call(retry).await.is_err());
+    runtime.stop().unwrap();
+}
+
+#[tokio::test]
 async fn bot_runs_are_local_incremental_and_preserve_sources() {
     use serde_json::json;
     let mut fixture = Fixture::new();

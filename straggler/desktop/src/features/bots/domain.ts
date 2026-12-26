@@ -40,6 +40,7 @@ export type Row = {
   name: string;
   status: 'Done' | 'Needs review' | 'Skipped';
   reason: string;
+  failure?: string;
   answer: string;
   quote: string;
   location: string;
@@ -83,7 +84,7 @@ export type Action =
       privacy: boolean;
     }
   | { action: 'run'; id: string; all: boolean }
-  | { action: 'delete' | 'stop'; id: string }
+  | { action: 'delete' | 'stop' | 'retry'; id: string }
   | { action: 'pause'; id: string; paused: boolean }
   | { action: 'open' | 'chat' | 'seen'; id: string; file: string }
   | { action: 'mergeTags'; id: string; from: string; into: string }
