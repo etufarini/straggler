@@ -50,7 +50,28 @@ context must be at least 64K. Review the memory warning before confirming a
 context change and restart. Choose a different model if necessary. A bot has
 no access to chat tools, web search or cloud providers.
 
-In **Your bots**, select a card to open results. The card shows the source,
+The sidebar shows the next action under **Straggler Bot**, or the number of
+actions when there are several. The collapsed sidebar shows the count. Hover
+for bot names and actions. Open **Straggler Bot** to see **Needs attention**
+above the other cards. Opening the page does not run a bot.
+
+- **Local model required** groups bots that need the same setup. Choose or
+  launch a compatible model, or review the proposed context change. Pending
+  scheduled runs start automatically when ready. Future runs show **Next run**
+  and do not trigger this prompt. **Waiting for chat** needs no action.
+- **Review results** opens the list with **Needs review** selected. Open an
+  uncertain result to clear its reminder. **Viewed** leaves the finding and
+  its status intact. Reading a technical failure does not clear it. Use the
+  card's **Retry** action to retry just the failed files.
+- **Refresh results** asks for confirmation before reprocessing all files
+  after a settings change. **Run again** continues after a stop. **Resume**
+  continues a paused job.
+- **Choose folder** or **Choose files** opens the native picker for a lost
+  source. Check the replacement in the editor before saving. Changing the
+  source clears previous results. **View details** opens the bot when the
+  problem needs investigation.
+
+Select a saved bot card to open results. The card shows the source,
 schedule, latest run, result counts and any issue. Use **Run** for a manual pass. Folders also support an interval of 1–24 hours
 or chosen days and local time. Straggler must be open with a ready local model.
 One run catches up after missed periods. Chat takes priority. **Pause** keeps
@@ -75,7 +96,7 @@ Unchanged files keep their results. Open a file result to clear **New** or
 **Updated**. Removing a file from a folder removes its result on the next
 complete scan. If the folder becomes unavailable, previous results stay.
 **Run again on all files** requests confirmation and refreshes everything,
-including unchanged files. Use this after editing a task. While a run is
+including unchanged files. After a task edit, use **Refresh results**. While a run is
 active, the progress bar counts finished files. The current stage shows
 the file and, for long inputs, which part the model is analyzing. Elapsed
 time includes pauses and waits for chat. Earlier results stay visible until
@@ -134,7 +155,6 @@ destination. The merge applies to existing results and future runs for this
 source. It cannot be undone. It leaves existing notes alone. Changing the
 source clears the mappings. Privacy Check uses fixed categories only.
 
-The sidebar indicator explains which bots need attention on hover or focus.
 Search and group selection carry between views. Select a group, then a file.
 Press Escape to go back one level. In **Connected to**, follow a shared topic
 or use the broken chain icon to hide the connection in both directions.

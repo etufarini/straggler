@@ -67,6 +67,20 @@ non-streaming JSON-object requests. Its fixed quote is intentionally absent
 from some files to exercise evidence rejection. These tests do not measure
 real model quality.
 
+The in-memory `straggler-fixture-bot-actions` case includes two overdue bots,
+one future run and a result awaiting review. The sidebar, collapsed badge and
+card actions must agree. A second case retries a failed file from its card.
+These cases exercise focus, navigation and filter state across components,
+which the status unit tests cannot verify. They run with the changed spec and
+full suite without a new smoke case, job or budget change. Compare ten
+comparable successful runs and track queue time separately before estimating
+the effect on merge wait and runner minutes.
+
+The native list response includes each bot's next run in milliseconds and
+an optional issue classification. It returns due IDs even when the revision
+is unchanged. Opening an uncertain result saves `reviewSeen` through the
+existing seen action. Legacy records without it start unread.
+
 The synthetic repair and persistent failure cases verify one corrective
 request and targeted retry without touching unrelated results. The Security
 Review browser fixture includes isolated files, a skipped input and one
