@@ -1,0 +1,50 @@
+.bot-network {
+  background:
+    radial-gradient(ellipse at center, var(--ui-accent-glow), transparent 72%), var(--ui-deep);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  overflow: hidden;
+}
+.bot-network > svg {
+  display: block;
+  width: 100%;
+  height: clamp(340px, 54vh, 780px);
+}
+.bot-network path {
+  fill: none;
+  pointer-events: none;
+}
+.bot-network .run-edge {
+  stroke: var(--ui-muted);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 5;
+}
+.bot-network .tag-edge {
+  stroke: var(--ui-focus-outline);
+  stroke-width: 1.7;
+}
+.bot-network .file-edge {
+  stroke: var(--ui-ready);
+  stroke-width: 2.4;
+}
+.bot-network g[role] {
+  cursor: pointer;
+  background: none;
+}
+.bot-network .bot-core {
+  color: var(--ui-warning);
+}
+.bot-network .bot-hub {
+  color: var(--ui-ready);
+}
+.bot-network .bot-leaf {
+  color: var(--ui-focus-outline);
+}
+.bot-network text {
+  font-size: 13px;
+  fill: currentColor;
+  stroke: var(--ui-deep);
+  stroke-width: 4;
+  paint-order: stroke;
+  pointer-events: none;
+}

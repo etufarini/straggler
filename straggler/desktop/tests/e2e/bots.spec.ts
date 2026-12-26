@@ -25,8 +25,13 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await button('Save bot').click();
   await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
   await button('Run').click();
-  await page.locator('.bot-cluster').filter({ hasText: 'Hardware' }).click();
-  await page.locator('.bot-stars button').first().click();
+  const graph = page.getByRole('group', { name: 'Bot network' });
+  await expect(graph.locator('.bot-leaf')).toHaveCount(3);
+  await expect(graph.locator('.run-edge')).toHaveCount(2);
+  await expect(graph.locator('.tag-edge')).toHaveCount(4);
+  await graph.getByRole('button', { name: /Hardware/ }).click();
+  await graph.getByRole('button', { name: /Board.md/ }).press('Enter');
+  await expect(graph.locator('.file-edge')).toHaveCount(1);
   await expect(page.locator('.bot-detail')).toContainText('Both in Hardware');
   await page.getByRole('button', { name: 'Driver.md · Both in Hardware' }).click();
   await page.getByRole('button', { name: 'Design.md · Both in Software' }).click();

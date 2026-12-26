@@ -62,6 +62,7 @@ export function network(rows: Row[], name: string, previous = new Map<string, Ve
       pin(node, old);
   }
   const cursors = new Map<string, number>();
+  let angleIndex = 0;
   for (const files of [false, true]) {
     for (const node of nodes.values()) {
       if (placed.has(node.key) || !!node.row !== files) continue;
@@ -73,17 +74,17 @@ export function network(rows: Row[], name: string, previous = new Map<string, Ve
         anchors.reduce((sum, n) => sum + n[axis], 0) / (anchors.length || 1);
       const center = { x: mean('x'), y: mean('y') };
       if (!files) {
-        center.x *= 0.68;
-        center.y *= 0.68;
+        center.x *= 0.4;
+        center.y *= 0.4;
       }
       const branch = JSON.stringify([files, ...keys]);
       let i = cursors.get(branch) ?? 0;
       // Golden-angle sampling expands outwards until the new node has room.
       for (; ; i++) {
-        const angle = i * 2.399963 + (files ? 0.85 : -0.36);
+        const angle = files ? i * 2.399963 + 0.85 : angleIndex++ * 2.399963 - 0.36;
         const radius = files
           ? Math.sqrt((keys.length > 1 ? 0 : 78 ** 2) + i * 485)
-          : Math.sqrt((keys.length ? 138 : 192) ** 2 + i * 4900);
+          : Math.sqrt((keys.length ? 206 : 172) ** 2 + i * 4900);
         const point = {
           x: center.x + radius * 1.48 * Math.cos(angle),
           y: center.y + radius * Math.sin(angle),

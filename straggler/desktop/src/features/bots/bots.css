@@ -224,46 +224,6 @@
   top: 0;
   background: var(--ui-surface);
 }
-.bot-map {
-  background: var(--stars-field), var(--ui-deep);
-  min-height: 300px;
-  overflow: auto;
-  border-radius: var(--ui-radius-lg);
-  padding: 12px;
-}
-.bots .bot-cluster {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  flex-direction: column;
-  width: 202px;
-  gap: 0;
-  border-color: transparent;
-  background: radial-gradient(ellipse, var(--ui-accent-glow), transparent 70%);
-}
-.bot-cluster strong {
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.bot-cluster circle,
-.bot-stars button svg {
-  filter: drop-shadow(0 0 5px var(--ui-list-focus));
-}
-.bot-stars {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  gap: 16px;
-  padding: 16px;
-}
-.bot-stars button {
-  flex-direction: column;
-  background: transparent;
-  border-color: transparent;
-}
-.bot-stars button svg {
-  color: var(--star-m);
-}
 .bots dialog {
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
@@ -333,24 +293,6 @@
   background: var(--ui-scrim-shadow);
 }
 
-.bot-stars {
-  position: relative;
-}
-.bot-stars .bot-lines {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.bot-stars button {
-  position: relative;
-}
-.bot-stars button[aria-pressed='true'] {
-  border: 1px solid var(--ui-focus-outline);
-  background: var(--ui-select-active);
-}
-.bot-stars button[data-connected='true'] svg {
-  color: var(--ui-ready);
-}
 .bot-detail .bot-tools:has([aria-label^='Remove connection']) {
   flex-wrap: nowrap;
 }
