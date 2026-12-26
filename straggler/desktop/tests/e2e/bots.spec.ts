@@ -29,9 +29,28 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await expect(graph.locator('.bot-leaf')).toHaveCount(3);
   await expect(graph.locator('.run-edge')).toHaveCount(2);
   await expect(graph.locator('.tag-edge')).toHaveCount(4);
+  const core = graph.locator('.bot-core');
+  const start = await core.getAttribute('transform');
+  await button('Zoom in').click();
+  await expect(core).not.toHaveAttribute('transform', start!);
+  await button('Fit to view').click();
+  await expect(core).toHaveAttribute('transform', start!);
+  const box = await graph.boundingBox();
+  await page.mouse.move(box!.x + 15, box!.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + 65, box!.y + 35);
+  await page.mouse.up();
+  await expect(core).not.toHaveAttribute('transform', start!);
+  await core.press('Home');
+  await expect(core).toHaveAttribute('transform', start!);
   await graph.getByRole('button', { name: /Hardware/ }).click();
   await graph.getByRole('button', { name: /Board.md/ }).press('Enter');
   await expect(graph.locator('.file-edge')).toHaveCount(1);
+  await button('Fit to view').click();
+  await expect(graph.getByRole('button', { name: /Board.md/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.locator('.bot-detail')).toContainText('Both in Hardware');
   await page.getByRole('button', { name: 'Driver.md · Both in Hardware' }).click();
   await page.getByRole('button', { name: 'Design.md · Both in Software' }).click();

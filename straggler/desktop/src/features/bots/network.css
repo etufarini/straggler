@@ -48,3 +48,31 @@
   paint-order: stroke;
   pointer-events: none;
 }
+.network-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ui-border);
+  flex-wrap: wrap;
+}
+.network-bar span {
+  flex: 1;
+  min-width: 80px;
+  color: var(--ui-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.network-bar button {
+  padding: 6px 8px;
+  min-height: 32px;
+}
+.bot-network > svg {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.bot-network > svg:active {
+  cursor: grabbing;
+}

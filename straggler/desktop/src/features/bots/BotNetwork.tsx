@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Plus, Minus, Scan } from 'lucide-react';
+import { useNetworkCamera } from './useNetworkCamera';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fileKey, network, root, tagKey, type Point, type Vertex } from './network';
 import type { Row } from './domain';
 import './network.css';
@@ -13,28 +15,6 @@ type Props = {
   enter: (tag: string) => void;
 };
 type Size = { width: number; height: number };
-function fit(points: Point[], { width, height }: Size) {
-  let left = Infinity,
-    top = Infinity,
-    right = -Infinity,
-    bottom = -Infinity;
-  for (const { x, y } of points) {
-    left = Math.min(left, x);
-    right = Math.max(right, x);
-    top = Math.min(top, y);
-    bottom = Math.max(bottom, y);
-  }
-  const scale = Math.min(
-    1.85,
-    Math.max(80, width - 164) / Math.max(1, right - left),
-    Math.max(100, height - 114) / Math.max(1, bottom - top),
-  );
-  return {
-    scale,
-    x: width / 2 - (scale * (left + right)) / 2,
-    y: height / 2 - (scale * (top + bottom)) / 2,
-  };
-}
 function curve(a: Point, b: Point) {
   const dx = b.x - a.x,
     dy = b.y - a.y;
@@ -42,6 +22,9 @@ function curve(a: Point, b: Point) {
 }
 function radius(v: Vertex) {
   return v.key === root ? 15 : v.row ? 5 : Math.min(14, 8 + Math.sqrt(v.count));
+}
+function count(n: number, noun: string) {
+  return n + ' ' + noun + (n === 1 ? '' : 's');
 }
 function caption(v: Vertex) {
   return v.row ? v.label : v.label + ' · ' + v.count;
@@ -60,7 +43,7 @@ function captions(
   const priority = (v: Vertex) =>
     v.key === highlight ? 0 : v.key === root ? 1 : !v.row ? 2 : branch.has(v.key) ? 3 : 4;
   for (const v of [...points].sort((a, b) => priority(a) - priority(b))) {
-    if (priority(v) === 4 && scale < 1) continue;
+    if (v.row && v.key !== highlight && scale < 0.8) continue;
     if (v.x < 0 || v.x > size.width || v.y < 0 || v.y > size.height) continue;
     const x = Math.max(74, Math.min(size.width - 74, v.x));
     for (const side of [1, -1]) {
@@ -73,7 +56,13 @@ function captions(
         continue;
       if (
         v.key !== highlight &&
-        points.some((p) => p !== v && Math.abs(p.x - x) < 80 && Math.abs(p.y - y) < radius(p) + 12)
+        points.some(
+          (p) =>
+            p !== v &&
+            (!p.row || scale >= 0.8) &&
+            Math.abs(p.x - x) < 80 &&
+            Math.abs(p.y - y) < radius(p) + 12,
+        )
       )
         continue;
       boxes.push({ x, y });
@@ -85,17 +74,8 @@ function captions(
 }
 
 export function BotNetwork({ name, rows, active, selected, connections, open, enter }: Props) {
-  const area = useRef<SVGSVGElement>(null);
-  const [size, resize] = useState({ width: 800, height: 420 });
-  useLayoutEffect(() => {
-    const observer = new ResizeObserver(([entry]) =>
-      resize({ width: entry.contentRect.width, height: entry.contentRect.height }),
-    );
-    observer.observe(area.current!);
-    return () => observer.disconnect();
-  }, []);
   const previous = useRef(new Map<string, Vertex>());
-  const nodes = network(rows, name, previous.current);
+  const nodes = useMemo(() => network(rows, name, previous.current), [rows, name]);
   useLayoutEffect(() => {
     previous.current = nodes;
   }, [nodes]);
@@ -118,25 +98,45 @@ export function BotNetwork({ name, rows, active, selected, connections, open, en
     return to.key === file && connected.has(v.key);
   }
   const branch = new Set(vertices.filter((v) => related(v, target)).map((v) => v.key));
-  const frame = fit(
+  const { size, frame, zoom, reset, reveal, controls } = useNetworkCamera(
+    vertices,
     vertices.filter((v) => related(v, focus)),
-    size,
+    focus?.key,
   );
   const points = vertices.map((v) => ({
     ...v,
-    x: v.x * frame.scale + frame.x,
-    y: v.y * frame.scale + frame.y,
+    x: v.x * frame.sx + frame.x,
+    y: v.y * frame.sy + frame.y,
   }));
   const positions = new Map(points.map((v) => [v.key, v]));
   const labels = captions(points, target?.key ?? '', branch, size, frame.scale);
   return (
     <div className="bot-network">
-      <svg ref={area} role="group" aria-label="Bot network">
+      <div className="network-bar">
+        <span aria-live="polite">
+          {hover && target
+            ? target.row
+              ? [target.label, target.row.status, target.row.badge].filter(Boolean).join(' · ')
+              : target.label + ' · ' + count(target.count, 'file')
+            : count(rows.length, 'file') + ' · ' + count(nodes.size - rows.length - 1, 'tag')}
+        </span>
+        <button aria-label="Zoom out" onClick={() => zoom(0.75)}>
+          <Minus size={16} />
+        </button>
+        <button aria-label="Zoom in" onClick={() => zoom(4 / 3)}>
+          <Plus size={16} />
+        </button>
+        <button onClick={reset}>
+          <Scan size={16} /> Fit to view
+        </button>
+      </div>
+      <svg {...controls} role="group" aria-label="Bot network">
         {points.map((v) =>
           v.parents.map((key) => (
             <path
               key={JSON.stringify([v.key, key])}
               d={curve(positions.get(key)!, v)}
+              strokeOpacity={target || !v.row ? 1 : Math.max(0.38, Math.min(1, frame.scale * 1.35))}
               className={key === root ? 'run-edge' : 'tag-edge'}
               opacity={!target ? 1 : branch.has(key) && branch.has(v.key) ? 1 : 0.16}
             />
@@ -150,13 +150,15 @@ export function BotNetwork({ name, rows, active, selected, connections, open, en
               <path key={v.key} className="file-edge" d={curve(positions.get(file)!, v)} />
             ))}
         {points.map((v) => {
-          const r = radius(v);
+          const r = v.row
+            ? Math.max(2, Math.min(5, frame.scale * 6))
+            : radius(v) * Math.min(1, Math.max(0.52, frame.scale * 2.7));
           const current = v.key === focus?.key;
           const title = v.row
             ? [v.label, v.row.status, v.row.badge, connected.has(v.key) ? 'Connected' : '']
                 .filter(Boolean)
                 .join(' · ')
-            : caption(v) + ' files';
+            : v.label + ' · ' + count(v.count, 'file');
           function activate() {
             if (v.row) open(v.row);
             else enter(v.key === root ? '' : v.label);
@@ -173,7 +175,10 @@ export function BotNetwork({ name, rows, active, selected, connections, open, en
               opacity={branch.has(v.key) ? 1 : 0.38}
               onMouseEnter={() => inspect(v.key)}
               onMouseLeave={() => inspect('')}
-              onFocus={() => inspect(v.key)}
+              onFocus={() => {
+                inspect(v.key);
+                reveal(v);
+              }}
               onBlur={() => inspect('')}
               onClick={activate}
               onKeyDown={(e) => {
@@ -184,11 +189,20 @@ export function BotNetwork({ name, rows, active, selected, connections, open, en
               }}
             >
               <title>{title}</title>
-              <circle r={Math.max(13, r + 6)} fill="currentColor" opacity=".12" />
-              <circle r={r} fill="currentColor" stroke="var(--ui-deep)" strokeWidth="2" />
+              <circle
+                r={v.row ? Math.max(4, Math.min(13, frame.scale * 16)) : r + 6}
+                fill="currentColor"
+                opacity=".12"
+              />
+              <circle
+                r={r}
+                fill="currentColor"
+                stroke="var(--ui-deep)"
+                strokeWidth={r < 4 ? 0.7 : 2}
+              />
               {!v.row && <circle r={r * 0.42} fill="var(--ui-deep)" />}
               {(current || target?.key === v.key) && (
-                <circle r={r + 5} fill="none" stroke="currentColor" strokeWidth="2" />
+                <circle r={r + 5} fill="none" stroke="currentColor" strokeWidth={r < 4 ? 0.7 : 2} />
               )}
             </g>
           );
