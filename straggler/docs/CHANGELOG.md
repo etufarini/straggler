@@ -5,6 +5,13 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
+- Search mode can include whole documents alongside excerpts. It prioritizes
+  named files and uses recent questions to interpret short follow-ups.
+- Chat details shows first-token latency, prefill speed and processed and
+  cached token counts for local replies when available.
+- Local chats reuse exact prompt counts within a server run. Temporary chats
+  bypass this reuse.
+
 ## 1.4.0
 
 ### Web search

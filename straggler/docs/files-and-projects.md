@@ -163,6 +163,8 @@ and its files, use a [data backup](server-and-data.md#back-up-your-data).
 
 ## Search attachments and project files
 
+For the released search behavior, see the [1.4.0 file guide](https://github.com/etufarini/Straggler/blob/straggler-v1.4.0/straggler/docs/files-and-projects.md#search-attachments-and-project-files).
+
 When all included text files and instructions fit within 75% of a known context
 window, Straggler sends them in full. Above that allowance, **Search mode**
 keeps instructions intact if they fit. It uses up to half of the remaining
@@ -185,10 +187,11 @@ the document or include the filename.
   spread the available space among files. Straggler recognizes common English
   and Italian requests for these tasks. An answer based on excerpts may miss
   details elsewhere, including exceptions to a general rule.
-- The two groups of files initially share space equally. Unused space from one
-  group can go to the other. Straggler checks the assembled request and can
-  request shorter passages around the matching words. If the messages and
-  instructions alone are too long, it reports an error.
+
+Chat attachments and project files initially share the passage budget equally.
+Either group can use space left by the other. Straggler can shorten excerpts
+around matches to fit the request. If messages and instructions alone exceed
+the context window, it reports an error.
 
 Responses show how many files and passages supplied excerpts. The latest search
 in this session distinguishes no matching passages from insufficient context
