@@ -124,7 +124,8 @@ still covers both reasoning and the answer.
 
 ## Chat defaults
 
-Open **General → Chat**. Automatic compaction, system prompt,
+Open **General → Chat**. [Default chat history](chat.md#choose-how-much-history-to-send)
+applies only to new conversations. Automatic compaction, system prompt,
 reasoning, reply style, seven sampling values, seed and longest reply apply to
 models on this computer and in the cloud. New chats inherit the default system
 prompt. Chats can override system prompt and reasoning from the message box.

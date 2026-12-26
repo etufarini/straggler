@@ -240,6 +240,13 @@ Eight cases took about nine worker seconds locally. They run with changed specs
 and in the full suite, without adding baseline smoke cases or jobs. Compare ten
 CI runs before estimating merge wait, recording queue time separately.
 
+The history cases in `compaction.spec.ts` check the Context selector, divider,
+live meter, saved defaults and actual fixture requests. Unit tests alone cannot
+verify that the controls and composer use the same selection after a reload.
+They run with the changed spec and full suite, without a new smoke case, job
+or budget change. Compare timings and queue time over ten comparable runs
+before estimating merge wait and runner minutes.
+
 ### Continuous integration
 
 The `Straggler merge checks` status requires every selected suite to pass on

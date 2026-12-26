@@ -129,6 +129,39 @@ stops that process when the private session ends. See
 for the flags and cleanup sequence. A [temporary cloud chat](cloud-and-web-search.md#use-an-optional-cloud-model)
 still sends its messages to the selected service.
 
+## Choose how much history to send
+
+Open **Context → Chat history** beside the message box. The counter previews
+the next request. Changing the selection keeps every message in the chat and
+in exports. It does not start a generation.
+
+| Choice | What the next request includes |
+| --- | --- |
+| **Full history** (default) | The usual conversation, including any saved summary in place of the messages it covers. |
+| **Auto** | The most recent exchanges that fit with room for a reply. |
+| **Last 2**, **6**, **10** or **20 messages** | Up to that many previous messages. Choose **Custom…** to enter another maximum. |
+| **Current message only** | Your new message without previous exchanges. A custom count of zero selects this mode. |
+
+The limit counts your messages and assistant replies separately. Your new
+question is always included outside the limit. Straggler starts with a user
+message, so **Last 2 messages** usually includes one question and answer.
+A limit of three can also include just that pair. Select **Earlier messages
+not sent** in the transcript to change the limit.
+
+Instructions and enabled files still apply. In limited modes, the app leaves
+saved summaries out and pauses automatic summarization. Choose **Full history**
+to resume using them. Changing the selection cannot recall data already sent
+to a provider.
+
+When capacity is known, Auto and numeric limits drop older exchanges as the
+draft grows. With unknown capacity, Auto keeps all eligible messages and a
+numeric limit still applies. Estimates can change when files, images or web
+results are included. If the current question and included resources alone
+exceed capacity, shorten the draft or remove resources.
+
+To choose a starting mode for future chats, open **Settings → General → Chat →
+Default chat history**. Existing chats keep their own choice.
+
 ## Compact a long chat
 
 Turn on **Summarize long chats automatically** under **Settings → General → Chat**.

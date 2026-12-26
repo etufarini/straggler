@@ -18,6 +18,7 @@ setting, or work on the app and its packages.
   <a name="formulas-and-code"></a>[Formulas and code](chat.md#formulas-and-code) ·
   <a name="use-reasoning-controls"></a>[Use reasoning controls](chat.md#use-reasoning-controls)
 - <a name="temporary-chats"></a>[Use a temporary chat](chat.md#temporary-chats)
+- [Choose how much history to send](chat.md#choose-how-much-history-to-send)
 - <a name="compact-a-long-chat"></a>[Summarize earlier messages](chat.md#compact-a-long-chat)
 - <a name="edit-or-regenerate-a-response"></a>[Edit or regenerate a response](chat.md#edit-or-regenerate-a-response) ·
   <a name="reopen-or-delete-a-conversation"></a>[Manage saved chats](chat.md#find-or-organize-a-conversation) ·

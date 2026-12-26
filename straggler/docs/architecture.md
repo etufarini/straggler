@@ -93,7 +93,15 @@ clear that additional storage.
 
 ## Conversation context and compaction
 
-The active local or cloud model summarizes older turns in bounded blocks. Recent
+The chat default `chat_history` and per-chat `options.history` accept `full`,
+`auto` or a decimal count of previous messages. Older records default to
+`full`. Limited modes select a suffix before file lookup and prompt assembly.
+The preview and send paths test complete exchanges against the input budget,
+reserving estimated image and reply tokens. Local counts use the backend when
+available. Cloud estimates use the local approximation. File excerpts and web
+results can change the final cost. The stored transcript remains intact.
+
+With full history, the active local or cloud model summarizes older turns in bounded blocks. Recent
 exchanges usually have roughly 25% of known capacity reserved for them. With
 unknown capacity, the latest four messages are normally kept. If that reserve
 would keep every message after the current summary, **Summarize more messages**
