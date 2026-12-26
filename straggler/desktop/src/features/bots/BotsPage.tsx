@@ -726,13 +726,7 @@ export default function BotsPage({
               </p>
             )}
             {warning(bot.kind) && <p>{warning(bot.kind)}</p>}
-            <Results
-              running={job?.id === bot.id}
-              key={bot.id}
-              bot={bot}
-              controller={c}
-              perform={perform}
-            />
+            <Results key={bot.id} bot={bot} controller={c} perform={perform} />
           </>
         ) : (
           <>

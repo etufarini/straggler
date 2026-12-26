@@ -362,8 +362,7 @@
   color: var(--ui-muted);
 }
 .bot-overview,
-.bot-source,
-.bot-columns > div {
+.bot-source {
   background: var(--ui-elev-1);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-lg);
@@ -512,30 +511,17 @@
 .bot-switch button:last-child {
   border-radius: 0 var(--ui-radius) var(--ui-radius) 0;
 }
-.bot-columns {
-  position: relative;
+.bot-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-.bot-columns summary {
-  cursor: pointer;
-  padding: 8px;
-}
-.bot-columns > div {
-  position: absolute;
-  right: 0;
-  width: min(310px, 85cqw);
-  z-index: 4;
-  max-height: 48vh;
-  overflow: auto;
-  background: var(--ui-surface);
-}
-.bot-columns label {
-  display: block;
-  padding: 6px 0;
-  cursor: pointer;
-}
-.bot-columns input[type='checkbox'] {
-  appearance: auto;
-  padding: 0;
+.bots td .bot-tags button {
+  padding: 3px 8px;
+  border-color: var(--ui-border);
+  border-radius: 12px;
+  font-size: 0.9em;
+  font-weight: normal;
 }
 .bots th {
   z-index: 1;
@@ -567,18 +553,6 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-@container (max-width:900px) {
-  .bot-columns {
-    position: static;
-  }
-  .bot-columns[open] {
-    flex-basis: 100%;
-  }
-  .bot-columns > div {
-    position: static;
-    width: 100%;
-  }
-}
 @container (max-width:580px) {
   .bot-data table,
   .bot-data tbody {
@@ -604,6 +578,7 @@
     padding: 4px 8px;
     border: 0;
   }
+  .bot-data td:nth-child(3),
   .bot-data td:last-child {
     grid-column: 1/-1;
   }

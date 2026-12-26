@@ -1,6 +1,5 @@
-import { comparisonColumns, fitColumns } from '../src/features/bots/columns';
 import { test, expect } from 'vitest';
-import { imported, share, summary, type Bot } from '../src/features/bots/domain';
+import { resultFields, imported, share, summary, type Bot } from '../src/features/bots/domain';
 test('bot exports allow only portable fields and import rejects extra access', () => {
   const b = {
     name: 'Read',
@@ -26,27 +25,8 @@ test('bot exports allow only portable fields and import rejects extra access', (
   ])
     expect(() => imported(JSON.stringify({ ...JSON.parse(share(b)), schedule }))).toThrow();
 });
-test('comparison columns depend on coverage, variation and available width', () => {
-  const rows = [1, 2, 3, 4].map((n) => ({
-    status: 'Done',
-    id: String(n),
-    name: 'file',
-    reason: '',
-    quote: '',
-    answer: '',
-    location: '',
-    groups: [],
-    badge: '',
-    values: {
-      Amount: String(n),
-      Note: 'x'.repeat(50) + n,
-      Constant: 'same',
-      Rare: n === 1 ? 'only' : '',
-      Supplier: n % 2 ? 'Local' : 'Foreign',
-    },
-  })) as Bot['rows'];
-  const keys = comparisonColumns(rows);
-  expect(keys).toEqual(['Amount', 'Supplier']);
-  expect(fitColumns(keys, 740)).toEqual(['Amount']);
-  expect(fitColumns(keys, 520)).toEqual([]);
+test('comparison fields have a stable order and stay within Results', () => {
+  expect(resultFields('invoice')).toEqual(['Supplier', 'Date', 'Total']);
+  expect(resultFields('contract')).toEqual(['Counterparty', 'Deadline', 'Notice']);
+  expect(resultFields('security')).toEqual([]);
 });

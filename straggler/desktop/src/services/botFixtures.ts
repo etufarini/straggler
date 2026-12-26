@@ -75,7 +75,6 @@ export function botFixture() {
       }
       if (request.action === 'open') return 'Hardware';
       if (request.action === 'hide') b.hidden.push(request.pair);
-      if (request.action === 'columns') b.columns = request.columns;
       if (request.action === 'view') b.view = request.graph ? 'Graph' : 'List';
       if (request.action === 'delete') bots.splice(bots.indexOf(b), 1);
     }

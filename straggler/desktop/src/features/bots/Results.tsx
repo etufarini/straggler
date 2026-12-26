@@ -3,8 +3,7 @@ import { Network, List, Star, X } from 'lucide-react';
 import { botService } from '../../services/desktop';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
-import { comparisonColumns, columnWidth, fitColumns } from './columns';
-import { describe, summary, type Bot, type Row } from './domain';
+import { describe, resultFields, summary, type Bot, type Row } from './domain';
 
 type Group = { name: string; files: Row[] };
 function topics(r: Row) {
@@ -15,18 +14,10 @@ export function connection(bot: Bot, a: Row, b: Row) {
     return '';
   return a.groups.find((g) => topics(b).includes(g.toLowerCase())) || '';
 }
-function clusters(rows: Row[], by: string) {
+function clusters(rows: Row[]) {
   const groups = new Map<string, Group>();
   for (const row of rows) {
-    const labels =
-      by === 'Topic'
-        ? row.groups
-        : by === 'Status'
-          ? [row.status]
-          : Object.hasOwn(row.values, by)
-            ? [row.values[by]]
-            : [];
-    for (const name of labels) {
+    for (const name of row.groups) {
       if (!name) continue;
       const key = name.toLowerCase();
       if (!groups.has(key)) groups.set(key, { name, files: [] });
@@ -198,14 +189,12 @@ function Constellation({
   );
 }
 type Props = {
-  running: boolean;
   bot: Bot;
   controller: WorkspaceController;
   perform: (work: () => Promise<unknown>) => Promise<void>;
 };
-export default function Results({ bot: b, controller: c, perform, running }: Props) {
+export default function Results({ bot: b, controller: c, perform }: Props) {
   const [query, search] = useState('');
-  const [by, groupBy] = useState('Topic');
   const [group, enter] = useState('');
   const [file, select] = useState('');
   const [original, show] = useState('');
@@ -213,40 +202,21 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   const dialog = useRef<HTMLDialogElement>(null);
   const selected = b.rows.find((r) => r.id === file);
   const [status, filterStatus] = useState<Row['status'] | ''>('');
-  const [width, measure] = useState(0);
-  const data = useRef<HTMLDivElement>(null);
-  const hasRows = b.rows.length > 0;
-  useLayoutEffect(() => {
-    const node = data.current;
-    if (!node) return;
-    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width));
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasRows]);
-  const keys = [...new Set(b.rows.flatMap((r) => Object.keys(r.values)))].sort();
-  const [automatic, rank] = useState<string[]>([]);
-  useLayoutEffect(() => {
-    if (!running) rank(comparisonColumns(b.rows));
-  }, [running, b.rows]);
-  const chosen = (b.columns ?? automatic).filter((k) => keys.includes(k));
-  const columns = fitColumns(chosen, width);
-  function saveColumns(columns: string[] | null) {
-    void perform(() => botService.request({ action: 'columns', id: b.id, columns }));
-  }
+  const fields = resultFields(b.kind);
   const filtered = b.rows.filter(
     (r) =>
       (!status || r.status === status) &&
       describe(r).toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const groups = clusters(filtered, by);
+  const groups = clusters(filtered);
   const active = groups.find((g) => g.name === group);
-  const allGroups = clusters(b.rows, by);
+  const allGroups = clusters(b.rows);
   const graphAvailable = allGroups.some((g) => g.files.length > 1);
-  const previous = useRef({ by, slots: new Map<string, number>() });
-  const slots = new Map(previous.current.by === by ? previous.current.slots : []);
+  const previous = useRef(new Map<string, number>());
+  const slots = new Map(previous.current);
   for (const g of allGroups) if (!slots.has(g.name)) slots.set(g.name, slots.size);
   useLayoutEffect(() => {
-    previous.current = { by, slots };
+    previous.current = slots;
   });
   const grouped = new Set(groups.flatMap((g) => g.files.map((r) => r.id)));
 
@@ -339,32 +309,16 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
           value={query}
           onChange={(e) => search(e.target.value)}
         />
-        <label>
-          Group by{' '}
+        {groups.length > 0 && (
           <select
-            value={by}
-            onChange={(e) => {
-              groupBy(e.target.value);
-              enter('');
-            }}
-          >
-            {['Topic', 'Status', ...keys.filter((k) => k !== 'Topic' && k !== 'Status')].map(
-              (k) => (
-                <option key={k}>{k}</option>
-              ),
-            )}
-          </select>
-        </label>
-        {!graph && groups.length > 0 && (
-          <select
-            aria-label="Filter by group"
+            aria-label="Filter by tag"
             value={active?.name ?? ''}
             onChange={(e) => {
               enter(e.target.value);
               select('');
             }}
           >
-            <option value="">All groups</option>
+            <option value="">All tags</option>
             {groups.map((g) => (
               <option key={g.name} value={g.name}>
                 {g.name} · {g.files.length}
@@ -385,31 +339,6 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             <List size={16} /> List
           </button>
         </div>
-        {!graph && keys.length > 0 && (
-          <details className="bot-columns">
-            <summary>Columns</summary>
-            <div>
-              <button aria-pressed={b.columns == null} onClick={() => saveColumns(null)}>
-                Automatic
-              </button>
-              <p>
-                File, status and result are always shown. Extra columns appear when space allows.
-              </p>
-              {keys.map((k) => (
-                <label key={k}>
-                  <input
-                    type="checkbox"
-                    checked={chosen.includes(k)}
-                    onChange={(e) =>
-                      saveColumns(e.target.checked ? [...chosen, k] : chosen.filter((v) => v !== k))
-                    }
-                  />{' '}
-                  {k}
-                </label>
-              ))}
-            </div>
-          </details>
-        )}
         {output(contents)}
         <span role="status">{notice}</span>
       </div>
@@ -421,7 +350,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
               select('');
             }}
           >
-            All groups
+            All tags
           </button>
           {active && (
             <>
@@ -433,7 +362,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
         </nav>
       )}
       <div className="bot-explore">
-        <div className="bot-data" ref={data}>
+        <div className="bot-data">
           {!rows.length ? (
             <p>No matching files</p>
           ) : graph ? (
@@ -477,19 +406,16 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             )
           ) : (
             <>
-              {columns.length < chosen.length && <small>Open a file to see all values.</small>}
               <table>
                 <colgroup>
-                  <col style={{ width: Math.min(210, width * 0.25) }} />
-                  <col style={{ width: 132 }} />
-                  {columns.map((k) => (
-                    <col key={k} style={{ width: columnWidth(k) }} />
-                  ))}
+                  <col style={{ width: '20%' }} />
+                  <col style={{ width: 'max(112px, 13%)' }} />
+                  <col style={{ width: '22%' }} />
                   <col />
                 </colgroup>
                 <thead>
                   <tr>
-                    {['File', 'Status', ...columns, 'Result'].map((k, i) => (
+                    {['Files', 'Status', 'Tags', 'Results'].map((k, i) => (
                       <th scope="col" key={i}>
                         {k}
                       </th>
@@ -509,14 +435,34 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                           {r.status}
                         </span>
                       </td>
-                      {columns.map((k) => (
-                        <td key={k}>
-                          <span className="bot-text">
-                            {Object.hasOwn(r.values, k) ? r.values[k] : '—'}
-                          </span>
-                        </td>
-                      ))}
                       <td>
+                        <div className="bot-tags">
+                          {r.groups.length
+                            ? r.groups.map((tag) => (
+                                <button
+                                  key={tag}
+                                  aria-pressed={active?.name.toLowerCase() === tag.toLowerCase()}
+                                  onClick={() => {
+                                    const name = groups.find(
+                                      (g) => g.name.toLowerCase() === tag.toLowerCase(),
+                                    )?.name;
+                                    enter(name && name !== active?.name ? name : '');
+                                    select('');
+                                  }}
+                                >
+                                  {tag}
+                                </button>
+                              ))
+                            : '—'}
+                        </div>
+                      </td>
+                      <td>
+                        {r.status !== 'Skipped' &&
+                          fields.map((key) => (
+                            <div key={key}>
+                              <strong>{key}</strong> {r.values[key] || '—'}
+                            </div>
+                          ))}
                         {r.reason && <div className="bot-reason">{r.reason}</div>}
                         <span className="bot-text">{r.answer}</span>
                       </td>

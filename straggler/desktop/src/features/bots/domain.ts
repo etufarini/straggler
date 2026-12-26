@@ -53,7 +53,6 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   rows: Row[];
   model: string;
   hidden: [string, string][];
-  columns?: string[] | null;
   view: 'Graph' | 'List' | null;
   last: number;
   changes: string;
@@ -73,7 +72,6 @@ export type Action =
       security: boolean;
       privacy: boolean;
     }
-  | { action: 'columns'; id: string; columns: string[] | null }
   | { action: 'run'; id: string; all: boolean }
   | { action: 'delete' | 'stop'; id: string }
   | { action: 'pause'; id: string; paused: boolean }
@@ -162,4 +160,10 @@ export function warning(kind: Kind) {
     return 'Values are masked. Some personal or confidential information may be missed.';
   if (kind === 'contract') return 'Dates that are not explicit need review.';
   return '';
+}
+
+export function resultFields(kind: Kind) {
+  if (kind === 'invoice') return ['Supplier', 'Date', 'Total'];
+  if (kind === 'contract') return ['Counterparty', 'Deadline', 'Notice'];
+  return [];
 }

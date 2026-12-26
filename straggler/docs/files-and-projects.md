@@ -69,10 +69,9 @@ complete scan. If the folder becomes unavailable, previous results stay.
 including unchanged files. Use this after editing a task.
 
 Use **List** to compare values, or **Graph** to explore shared groups.
-Select a status count to filter the results. **List** keeps the file, status
-and result visible. **Columns** lets you choose extra values for this bot.
-**Automatic** favors short values that vary across files and occur frequently.
-It updates after a run. Open a file to see all values, even in narrow windows.
+Select a status count or a tag to filter results. **List** always shows **Files**,
+**Status**, **Tags** and **Results**. Invoice and contract values appear in a
+consistent order inside **Results**. Open a file to see all saved values.
 The sidebar indicator explains which bots need attention on hover or focus.
 Search and group selection carry between views. Select a group, then a file.
 Press Escape to go back one level. In **Connected to**, follow a shared topic
