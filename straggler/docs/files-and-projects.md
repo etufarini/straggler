@@ -150,9 +150,10 @@ inside Straggler. **Ask in chat** attaches the result to a new local chat
 without sending it. Copied results, saved results and chat attachments are
 independent copies and can contain private information.
 
-**Save results** offers Markdown and plain text. The toolbar saves the rows
-matching the current search, status and group, including rows outside the
-visible area. The control in the detail panel saves just that file. Markdown
+Use **Copy** for plain text or **Export Markdown** to save a report. Both
+actions in the toolbar include all rows matching the current search, status
+and group, even those outside the visible area. In the detail panel, both
+actions apply only to the selected file. The Markdown report
 includes a summary, a comparison table and file details with available
 source passages and locations. Privacy Check keeps the displayed masking.
 Choose a new file name. Existing files are protected from replacement.
