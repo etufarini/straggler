@@ -4,6 +4,7 @@ import { approximatePromptTokens, estimateImageTokens } from '../../domain/attac
 import { contextWindowUsage, historyForDraft, replyTargetTokens } from '../../domain/chat';
 import { selectDraftCompaction } from '../../domain/compaction';
 import type { CompactionReport, CompactionResult, DraftCompaction } from '../../domain/compaction';
+import type { FilePlan } from '../../domain/fileRetrieval';
 import { assembleProjectRequest } from '../../domain/projectContext';
 import type { Project } from '../../domain/projects';
 import { estimatePromptTokens } from '../../services/desktop';
@@ -48,11 +49,12 @@ export function useContextEstimate(
   details: ServerDetails | null,
   contextSize: number | null | undefined,
   project: Project | undefined,
-  searchFiles: boolean,
+  filePlan: FilePlan | undefined,
   cloud: ActiveCloud | null,
   searchWeb: boolean,
   reasoningProviderId: string | undefined,
 ) {
+  const searchFiles = !!filePlan;
   const unavailable = !!chat.projectId && project?.id !== chat.projectId;
   const available = !unavailable && (!!cloud || server.phase === 'ready');
   const backend = cloud
@@ -66,7 +68,7 @@ export function useContextEstimate(
     return messages === chat.messages ? chat : { ...chat, messages };
   }, [chat, rejectedUserId]);
   const promptFor = useCallback(
-    (conversation: Conversation) => {
+    (conversation: Conversation, includeFull = true) => {
       const history = historyForDraft(conversation.messages, rejectedUserId);
       return assembleProjectRequest(
         conversation,
@@ -81,18 +83,37 @@ export function useContextEstimate(
         searchFiles ? [] : undefined,
         searchFiles ? [] : undefined,
         reasoningProviderId,
+        includeFull ? filePlan?.full : undefined,
       );
     },
-    [draft, rejectedUserId, defaultPrompt, project, searchFiles, reasoningProviderId],
+    [draft, rejectedUserId, defaultPrompt, project, searchFiles, reasoningProviderId, filePlan],
   );
   const messages = unavailable ? [] : promptFor(draftChat);
   const key = JSON.stringify(messages);
   const canMeasureLocally = available && !cloud;
-  const localCount = useLocalPromptCount(key, server.runId, canMeasureLocally);
-  const estimate: TokenEstimate = localCount ?? {
+  const previewCount = useLocalPromptCount(key, server.runId, canMeasureLocally);
+  const preview: TokenEstimate = previewCount ?? {
     tokens: approximatePromptTokens(messages),
     source: 'approximate',
   };
+  // Complete files in a mixed preview are optional. Never block a draft
+  // solely because they would overflow before retrieval can reclaim space.
+  const fallback =
+    !unavailable &&
+    capacity &&
+    preview.tokens >= capacity &&
+    (filePlan?.full.project.size || filePlan?.full.attachments.size)
+      ? promptFor(draftChat, false)
+      : null;
+  const fallbackCount = useLocalPromptCount(
+    fallback ? JSON.stringify(fallback) : null,
+    server.runId,
+    canMeasureLocally,
+  );
+  const localCount = fallback ? fallbackCount : previewCount;
+  const estimate: TokenEstimate = fallback
+    ? (fallbackCount ?? { tokens: approximatePromptTokens(fallback), source: 'approximate' })
+    : preview;
   const imageTokens = details?.visionSupported === true ? estimateImageTokens(chat.attachments) : 0;
   const includesImages = imageTokens > 0;
   const tokens = estimate.tokens + imageTokens;

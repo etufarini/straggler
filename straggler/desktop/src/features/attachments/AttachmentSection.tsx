@@ -55,8 +55,8 @@ export default function AttachmentSection({
       </div>
       {controller.searchMode && (
         <p className="presence-note" role="status">
-          <TextSearch size={14} /> Too large for this chat’s context: Straggler searches these files
-          for each message.
+          <TextSearch size={14} /> Straggler searches large files on send. Smaller files can stay in
+          context.
         </p>
       )}
       {files.button}
@@ -77,7 +77,7 @@ export default function AttachmentSection({
                 row={row}
                 estimate={tokens}
                 visionSupported={controller.visionSupported}
-                searched={controller.searchMode}
+                searched={!!row.attachment && controller.searchedFiles?.includes(row.attachment.id)}
               >
                 {row.state !== 'error' && (
                   <button

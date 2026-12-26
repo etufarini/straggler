@@ -688,6 +688,17 @@ try {
       budget: 512,
     });
     assert.equal(retrieved.length, 2);
+    const selected = await invokeNative('attachment_search', {
+      id: attachmentChatId,
+      temporary: false,
+      query: 'Native attachment',
+      budget: 128,
+      selection: { fileIds: [retrieved[1].fileId], mode: 'lookup' },
+    });
+    assert.deepEqual(
+      selected.map((source) => source.fileId),
+      [retrieved[1].fileId],
+    );
     assert.ok(
       retrieved.every(
         (source) => source.conversationId === attachmentChatId && source.projectId === undefined,

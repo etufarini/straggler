@@ -272,14 +272,26 @@ impl Projects {
         query: &str,
         budget: usize,
     ) -> Result<Vec<crate::project_search::Passage>> {
+        self.search_selected(history, id, query, budget, None)
+    }
+
+    pub fn search_selected(
+        &self,
+        history: &History,
+        id: Uuid,
+        query: &str,
+        budget: usize,
+        selection: Option<&crate::project_search::SearchSelection>,
+    ) -> Result<Vec<crate::project_search::Passage>> {
         let _guard = self.writer.lock().map_err(|e| e.to_string())?;
         self.prepare(history)?;
         let project = self.read(id)?;
-        crate::project_search::search(
+        crate::project_search::search_selected(
             &self.directory.join(id.to_string()).join("search-index"),
             &project,
             query,
             budget,
+            selection,
         )
     }
 

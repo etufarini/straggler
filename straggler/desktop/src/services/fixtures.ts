@@ -34,7 +34,7 @@ import {
   attachmentTypes,
   imageTypes,
 } from '../domain/attachments';
-import { createProjectFixture } from './projectFixtures';
+import { createProjectFixture, fixtureFileMatch } from './projectFixtures';
 import { createHuggingFaceFixture } from './huggingFaceFixtures';
 import type {
   FileChange,
@@ -1107,10 +1107,8 @@ export function createFixture(scenario: Scenario) {
         const files = args.temporary
           ? [...(temporary?.attachments.values() ?? [])]
           : (history.find((chat) => chat.id === args.id)?.attachments ?? []);
-        const query = String(args.query).toLowerCase().split(/\W+/).filter(Boolean);
-        const file = files.find(
-          (file) => !file.image && query.some((word) => file.text.toLowerCase().includes(word)),
-        );
+        const matches = fixtureFileMatch(args);
+        const file = files.find((file) => !file.image && matches(file));
         if (!file || Number(args.budget) < 32) return [];
         return [
           {

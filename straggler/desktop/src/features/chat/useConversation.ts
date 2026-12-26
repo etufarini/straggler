@@ -25,10 +25,10 @@ import {
   saveConversationExport,
   chooseConversationImport,
   estimatePromptTokens,
-  estimateTextTokens,
   measureResourceContext,
-  projectService,
 } from '../../services/desktop';
+import { planFiles } from '../../domain/fileRetrieval';
+import { retrieveFiles } from './retrieveFiles';
 import { fileName, newConversation } from '../../domain/types';
 import {
   historyForDraft,
@@ -44,10 +44,7 @@ import {
   assembleProjectRequest,
   resourceContextState,
   resourceRequestText,
-  passageContext,
-  passageBudgets,
   resolveProjectSystemPrompt,
-  shrinkPassages,
 } from '../../domain/projectContext';
 import type { ProjectContextState } from '../../domain/projectContext';
 import { flushStorage, serializeStorage } from '../../domain/storageQueue';
@@ -70,7 +67,6 @@ import type {
   ServerStatus,
   Settings,
   ChatOptions,
-  ProjectPassage,
 } from '../../domain/types';
 
 const summaryCanceled = 'Summary canceled.';
@@ -180,8 +176,18 @@ export function useConversation(
     fileDecision.runId === server.runId
       ? fileDecision.context
       : inferredResourceContext;
-  const resourceSearch = resourceContext?.search ?? false;
-  const attachmentSearch = resourceSearch && (chat.attachments ?? []).some((file) => !file.image);
+  const [input, updateInput] = useState('');
+  const [fileSearchResult, setFileSearchResult] = useState<{
+    id: string;
+    status: Awaited<ReturnType<typeof retrieveFiles>>['status'];
+  }>();
+  const filePlan = useMemo(
+    () =>
+      resourceContext?.search
+        ? planFiles(resourceProject, chat.attachments, input, resourceContext.fileAllowance!)
+        : undefined,
+    [resourceContext, resourceProject, chat.attachments, input],
+  );
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<{ message: string; details?: string } | null>(
     null,
@@ -227,7 +233,7 @@ export function useConversation(
       : undefined;
   const fileToolBlock =
     fileTools.folder?.read && !fileToolContextWarning && !cloud ? fileToolUnavailable : undefined;
-  const [input, updateInput] = useState('');
+
   const inputRevision = useRef(0);
   const temporaryRef = useRef<string | null>(null);
   const [contextError, setContextError] = useState<{
@@ -492,7 +498,7 @@ export function useConversation(
     const documents = (current.attachments ?? []).filter((file) => !file.image);
     if ((project || documents.length) && contextSize && inputLimit !== null) {
       const instructions = resolveProjectSystemPrompt(current, settings, project);
-      const { context: capacity, instructionTokens } = await measureResourceContext(
+      const { context: capacity } = await measureResourceContext(
         resourceRequestText(current, settings, project),
         instructions,
         contextSize,
@@ -518,63 +524,22 @@ export function useConversation(
       }
       if (capacity.search) {
         try {
-          const base = assembleProjectRequest(
+          const result = await retrieveFiles({
             current,
             history,
             settings,
             project,
-            [],
-            [],
+            query,
+            available: capacity.available!,
+            fileAllowance: capacity.fileAllowance!,
+            inputLimit,
+            temporary: !!temporaryRef.current,
             reasoningProviderId,
-          );
-          const baseCount = await estimatePromptTokens(base);
-          const budgets = passageBudgets(
-            Math.min(capacity.available! - instructionTokens, inputLimit - baseCount.tokens),
-            !!project?.files.some((file) => file.included),
-            documents.length > 0,
-          );
-          let [projectPassages, attachmentPassages] = await Promise.all([
-            project
-              ? projectService.search(project.id, query, budgets.project)
-              : Promise.resolve([]),
-            documents.length
-              ? invoke<ProjectPassage[]>('attachment_search', {
-                  id: current.id,
-                  temporary: !!temporaryRef.current,
-                  query,
-                  budget: budgets.attachments,
-                })
-              : Promise.resolve([]),
-          ]);
-          // Remeasure the actual request, retaining the highest ranked excerpts first.
-          messages = base;
-          while (projectPassages.length || attachmentPassages.length) {
-            const candidate = assembleProjectRequest(
-              current,
-              history,
-              settings,
-              project,
-              projectPassages,
-              attachmentPassages,
-              reasoningProviderId,
-            );
-            const [resourceTokens, promptCount] = await Promise.all([
-              estimateTextTokens(
-                [instructions, passageContext(projectPassages, attachmentPassages)]
-                  .filter(Boolean)
-                  .join('\n\n'),
-              ),
-              estimatePromptTokens(candidate),
-            ]);
-            if (resourceTokens.tokens <= capacity.available! && promptCount.tokens <= inputLimit) {
-              messages = candidate;
-              break;
-            }
-            projectPassages = shrinkPassages(projectPassages);
-            attachmentPassages = shrinkPassages(attachmentPassages);
-          }
-          if (project) assistant.projectSources = projectPassages;
-          if (documents.length) assistant.attachmentSources = attachmentPassages;
+          });
+          messages = result.messages;
+          assistant.projectSources = result.projectSources;
+          assistant.attachmentSources = result.attachmentSources;
+          setFileSearchResult({ id: assistant.id, status: result.status });
           current.messages[current.messages.length - 1] = { ...assistant };
         } catch (error) {
           restoreSubmittedInput();
@@ -1374,8 +1339,8 @@ export function useConversation(
       setEditor({ messageId: 'summary', text: chatRef.current.summary.text });
     },
     resourceContext,
-    resourceSearch,
-    attachmentSearch,
+    filePlan,
+    fileSearchResult,
     reasoningProviderId,
     webSearchOn,
     fileTools,

@@ -9,6 +9,7 @@ import { documentTypes } from '../domain/attachments';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import type { DragDropEvent } from '@tauri-apps/api/webview';
 import { approximatePromptTokens, approximateTokens, attachmentTypes } from '../domain/attachments';
+import type { SearchSelection } from '../domain/fileRetrieval';
 import type { Attachment, Conversation, ProjectPassage } from '../domain/types';
 import type { BackendRelease } from '../domain/backendRelease';
 import { projectTokenEstimateCharacters, projectContextState } from '../domain/projectContext';
@@ -309,6 +310,16 @@ export async function estimatePromptTokens(
   }
 }
 
+export function searchAttachments(
+  id: string,
+  temporary: boolean,
+  query: string,
+  budget: number,
+  selection: SearchSelection,
+) {
+  return invoke<ProjectPassage[]>('attachment_search', { id, temporary, query, budget, selection });
+}
+
 export const projectService = {
   async exportProject(project: Project) {
     const path = await chooseSavePath({
@@ -321,8 +332,8 @@ export const projectService = {
     return true;
   },
   list: () => invoke<Project[]>('projects_list'),
-  search: (projectId: string, query: string, budget: number) =>
-    invoke<ProjectPassage[]>('project_search', { projectId, query, budget }),
+  search: (projectId: string, query: string, budget: number, selection?: SearchSelection) =>
+    invoke<ProjectPassage[]>('project_search', { projectId, query, budget, selection }),
   fileText: (projectId: string, fileId: string) =>
     invoke<string>('project_file_text', { projectId, fileId }),
   duplicate: (id: string) =>

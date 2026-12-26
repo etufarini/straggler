@@ -2754,7 +2754,8 @@ input:focus-visible {
 }
 .file-meta {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 0 6px;
   min-width: 0;
   font-size: var(--ui-fs-badge);
   line-height: 1.5;

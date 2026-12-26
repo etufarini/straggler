@@ -410,6 +410,40 @@ four-characters-per-token fallback. Tests cover unknown capacity without fabrica
 limits, own-prompt restoration, archive guards, atomic recovery and current-prompt
 exports. Attachment checks use native extraction and generated document fixtures.
 
+### File retrieval checks
+
+Run the optional retrieval diagnostic from `straggler/desktop` before cleaning
+native build artifacts.
+
+```bash
+cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features \
+  --lib retrieval_benchmark -- --ignored --nocapture
+```
+
+The six synthetic queries cover late matches, a Markdown heading, an identifier,
+a filename, a numeric code and stemming. Each gets 96 estimated tokens. Compare
+evidence rank, total returned characters, initial index and query times on the
+same machine and build profile. The token estimate uses four UTF-8 bytes per
+token and groups whole excerpts by whether they contain the expected text. These measure retrieval, not model accuracy.
+For peak process memory on Linux, run the printed test binary with
+`/usr/bin/time -v` and the same test filter and harness options, excluding Cargo.
+
+The optional `selection` argument on `attachment_search` and `project_search`
+contains `fileIds` and `mode` (`lookup`, `compare` or `overview`). IDs only
+narrow the eligible files in the requested chat or project. An empty list
+selects nothing. Absence preserves the original whole-scope lookup. The file
+filter runs before ranking. A change to the derived section format requires
+updating the index fingerprint version. Saved citations retain their own text.
+
+The existing attachment browser flow checks mixed file labels, highlighted
+source navigation and search feedback after sending. These depend on rendered
+state and WebKit event handling. The native window reuses its attachment fixture
+for one additional filtered IPC request to check argument decoding and file
+selection. Neither adds a job, browser launch or baseline smoke case. Runtime
+tests cover ranking and Unicode boundaries without requiring a model or GPU.
+CI wait and runner-minute comparisons require ten comparable runs, with queue
+time tracked separately.
+
 ## Browser fixtures
 
 For browser-only UI work, start Vite with `npm --prefix straggler/desktop run dev`.

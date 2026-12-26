@@ -21,7 +21,7 @@ the chat, including a temporary chat, and leaves original source files intact.
 
 Straggler extracts text, labels it with the
 filename, and keeps attachments in insertion order. The available context
-determines whether text goes in full or as
+determines whether each file goes in full or as
 [searched passages](#search-attachments-and-project-files). Original source
 files remain untouched.
 
@@ -87,10 +87,10 @@ restore the group in its original order, or **Undo file selection** to revert
 an inclusion change before further file edits.
 
 Choose **Add files** in the project view or drop files onto the project. Turn off a file's **Include** switch to leave it
-stored without adding it to requests. While the files fit the allowance, Straggler sends them in full
-after the effective system prompt, in stable order. Above the allowance, it
-[searches the selected files](#search-attachments-and-project-files) and sends
-matching passages.
+stored without adding it to requests. While the files fit the allowance,
+Straggler sends them in full after the effective system prompt, in stable order.
+Above the allowance, [Search mode](#search-attachments-and-project-files)
+combines complete smaller files and selected passages as user-level references.
 
 The context window is the token budget shared by instructions, files, conversation
 and replies. A token is a unit of text counted by the backend. Adding documents
@@ -163,21 +163,39 @@ and its files, use a [data backup](server-and-data.md#back-up-your-data).
 
 ## Search attachments and project files
 
-Small text attachments stay in the context in full. If instructions, included
-project files, and chat attachments exceed the file allowance (75% of a known
-context window), Straggler switches to Search mode. It keeps the instructions
-whole, uses your message to search the files, and includes the highest-ranked
-passages that fit.
+When all included text files and instructions fit within 75% of a known context
+window, Straggler sends them in full. Above that allowance, **Search mode**
+keeps instructions intact if they fit. It uses up to half of the remaining
+file allowance for complete documents, considering named files first and
+then smaller files. It searches the remaining files for passages.
+The panel shows **In context**
+or **Searchable** for each text attachment. This is a preview. The final choice
+also accounts for your message and chat history.
 
-Project files and chat attachments share the remaining space equally when both
-are present. Actual request token counts can reduce the number of passages
-further. If messages or instructions still exceed the context, Straggler reports
-an error.
+Search runs locally using words in the documents. It needs no additional model
+or server. With a cloud model, the selected text goes to that provider along
+with your message. If a question has no matches, try the exact words used in
+the document or include the filename.
 
-The **Attachments** panel marks text files **In context** or **Searched**.
-Responses show **Searched attachments** and cite passages as `[A1]`, `[A2]`, and
-so on. Project citations use `[P1]`, `[P2]`, and so on. Open a source to read the
-saved passage and, while the file remains attached, its full text.
+- Name a file to give it priority. Technical identifiers and numbers can help
+  narrow a search. Short follow-ups such as “What about exclusions?” can also
+  use the previous user question from the same chat.
+- Ask for a summary to sample different sections. Ask for a comparison to
+  spread the available space among files. Straggler recognizes common English
+  and Italian requests for these tasks. An answer based on excerpts may miss
+  details elsewhere, including exceptions to a general rule.
+- The two groups of files initially share space equally. Unused space from one
+  group can go to the other. Straggler checks the assembled request and can
+  request shorter passages around the matching words. If the messages and
+  instructions alone are too long, it reports an error.
+
+Responses show how many files and passages supplied excerpts. The latest search
+in this session distinguishes no matching passages from insufficient context
+space. After reopening the chat, an empty source list shows “No excerpts
+included.” Open an attachment citation such as `[A1]` or a project citation such as `[P1]` to see the saved
+excerpt. Section numbers refer to extracted text, not PDF pages. Expand
+**Full file text** while the file is available to see the passage highlighted
+when there is exactly one match. Saved excerpts remain available after removal.
 
 Straggler appends retrieved excerpts to the outgoing user message only. Saved
 messages and version 1 JSON exports retain the original text. Attachment indexes

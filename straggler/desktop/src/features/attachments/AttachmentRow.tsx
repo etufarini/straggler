@@ -81,7 +81,7 @@ export default function AttachmentRow({
                 {estimate?.source === 'approximate' ? (project ? '≈ ' : '~') : ''}
                 {estimate?.tokens.toLocaleString('en-US')} tokens
               </span>
-              {!project && <span>{searched ? 'Searched' : 'In context'}</span>}
+              {!project && <span>{searched ? 'Searchable' : 'In context'}</span>}
               {project && (
                 <span>
                   {excluded ? 'Excluded' : projectSearch ? 'In project search' : 'In context'}

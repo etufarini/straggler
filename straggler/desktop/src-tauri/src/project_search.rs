@@ -1,3 +1,6 @@
+mod retrieval;
+use retrieval::ranked_passages;
+
 use crate::{history::Conversation, projects::Project, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -63,6 +66,7 @@ fn language(text: &str) -> &'static str {
 
 fn schema() -> (Schema, Field, Vec<(&'static str, Field)>) {
     let mut builder = Schema::builder();
+    builder.add_text_field("file", tantivy::schema::STRING);
     let stored = builder.add_text_field("passage", STORED);
     let fields = std::iter::once("plain")
         .chain(LANGUAGES.iter().map(|(code, _)| *code))
@@ -101,19 +105,61 @@ fn register_analyzers(index: &Index) {
     }
 }
 
-// The extractors do not retain page maps. Sections refer to these stable Unicode slices.
-fn passages(text: &str) -> impl Iterator<Item = String> + '_ {
-    let chars: Vec<char> = text.chars().collect();
-    let mut start = 0;
+// Keep the sidebar's fixed windows independent of retrieval section numbering.
+fn sections(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
     std::iter::from_fn(move || {
-        if start >= chars.len() {
+        if text.is_empty() {
             return None;
         }
-        let end = (start + 3200).min(chars.len());
-        let passage = chars[start..end].iter().collect();
-        start = if end == chars.len() { end } else { end - 400 };
-        Some(passage)
+        let Some((limit, _)) = text.char_indices().nth(3200) else {
+            return Some(std::mem::take(&mut text));
+        };
+        let window = &text[..limit];
+        let tail = window.char_indices().rev().nth(799).unwrap().0;
+        // Prefer a paragraph, then a line (code, rows and lists), then a sentence.
+        let boundary = structured
+            .then(|| {
+                ["\n\n", "\n", ". ", "! ", "? ", " "]
+                    .into_iter()
+                    .find_map(|separator| {
+                        window[tail..]
+                            .rfind(separator)
+                            .map(|pos| tail + pos + separator.len())
+                    })
+            })
+            .flatten();
+        let end = boundary.unwrap_or(limit);
+        let part = &text[..end];
+        let overlap = if boundary.is_some() {
+            let start = part.char_indices().rev().nth(399).unwrap().0;
+            // Keep a complete trailing line where possible, without cutting a word.
+            part[start..]
+                .trim_end()
+                .find('\n')
+                .or_else(|| part[start..].find(' '))
+                .map_or(end, |offset| start + offset + 1)
+        } else {
+            window.char_indices().rev().nth(399).unwrap().0
+        };
+        text = &text[overlap..];
+        Some(part)
     })
+}
+
+#[derive(Clone, Copy, Deserialize, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum SearchMode {
+    #[default]
+    Lookup,
+    Overview,
+    Compare,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SearchSelection {
+    file_ids: HashSet<Uuid>,
+    mode: SearchMode,
 }
 
 #[derive(Serialize)]
@@ -124,6 +170,7 @@ struct SearchDocument<'a> {
 
 #[derive(Serialize, Deserialize)]
 struct IndexedPassage {
+    language: String,
     id: Uuid,
     section: usize,
     text: String,
@@ -136,10 +183,14 @@ struct PassageIndex {
 }
 
 impl PassageIndex {
-    fn open(directory: Option<&Path>, documents: &[SearchDocument<'_>]) -> Result<Self> {
+    fn open(
+        directory: Option<&Path>,
+        documents: &[SearchDocument<'_>],
+        structured: bool,
+    ) -> Result<Self> {
         let (schema, stored, fields) = schema();
         let (index, marker) = if let Some(directory) = directory {
-            let fingerprint = format!("v2:{:x}", fingerprint(documents)?);
+            let fingerprint = format!("v3:{:x}", fingerprint(documents)?);
             let path = directory.join("fingerprint");
             if let Ok(index) = Index::open_in_dir(directory) {
                 if index.schema() == schema {
@@ -167,7 +218,7 @@ impl PassageIndex {
             fields,
         };
         if directory.is_none() || marker.is_some() {
-            result.rebuild(documents)?;
+            result.rebuild(documents, structured)?;
         }
         if let Some((path, value)) = marker {
             crate::files::write_atomic(&path, value.as_bytes())?;
@@ -175,12 +226,17 @@ impl PassageIndex {
         Ok(result)
     }
 
-    fn rebuild(&self, documents: &[SearchDocument<'_>]) -> Result<()> {
+    fn rebuild(&self, documents: &[SearchDocument<'_>], structured: bool) -> Result<()> {
         let mut writer = self
             .index
             .writer_with_num_threads::<TantivyDocument>(1, 20_000_000)
             .map_err(|e| e.to_string())?;
         writer.delete_all_documents().map_err(|e| e.to_string())?;
+        let file_field = self
+            .index
+            .schema()
+            .get_field("file")
+            .map_err(|e| e.to_string())?;
         for source in documents {
             let sample: String = source.text.chars().take(16000).collect();
             let code = language(&sample);
@@ -190,13 +246,15 @@ impl PassageIndex {
                 .find(|(name, _)| *name == code)
                 .unwrap()
                 .1;
-            for (section, text) in passages(source.text).enumerate() {
+            for (section, text) in sections(source.text, structured).enumerate() {
                 let passage = IndexedPassage {
+                    language: code.into(),
                     id: source.id,
                     section: section + 1,
-                    text,
+                    text: text.into(),
                 };
                 let mut document = TantivyDocument::default();
+                document.add_text(file_field, source.id.to_string());
                 document.add_text(field, &passage.text);
                 document.add_text(
                     self.stored,
@@ -220,6 +278,9 @@ impl PassageIndex {
             let mut seen = HashSet::new();
             let mut field_terms = Vec::<Box<dyn Query>>::new();
             tokens.process(&mut |token| {
+                if !require_all && field_terms.len() >= 64 {
+                    return;
+                }
                 if seen.insert(token.text.clone()) {
                     field_terms.push(Box::new(TermQuery::new(
                         Term::from_field_text(*field, &token.text),
@@ -269,7 +330,17 @@ pub fn search(
     query: &str,
     budget: usize,
 ) -> Result<Vec<Passage>> {
-    search_project(directory, project, query, budget)
+    search_selected(directory, project, query, budget, None)
+}
+
+pub(super) fn search_selected(
+    directory: &Path,
+    project: &Project,
+    query: &str,
+    budget: usize,
+    selection: Option<&SearchSelection>,
+) -> Result<Vec<Passage>> {
+    search_project(directory, project, query, budget, selection)
         .map_err(|error| format!("Cannot search project files: {error}"))
 }
 
@@ -278,6 +349,7 @@ fn search_project(
     project: &Project,
     query: &str,
     budget: usize,
+    selection: Option<&SearchSelection>,
 ) -> Result<Vec<Passage>> {
     if budget == 0 {
         return Ok(Vec::new());
@@ -293,11 +365,13 @@ fn search_project(
             text: &file.text,
         })
         .collect();
-    let index = PassageIndex::open(Some(directory), &documents)?;
+    let index = PassageIndex::open(Some(directory), &documents, true)?;
     ranked_passages(
         &index,
         SourceScope::Project(project.id),
         &files,
+        &documents,
+        selection,
         query,
         budget,
     )
@@ -309,75 +383,20 @@ enum SourceScope {
     Attachment(Uuid),
 }
 
-fn ranked_passages(
-    index: &PassageIndex,
-    scope: SourceScope,
-    files: &HashMap<Uuid, &str>,
-    query: &str,
-    budget: usize,
-) -> Result<Vec<Passage>> {
-    if budget == 0 {
-        return Ok(Vec::new());
-    }
-    let Some(query) = index.query(query, false)? else {
-        return Ok(Vec::new());
-    };
-    let reader = index.index.reader().map_err(|e| e.to_string())?;
-    let searcher = reader.searcher();
-    let limit = (searcher.num_docs() as usize).min(budget);
-    if limit == 0 {
-        return Ok(Vec::new());
-    }
-    let matches = searcher
-        .search(&query, &TopDocs::with_limit(limit).order_by_score())
-        .map_err(|e| e.to_string())?;
-    let (project_id, conversation_id, marker) = match scope {
-        SourceScope::Project(id) => (Some(id), None, 'P'),
-        SourceScope::Attachment(id) => (None, Some(id), 'A'),
-    };
-    let mut result = Vec::new();
-    let mut remaining = budget.saturating_mul(4);
-    for (_, address) in matches {
-        let IndexedPassage { id, section, text } = index.read(&searcher, address)?;
-        let name = files
-            .get(&id)
-            .ok_or("The file search index is out of date.")?;
-        let n = result.len() + 1;
-        let overhead = format!("[{marker}{n}] {name} · section {section}\n\n")
-            .chars()
-            .count();
-        if remaining <= overhead {
-            break;
-        }
-        let text: String = text.chars().take(remaining - overhead).collect();
-        remaining -= overhead + text.chars().count();
-        result.push(Passage {
-            n,
-            project_id,
-            conversation_id,
-            file_id: id,
-            name: (*name).into(),
-            section,
-            text,
-        });
-    }
-    Ok(result)
-}
-
 #[derive(Default)]
 struct MemoryPassageIndex {
     index: Option<(Fingerprint, PassageIndex)>,
 }
 
 impl MemoryPassageIndex {
-    fn get(&mut self, documents: &[SearchDocument<'_>]) -> Result<&PassageIndex> {
+    fn get(&mut self, documents: &[SearchDocument<'_>], structured: bool) -> Result<&PassageIndex> {
         let key = fingerprint(documents)?;
         if self
             .index
             .as_ref()
             .is_none_or(|(previous, _)| *previous != key)
         {
-            self.index = Some((key, PassageIndex::open(None, documents)?));
+            self.index = Some((key, PassageIndex::open(None, documents, structured)?));
         }
         Ok(&self.index.as_ref().unwrap().1)
     }
@@ -389,12 +408,24 @@ pub(crate) struct AttachmentIndex {
 }
 
 impl AttachmentIndex {
+    #[cfg(test)]
     pub fn search(
         &mut self,
         conversation_id: Uuid,
         attachments: &[crate::attachments::Attachment],
         query: &str,
         budget: usize,
+    ) -> Result<Vec<Passage>> {
+        self.search_selected(conversation_id, attachments, query, budget, None)
+    }
+
+    fn search_selected(
+        &mut self,
+        conversation_id: Uuid,
+        attachments: &[crate::attachments::Attachment],
+        query: &str,
+        budget: usize,
+        selection: Option<&SearchSelection>,
     ) -> Result<Vec<Passage>> {
         if budget == 0 {
             return Ok(Vec::new());
@@ -415,11 +446,13 @@ impl AttachmentIndex {
             .iter()
             .map(|file| (file.id, file.name.as_str()))
             .collect();
-        let index = self.cache.get(&documents)?;
+        let index = self.cache.get(&documents, true)?;
         ranked_passages(
             index,
             SourceScope::Attachment(conversation_id),
             &names,
+            &documents,
+            selection,
             query,
             budget,
         )
@@ -433,6 +466,17 @@ impl crate::Runtime {
         temporary: bool,
         query: &str,
         budget: usize,
+    ) -> Result<Vec<Passage>> {
+        self.search_selected_attachments(id, temporary, query, budget, None)
+    }
+
+    pub fn search_selected_attachments(
+        &self,
+        id: Uuid,
+        temporary: bool,
+        query: &str,
+        budget: usize,
+        selection: Option<&SearchSelection>,
     ) -> Result<Vec<Passage>> {
         if temporary {
             // Keep the session lock through indexing so erasure also drops this cache.
@@ -450,7 +494,7 @@ impl crate::Runtime {
                 .attachment_index
                 .lock()
                 .map_err(|e| e.to_string())?
-                .search(id, &attachments, query, budget);
+                .search_selected(id, &attachments, query, budget, selection);
         }
         let attachments = {
             let _guard = self.history.writer.lock().map_err(|e| e.to_string())?;
@@ -460,7 +504,7 @@ impl crate::Runtime {
         self.attachment_index
             .lock()
             .map_err(|e| e.to_string())?
-            .search(id, &attachments, query, budget)
+            .search_selected(id, &attachments, query, budget, selection)
     }
 }
 
@@ -497,7 +541,7 @@ impl ChatTextIndex {
             .iter()
             .map(|(id, text)| SearchDocument { id: *id, text })
             .collect();
-        let index = self.cache.get(&documents)?;
+        let index = self.cache.get(&documents, false)?;
         let Some(query) = index.query(query, true)? else {
             return Ok(Vec::new());
         };
@@ -586,6 +630,7 @@ mod tests {
             "id": id, "title": "Research", "createdAt": 1, "updatedAt": 1, "model": null,
             "messages": [], "attachments": [{"id": Uuid::new_v4(), "name": "notes.txt", "extension": "txt", "size": 10, "text": "neutrino observations"}]
         })).unwrap();
+        chat.attachments[0].text = format!("{}neutrino observations", "x ".repeat(1598));
         let mut index = ChatTextIndex::default();
         assert_eq!(
             index.matches(vec![chat.clone()], "neutrino").unwrap(),
@@ -631,9 +676,22 @@ mod tests {
         assert!(search(&index, &project, "birds", 80).unwrap().len() == 1);
         project.files[0].included = false;
         assert!(search(&index, &project, "birds", 80).unwrap().is_empty());
+        let selection = SearchSelection {
+            file_ids: HashSet::from([project.files[0].id]),
+            mode: SearchMode::Overview,
+        };
+        assert!(
+            search_selected(&index, &project, "notes.txt", 100, Some(&selection))
+                .unwrap()
+                .is_empty()
+        );
         project.files[0].included = true;
         project.files[0].text = "A replacement with elephants.".into();
         assert!(search(&index, &project, "birds", 80).unwrap().is_empty());
+        let restored =
+            search_selected(&index, &project, "notes.txt", 100, Some(&selection)).unwrap();
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].text, project.files[0].text);
         assert_eq!(search(&index, &project, "elephants", 80).unwrap().len(), 1);
     }
 
@@ -645,7 +703,7 @@ mod tests {
             "☕".repeat(400),
             "b".repeat(180)
         );
-        let sections = passages(&input).collect::<Vec<_>>();
+        let sections = sections(&input, false).collect::<Vec<_>>();
         assert_eq!(sections.len(), 2);
         assert_eq!(sections[0].chars().count(), 3200);
         assert_eq!(sections[1].chars().count(), 580);
@@ -653,3 +711,6 @@ mod tests {
         assert!(sections[1].starts_with(&"☕".repeat(400)));
     }
 }
+
+#[cfg(test)]
+mod benchmark;

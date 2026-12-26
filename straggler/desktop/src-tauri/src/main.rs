@@ -1209,11 +1209,12 @@ async fn attachment_search(
     temporary: bool,
     query: String,
     budget: usize,
+    selection: Option<straggler_desktop::project_search::SearchSelection>,
     state: State<'_, Application>,
 ) -> Result<Vec<straggler_desktop::project_search::Passage>> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime.search_attachments(id, temporary, &query, budget)
+        runtime.search_selected_attachments(id, temporary, &query, budget, selection.as_ref())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1224,13 +1225,18 @@ async fn project_search(
     project_id: Uuid,
     query: String,
     budget: usize,
+    selection: Option<straggler_desktop::project_search::SearchSelection>,
     state: State<'_, Application>,
 ) -> Result<Vec<straggler_desktop::project_search::Passage>> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime
-            .projects
-            .search(&runtime.history, project_id, &query, budget)
+        runtime.projects.search_selected(
+            &runtime.history,
+            project_id,
+            &query,
+            budget,
+            selection.as_ref(),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
