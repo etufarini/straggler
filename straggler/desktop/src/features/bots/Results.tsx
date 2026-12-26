@@ -199,39 +199,29 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     });
   }
   function output(items: Row[]) {
-    const text = () => items.map(describe).join('\n\n');
     return (
       <div className="bot-tools">
         <button
           onClick={() =>
             void perform(async () => {
-              await navigator.clipboard.writeText(text());
+              await navigator.clipboard.writeText(items.map(describe).join('\n\n'));
               notify('Copied');
             })
           }
         >
           Copy
         </button>
-        <select
-          aria-label="Save results"
-          value=""
+        <button
           disabled={!items.length}
-          onChange={(event) => {
-            if (!event.target.value) return;
-            const markdown = event.target.value === 'md';
+          onClick={() =>
             void perform(async () => {
-              const contents = markdown ? markdownResults(b, items) : text();
-              if (await botService.save(contents, false, markdown))
-                notify(markdown ? 'Markdown saved' : 'Saved');
-            });
-          }}
+              if (await botService.save(markdownResults(b, items), false, true))
+                notify('Markdown saved');
+            })
+          }
         >
-          <option value="" disabled>
-            Save results
-          </option>
-          <option value="md">Markdown (.md)</option>
-          <option value="txt">Plain text (.txt)</option>
-        </select>
+          Export Markdown
+        </button>
       </div>
     );
   }

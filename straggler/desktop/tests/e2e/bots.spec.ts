@@ -266,7 +266,7 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
         });
       }),
   );
-  await page.getByLabel('Save results').selectOption('md');
+  await button('Export Markdown').click();
   const report = await saved;
   expect(report.markdown).toBe(true);
   expect(report.contents).toContain('research-paper-40.md');
