@@ -59,6 +59,8 @@ struct Row {
     name: String,
     status: String,
     reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failure: Option<String>,
     answer: String,
     quote: String,
     location: String,
