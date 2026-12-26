@@ -50,7 +50,8 @@ context must be at least 64K. Review the memory warning before confirming a
 context change and restart. Choose a different model if necessary. A bot has
 no access to chat tools, web search or cloud providers.
 
-Use **Run** for a manual pass. Folders also support an interval of 1–24 hours
+In **Your bots**, select a card to open results. The card shows the source,
+schedule, latest run, result counts and any issue. Use **Run** for a manual pass. Folders also support an interval of 1–24 hours
 or chosen days and local time. Straggler must be open with a ready local model.
 One run catches up after missed periods. Chat takes priority. **Pause** keeps
 the job open and **Stop** keeps completed results. After a stop, run again to
@@ -66,19 +67,27 @@ Unchanged files keep their results. Open a file result to clear **New** or
 **Updated**. Removing a file from a folder removes its result on the next
 complete scan. If the folder becomes unavailable, previous results stay.
 **Run again on all files** requests confirmation and refreshes everything,
-including unchanged files. Use this after editing a task.
+including unchanged files. Use this after editing a task. While a run is
+active, the progress bar counts finished files. The current stage shows
+the file and, for long inputs, which part the model is analyzing. Elapsed
+time includes pauses and waits for chat. Earlier results stay visible until
+each replacement is saved. The final report counts reprocessed files even
+if the source files did not change.
 
 Use **List** to compare values, or **Graph** to explore shared groups.
 Select a status count or a tag to filter results. **List** always shows **Files**,
 **Status**, **Tags** and **Results**. Invoice and contract values appear in a
 consistent order inside **Results**. Open a file to see all saved values.
 
-In **Graph**, the large central ring represents the bot. Dashed branches
-lead to tags and files without tags. They show membership in the bot's
-results, even when a file was unchanged since an earlier run. Solid branches
-connect each tag to its files. A file with multiple tags bridges those groups.
-Select a tag to focus its branch or a file to highlight its connections and
-read the reasons in the side panel. Press **Esc** to step back one level.
+In **Graph**, each circle represents a tag. A larger cyan dot marks a file
+that appears in multiple circles. A line between two circles means they
+share at least one file. The overall total includes each file once.
+Files without a tag appear separately.
+
+Select a circle to see its files around the tag. Follow a file's line to
+another tag at the edge to see what the two groups share. Select a file to
+highlight its connections with dashed lines and read the reasons in the
+side panel. Press **Esc** to step back one level.
 
 Drag the background to pan. With a node focused, use the arrow keys to pan,
 **+** and **−** to zoom, and **Enter** or **Space** to select. **Fit to view**

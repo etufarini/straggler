@@ -105,6 +105,17 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await page.getByLabel('Filter by tag').selectOption('');
   await button('Board.md').click();
   await expect(page.locator('.bot-detail')).toContainText('Only here');
+  await button('Graph').click();
+  await expect(graph.getByRole('button', { name: /Board.md/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(graph.locator('.file-edge')).toHaveCount(1);
+  await expect(graph.getByRole('button', { name: /Driver.md/ })).not.toHaveAccessibleName(
+    /Connected/,
+  );
+  await button('List').click();
+  await expect(page.locator('tr[aria-selected=true]')).toContainText('Board.md');
   await page.keyboard.press('Escape');
   await button('Skipped 0').click();
   await expect(page.getByText('No matching files')).toBeVisible();

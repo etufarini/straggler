@@ -69,6 +69,9 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     if (r.badge) void perform(() => botService.request({ action: 'seen', id, file: r.id }));
   }
   function view(graph: boolean) {
+    // A selected file in an unfiltered list needs a branch to be visible in Graph.
+    if (graph && selected && !active)
+      enter(groups.find((g) => g.files.includes(selected))?.name ?? '');
     void perform(() => botService.request({ action: 'view', id, graph }));
   }
   useEffect(() => {
