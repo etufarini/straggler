@@ -31,7 +31,7 @@ import type { SettingsFailure } from '../domain/errors';
 import { fieldSection } from '../features/settings/sections';
 import type { Section } from '../features/settings/sections';
 import type { Configuration, ServerStatus, Confirmation } from '../domain/types';
-type Panel = 'models' | 'settings' | 'logs' | null;
+type Panel = 'bots' | 'models' | 'settings' | 'logs' | null;
 type LaunchFocus = { opener: Element | null; chatId: string };
 
 export interface ProjectDialog {
@@ -122,7 +122,7 @@ export function useWorkspace() {
   const attachments = useAttachments(
     conversation,
     server,
-    view === 'chat' && panel !== 'settings',
+    view === 'chat' && panel !== 'settings' && panel !== 'bots',
     !!currentProject?.archived,
     visionSupported,
   );
@@ -181,7 +181,7 @@ export function useWorkspace() {
   } = conversation;
 
   function setPanel(value: Panel) {
-    if (value === 'settings' && conversation.temporaryRef.current) {
+    if ((value === 'settings' || value === 'bots') && conversation.temporaryRef.current) {
       leaveTemporary(() => updatePanel(value));
       return;
     }
@@ -502,7 +502,8 @@ export function useWorkspace() {
   }, [loadConfiguration, native]);
 
   useEffect(() => {
-    if ((!panel || panel === 'settings') && !confirmation && !projectDialog) return;
+    if ((!panel || panel === 'settings' || panel === 'bots') && !confirmation && !projectDialog)
+      return;
     const previous = document.activeElement as HTMLElement | null;
     const dialog = document.querySelector<HTMLElement>(
       confirmation
@@ -626,7 +627,7 @@ export function useWorkspace() {
       else await invoke('start_server', { model: selected });
       await cloud.reload();
       setServer(await invoke<ServerStatus>('server_status'));
-      setPanel(null);
+      if (panel !== 'bots') setPanel(null);
     } catch (e) {
       initialLaunchFocus.current = null;
       if (errorDetail(e).field) reportSettingsError(e);
@@ -883,6 +884,12 @@ export function useWorkspace() {
     save,
     loadHistory,
     draft,
+    restartForBots: async () => {
+      await launchEdits.editLaunch({ context: '65536' });
+      await launchEdits.finish();
+      await stop();
+      await launch(null);
+    },
     launchEdits,
     acceptConfiguration: setConfig,
     acceptChatDefaults: setConfig,

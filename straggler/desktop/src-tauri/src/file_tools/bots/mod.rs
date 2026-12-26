@@ -1,0 +1,572 @@
+//! Bot inputs are grants from a native picker. The renderer never supplies a path.
+mod inference;
+mod runner;
+mod sources;
+use crate::{
+    files::{timestamp_millis, write_atomic},
+    Result, Runtime,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sources::Source;
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::PathBuf,
+    sync::{Mutex, MutexGuard},
+};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(tag = "mode", rename_all = "lowercase", deny_unknown_fields)]
+enum Schedule {
+    Manual,
+    Hours { hours: u8 },
+    Days { days: Vec<u8>, time: String },
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Custom,
+    Brain,
+    Paper,
+    Invoice,
+    Contract,
+    Privacy,
+    Security,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Draft {
+    id: Option<Uuid>,
+    name: String,
+    task: String,
+    kind: Kind,
+    source: Option<Uuid>,
+    schedule: Schedule,
+    notes: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+struct Row {
+    id: Uuid,
+    name: String,
+    status: String,
+    reason: String,
+    answer: String,
+    quote: String,
+    location: String,
+    groups: Vec<String>,
+    values: BTreeMap<String, String>,
+    badge: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Record {
+    path: String,
+    hash: String,
+    #[serde(default)]
+    incomplete: bool,
+    row: Row,
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Bot {
+    id: Uuid,
+    name: String,
+    task: String,
+    kind: Kind,
+    source: Option<Source>,
+    schedule: Schedule,
+    notes: bool,
+    model: String,
+    rows: Vec<Record>,
+    hidden: Vec<[Uuid; 2]>,
+    view: Option<String>,
+    #[serde(default)]
+    columns: Option<Vec<String>>,
+    last: u64,
+    next: u64,
+    changes: String,
+    issue: String,
+    stale: bool,
+    note_hashes: BTreeMap<String, String>,
+}
+impl Bot {
+    fn due(&self, now: u64) -> bool {
+        self.schedule != Schedule::Manual && self.next != 0 && self.next <= now && !self.stale
+    }
+    fn public(&self) -> Value {
+        json!({
+            "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
+            "source":self.source.as_ref().map(Source::label),
+            "schedule":self.schedule, "notes":self.notes, "model":self.model,
+            "rows":self.rows.iter().map(|r|&r.row).collect::<Vec<_>>(),
+            "columns":self.columns, "hidden":self.hidden, "view":self.view, "last":self.last,
+            "changes":self.changes, "issue":self.issue, "stale":self.stale
+        })
+    }
+}
+
+struct Job {
+    id: Uuid,
+    paused: bool,
+    stop: bool,
+    token: CancellationToken,
+    done: usize,
+    total: usize,
+    waiting: bool,
+}
+#[derive(Default)]
+struct State {
+    bots: Option<Vec<Bot>>,
+    picks: BTreeMap<Uuid, Source>,
+    job: Option<Job>,
+    revision: u64,
+}
+pub(crate) struct Store {
+    directory: PathBuf,
+    state: Mutex<State>,
+}
+impl Store {
+    pub(crate) fn new(directory: PathBuf) -> Self {
+        Self {
+            directory,
+            state: Mutex::default(),
+        }
+    }
+    fn lock(&self) -> Result<MutexGuard<'_, State>> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| "Bot storage is unavailable.")?;
+        if state.bots.is_none() {
+            let mut bots = Vec::new();
+            if self.directory.try_exists().map_err(|e| e.to_string())? {
+                let metadata = fs::symlink_metadata(&self.directory).map_err(|e| e.to_string())?;
+                if !metadata.is_dir() {
+                    return Err("Bot storage must be a local directory.".into());
+                }
+                for item in fs::read_dir(&self.directory).map_err(|e| e.to_string())? {
+                    let file = item.map_err(|e| e.to_string())?;
+                    if file.path().extension().is_none_or(|e| e != "json") {
+                        continue;
+                    }
+                    if !file.file_type().map_err(|e| e.to_string())?.is_file() {
+                        return Err("Invalid bot storage entry.".into());
+                    }
+                    let bot: Bot =
+                        serde_json::from_slice(&fs::read(file.path()).map_err(|e| e.to_string())?)
+                            .map_err(|e| format!("Cannot load bot: {e}"))?;
+                    if file.path() != self.path(bot.id) {
+                        return Err("Bot identifier mismatch.".into());
+                    }
+                    if let Some(source) = &bot.source {
+                        source.validate()?;
+                    }
+                    if bot.notes
+                        && (bot.kind != Kind::Brain
+                            || !bot.source.as_ref().is_some_and(Source::folder))
+                    {
+                        return Err("Invalid note permission.".into());
+                    }
+                    if bot.schedule != Schedule::Manual
+                        && !bot.source.as_ref().is_some_and(Source::folder)
+                    {
+                        return Err("Invalid bot schedule.".into());
+                    }
+                    bot.schedule.next(timestamp_millis())?;
+                    bots.push(bot);
+                }
+            }
+            bots.sort_by_key(|b| b.id);
+            state.bots = Some(bots);
+        }
+        Ok(state)
+    }
+    fn path(&self, id: Uuid) -> PathBuf {
+        self.directory.join(format!("{id}.json"))
+    }
+    fn save(&self, state: &mut State, bot: Bot) -> Result<()> {
+        fs::create_dir_all(&self.directory).map_err(|e| e.to_string())?;
+        if !fs::symlink_metadata(&self.directory)
+            .map_err(|e| e.to_string())?
+            .is_dir()
+        {
+            return Err("Cannot write to redirected bot storage.".into());
+        }
+        write_atomic(
+            &self.path(bot.id),
+            &serde_json::to_vec(&bot).map_err(|e| e.to_string())?,
+        )?;
+        let bots = state.bots.as_mut().unwrap();
+        if let Some(old) = bots.iter_mut().find(|b| b.id == bot.id) {
+            *old = bot
+        } else {
+            bots.push(bot)
+        }
+        state.revision += 1;
+        Ok(())
+    }
+    pub(crate) fn interrupt(&self, stop: bool) {
+        if let Ok(mut state) = self.state.lock() {
+            if let Some(job) = state.job.as_mut() {
+                job.stop |= stop;
+                job.token.cancel()
+            }
+        }
+    }
+}
+impl State {
+    fn find(&self, id: Uuid) -> Result<&Bot> {
+        self.bots
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|b| b.id == id)
+            .ok_or("Bot not found.".into())
+    }
+    fn draft(&self, d: Draft) -> Result<Bot> {
+        if d.name.trim().is_empty()
+            || d.name.chars().count() > 100
+            || d.task.trim().is_empty()
+            || d.task.len() > 8192
+        {
+            return Err("Enter a name and a task of up to 8 KB.".into());
+        }
+        let mut bot = match d.id {
+            Some(id) => self.find(id)?.clone(),
+            None => Bot {
+                id: Uuid::new_v4(),
+                name: String::new(),
+                task: String::new(),
+                kind: d.kind.clone(),
+                source: None,
+                schedule: Schedule::Manual,
+                notes: false,
+                model: String::new(),
+                rows: vec![],
+                hidden: vec![],
+                view: None,
+                columns: None,
+                last: 0,
+                next: 0,
+                changes: String::new(),
+                issue: String::new(),
+                stale: false,
+                note_hashes: BTreeMap::new(),
+            },
+        };
+        if bot.kind != d.kind {
+            return Err("The bot type cannot change.".into());
+        }
+        if let Some(key) = d.source {
+            let source = self
+                .picks
+                .get(&key)
+                .ok_or("Choose the files again.")?
+                .clone();
+            if bot.source.as_ref() != Some(&source) {
+                bot.rows.clear();
+                bot.hidden.clear();
+                bot.note_hashes.clear();
+                bot.last = 0;
+                bot.changes.clear();
+                bot.stale = false;
+            }
+            bot.source = Some(source);
+            bot.issue.clear();
+        }
+        let folder = bot.source.as_ref().is_some_and(Source::folder);
+        if !folder && d.schedule != Schedule::Manual {
+            return Err("Only folders can be scheduled.".into());
+        }
+        if d.notes && (!folder || d.kind != Kind::Brain) {
+            return Err("Notes need a Second Brain folder.".into());
+        }
+        if bot.schedule != d.schedule {
+            bot.next = d.schedule.next(timestamp_millis())?
+        }
+        bot.stale |= (!bot.rows.is_empty() && bot.task != d.task)
+            || (!bot.notes && d.notes && !bot.rows.is_empty());
+        bot.name = d.name;
+        bot.task = d.task;
+        bot.schedule = d.schedule;
+        bot.notes = d.notes;
+        Ok(bot)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Action {
+    List {
+        revision: Option<u64>,
+    },
+    Save {
+        draft: Draft,
+    },
+    Delete {
+        id: Uuid,
+    },
+    Run {
+        id: Uuid,
+        all: bool,
+    },
+    #[serde(skip)]
+    Tick,
+    Samples {
+        id: Option<Uuid>,
+        source: Option<Uuid>,
+        security: bool,
+        privacy: bool,
+    },
+    Columns {
+        id: Uuid,
+        columns: Option<Vec<String>>,
+    },
+    Try {
+        draft: Draft,
+        sample: Option<String>,
+    },
+    Pause {
+        id: Uuid,
+        paused: bool,
+    },
+    Stop {
+        id: Uuid,
+    },
+    Seen {
+        id: Uuid,
+        file: Uuid,
+    },
+    Hide {
+        id: Uuid,
+        pair: [Uuid; 2],
+    },
+    View {
+        id: Uuid,
+        graph: bool,
+    },
+    Open {
+        id: Uuid,
+        file: Uuid,
+    },
+    Chat {
+        id: Uuid,
+        file: Uuid,
+    },
+}
+impl Runtime {
+    // Keep scheduled work independent of webview timer throttling. Check capabilities
+    // only for a due bot and leave its due time unchanged while the server is unavailable.
+    pub async fn scheduled_bot(&self) -> Result<()> {
+        {
+            let state = self.bots.lock()?;
+            let now = timestamp_millis();
+            if state.job.is_some() || !state.bots.as_ref().unwrap().iter().any(|b| b.due(now)) {
+                return Ok(());
+            }
+        }
+        if self.bot_model().await.is_ok() {
+            self.bot_action(Action::Tick).await?;
+        }
+        Ok(())
+    }
+    pub async fn bot_action(&self, action: Action) -> Result<Value> {
+        use Action::*;
+        let sample = match &action {
+            Try { sample, .. } => sample.clone(),
+            _ => None,
+        };
+        let (bot, all, trial) = {
+            let mut state = self.bots.lock()?;
+            let (bot, all, trial) = match action {
+                List { revision } => {
+                    let job = state.job.as_ref().map(|j|json!({
+                        "id":j.id, "paused":j.paused,"done":j.done, "total":j.total, "waiting":j.waiting
+                    }));
+                    let bots = (revision != Some(state.revision)).then(|| {
+                        state
+                            .bots
+                            .as_ref()
+                            .unwrap()
+                            .iter()
+                            .map(Bot::public)
+                            .collect::<Vec<_>>()
+                    });
+                    return Ok(json!({"revision":state.revision,"bots":bots,"job":job}));
+                }
+                Pause { id, .. } | Stop { id } => {
+                    let j = state
+                        .job
+                        .as_mut()
+                        .filter(|j| j.id == id)
+                        .ok_or("This run has finished.")?;
+                    if let Pause { paused, .. } = action {
+                        j.paused = paused
+                    } else {
+                        j.stop = true
+                    }
+                    j.token.cancel();
+                    return Ok(Value::Null);
+                }
+                Save { draft } => {
+                    let bot = state.draft(draft)?;
+                    if state.job.as_ref().is_some_and(|j| j.id == bot.id) {
+                        return Err("Stop this run before editing the bot.".into());
+                    }
+                    let id = bot.id;
+                    self.bots.save(&mut state, bot)?;
+                    state.picks.clear();
+                    return Ok(json!(id));
+                }
+                Delete { id } => {
+                    state.find(id)?;
+                    if state.job.as_ref().is_some_and(|j| j.id == id) {
+                        return Err("Stop this run before deleting the bot.".into());
+                    }
+                    fs::remove_file(self.bots.path(id)).map_err(|e| e.to_string())?;
+                    state.bots.as_mut().unwrap().retain(|b| b.id != id);
+                    state.revision += 1;
+                    return Ok(Value::Null);
+                }
+                Seen { id, .. } | Hide { id, .. } | View { id, .. } => {
+                    let mut bot = state.find(id)?.clone();
+                    match action {
+                        Seen { file, .. } => bot
+                            .rows
+                            .iter_mut()
+                            .find(|r| r.row.id == file)
+                            .ok_or("File missing.")?
+                            .row
+                            .badge
+                            .clear(),
+                        Hide { pair, .. } => {
+                            if pair[0] == pair[1]
+                                || !pair
+                                    .iter()
+                                    .all(|id| bot.rows.iter().any(|r| r.row.id == *id))
+                            {
+                                return Err("Invalid connection.".into());
+                            }
+                            if !bot.hidden.contains(&pair) {
+                                bot.hidden.push(pair)
+                            }
+                        }
+                        View { graph, .. } => {
+                            bot.view = Some(if graph { "Graph" } else { "List" }.into())
+                        }
+                        _ => unreachable!(),
+                    }
+                    self.bots.save(&mut state, bot)?;
+                    return Ok(Value::Null);
+                }
+                Open { id, file } | Chat { id, file } => {
+                    // File extraction and chat storage must not block pause or cancellation.
+                    let bot = state.find(id)?.clone();
+                    drop(state);
+                    let record = bot
+                        .rows
+                        .iter()
+                        .find(|r| r.row.id == file)
+                        .ok_or("File missing.")?;
+                    return if matches!(action, Chat { .. }) {
+                        self.bot_chat(&record.row)
+                    } else {
+                        self.bot_open(&bot, record)
+                    };
+                }
+                Run { id, all } => (state.find(id)?.clone(), all, false),
+                Samples {
+                    id,
+                    source,
+                    security,
+                    privacy,
+                } => {
+                    let privacy = privacy
+                        || id
+                            .map(|id| state.find(id).map(|bot| bot.kind == Kind::Privacy))
+                            .transpose()?
+                            .unwrap_or(false);
+                    let grant = if let Some(key) = source {
+                        state.picks.get(&key)
+                    } else {
+                        state.find(id.ok_or("Choose files.")?)?.source.as_ref()
+                    }
+                    .ok_or("Choose files again.")?
+                    .clone();
+                    drop(state);
+                    let candidates = grant.samples(self, security, None)?;
+                    return Ok(Value::Array(
+                        candidates
+                            .into_iter()
+                            .enumerate()
+                            .map(|(index, input)| {
+                                let name = if privacy {
+                                    format!("Private file {}", index + 1)
+                                } else {
+                                    input.name
+                                };
+                                json!({"key":sources::digest(input.key.as_bytes()),"name":name})
+                            })
+                            .collect(),
+                    ));
+                }
+                Columns { id, columns } => {
+                    let mut bot = state.find(id)?.clone();
+                    if let Some(keys) = &columns {
+                        let mut seen = std::collections::BTreeSet::new();
+                        if keys.len() > 64
+                            || keys.iter().any(|key| {
+                                !seen.insert(key)
+                                    || !bot.rows.iter().any(|r| r.row.values.contains_key(key))
+                            })
+                        {
+                            return Err("Choose up to 64 available columns.".into());
+                        }
+                    }
+                    bot.columns = columns;
+                    self.bots.save(&mut state, bot)?;
+                    return Ok(Value::Null);
+                }
+                Try { draft, .. } => (state.draft(draft)?, true, true),
+                Tick => {
+                    if state.job.is_some() {
+                        return Ok(Value::Null);
+                    }
+                    let now = timestamp_millis();
+                    let Some(bot) = state
+                        .bots
+                        .as_ref()
+                        .unwrap()
+                        .iter()
+                        .filter(|b| b.due(now))
+                        .min_by_key(|b| b.next)
+                    else {
+                        return Ok(Value::Null);
+                    };
+                    (bot.clone(), false, false)
+                }
+            };
+            if state.job.is_some() {
+                return Err("Another bot is running. Wait for it or stop it first.".into());
+            }
+            if bot.stale && !all {
+                return Err("The task changed. Confirm Run again on all files.".into());
+            }
+            state.job = Some(Job {
+                id: bot.id,
+                paused: false,
+                stop: false,
+                token: CancellationToken::new(),
+                done: 0,
+                total: 0,
+                waiting: false,
+            });
+            (bot, all, trial)
+        };
+        self.execute_bot(bot, all, trial, sample.as_deref()).await
+    }
+}

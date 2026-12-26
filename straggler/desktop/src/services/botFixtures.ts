@@ -1,0 +1,83 @@
+import type { Action, Bot, Row } from '../features/bots/domain';
+
+export function botFixture() {
+  const bots: Bot[] = [];
+  const source = { folder: true, name: 'Test documents' };
+  const rows: Row[] = ['Board', 'Driver', 'Design'].map((name, i) => ({
+    name: name + '.md',
+    id: name,
+    status: 'Done',
+    reason: '',
+    answer: 'Fixture result for ' + name,
+    quote: 'Hardware',
+    location: 'Extracted text · line 1',
+    groups: i === 0 ? ['Hardware'] : i === 1 ? ['Hardware', 'Software'] : ['Software'],
+    values: {
+      Score: String(i + 1),
+      Category: i === 1 ? 'Other' : 'Main',
+      ...Object.fromEntries(
+        Array.from({ length: 12 }, (_, n) => ['Long field ' + n, 'long/'.repeat(32)]),
+      ),
+      ...(i === 0 ? { Rare: 'Only here' } : {}),
+    },
+    badge: '',
+  }));
+  let revision = 0;
+  let picked = source;
+  return (command: string, args: Record<string, unknown>) => {
+    if (command === 'bot_pick') {
+      picked = { ...source, folder: !!args.directory };
+      return { key: 'fixture', source: picked };
+    }
+    if (command === 'bot_import')
+      return JSON.stringify({
+        name: 'Imported sample',
+        task: 'Find key dates',
+        model: 'sample.gguf',
+        schedule: { mode: 'hours', hours: 6 },
+      });
+    if (command === 'bot_save') return true;
+    const request = args.action as Action;
+    if (request.action === 'list') return { bots: structuredClone(bots), job: null, revision };
+    if (request.action === 'samples') return rows.map((r) => ({ name: r.name, key: r.id }));
+    if (request.action === 'try') return rows.find((r) => r.id === request.sample) ?? rows[0];
+    revision++;
+    if (request.action === 'save') {
+      const old = bots.find((b) => b.id === request.draft.id);
+      if (old) {
+        Object.assign(old, {
+          ...request.draft,
+          source: request.draft.source ? picked : old.source,
+        });
+        return old.id;
+      }
+      const id = crypto.randomUUID();
+      bots.push({
+        ...request.draft,
+        id,
+        source: request.draft.source ? picked : null,
+        rows: [],
+        model: '',
+        last: 0,
+        issue: '',
+        changes: '',
+        view: null,
+        hidden: [],
+        stale: false,
+      });
+      return id;
+    }
+    if ('id' in request) {
+      const b = bots.find((b) => b.id === request.id)!;
+      if (request.action === 'run') {
+        b.rows = rows;
+        b.last = Date.now();
+      }
+      if (request.action === 'open') return 'Hardware';
+      if (request.action === 'hide') b.hidden.push(request.pair);
+      if (request.action === 'columns') b.columns = request.columns;
+      if (request.action === 'view') b.view = request.graph ? 'Graph' : 'List';
+      if (request.action === 'delete') bots.splice(bots.indexOf(b), 1);
+    }
+  };
+}

@@ -601,7 +601,6 @@ impl Folder {
         }
     }
 
-    #[cfg(test)]
     pub fn write(&self, path: &str, content: &str, version: Option<&Version>) -> Result<()> {
         let plan = self.plan_parent(path)?;
         self.write_planned(path, content, version, &plan, |_| Ok(()))

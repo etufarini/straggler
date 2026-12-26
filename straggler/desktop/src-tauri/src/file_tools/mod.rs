@@ -1,5 +1,6 @@
 mod activity;
 pub(crate) mod bash;
+pub mod bots;
 mod discovery;
 mod documents;
 pub use bash::Bash;

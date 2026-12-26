@@ -328,6 +328,7 @@ test('save and update Chat from the chat screen, switch configurations and resto
   await update.click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Update configuration' }).click();
   await expect(page.getByText('Configuration updated.')).toBeVisible();
+  await expect(page.getByText('Configuration updated.')).toHaveCount(0, { timeout: 6500 });
   await chooseConfiguration(page, '');
   await settings.click();
   await expect(prompt).toHaveValue('Original');

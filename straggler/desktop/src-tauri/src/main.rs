@@ -1482,6 +1482,21 @@ fn shutdown_on_signals(handle: tauri::AppHandle, runtime: Arc<Runtime>) {
     });
 }
 
+fn schedule_bots(runtime: &Arc<Runtime>) {
+    let weak = Arc::downgrade(runtime);
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+            let Some(runtime) = weak.upgrade() else { break };
+            // Errors are recorded on the bot, or surfaced by the next storage read.
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                tauri::async_runtime::block_on(runtime.scheduled_bot())
+            })
+            .await;
+        }
+    });
+}
+
 fn main() {
     let context = tauri::generate_context!();
     if std::env::args().nth(1).as_deref() == Some("--straggler-check") {
@@ -1539,12 +1554,17 @@ fn main() {
                         });
                     receive
                 }));
+                schedule_bots(runtime);
                 shutdown_on_signals(app.handle().clone(), runtime.clone());
             }
             app.manage(Application(runtime));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            bot_action,
+            bot_pick,
+            bot_import,
+            bot_save,
             #[cfg(feature = "native-tests")]
             test_window_visibility,
             #[cfg(feature = "native-tests")]
@@ -1660,4 +1680,107 @@ fn main() {
             }
         }
     });
+}
+
+#[tauri::command]
+async fn bot_action(
+    action: straggler_desktop::file_tools::bots::Action,
+    state: State<'_, Application>,
+) -> Result<serde_json::Value> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(runtime.bot_action(action))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn bot_pick(
+    app: tauri::AppHandle,
+    directory: bool,
+    state: State<'_, Application>,
+) -> Result<serde_json::Value> {
+    use tauri_plugin_dialog::DialogExt;
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let picker = app.dialog().file();
+        let paths = if directory {
+            picker.blocking_pick_folder().map(|p| vec![p])
+        } else {
+            picker.blocking_pick_files()
+        };
+        let Some(paths) = paths else {
+            return Ok(serde_json::Value::Null);
+        };
+        runtime.bot_pick(
+            paths
+                .into_iter()
+                .map(|p| p.into_path().map_err(|e| e.to_string()))
+                .collect::<Result<_>>()?,
+            directory,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn bot_import(app: tauri::AppHandle) -> Result<Option<String>> {
+    use std::io::Read;
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("Straggler Bot", &["json"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        if !path.is_file() {
+            return Err("Choose a bot file.".into());
+        }
+        let mut text = String::new();
+        std::fs::File::open(path)
+            .and_then(|f| f.take(65537).read_to_string(&mut text))
+            .map_err(|_| "Cannot read bot file.")?;
+        if text.len() > 65536 {
+            return Err("Bot file too large.".into());
+        }
+        Ok(Some(text))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn bot_save(app: tauri::AppHandle, contents: String, definition: bool) -> Result<bool> {
+    use std::io::Write;
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = if definition {
+            "Straggler Bot.json"
+        } else {
+            "Bot results.txt"
+        };
+        let Some(file) = app.dialog().file().set_file_name(name).blocking_save_file() else {
+            return Ok(false);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        let mut temp =
+            tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing destination.")?)
+                .map_err(|e| e.to_string())?;
+        temp.write_all(contents.as_bytes())
+            .and_then(|_| temp.as_file().sync_all())
+            .map_err(|e| e.to_string())?;
+        temp.persist_noclobber(path).map_err(|e| {
+            format!(
+                "Choose a new file name. Existing files are protected. {}",
+                e.error
+            )
+        })?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

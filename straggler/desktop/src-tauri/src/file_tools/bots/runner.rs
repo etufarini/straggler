@@ -1,0 +1,299 @@
+use super::*;
+use sources::{digest, extract, write_note};
+impl Schedule {
+    pub(super) fn next(&self, now: u64) -> Result<u64> {
+        match self {
+            Self::Manual => Ok(0),
+            Self::Hours {
+                hours: hours @ 1..=24,
+            } => Ok(now + u64::from(*hours) * 3600000),
+            Self::Days { days, time }
+                if !days.is_empty() && days.len() <= 7 && days.iter().all(|d| *d < 7) =>
+            {
+                let (h, m) = time.split_once(':').ok_or("Choose a time.")?;
+                let hour = h
+                    .parse::<i32>()
+                    .ok()
+                    .filter(|v| (0..24).contains(v))
+                    .ok_or("Invalid hour.")?;
+                let minute = m
+                    .parse::<i32>()
+                    .ok()
+                    .filter(|v| (0..60).contains(v))
+                    .ok_or("Invalid minute.")?;
+                let seconds = (now / 1000) as libc::time_t;
+                // Calendar arithmetic in local time keeps the chosen hour across DST.
+                let mut local = std::mem::MaybeUninit::uninit();
+                if unsafe { libc::localtime_r(&seconds, local.as_mut_ptr()) }.is_null() {
+                    return Err("Local time unavailable.".into());
+                }
+                let local = unsafe { local.assume_init() };
+                for offset in 0..=7 {
+                    if !days.contains(&(((local.tm_wday + offset) % 7) as u8)) {
+                        continue;
+                    }
+                    let mut next = local;
+                    next.tm_mday += offset;
+                    next.tm_hour = hour;
+                    next.tm_min = minute;
+                    next.tm_sec = 0;
+                    next.tm_isdst = -1;
+                    let at = unsafe { libc::mktime(&mut next) };
+                    if at > seconds {
+                        return Ok(at as u64 * 1000);
+                    }
+                }
+                Err("Choose a future time.".into())
+            }
+            _ => Err("Choose 1–24 hours or a day and time.".into()),
+        }
+    }
+}
+fn merge_preferences(state: &State, bot: &mut Bot) -> Result<()> {
+    let old = state.find(bot.id)?;
+    bot.hidden.clone_from(&old.hidden);
+    bot.view.clone_from(&old.view);
+    bot.columns.clone_from(&old.columns);
+    let previous: BTreeMap<_, _> = old.rows.iter().map(|r| (r.row.id, r)).collect();
+    for record in &mut bot.rows {
+        if let Some(previous) = previous
+            .get(&record.row.id)
+            .filter(|r| r.hash == record.hash)
+        {
+            record.row.badge.clone_from(&previous.row.badge)
+        }
+    }
+    Ok(())
+}
+impl Runtime {
+    pub(super) async fn execute_bot(
+        &self,
+        mut bot: Bot,
+        all: bool,
+        trial: bool,
+        sample: Option<&str>,
+    ) -> Result<Value> {
+        let result = self.process_bot(&mut bot, all, trial, sample).await;
+        let ready = self.server.lock().map_err(|e| e.to_string())?.phase == "ready";
+        let mut state = self.bots.lock()?;
+        state.job = None;
+        if !trial {
+            if let Err(message) = &result {
+                bot = state.find(bot.id)?.clone();
+                bot.issue = message.clone();
+            } else {
+                merge_preferences(&state, &mut bot)?;
+                bot.last = timestamp_millis();
+                bot.stale = false;
+            }
+            // Coalesce missed periods. Keep overdue jobs pending until a model is available.
+            if result.is_ok() || ready {
+                bot.next = bot.schedule.next(timestamp_millis())?;
+            }
+            self.bots.save(&mut state, bot)?;
+        }
+        result
+    }
+    async fn process_bot(
+        &self,
+        bot: &mut Bot,
+        all: bool,
+        trial: bool,
+        sample: Option<&str>,
+    ) -> Result<Value> {
+        let source = bot
+            .source
+            .clone()
+            .ok_or("Choose a folder or attach files in Edit.")?;
+        let (details, _, model) = self.bot_model().await?;
+        let run = details.run_id;
+        let inputs = if trial {
+            source
+                .samples(self, bot.kind == Kind::Security, sample)?
+                .into_iter()
+                .take(1)
+                .collect()
+        } else {
+            source.scan(self)?
+        };
+        self.bots.lock()?.job.as_mut().unwrap().total = inputs.len();
+        if trial || bot.last == 0 || bot.stale {
+            self.clarify(run, &bot.task).await?
+        }
+        bot.issue.clear();
+        let mut added = 0;
+        let mut updated = 0;
+        let first = bot.last == 0;
+        let indices: BTreeMap<_, _> = bot
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.path.clone(), i))
+            .collect();
+        let mut present = std::collections::HashSet::new();
+        for input in inputs {
+            self.ready_for_bot().await?;
+            present.insert(input.key.clone());
+            let index = indices.get(&input.key).copied();
+            let old = index.map(|i| &bot.rows[i]);
+            let bytes = source.bytes(self, &input);
+            let hash = match &bytes {
+                Ok(data) => digest(data),
+                Err(message) => format!("unreadable-{}", digest(message.as_bytes())),
+            };
+            let changed = old.is_none_or(|r| r.hash != hash);
+            if all || changed || old.is_some_and(|r| r.incomplete) {
+                let id = old.map(|r| r.row.id).unwrap_or_else(Uuid::new_v4);
+                let badge = if !changed || first {
+                    String::new()
+                } else if old.is_none() {
+                    "New".into()
+                } else {
+                    "Updated".into()
+                };
+                let mut row = Row {
+                    id,
+                    name: if bot.kind == Kind::Privacy {
+                        format!("Private file {}", &id.to_string()[..8])
+                    } else {
+                        input.name.clone()
+                    },
+                    badge,
+                    status: "Done".into(),
+                    ..Default::default()
+                };
+                let mut interrupted = None;
+                match bytes.and_then(|b| extract(&input.name, &b)) {
+                    Ok(text) => {
+                        if let Err(reason) = self
+                            .analyze(bot, run, &text, &mut row, sources::html(&input.name))
+                            .await
+                        {
+                            if trial || row.quote.is_empty() {
+                                return Err(reason);
+                            }
+                            row.status = "Needs review".into();
+                            row.reason =
+                                "Only part of this file was processed. Run again to finish.".into();
+                            interrupted = Some(reason);
+                        }
+                    }
+                    Err(error) => {
+                        row.status = "Skipped".into();
+                        row.reason = error
+                    }
+                }
+                if interrupted.is_none() {
+                    self.ready_for_bot().await?;
+                }
+                if trial {
+                    return Ok(json!(row));
+                }
+                if bot.notes && interrupted.is_none() {
+                    // Indent untrusted document and model text as Markdown code, including embedded links.
+                    let note = [
+                        &row.name,
+                        &row.answer,
+                        &row.reason,
+                        &row.groups.join(", "),
+                        &row.quote,
+                        &row.location,
+                    ]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .map(|s| format!("    {}", s.replace('\n', "\n    ")))
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                    if let Err(reason) =
+                        write_note(&source.root(self, 0)?, bot, &id.to_string(), &note)
+                    {
+                        row.status = "Needs review".into();
+                        row.reason = format!("{} {reason}", row.reason).trim().to_string()
+                    }
+                }
+                let record = Record {
+                    incomplete: interrupted.is_some(),
+                    row,
+                    hash,
+                    path: input.key,
+                };
+                if let Some(i) = index {
+                    bot.rows[i] = record;
+                    if changed {
+                        updated += 1
+                    }
+                } else {
+                    bot.rows.push(record);
+                    added += 1
+                }
+                bot.model.clone_from(&model);
+                bot.issue = "Run interrupted. Completed results were kept.".into();
+                let mut state = self.bots.lock()?;
+                merge_preferences(&state, bot)?;
+                self.bots.save(&mut state, bot.clone())?;
+                if let Some(reason) = interrupted {
+                    return Err(reason);
+                }
+            }
+            self.bots.lock()?.job.as_mut().unwrap().done += 1;
+        }
+        self.ready_for_bot().await?;
+        if source.folder() {
+            source.root(self, 0)?;
+        }
+        let removed = bot
+            .rows
+            .len()
+            .checked_sub(present.len())
+            .ok_or("Inconsistent file count. Run again.")?;
+        bot.rows.retain(|r| present.contains(&r.path));
+        bot.issue.clear();
+        bot.changes = if first {
+            String::new()
+        } else if added + updated + removed == 0 {
+            "No new files".into()
+        } else {
+            format!("{added} new · {updated} updated · {removed} removed")
+        };
+        if bot.notes {
+            let mut index = String::from("# Straggler notes\n\n");
+            for r in &bot.rows {
+                index.push_str(&format!(
+                    "- [{}]({}.md)\n",
+                    r.row.name.replace(['[', ']', '<', '>', '!', '\\'], " "),
+                    r.row.id
+                ))
+            }
+            if let Err(reason) = write_note(&source.root(self, 0)?, bot, "Index", &index) {
+                bot.issue = format!("Index: {reason}")
+            }
+        }
+        Ok(Value::Null)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn schedule_validates_and_skips_missed_periods() {
+        let now = 1_800_000_000_000;
+        let hours = |hours| Schedule::Hours { hours }.next(now);
+        assert_eq!(hours(1), Ok(now + 3_600_000));
+        assert!(hours(0).is_err());
+        assert!(hours(25).is_err());
+        assert_eq!(Schedule::Manual.next(now), Ok(0));
+        let days = |days, time: &str| {
+            Schedule::Days {
+                days,
+                time: time.to_owned(),
+            }
+            .next(now)
+        };
+        assert!(days(vec![], "10:10").is_err());
+        assert!(days(vec![7], "12:09").is_err());
+        assert!(days(vec![0], "25:60").is_err());
+        let next = days(vec![0, 1, 2, 3, 4, 5, 6], "08:30").unwrap();
+        assert!(next > now && next <= now + 26 * 3600000);
+    }
+}

@@ -1,0 +1,81 @@
+import { test, expect } from '@playwright/test';
+test('Bot authoring, local context gate and linked results', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Straggler Bot').click();
+  await expect(page.locator('.bot-grid button')).toHaveCount(6);
+  await page.locator('.bot-card').filter({ hasText: 'Second Brain' }).click();
+  await button('Choose folder').click();
+  await button('Launch model').click();
+  const sample = page.getByLabel('Sample file');
+  await expect(sample).toHaveValue('Board');
+  await sample.selectOption('Driver');
+  await button('Try on one file').click();
+  await expect(page.getByText('Fixture result for Driver')).toBeVisible();
+  await sample.selectOption('Board');
+  await button('Try on one file').click();
+  await expect(page.getByText('Fixture result for Board')).toBeVisible();
+  await button('Save bot').click();
+  await button('Run').click();
+  await page.locator('.bot-cluster').filter({ hasText: 'Hardware' }).click();
+  await page.locator('.bot-stars button').first().click();
+  await expect(page.locator('.bot-detail')).toContainText('Both in Hardware');
+  await page.getByRole('button', { name: 'Driver.md · Both in Hardware' }).click();
+  await page.getByRole('button', { name: 'Design.md · Both in Software' }).click();
+  await expect(page.locator('.bot-detail h3').first()).toHaveText('Design.md');
+  await button('List').click();
+  await expect(page.locator('tr[aria-selected=true]')).toContainText('Design.md');
+  await page.getByRole('button', { name: 'Driver.md · Both in Software' }).click();
+  await page.getByRole('button', { name: 'Board.md · Both in Hardware' }).click();
+  await expect(page.locator('tr[aria-selected=true]')).toContainText('Board.md');
+  await button('Remove connection to Driver.md').click();
+  await expect(page.locator('.bot-detail')).toContainText('No connections');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.bot-detail')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await page.setViewportSize({ width: 1644, height: 835 });
+  const headers = page.locator('thead th');
+  await expect(headers).toHaveText(['File', 'Status', 'Score', 'Category', 'Result']);
+  const menu = page.locator('.bot-columns summary');
+  await menu.click();
+  await page.getByLabel('Rare', { exact: true }).check();
+  await expect(headers).toHaveText(['File', 'Status', 'Score', 'Category', 'Rare', 'Result']);
+  await button('Automatic').click();
+  await expect(headers).toHaveText(['File', 'Status', 'Score', 'Category', 'Result']);
+  await menu.click();
+  await button('Skipped 0').click();
+  await expect(page.getByText('No matching files')).toBeVisible();
+  await button('All files 3').click();
+  await page.setViewportSize({ width: 540, height: 750 });
+  await expect
+    .poll(() => page.locator('.bot-data').evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBe(0);
+  await expect
+    .poll(() => page.locator('.bots').evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBe(0);
+});
+test('Bot can be saved below 64K without restarting automatically', async ({ page }) => {
+  await page.goto('/?scenario=normal');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Straggler Bot').click();
+  await button('Import bot').click();
+  const preview = page.getByRole('alertdialog');
+  await expect(preview).toContainText('Every 6 hours');
+  await expect(preview).toContainText('sample.gguf');
+  await preview.getByRole('button', { name: 'Import bot' }).click();
+  await expect(
+    page.getByText('Choose files before running.', { exact: false }).first(),
+  ).toBeVisible();
+  await page.locator('.bots').getByRole('button', { name: 'Straggler Bot' }).click();
+  await expect(page.locator('.bots article')).toContainText('Only when I choose');
+  await button('New bot').click();
+  await page.locator('#bot-task').fill('Read each file');
+  await page.locator('#bot-name').fill('Example');
+  await button('Launch model').click();
+  await expect(page.getByText(/Straggler Bot needs a 64K/)).toBeVisible();
+  await button('Increase context and restart').click();
+  await button('Cancel').click();
+  await button('Save bot').click();
+  await expect(page.getByRole('heading', { name: 'Example' })).toBeVisible();
+});

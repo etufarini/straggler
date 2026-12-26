@@ -67,7 +67,9 @@ export async function exerciseNativeCloud({
   fixture,
 }) {
   await evaluate('document.querySelector(".new-chat").click()');
-  await evaluate('document.querySelector(".sidebar-bottom .nav-item").click()');
+  await evaluate(
+    'document.querySelector(".sidebar-bottom [data-control-id=button-settings]").click()',
+  );
   await until(
     () => evaluate('!!document.querySelector(".settings-nav")'),
     'cloud settings navigation',

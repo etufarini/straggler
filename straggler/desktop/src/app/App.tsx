@@ -39,8 +39,10 @@ import ProjectDialogs from '../features/projects/ProjectDialogs';
 import ProjectSourceDialog from '../features/projects/ProjectSourceDialog';
 import type { ProjectPassage } from '../domain/types';
 import useTopbarDensity from './useTopbarDensity';
+import BotsPage, { useBots } from '../features/bots/BotsPage';
 export default function App() {
   const controller = useWorkspace();
+  const bots = useBots(controller);
   const panels = useChatPanels(controller);
   const library = useConfigurations(controller);
   const topbar = useTopbarDensity();
@@ -73,15 +75,17 @@ export default function App() {
     reportSettingsError,
   } = controller;
   const area =
-    panel === 'settings' && config && draft
-      ? 'settings'
-      : controller.view !== 'chat'
-        ? 'project'
-        : controller.temporary
-          ? 'temporary'
-          : 'chat';
+    panel === 'bots'
+      ? 'bots'
+      : panel === 'settings' && config && draft
+        ? 'settings'
+        : controller.view !== 'chat'
+          ? 'project'
+          : controller.temporary
+            ? 'temporary'
+            : 'chat';
   const inChat = area === 'chat' || area === 'temporary';
-  const cloudPalette = !!controller.cloud.active && area !== 'settings';
+  const cloudPalette = !!controller.cloud.active && area !== 'settings' && area !== 'bots';
   useLayoutEffect(() => {
     document.body.dataset.area = area;
     if (cloudPalette) document.body.dataset.model = 'cloud';
@@ -244,6 +248,7 @@ export default function App() {
         <div className="panel-backdrop" aria-hidden="true" onClick={() => panels.setOpen(null)} />
       )}
       <Sidebar
+        botAttention={bots.attention}
         controller={controller}
         drawer={panels.drawer}
         visible={panels.open === 'navigation'}
@@ -306,6 +311,7 @@ export default function App() {
           <div className="header-controls">
             {controller.view === 'chat' &&
               panel !== 'settings' &&
+              panel !== 'bots' &&
               (controller.temporary ? (
                 <>
                   <button
@@ -428,19 +434,22 @@ export default function App() {
             This is the interface preview. Open the Straggler desktop app to use local models.
           </div>
         )}
-        {(panel === 'settings' || controller.view !== 'chat') && workspaceFeedback}
+        {(panel === 'bots' || panel === 'settings' || controller.view !== 'chat') &&
+          workspaceFeedback}
 
         {(storageError ||
           controller.fileError ||
           controller.fileNotice ||
           controller.importError) &&
-          (panel === 'settings' || controller.view !== 'chat') && (
+          (panel === 'bots' || panel === 'settings' || controller.view !== 'chat') && (
             <div className="workspace-feedback">
               <StorageFeedback controller={controller} />
             </div>
           )}
 
-        {panel === 'settings' && config && draft ? (
+        {panel === 'bots' ? (
+          <BotsPage controller={controller} state={bots} />
+        ) : panel === 'settings' && config && draft ? (
           <SettingsPage
             library={library}
             onPrimaryActionChange={setPageHasPrimaryAction}
@@ -516,7 +525,7 @@ export default function App() {
         )}
       </main>
 
-      {panel && panel !== 'settings' && <ServerPanel controller={controller} />}
+      {panel && panel !== 'bots' && panel !== 'settings' && <ServerPanel controller={controller} />}
 
       <ProjectDialogs controller={controller} />
       {projectSource && (

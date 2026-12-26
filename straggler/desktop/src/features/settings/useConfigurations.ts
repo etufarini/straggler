@@ -63,6 +63,12 @@ export default function useConfigurations(workspace: WorkspaceController) {
     };
   }, [ready, presets, acceptChatDefaults]);
 
+  useEffect(() => {
+    if (!message || failure || busy) return;
+    const timeout = window.setTimeout(() => setMessage(''), 3500);
+    return () => window.clearTimeout(timeout);
+  }, [message, failure, busy]);
+
   function dismiss() {
     setFailure('');
     setMessage('');

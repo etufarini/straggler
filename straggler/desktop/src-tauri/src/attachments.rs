@@ -169,7 +169,7 @@ fn extract_text(
                 cancel,
             )?
         }
-        "pptx" => presentation_text(original)?,
+        "pptx" => presentation_text(reader)?,
         "xlsx" => {
             if cancel.is_some() {
                 let mut archive = ZipArchive::new(DocumentReader {
@@ -415,11 +415,15 @@ fn attributes(
         .collect()
 }
 
-fn presentation_text(original: &[u8]) -> Result<String> {
-    let mut archive = ZipArchive::new(Cursor::new(original))
+fn presentation_text(reader: DocumentReader<'_>) -> Result<String> {
+    let cancel = reader.cancel;
+    let mut archive = ZipArchive::new(reader)
         .map_err(|e| format!("Cannot open this PowerPoint document: {e}"))?;
-    let presentation = read_part(&mut archive, "ppt/presentation.xml", None)?;
-    let relationships = read_part(&mut archive, "ppt/_rels/presentation.xml.rels", None)?;
+    if cancel.is_some() {
+        check_archive(&mut archive)?;
+    }
+    let presentation = read_part(&mut archive, "ppt/presentation.xml", cancel)?;
+    let relationships = read_part(&mut archive, "ppt/_rels/presentation.xml.rels", cancel)?;
     let mut targets = HashMap::new();
     let mut reader = Reader::from_str(&relationships);
     loop {
@@ -451,6 +455,8 @@ fn presentation_text(original: &[u8]) -> Result<String> {
     }
     let mut reader = Reader::from_str(&presentation);
     let mut slides = Vec::new();
+    let mut total = 0;
+    let mut seen = std::collections::HashSet::new();
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
             Event::Empty(element) | Event::Start(element)
@@ -465,7 +471,13 @@ fn presentation_text(original: &[u8]) -> Result<String> {
                 let part = targets
                     .get(id)
                     .ok_or("A slide relationship is missing from the presentation.")?;
-                slides.push(document_text(&read_part(&mut archive, part, None)?, None)?);
+                if cancel.is_some() && !seen.insert(part) {
+                    return Err("A slide is referenced more than once.".into());
+                }
+                let slide = document_text(&read_part(&mut archive, part, cancel)?, cancel)?;
+                total += slide.len();
+                check_linked_extraction(cancel, total)?;
+                slides.push(slide);
             }
             Event::Eof => break,
             _ => {}

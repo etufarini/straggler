@@ -9,6 +9,94 @@ or link a folder to work with originals under explicit permissions.
 [Search files for context](#search-attachments-and-project-files) ·
 [Use linked-folder tools](#read-edit-and-run-code-in-a-linked-folder)
 
+## Straggler Bot
+
+Use **Straggler Bot** to process one file at a time with the supervised local
+model. Choose **New bot** or one of the six starters. Write what you want to
+learn from each file. For a comparison across documents, use chat instead.
+When a request needs clarification, edit the task and try it again.
+
+Previews and runs use the local chat defaults for sampling, supported reasoning
+controls and **Longest reply (tokens)**. **Auto** leaves the reply limit to the
+server. A positive value sets a limit, `-1` requests no explicit limit and `0`
+evaluates the prompt without generating an answer. The model's context still
+applies. Bots use their own task and do not inherit chat history or system prompts.
+
+Choose a specific working folder or attach individual files. Bot attachments
+are references to the original files. Keep them available at the selected
+locations. The picker uses the linked-folder protections, including restrictions
+on home, application storage and credential paths. Folder scans include
+subfolders and exclude links, protected paths and the generated **Straggler
+notes** directory. Folder scans also exclude `.local-delegation.json`. A scan that hits the traversal limit stops before replacing
+previous results. Choose a smaller folder if this happens.
+
+Supported inputs include text, code, PDF, DOCX, PPTX and XLSX. The source and
+extracted text limits are 10 MiB each. Scans without readable text need OCR
+outside Straggler. **Try on one file** reads a sample without saving results or
+writing notes. Check **Sample file** or choose another candidate. Folder
+previews skip hidden paths, common dependency and build folders and common
+configuration files. Security Review prioritizes code. Attach a file directly
+to preview a supported file excluded from the folder sample list.
+HTML, HTM and XHTML are read as source text without rendering the page.
+**Save bot** is available without a model.
+
+### Run and review
+
+**Launch model** starts the selected local model only on request. The active
+context must be at least 64K. Review the memory warning before confirming a
+context change and restart. Choose a different model if necessary. A bot has
+no access to chat tools, web search or cloud providers.
+
+Use **Run** for a manual pass. Folders also support an interval of 1–24 hours
+or chosen days and local time. Straggler must be open with a ready local model.
+One run catches up after missed periods. Chat takes priority. **Pause** keeps
+the job open and **Stop** keeps completed results. After a stop, run again to
+pick up remaining changes. Only one bot runs at a time.
+
+Straggler reads long text in consecutive parts and checks quoted passages
+against extracted text. Line numbers refer to that text, which can differ
+from a document's printed layout. **Done** means processing finished. Verify
+important conclusions yourself. **Needs review** marks doubts, incomplete
+analysis or errors. **Skipped** explains why input could not be read.
+
+Unchanged files keep their results. Open a file result to clear **New** or
+**Updated**. Removing a file from a folder removes its result on the next
+complete scan. If the folder becomes unavailable, previous results stay.
+**Run again on all files** requests confirmation and refreshes everything,
+including unchanged files. Use this after editing a task.
+
+Use **List** to compare values, or **Graph** to explore shared groups.
+Select a status count to filter the results. **List** keeps the file, status
+and result visible. **Columns** lets you choose extra values for this bot.
+**Automatic** favors short values that vary across files and occur frequently.
+It updates after a run. Open a file to see all values, even in narrow windows.
+The sidebar indicator explains which bots need attention on hover or focus.
+Search and group selection carry between views. Select a group, then a file.
+Press Escape to go back one level. In **Connected to**, follow a shared topic
+or remove an incorrect connection. **Open file** shows the extracted text
+inside Straggler. **Ask in chat** attaches the result to a new local chat
+without sending it. Copied results, saved results and chat attachments are
+independent copies and can contain private information.
+
+### Starter behavior and sharing
+
+- **Second Brain** can write an index and a Markdown note for each file.
+  Enable this once for the selected folder. It only writes inside
+  **Straggler notes**. Existing unrecognized or edited notes are preserved.
+- **Invoice Reader** and **Contract Deadlines** start in List. Check original
+  wording when a deadline is relative or unclear.
+- **Paper Digest** covers the question, method and main finding.
+- **Privacy Check** masks passages and the text preview. Detection is
+  incomplete. Keep original files and results private.
+- **Security Review** flags possible problems in individual files. It may miss
+  issues involving several files. No findings does not mean the code is safe.
+
+**Export** saves a JSON definition with the name, task, suggested schedule and
+model name. Check the name and task for private details before sharing.
+**Import bot** previews these values and always starts with manual runs and no
+file access. It never launches the suggested model. **Delete** removes the bot
+and its stored results after confirmation. Originals and notes stay in place.
+
 ## Add documents to a conversation
 
 Select **Attach files** in the message composer, use **Choose files** under

@@ -12,6 +12,7 @@ setting, or work on the app and its packages.
 
 ## Use Straggler
 
+- [Repeat a task across files with Straggler Bot](files-and-projects.md#straggler-bot)
 - <a name="chat-and-conversations"></a><a name="start-a-chat-and-set-its-instructions"></a>[Chat and conversations](chat.md)
 - <a name="format-a-message"></a>[Format a message](chat.md#format-a-message) ·
   <a name="formulas-and-code"></a>[Formulas and code](chat.md#formulas-and-code) ·

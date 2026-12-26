@@ -84,6 +84,7 @@ struct Server {
 }
 
 pub struct Runtime {
+    bots: file_tools::bots::Store,
     pub web_search: web_search::WebSearchService,
     pub cloud: cloud::CloudService,
     pub hugging_face: huggingface::HuggingFace,
@@ -208,7 +209,9 @@ impl Runtime {
         }
         let last = configuration::last_launch::LastLaunch::load(&native.store);
         let projects = projects::Projects::new(data.join("projects"), &history)?;
+        let bots = file_tools::bots::Store::new(data.join("bots"));
         Ok(Self {
+            bots,
             backend_releases: backend_release::ReleaseLookup::new()?,
             web_search,
             cloud,

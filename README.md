@@ -104,6 +104,14 @@ See the [user and developer guide](straggler/docs/guide.md) for tasks such as
 organizing projects, backing up data, and setting up optional cloud models or
 [web search](straggler/docs/cloud-and-web-search.md#web-search).
 
+## Straggler Bot in development builds
+
+Open **Straggler Bot** next to Settings. Choose a starter or **New bot**, describe
+one task per file and select a folder or attach files. **Try on one file** and
+**Run** require a local model running with at least 65,536 tokens of context.
+See [Straggler Bot](straggler/docs/files-and-projects.md#straggler-bot) for
+scheduling, notes and privacy. The published 1.4.0 installers predate this feature.
+
 ## Development
 
 Use the [desktop development guide](straggler/desktop/README.md#setup-and-commands)

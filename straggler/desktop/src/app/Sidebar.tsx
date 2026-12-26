@@ -15,6 +15,7 @@ import {
   Plus,
   Search,
   X,
+  Bot,
   Settings2,
   Import,
   Folder,
@@ -29,12 +30,14 @@ import type { WorkspaceController } from './useWorkspace';
 import brandMark from '../assets/brand-mark.svg';
 
 export default function Sidebar({
+  botAttention,
   controller,
   drawer,
   visible,
   onClose,
   inert,
 }: {
+  botAttention: string;
   controller: WorkspaceController;
   drawer: boolean;
   visible: boolean;
@@ -288,11 +291,15 @@ export default function Sidebar({
         {(projectsOpen || compact) && (
           <div className="sidebar-project-list">
             <div
-              className={`sidebar-project-row is-all-projects ${view === 'projects' && panel !== 'settings' ? 'selected' : ''}`}
+              className={`sidebar-project-row is-all-projects ${view === 'projects' && panel !== 'settings' && panel !== 'bots' ? 'selected' : ''}`}
             >
               <button
                 type="button"
-                aria-current={view === 'projects' && panel !== 'settings' ? 'page' : undefined}
+                aria-current={
+                  view === 'projects' && panel !== 'settings' && panel !== 'bots'
+                    ? 'page'
+                    : undefined
+                }
                 data-control-id="button-all-projects"
                 title="All projects"
                 aria-label="All projects"
@@ -305,7 +312,10 @@ export default function Sidebar({
             {!compact &&
               starred.map((project) => {
                 const selected =
-                  view === 'project' && projectId === project.id && panel !== 'settings';
+                  view === 'project' &&
+                  projectId === project.id &&
+                  panel !== 'settings' &&
+                  panel !== 'bots';
                 return (
                   <div
                     key={project.id}
@@ -424,6 +434,26 @@ export default function Sidebar({
       )}
       {selection.active && <SelectionActions controller={controller} selection={selection} />}
       <div className="sidebar-bottom">
+        <button
+          className={`nav-item ${panel === 'bots' ? 'selected' : ''}`}
+          aria-current={panel === 'bots' ? 'page' : undefined}
+          aria-label="Straggler Bot"
+          aria-description={botAttention || undefined}
+          title={botAttention || 'Straggler Bot'}
+          data-control-id="button-bots"
+          onClick={() => {
+            onClose();
+            setPanel('bots');
+          }}
+        >
+          <Bot size={17} />
+          <span className="sidebar-label">Straggler Bot</span>
+          {botAttention && (
+            <strong aria-hidden="true" className="bot-attention">
+              !
+            </strong>
+          )}
+        </button>
         <button
           className={`nav-item ${panel === 'settings' ? 'selected' : ''}`}
           aria-label="Settings"

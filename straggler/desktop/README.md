@@ -48,6 +48,32 @@ for a specific task.
 | `npm run test:e2e` | Run browser flows with WebKit by default |
 | `npm run test:native` | Build and exercise the actual Tauri window with a fake backend |
 
+## Straggler Bot fixtures
+
+Run `npm run test:e2e -- bots.spec.ts` for the WebKit editor, context gate
+and result navigation checks. Development scenarios use `botFixtures.ts`
+with in-memory rows and no access to the filesystem or inference. Repeated,
+rare and long values exercise automatic and manual column selection. The
+existing navigation case checks both the table and page widths because a
+nested scrollbar can hide overflow from the page measurement. The native
+preview fixture includes an empty candidate and HTML with encoded text.
+The runtime suite exercises the native picker grant boundary, note protection,
+chat priority and scheduled recovery with isolated files. The supervised test
+server in `tests/fixtures/server.py` returns a deterministic JSON response for
+non-streaming JSON-object requests. Its fixed quote is intentionally absent
+from some files to exercise evidence rejection. These tests do not measure
+real model quality.
+
+The two bot browser cases check focus, selection across views, responsive
+overflow and context confirmation in the rendered controls. They run with the
+changed spec and full suite, outside the baseline smoke set. The native smoke
+window also round-trips one fileless definition through three IPC calls before
+launch. This catches a missing command registration or argument mismatch that
+direct Rust tests and browser fixtures cannot observe. It reuses the existing
+window, adds no launch or inference and introduces no job, matrix entry or
+budget change. Compare total execution and queue time separately over ten
+comparable successful runs before attributing a runner cost.
+
 ## Build artifacts
 
 After final native validation, close development sessions and run from the

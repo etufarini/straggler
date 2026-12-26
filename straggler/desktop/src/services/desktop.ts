@@ -58,6 +58,10 @@ export const isTauri = () => !!fixture || nativeAvailable();
 export const isFixture = () => !!fixture;
 
 export type DesktopCommand =
+  | 'bot_action'
+  | 'bot_pick'
+  | 'bot_import'
+  | 'bot_save'
   | 'cloud_status'
   | 'cloud_add_provider'
   | 'cloud_models_show'
@@ -515,3 +519,15 @@ export async function exportConfiguration(name: string, setup: Setup) {
   });
   return true;
 }
+
+export const botService = {
+  request: <T = void>(action: import('../features/bots/domain').Action) =>
+    invoke<T>('bot_action', { action }),
+  pick: (directory: boolean) =>
+    invoke<{ key: string; source: import('../features/bots/domain').Source } | null>('bot_pick', {
+      directory,
+    }),
+  read: () => invoke<string | null>('bot_import'),
+  save: (contents: string, definition: boolean) =>
+    invoke<boolean>('bot_save', { contents, definition }),
+};

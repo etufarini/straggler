@@ -1,3 +1,4 @@
+import { botFixture } from './botFixtures';
 import type { Setup, SetupAction } from '../features/settings/configurations';
 import { scopeKeys } from '../domain/settingsRegistry';
 import { chatDefaults, chatDefaultKeys, generationKeys } from '../domain/chatDefaults';
@@ -100,6 +101,7 @@ export const scenarios = [
 export type Scenario = (typeof scenarios)[number];
 
 export function createFixture(scenario: Scenario) {
+  const bots = botFixture();
   const recoverable = [
     { id: 'notes', folderName: 'Example folder', path: 'notes.txt', canDelete: true },
     { id: 'draft', folderName: 'Example folder', path: 'draft.txt', canDelete: true },
@@ -401,6 +403,7 @@ export function createFixture(scenario: Scenario) {
   }
 
   async function invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    if (command.startsWith('bot_')) return bots(command, args);
     if (
       command === 'cloud_status' &&
       localStorage.getItem('straggler-fixture-defer-cloud-status')

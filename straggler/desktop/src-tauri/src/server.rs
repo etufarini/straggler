@@ -227,6 +227,7 @@ impl Runtime {
     }
 
     pub fn stop(&self) -> Result<()> {
+        self.bots.interrupt(true);
         if let Some((_, token)) = self
             .active
             .lock()

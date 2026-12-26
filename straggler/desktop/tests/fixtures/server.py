@@ -140,6 +140,18 @@ class Handler(BaseHTTPRequestHandler):
         prompt = content.split('\n\n')[-1]
         if os.environ.get('TEST_EMIT_PROMPT_LOG'):
             print(prompt, file=sys.stderr, flush=True)
+        if request.get('response_format') == {'type': 'json_object'} and request.get('stream') is False:
+            finding = {'answer': 'A test result.', 'quote': 'Hardware', 'groups': ['Hardware', ' hardware ']}
+            if '<title>R&amp;D  5</title>' in content:
+                finding = {'answer': 'Title found.', 'quote': 'R&D 5', 'values': {'Count': 5}}
+            if content.startswith('Can this task'):
+                finding = {'decision': 'ok'}
+            body = json.dumps({'choices': [{'message': {'content': json.dumps(finding)}}]}).encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if prompt == 'context-reject':
             # Pinned server-context.cpp rejects oversized input before the first
             # SSE event, including stream:true requests. Never simulate truncation.
