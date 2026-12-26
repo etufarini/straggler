@@ -248,7 +248,11 @@ export default function App() {
         <div className="panel-backdrop" aria-hidden="true" onClick={() => panels.setOpen(null)} />
       )}
       <Sidebar
-        botAttention={bots.attention}
+        botAttention={bots.overview.sidebar}
+        openBots={() => {
+          if (!bots.editor && bots.overview.sidebar.count) bots.select('');
+          controller.setPanel('bots');
+        }}
         controller={controller}
         drawer={panels.drawer}
         visible={panels.open === 'navigation'}

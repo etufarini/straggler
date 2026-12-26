@@ -1,4 +1,37 @@
-.bot-attention,
+.bot-caption {
+  display: block;
+  margin-top: 3px;
+  color: var(--ui-muted);
+  font-size: var(--ui-fs-meta);
+  white-space: normal;
+}
+.sidebar.is-compact [data-control-id='button-bots'] {
+  position: relative;
+}
+.bot-attention {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 1px 5px;
+  border-radius: 12px;
+  color: var(--ui-text);
+  background: var(--ui-chip-active);
+  font-size: var(--ui-fs-badge);
+}
+.bot-waiting {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-elev-1);
+  border: 1px solid var(--ui-border);
+}
+.bots .bot-waiting .bot-warning {
+  padding: 0;
+  margin-bottom: 0;
+  border: none;
+  color: var(--ui-text-2);
+}
+
 .bots .bot-warning {
   color: var(--ui-warning);
 }
@@ -185,12 +218,12 @@
   color: var(--ui-muted);
   font-size: 0.91em;
 }
-.saved-bot-status[data-warning='true'],
-.saved-bot-notice {
+.saved-bot-status[data-warning='true'] {
   color: var(--ui-warning);
 }
 .saved-bot-notice {
-  align-items: baseline;
+  color: var(--ui-text-2);
+  align-items: center;
   flex-wrap: nowrap;
 }
 .saved-bot-summary {

@@ -1,6 +1,6 @@
 import { ReasoningControl } from '../chat/ReasoningMenu';
 import { resolveChatOptions } from '../../domain/chat';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot as BotIcon,
   Brain,
@@ -29,6 +29,7 @@ import { errorDetail } from '../../domain/errors';
 import { templates, frequency, summary, share, imported, warning, days } from './domain';
 import type { Bot, Draft, Job, Kind, Source, Row, Snapshot, Schedule } from './domain';
 import Results from './Results';
+import { botOverview } from './attention';
 import './bots.css';
 
 type Editor = { draft: Draft; source: Source | null; attempted?: boolean; sample?: Row };
@@ -36,16 +37,22 @@ export function useBots(c: WorkspaceController) {
   const [bots, setBots] = useState<Bot[]>([]);
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState('');
-  const [id, select] = useState('');
+  const [id, setId] = useState('');
+  const [review, setReview] = useState(false);
+  const [due, setDue] = useState<string[]>([]);
+  function select(id: string, review = false) {
+    setId(id);
+    setReview(review);
+    setError('');
+  }
   const [editor, edit] = useState<Editor | null>(null);
   const revision = useRef<number | undefined>(undefined);
   const polling = useRef<Promise<void> | null>(null);
   const context =
     c.localServerDetails?.runId === c.server.runId ? c.localServerDetails?.contextSize : null;
-  const ready =
-    c.server.phase === 'ready' &&
-    !!context &&
-    context >= (c.config?.fileToolMinimumContext ?? 65536);
+  const minimum = c.config?.fileToolMinimumContext ?? 65536;
+  const ready = !c.temporary && c.server.phase === 'ready' && !!context && context >= minimum;
+  const loading = c.server.phase === 'loading' || c.server.phase === 'stopping';
   async function refresh() {
     // User actions need a fresh snapshot after any in-flight read.
     while (polling.current) await polling.current.catch(() => {});
@@ -58,6 +65,11 @@ export function useBots(c: WorkspaceController) {
         setBots(data.bots);
         revision.current = data.revision;
       }
+      setDue((previous) =>
+        previous.length === data.due.length && previous.every((id, i) => data.due[i] === id)
+          ? previous
+          : data.due,
+      );
       setJob(data.job);
     };
     polling.current = read();
@@ -89,18 +101,10 @@ export function useBots(c: WorkspaceController) {
     const timer = setInterval(update, running || visible ? 700 : 8000);
     return () => clearInterval(timer);
   }, [native, running, visible]);
-  const attention = bots
-    .flatMap((b) => {
-      if (b.id === job?.id) return [];
-      if (b.issue) return [b.name + ' · ' + b.issue];
-      if (b.stale) return [b.name + ' · Refresh results'];
-      if (b.schedule.mode !== 'manual' && !ready)
-        return [b.name + ' · Waiting for a local model with 64K context'];
-      if (b.rows.some((row) => row.status === 'Needs review'))
-        return [b.name + ' · Results need review'];
-      return [];
-    })
-    .join('\n');
+  const overview = useMemo(
+    () => botOverview(bots, job, due, ready, loading),
+    [bots, job, due, ready, loading],
+  );
   return {
     bots,
     job,
@@ -112,7 +116,10 @@ export function useBots(c: WorkspaceController) {
     edit,
     ready,
     context,
-    attention,
+    overview,
+    minimum,
+    loading,
+    review,
     perform,
     refresh,
   };
@@ -131,17 +138,6 @@ const icons = {
   privacy: ScanEye,
   security: ShieldCheck,
 };
-
-function cardStatus(bot: Bot) {
-  const stopped = 'Stopped.';
-  if (bot.issue.startsWith(stopped))
-    return { status: 'Stopped', notice: bot.issue.slice(stopped.length).trim(), attention: true };
-  if (bot.issue) return { status: 'Needs attention', notice: bot.issue, attention: true };
-  if (bot.stale) return { status: 'Refresh results', attention: true };
-  if (bot.rows.some((row) => row.status === 'Needs review'))
-    return { status: 'Needs review', attention: true };
-  return { status: bot.last ? 'Completed' : 'Not run yet', attention: false };
-}
 
 function Timing({ value, change }: { value: Schedule; change: (s: Schedule) => void }) {
   return (
@@ -271,9 +267,12 @@ export default function BotsPage({
   function home() {
     edit(null);
     select('');
-    s.setError('');
   }
-  function start(kind: Kind = 'custom', old?: Bot) {
+  function start(
+    kind: Kind = 'custom',
+    old?: Bot,
+    picked?: Awaited<ReturnType<typeof botService.pick>>,
+  ) {
     const [name, task] = kind === 'custom' ? ['', ''] : templates[kind];
     edit({
       draft: {
@@ -283,13 +282,19 @@ export default function BotsPage({
         effort: old?.effort,
         task: old?.task ?? task,
         kind,
-        source: null,
+        source: picked?.key ?? null,
         schedule: old?.schedule ?? { mode: 'manual' },
-        notes: old?.notes ?? false,
+        notes: picked ? false : (old?.notes ?? false),
       },
-      source: old?.source ?? null,
+      source: picked?.source ?? old?.source ?? null,
     });
     s.setError('');
+  }
+  async function chooseSource(b: Bot) {
+    await perform(async () => {
+      const picked = await botService.pick(!!b.source?.folder);
+      if (picked) start(b.kind, b, picked);
+    });
   }
   function confirm(
     title: string,
@@ -331,26 +336,36 @@ export default function BotsPage({
   const max = c.config?.models.find(
     (m) => m.path === (c.server.runningSettings?.model || c.selected),
   )?.kv?.contextLength;
-  const unsupported = !!max && max < 65536;
+  const unsupported = !!max && max < s.minimum;
+  const required = s.minimum % 1024 === 0 ? s.minimum / 1024 + 'K' : s.minimum + ' tokens';
   const choose = <button onClick={() => c.setPanel('models')}>Choose another model</button>;
   const gate = ready ? null : (
     <div className="bot-warning bot-tools">
-      {unsupported ? (
-        <>This model supports fewer than 64K tokens. {choose}</>
+      {s.loading ? (
+        c.server.phase === 'loading' ? (
+          'Loading the local model…'
+        ) : (
+          'Stopping the local model…'
+        )
+      ) : unsupported ? (
+        <>
+          This model does not support the required context ({required}). {choose}
+        </>
       ) : c.server.phase !== 'ready' ? (
         <>
-          A local model is required.{' '}
+          {(editor || bot) && 'A local model is required.'}
           <button
+            className="primary-button"
             disabled={c.busy || c.active}
             onClick={() => (c.selected ? void c.start() : c.setPanel('models'))}
           >
-            Launch model
+            {c.selected ? 'Launch model' : 'Choose model'}
           </button>
         </>
       ) : context ? (
         <>
           <span>
-            Straggler Bot needs a 64K context. Your model is running with{' '}
+            Straggler Bot needs a {required} context. Your model is running with{' '}
             {context % 1024 === 0 ? context / 1024 + 'K' : context + ' tokens'}.
           </span>
           <button
@@ -358,8 +373,9 @@ export default function BotsPage({
             onClick={() =>
               confirm(
                 'Increase context and restart?',
-                '64K may need more memory than is available. The selected model will restart with the saved settings. Any active chat response will stop and be saved.',
-                'Set 64K and restart',
+                required +
+                  ' may need more memory than is available. The selected model will restart with the saved settings. Any active chat response will stop and be saved.',
+                'Set ' + required + ' and restart',
                 c.restartForBots,
               )
             }
@@ -373,49 +389,50 @@ export default function BotsPage({
       )}
     </div>
   );
-  function controls(b: Bot, management = false) {
-    if (management)
-      return (
-        <div className="bot-tools bot-management">
-          {' '}
-          <button onClick={() => start(b.kind, b)}>
-            <Pencil size={15} />
-            Edit
-          </button>
-          <button
-            onClick={() =>
-              confirm(
-                'Export bot?',
-                `Only the name, task, suggested frequency and model name are included. Files, results and folder location are excluded. Check your wording for private details.\n${b.name} — ${b.task}`,
-                'Export',
-                async () => {
-                  await botService.save(share(b), true);
-                },
-              )
-            }
-          >
-            <Download size={15} /> Export
-          </button>
-          <button
-            className="bot-delete"
-            onClick={() =>
-              confirm(
-                'Delete ' + b.name + '?',
-                'The bot and its results will be deleted. Original files and created notes will stay.',
-                'Delete',
-                async () => {
-                  await botService.request({ action: 'delete', id: b.id });
-                  await s.refresh();
-                  home();
-                },
-                true,
-              )
-            }
-          >
-            <Trash2 size={15} /> Delete
-          </button>
-        </div>
-      );
+  type Card = (typeof s.overview.attention)[number];
+  function management(b: Bot) {
+    return (
+      <div className="bot-tools bot-management">
+        <button onClick={() => start(b.kind, b)}>
+          <Pencil size={15} />
+          Edit
+        </button>
+        <button
+          onClick={() =>
+            confirm(
+              'Export bot?',
+              `Only the name, task, suggested frequency and model name are included. Files, results and folder location are excluded. Check your wording for private details.\n${b.name} — ${b.task}`,
+              'Export',
+              async () => {
+                await botService.save(share(b), true);
+              },
+            )
+          }
+        >
+          <Download size={15} /> Export
+        </button>
+        <button
+          className="bot-delete"
+          onClick={() =>
+            confirm(
+              'Delete ' + b.name + '?',
+              'The bot and its results will be deleted. Original files and created notes will stay.',
+              'Delete',
+              async () => {
+                await botService.request({ action: 'delete', id: b.id });
+                await s.refresh();
+                home();
+              },
+              true,
+            )
+          }
+        >
+          <Trash2 size={15} /> Delete
+        </button>
+      </div>
+    );
+  }
+  function controls(b: Bot, card?: Card) {
     const run = (all: boolean) => {
       select(b.id);
       if (!ready || !b.source) return;
@@ -430,6 +447,42 @@ export default function BotsPage({
           run(true);
         },
       );
+    if (card) {
+      const action = card.action;
+      if (action && action !== 'resume') {
+        const handle = () => {
+          switch (action) {
+            case 'review':
+              select(b.id, true);
+              break;
+            case 'details':
+              select(b.id);
+              break;
+            case 'source':
+              void chooseSource(b);
+              break;
+            case 'retry':
+              select(b.id);
+              void perform(() => botService.request({ action: 'retry', id: b.id }));
+              break;
+            case 'run':
+              run(false);
+              break;
+            case 'refresh':
+              again();
+              break;
+          }
+        };
+        return (
+          <div className="bot-tools">
+            <button className="primary-button" onClick={handle}>
+              {card.label}
+            </button>
+          </div>
+        );
+      }
+      if (card.blocked || card.scheduled || card.needsRun) return null;
+    }
     return (
       <div className="bot-tools bot-run">
         {job?.id === b.id ? (
@@ -473,11 +526,18 @@ export default function BotsPage({
           </>
         ) : (
           <>
-            <button className="primary-button" onClick={() => (b.stale ? again() : run(false))}>
-              <Play size={14} /> Run
+            <button
+              className="primary-button"
+              disabled={!!job}
+              onClick={() => (b.stale ? again() : run(false))}
+            >
+              <Play size={14} />{' '}
+              {b.stale ? 'Refresh results' : b.issueKind === 'stopped' ? 'Run again' : 'Run'}
             </button>
-            {b.rows.length > 0 && s.id === b.id && (
-              <button onClick={again}>Run again on all files</button>
+            {b.rows.length > 0 && !b.stale && s.id === b.id && (
+              <button disabled={!!job || !ready} onClick={again}>
+                Run again on all files
+              </button>
             )}
           </>
         )}
@@ -703,6 +763,74 @@ export default function BotsPage({
       </div>
     );
   }
+  function savedCard(card: Card) {
+    const { bot: b, status, notice } = card;
+    const Icon = b.kind === 'custom' ? BotIcon : icons[b.kind];
+    const busy = job?.id === b.id;
+    return (
+      <article className="saved-bot" key={b.id}>
+        <header>
+          <button className="saved-bot-title" onClick={() => select(b.id)}>
+            <Icon size={22} aria-hidden="true" />
+            {b.name}
+          </button>
+          {!busy && (
+            <span className="saved-bot-status" data-warning={!!b.issue || card.action === 'retry'}>
+              {status}
+            </span>
+          )}
+          {!busy && controls(b, card)}
+        </header>
+        <div>{b.task}</div>
+        <div className="bot-meta">
+          <span>
+            {b.source?.folder ? <Folder size={15} /> : <Paperclip size={15} />}
+            {b.source?.name || 'Choose files'}
+          </span>
+          <span>
+            <Clock size={15} />
+            {frequency(b.schedule)}
+            {!!b.next && !card.scheduled && !busy && !b.stale && (
+              <>
+                {' '}
+                · Next run{' '}
+                {new Date(b.next).toLocaleString(undefined, {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                })}
+              </>
+            )}
+          </span>
+        </div>
+        {busy ? (
+          controls(b)
+        ) : (
+          <>
+            {notice && (
+              <div className="saved-bot-notice">
+                <Info size={15} />
+                {notice}
+              </div>
+            )}
+            {card.needsRun && job && <div>Available when the current run finishes.</div>}
+          </>
+        )}
+        {b.rows.length > 0 && <strong className="saved-bot-summary">{summary(b.rows)}</strong>}
+        <footer>
+          {b.last > 0 && (
+            <span>
+              Last run ·{' '}
+              {new Date(b.last).toLocaleString(undefined, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+            </span>
+          )}
+          {management(b)}
+        </footer>
+      </article>
+    );
+  }
   return (
     <div className="bots" ref={top} tabIndex={-1}>
       <div className="bot-wrap">
@@ -711,7 +839,7 @@ export default function BotsPage({
             <ArrowLeft size={16} /> Straggler Bot
           </button>
         )}
-        {s.error && (
+        {s.error && (editor || bot?.issue !== s.error) && (
           <div role="alert" className="bot-warning">
             {s.error}{' '}
             {bot && !editor && <button onClick={() => start(bot.kind, bot)}>Review bot</button>}
@@ -729,7 +857,7 @@ export default function BotsPage({
                 <h1>{bot.name}</h1>
                 <p>{bot.task}</p>
               </div>
-              {controls(bot, true)}
+              {management(bot)}
             </div>
             <div className="bot-overview">
               <div className="bot-meta">
@@ -763,13 +891,27 @@ export default function BotsPage({
                 results.
               </p>
             )}
-            {bot.issue && bot.issue !== s.error && job?.id !== bot.id && (
-              <p className="bot-warning">
-                {bot.issue} <button onClick={() => start(bot.kind, bot)}>Review bot</button>
+            {bot.issue && job?.id !== bot.id && (
+              <p className="bot-warning" role="alert">
+                {bot.issue}{' '}
+                {bot.issueKind === 'source' ? (
+                  <button onClick={() => void chooseSource(bot)}>
+                    {bot.source?.folder ? 'Choose folder' : 'Choose files'}
+                  </button>
+                ) : (
+                  bot.issueKind !== 'stopped' && (
+                    <button onClick={() => start(bot.kind, bot)}>Edit bot</button>
+                  )
+                )}
+                {bot.issue.includes('Try it in chat') && (
+                  <button onClick={() => c.setPanel(null)}>Open chat</button>
+                )}
               </p>
             )}
             {warning(bot.kind) && <p>{warning(bot.kind)}</p>}
             <Results
+              review={s.review}
+              canRetry={ready && !job}
               running={job?.id === bot.id}
               key={bot.id}
               bot={bot}
@@ -793,69 +935,39 @@ export default function BotsPage({
                 </button>
               </div>
             </div>
-            {bots.length > 0 && <h2>Your bots</h2>}
-            <div className="saved-bots">
-              {bots.map((b) => {
-                const Icon = b.kind === 'custom' ? BotIcon : icons[b.kind];
-                const busy = job?.id === b.id;
-                const { status, notice, attention } = cardStatus(b);
-                return (
-                  <article className="saved-bot" key={b.id}>
-                    <header>
-                      <button className="saved-bot-title" onClick={() => select(b.id)}>
-                        <Icon size={22} aria-hidden="true" />
-                        {b.name}
-                      </button>
-                      {!busy && (
-                        <span className="saved-bot-status" data-warning={!!attention}>
-                          {status}
-                        </span>
-                      )}
-                      {!busy && controls(b)}
-                    </header>
-                    <div>{b.task}</div>
-                    <div className="bot-meta">
-                      <span>
-                        {b.source?.folder ? <Folder size={15} /> : <Paperclip size={15} />}
-                        {b.source?.name || 'Choose files'}
-                      </span>
-                      <span>
-                        <Clock size={15} />
-                        {frequency(b.schedule)}
-                      </span>
-                    </div>
-                    {busy ? (
-                      controls(b)
-                    ) : (
-                      <>
-                        {notice && (
-                          <div className="saved-bot-notice">
-                            <Info size={15} />
-                            {notice}
-                          </div>
-                        )}
-                        {b.stale && <div className="saved-bot-notice">Results need refreshing</div>}
-                      </>
-                    )}
-                    {b.rows.length > 0 && (
-                      <strong className="saved-bot-summary">{summary(b.rows)}</strong>
-                    )}
-                    <footer>
-                      {b.last > 0 && (
-                        <span>
-                          Last run ·{' '}
-                          {new Date(b.last).toLocaleString(undefined, {
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                          })}
-                        </span>
-                      )}
-                      {controls(b, true)}
-                    </footer>
-                  </article>
-                );
-              })}
-            </div>
+            {s.overview.waiting.length > 0 && (
+              <div className="bot-waiting">
+                <strong>
+                  {s.overview.waiting.length === 1
+                    ? '1 bot needs a local model'
+                    : s.overview.waiting.length + ' bots need a local model'}
+                </strong>
+                {s.overview.attention.some((card) => card.blocked && card.scheduled) && (
+                  <p>
+                    Pending scheduled runs start automatically when a compatible model is ready.
+                  </p>
+                )}
+                {s.overview.attention.some((card) => card.blocked && card.needsRun) && (
+                  <p>Once the model is ready, choose the action on each bot to continue.</p>
+                )}
+                {gate}
+              </div>
+            )}
+            {[s.overview.attention, s.overview.others].map(
+              (cards, index) =>
+                cards.length > 0 && (
+                  <section key={index}>
+                    <h2>
+                      {index === 0
+                        ? 'Needs attention'
+                        : s.overview.attention.length
+                          ? 'Your other bots'
+                          : 'Your bots'}
+                    </h2>
+                    <div className="saved-bots">{cards.map(savedCard)}</div>
+                  </section>
+                ),
+            )}
             <h2>Ready to use</h2>
             <div className="bot-grid">
               {columns.map(([label, ...keys]) => (

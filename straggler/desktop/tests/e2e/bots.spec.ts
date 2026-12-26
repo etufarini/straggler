@@ -329,3 +329,55 @@ test('Hidden links can be recovered from either file even when Graph is unavaila
   await expect(page.locator('.bot-connection')).toHaveCount(2);
   await expect(button('Restore all connections')).toHaveCount(0);
 });
+
+test('Bot actions group overdue runs, show the next run and open only results needing review', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-bot-actions', 'true'));
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const nav = page.locator('[data-control-id="button-bots"]');
+  await expect(nav).toContainText('2 actions available');
+  await expect(nav).toHaveAccessibleDescription(
+    /Daily digest, Project overview · Local model required/,
+  );
+  await button('Collapse sidebar').click();
+  await expect(nav.locator('.bot-attention')).toHaveText('2');
+  await button('Expand sidebar').click();
+  await nav.click();
+  await expect(page.locator('.bot-waiting')).toContainText('2 bots need a local model');
+  await expect(button('Launch model')).toHaveCount(1);
+  const upcoming = page.locator('article').filter({ hasText: 'Upcoming run' });
+  await expect(upcoming).toContainText('Next run');
+  await expect(upcoming).not.toContainText('Waiting for model');
+  await button('Review results').click();
+  await expect(button('Needs review 1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await button('Driver.md').click();
+  await expect(nav.locator('.bot-caption')).toHaveText('Local model required');
+  await expect(page.locator('tbody tr')).toContainText('Viewed');
+  await expect(button('Needs review 1')).toHaveAttribute('aria-pressed', 'true');
+  await nav.click();
+  await expect(button('Review results')).toHaveCount(0);
+  await button('Launch model').click();
+  await expect(page.locator('.bot-waiting')).toHaveCount(0);
+  await expect(nav.locator('.bot-caption')).toHaveCount(0);
+});
+
+test('Retry from a bot card targets only failed files', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const nav = page.locator('[data-control-id="button-bots"]');
+  await nav.click();
+  await page.locator('.bot-card').filter({ hasText: 'Security Review' }).click();
+  await button('Choose folder').click();
+  await button('Launch model').click();
+  await button('Save bot').click();
+  await button('Run').click();
+  await expect(nav).toContainText('Retry 1 file');
+  await nav.click();
+  await button('Retry 1 file').click();
+  await expect(button('Skipped 1')).toBeVisible();
+  await expect(button('Needs review 0')).toBeVisible();
+  await expect(nav.locator('.bot-caption')).toHaveCount(0);
+});

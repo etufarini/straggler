@@ -5,6 +5,7 @@ import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
 import { describe, resultFields, summary, type Bot, type Row } from './domain';
 
+import { unreadReview } from './attention';
 import { markdownResults } from './markdown';
 import { fileParts, fileLabels } from './fileNames';
 import { coverage, partition } from './network';
@@ -33,12 +34,22 @@ function clusters(rows: Row[]) {
 }
 type Props = {
   running: boolean;
+  review: boolean;
+  canRetry: boolean;
   bot: Bot;
   controller: WorkspaceController;
   perform: (work: () => Promise<unknown>) => Promise<void>;
 };
-export default function Results({ bot: b, controller: c, perform, running }: Props) {
+export default function Results({
+  bot: b,
+  controller: c,
+  perform,
+  running,
+  review,
+  canRetry,
+}: Props) {
   const [query, search] = useState('');
+  const [reviewList, setReviewList] = useState(review);
   const [group, setGroup] = useState('');
   const [scope, focus] = useState<'Unconnected' | 'Untagged' | [string, string]>();
   function enter(name: string) {
@@ -53,7 +64,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   const [notice, notify] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const selected = b.rows.find((r) => r.id === file);
-  const [status, filterStatus] = useState<Row['status'] | ''>('');
+  const [status, filterStatus] = useState<Row['status'] | ''>(review ? 'Needs review' : '');
   const fields = resultFields(b.kind);
   const filtered = b.rows.filter(
     (r) =>
@@ -74,7 +85,9 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
         : undefined;
   const scopeName = typeof scope === 'string' ? scope : scope?.join(' ∩ ');
   const graph =
-    graphAvailable && (b.view ? b.view === 'Graph' : !['invoice', 'contract'].includes(b.kind));
+    !(reviewList && status === 'Needs review') &&
+    graphAvailable &&
+    (b.view ? b.view === 'Graph' : !['invoice', 'contract'].includes(b.kind));
   const mapVisible = graph && !subset && (!!active || buckets.connected.length > 0);
   // A file selected in All tags needs a branch in Graph, without narrowing List.
   const branch =
@@ -126,9 +139,11 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     }
     if (!subset?.includes(r) && (graph || active || scope) && !active?.files.includes(r))
       enter(allGroups.find((g) => g.files.includes(r))?.name || '');
-    if (r.badge) void perform(() => botService.request({ action: 'seen', id, file: r.id }));
+    if (r.badge || unreadReview(r))
+      void perform(() => botService.request({ action: 'seen', id, file: r.id }));
   }
   function view(graph: boolean) {
+    setReviewList(false);
     setDetailsHidden(false);
     if (graph && scope) focus(undefined);
     void perform(() => botService.request({ action: 'view', id, graph }));
@@ -236,6 +251,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             key={value}
             aria-pressed={status === value}
             onClick={() => {
+              setReviewList(false);
               filterStatus(value);
               enter('');
               select('');
@@ -264,7 +280,10 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             </ul>
           </details>
           {!b.stale && (
-            <button onClick={() => void perform(() => botService.request({ action: 'retry', id }))}>
+            <button
+              disabled={!canRetry}
+              onClick={() => void perform(() => botService.request({ action: 'retry', id }))}
+            >
               Retry failed files
             </button>
           )}
@@ -476,6 +495,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                         <span className="bot-status" data-status={r.status}>
                           {r.status}
                         </span>
+                        {r.reviewSeen && r.status === 'Needs review' && <small>Viewed</small>}
                       </td>
                       <td>
                         <div className="bot-tags">

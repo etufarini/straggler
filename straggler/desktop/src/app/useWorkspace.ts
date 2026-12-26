@@ -890,7 +890,7 @@ export function useWorkspace() {
     loadHistory,
     draft,
     restartForBots: async () => {
-      await launchEdits.editLaunch({ context: '65536' });
+      await launchEdits.editLaunch({ context: String(config?.fileToolMinimumContext ?? 65536) });
       await launchEdits.finish();
       await stop();
       await launch(null);

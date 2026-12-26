@@ -31,13 +31,15 @@ import brandMark from '../assets/brand-mark.svg';
 
 export default function Sidebar({
   botAttention,
+  openBots,
   controller,
   drawer,
   visible,
   onClose,
   inert,
 }: {
-  botAttention: string;
+  botAttention: { count: number; label: string; description: string };
+  openBots: () => void;
   controller: WorkspaceController;
   drawer: boolean;
   visible: boolean;
@@ -438,20 +440,23 @@ export default function Sidebar({
           className={`nav-item ${panel === 'bots' ? 'selected' : ''}`}
           aria-current={panel === 'bots' ? 'page' : undefined}
           aria-label="Straggler Bot"
-          aria-description={botAttention || undefined}
-          title={botAttention || 'Straggler Bot'}
+          aria-description={botAttention.description || undefined}
+          title={botAttention.description || 'Straggler Bot'}
           data-control-id="button-bots"
           onClick={() => {
             onClose();
-            setPanel('bots');
+            openBots();
           }}
         >
           <Bot size={17} />
-          <span className="sidebar-label">Straggler Bot</span>
-          {botAttention && (
-            <strong aria-hidden="true" className="bot-attention">
-              !
-            </strong>
+          <span className="sidebar-label">
+            Straggler Bot
+            {botAttention.label && <small className="bot-caption">{botAttention.label}</small>}
+          </span>
+          {compact && botAttention.count > 0 && (
+            <span aria-hidden="true" className="bot-attention">
+              {botAttention.count}
+            </span>
           )}
         </button>
         <button

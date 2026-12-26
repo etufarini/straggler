@@ -99,7 +99,9 @@ export function botOverview(
           : 'Working'
       : '';
   const label = count ? (count === 1 ? actions[0].label : `${count} actions available`) : progress;
-  const attention = cards.filter((card) => card.action || (card.blocked && !loading));
+  // Show independent actions before cards covered by the shared model notice.
+  const attention = cards.filter((card) => card.action);
+  if (!loading) attention.push(...cards.filter((card) => card.blocked && !card.action));
   const others = cards.filter((card) => !card.action && (!card.blocked || loading));
   return {
     attention,
