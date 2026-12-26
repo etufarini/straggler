@@ -5554,6 +5554,7 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
     assert_eq!(trial["status"], "Done");
     assert_eq!(trial["quote"], "R&amp;D  5");
     assert_eq!(trial["values"]["Count"], "5");
+    assert_eq!(trial["groups"], json!(["Devices"]));
     let automatic = fixture.recorded_request();
     assert!(automatic.get("max_tokens").is_none());
     assert!(automatic.get("temperature").is_none());
@@ -5603,6 +5604,23 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
             .await
             .is_err()
     );
+    assert!(
+        call(json!({"action":"mergeTags","id":id,"from":"unknown","into":"Hardware"}))
+            .await
+            .is_err()
+    );
+    call(json!({"action":"mergeTags","id":id,"from":"Devices","into":"Hardware"}))
+        .await
+        .unwrap();
+    call(json!({"action":"run","id":id,"all":true}))
+        .await
+        .unwrap();
+    let prompt = fixture.recorded_request()["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(prompt.contains("[\"Hardware\"]"));
+    assert!(!prompt.contains("object of named exact source strings"));
     call(json!({"action":"columns","id":id,"columns":["Count"]}))
         .await
         .unwrap();
@@ -5613,6 +5631,11 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
         .bot_action(serde_json::from_value(json!({"action":"list"})).unwrap())
         .await
         .unwrap();
+    let rows = snapshot["bots"][0]["rows"].as_array().unwrap();
+    assert_eq!(
+        rows.iter().find(|row| row["name"] == "index.HTML").unwrap()["groups"],
+        json!(["Hardware"])
+    );
     assert_eq!(snapshot["bots"][0]["reasoning"], "on");
     assert_eq!(snapshot["bots"][0]["columns"], json!(["Count"]));
     assert!(!snapshot.to_string().contains(".local-delegation.json"));

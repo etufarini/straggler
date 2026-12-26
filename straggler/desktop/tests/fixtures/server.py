@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
         if request.get('response_format') == {'type': 'json_object'} and request.get('stream') is False:
             finding = {'answer': 'A test result.', 'quote': 'Hardware', 'groups': ['Hardware', ' hardware ']}
             if '<title>R&amp;D  5</title>' in content:
-                finding = {'answer': 'Title found.', 'quote': 'R&D 5', 'values': {'Count': 5}}
+                finding = {'answer': 'Title found.', 'quote': 'R&D 5', 'tags': ['Devices'], 'values': {'Count': 5}}
             if content.startswith('Can this task'):
                 finding = {'decision': 'ok'}
             body = json.dumps({'choices': [{'message': {'content': json.dumps(finding)}}]}).encode()

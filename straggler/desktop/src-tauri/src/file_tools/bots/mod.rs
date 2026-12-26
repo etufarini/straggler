@@ -2,6 +2,7 @@
 mod inference;
 mod runner;
 mod sources;
+mod tags;
 use crate::{
     files::{timestamp_millis, write_atomic},
     Result, Runtime,
@@ -95,6 +96,8 @@ struct Bot {
     changes: String,
     issue: String,
     stale: bool,
+    #[serde(default)]
+    aliases: BTreeMap<String, String>,
     note_hashes: BTreeMap<String, String>,
 }
 impl Bot {
@@ -160,7 +163,7 @@ impl Store {
                     if !file.file_type().map_err(|e| e.to_string())?.is_file() {
                         return Err("Invalid bot storage entry.".into());
                     }
-                    let bot: Bot =
+                    let mut bot: Bot =
                         serde_json::from_slice(&fs::read(file.path()).map_err(|e| e.to_string())?)
                             .map_err(|e| format!("Cannot load bot: {e}"))?;
                     if file.path() != self.path(bot.id) {
@@ -181,6 +184,7 @@ impl Store {
                         return Err("Invalid bot schedule.".into());
                     }
                     bot.schedule.next(timestamp_millis())?;
+                    bot.normalize_tags();
                     bots.push(bot);
                 }
             }
@@ -261,6 +265,7 @@ impl State {
                 changes: String::new(),
                 issue: String::new(),
                 stale: false,
+                aliases: BTreeMap::new(),
                 note_hashes: BTreeMap::new(),
             },
         };
@@ -277,6 +282,7 @@ impl State {
                 bot.rows.clear();
                 bot.hidden.clear();
                 bot.note_hashes.clear();
+                bot.aliases.clear();
                 bot.last = 0;
                 bot.changes.clear();
                 bot.stale = false;
@@ -338,6 +344,11 @@ pub enum Action {
         source: Option<Uuid>,
         security: bool,
         privacy: bool,
+    },
+    MergeTags {
+        id: Uuid,
+        from: String,
+        into: String,
     },
     Columns {
         id: Uuid,
@@ -530,6 +541,15 @@ impl Runtime {
                             })
                             .collect(),
                     ));
+                }
+                MergeTags { id, from, into } => {
+                    if state.job.as_ref().is_some_and(|job| job.id == id) {
+                        return Err("Wait for this run to finish before merging tags.".into());
+                    }
+                    let mut bot = state.find(id)?.clone();
+                    bot.merge_tags(&from, &into)?;
+                    self.bots.save(&mut state, bot)?;
+                    return Ok(Value::Null);
                 }
                 Columns { id, columns } => {
                     let mut bot = state.find(id)?.clone();
