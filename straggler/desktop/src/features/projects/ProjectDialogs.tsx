@@ -538,7 +538,7 @@ function ProjectDialogContent({
                 values.filter((value) => !result.deletedConversationIds.includes(value.id)),
               );
               if (result.deletedConversationIds.includes(controller.chat.id)) {
-                controller.updateChat(newConversation());
+                controller.updateChat(newConversation(controller.config?.settings.chat_history));
                 controller.setInput('');
                 controller.setEditor(null);
               }

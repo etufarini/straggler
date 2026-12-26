@@ -228,7 +228,7 @@ export function useWorkspace() {
       await cancel();
       await sendPromise.current;
       await flushSaves();
-      const value = newConversation();
+      const value = newConversation(config?.settings.chat_history);
       await invoke('temporary_begin', { id: value.id });
       conversation.enterTemporary(value);
       setServer(await invoke<ServerStatus>('server_status'));
@@ -341,7 +341,11 @@ export function useWorkspace() {
     if (!project || project.archived) return;
     const context = projects.context(project);
     if (context.level === 'over' && !context.search) return;
-    const value = { ...newConversation(), projectId: id, ownSystemPrompt: null };
+    const value = {
+      ...newConversation(config?.settings.chat_history),
+      projectId: id,
+      ownSystemPrompt: null,
+    };
     openChat(value);
     setInput(text);
     const pending = send(undefined, text);
@@ -375,7 +379,7 @@ export function useWorkspace() {
       const current = chatRef.current.id;
       const updated = changed.get(current);
       if (removed.has(current)) {
-        updateChat(newConversation());
+        updateChat(newConversation(config?.settings.chat_history));
         setInput('');
         setEditor(null);
       } else if (updated) updateChat(updated);
@@ -422,7 +426,8 @@ export function useWorkspace() {
         await serializeStorage(storageQueue, async () => {
           await invoke('history_delete', { id: value.id });
           setConversations((values) => values.filter((item) => item.id !== value.id));
-          if (chatRef.current.id === value.id) updateChat(newConversation());
+          if (chatRef.current.id === value.id)
+            updateChat(newConversation(config?.settings.chat_history));
         });
       },
     });

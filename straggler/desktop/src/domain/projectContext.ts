@@ -1,4 +1,5 @@
 import type { FilePlan } from './fileRetrieval';
+import { historyMode } from './historyWindow';
 import { summarizedMessages } from './compaction';
 import { attachmentBlocks, composeRequest } from './attachments';
 import { withoutRejectedPartialExchanges } from './chat';
@@ -183,7 +184,8 @@ export function assembleProjectRequest(
     : attachmentPassages === undefined
       ? documents
       : [];
-  const retained = summarizedMessages(conversation, messages);
+  const retained =
+    historyMode(conversation) === 'full' ? summarizedMessages(conversation, messages) : messages;
   const turns = composeRequest(
     withoutRejectedPartialExchanges(retained),
     prefix,

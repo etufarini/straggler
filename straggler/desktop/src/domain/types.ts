@@ -281,8 +281,11 @@ export function samplingPreset(settings: Settings, presets: Record<string, strin
     ) || 'custom'
   );
 }
-export function newConversation(): Conversation {
+export function newConversation(history = 'full'): Conversation {
   return {
+    ...(history === 'full'
+      ? {}
+      : { options: { history, systemPrompt: null, reasoning: null, effort: null } }),
     id: crypto.randomUUID(),
     title: 'New chat',
     createdAt: Date.now(),

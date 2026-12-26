@@ -2,6 +2,7 @@ import type { ActiveCloud } from '../../domain/cloudModels';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { approximatePromptTokens, estimateImageTokens } from '../../domain/attachments';
 import { contextWindowUsage, historyForDraft, replyTargetTokens } from '../../domain/chat';
+import { historyMode, historyWindow, fitHistory } from '../../domain/historyWindow';
 import { selectDraftCompaction } from '../../domain/compaction';
 import type { CompactionReport, CompactionResult, DraftCompaction } from '../../domain/compaction';
 import type { FilePlan } from '../../domain/fileRetrieval';
@@ -88,9 +89,71 @@ export function useContextEstimate(
     },
     [draft, rejectedUserId, defaultPrompt, project, searchFiles, reasoningProviderId, filePlan],
   );
-  const preview = unavailable ? [] : promptFor(draftChat, true);
-  const previewKey = JSON.stringify(preview);
+  const mode = historyMode(chat);
+  const limited = mode !== 'full';
+  const imageTokens = details?.visionSupported === true ? estimateImageTokens(chat.attachments) : 0;
+  const outputLimitSupported = cloud?.outputLimitSupported !== false;
+  const replyTarget =
+    available && capacity
+      ? replyTargetTokens(
+          capacity,
+          outputLimitSupported ? settings?.max_tokens : undefined,
+          !!cloud,
+        )
+      : 0;
+  const budget = available && capacity ? capacity - imageTokens - replyTarget : null;
   const canMeasureLocally = available && !cloud;
+  const window = useMemo(
+    () => (limited ? historyWindow(draftChat.messages, mode) : null),
+    [draftChat.messages, mode, limited],
+  );
+  const fit = useCallback(
+    async (stopped: () => boolean) => {
+      if (!window) return [];
+      return fitHistory(
+        window,
+        budget,
+        async (messages) => {
+          const prompt = promptFor({ ...draftChat, messages }, false);
+          return canMeasureLocally
+            ? (await estimatePromptTokens(prompt)).tokens
+            : approximatePromptTokens(prompt);
+        },
+        stopped,
+      );
+    },
+    [window, budget, promptFor, draftChat, canMeasureLocally],
+  );
+  const [selection, setSelection] = useState<{
+    fit: typeof fit;
+    backend: typeof backend;
+    messages: Conversation['messages'];
+  }>();
+  useEffect(() => {
+    if (!window?.maximum || budget === null) return;
+    let disposed = false;
+    const timer = setTimeout(
+      () => {
+        void fit(() => disposed).then((messages) => {
+          if (!disposed) setSelection({ fit, backend, messages });
+        });
+      },
+      canMeasureLocally ? 250 : 0,
+    );
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [fit, backend, window, budget, canMeasureLocally]);
+  const previous =
+    selection?.fit === fit && selection.backend === backend
+      ? selection.messages
+      : (window?.candidate(window.maximum) ?? draftChat.messages);
+  const previewChat = limited ? { ...draftChat, messages: previous } : draftChat;
+  const first = previous[0];
+  const omitted = limited ? (first ? chat.messages.indexOf(first) : chat.messages.length) : 0;
+  const preview = unavailable ? [] : promptFor(previewChat, true);
+  const previewKey = JSON.stringify(preview);
   const previewCount = useLocalPromptCount(previewKey, server.runId, canMeasureLocally);
   const previewTokens = previewCount?.tokens ?? approximatePromptTokens(preview);
   // Keep the same optional files on both sides of every compaction comparison.
@@ -99,7 +162,7 @@ export function useContextEstimate(
     previewTokens >= capacity &&
     (filePlan?.full.project.size || filePlan?.full.attachments.size)
   );
-  const messages = includeFull ? preview : promptFor(draftChat, false);
+  const messages = includeFull ? preview : promptFor(previewChat, false);
   const key = includeFull ? previewKey : JSON.stringify(messages);
   const fallbackCount = useLocalPromptCount(
     includeFull ? null : key,
@@ -111,22 +174,14 @@ export function useContextEstimate(
     tokens: includeFull ? previewTokens : approximatePromptTokens(messages),
     source: 'approximate',
   };
-  const imageTokens = details?.visionSupported === true ? estimateImageTokens(chat.attachments) : 0;
   const includesImages = imageTokens > 0;
   const tokens = estimate.tokens + imageTokens;
   const usage = available ? contextWindowUsage(tokens, capacity) : null;
-  const outputLimitSupported = cloud?.outputLimitSupported !== false;
-  const replyTarget = usage
-    ? replyTargetTokens(
-        usage.capacity,
-        outputLimitSupported ? settings?.max_tokens : undefined,
-        !!cloud,
-      )
-    : 0;
   const replyShortfall = usage ? Math.max(0, replyTarget - usage.remaining) : 0;
   const overflow = available && !!capacity && estimate.tokens + Math.min(1, replyTarget) > capacity;
   const atCompactionThreshold = usage?.atCompactionThreshold ?? false;
-  const canPlanDraft = outputLimitSupported && !!(usage && draft && draftChat.messages.length >= 4);
+  const canPlanDraft =
+    !limited && outputLimitSupported && !!(usage && draft && draftChat.messages.length >= 4);
   const shouldPlanDraft =
     canPlanDraft &&
     (replyShortfall > 0 || atCompactionThreshold) &&
@@ -196,6 +251,7 @@ export function useContextEstimate(
   const [lastCompaction, setLastCompaction] = useState<ContextCompaction | null>(null);
   const summary = chat.summary;
   const compaction =
+    !limited &&
     available &&
     lastCompaction?.chatId === chat.id &&
     lastCompaction.backend === backend &&
@@ -244,6 +300,7 @@ export function useContextEstimate(
 
   return {
     available,
+    history: { mode, limited, included: previous.length, omitted },
     tokens,
     templated: estimate.templated === true,
     approximate: !estimate.templated || includesImages || searchFiles || searchWeb,

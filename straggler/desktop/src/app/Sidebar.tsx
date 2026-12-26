@@ -203,7 +203,7 @@ export default function Sidebar({
         title="New chat"
         data-control-id="button-new-chat"
         disabled={conversationNavigationDisabled}
-        onClick={() => openChat(newConversation())}
+        onClick={() => openChat(newConversation(controller.config?.settings.chat_history))}
       >
         <Plus size={17} /> <span className="sidebar-label">New chat</span>
       </button>

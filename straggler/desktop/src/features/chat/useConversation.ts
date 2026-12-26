@@ -27,6 +27,7 @@ import {
   estimatePromptTokens,
   measureResourceContext,
 } from '../../services/desktop';
+import { historyMode, historyWindow, fitHistory } from '../../domain/historyWindow';
 import { planFiles } from '../../domain/fileRetrieval';
 import { retrieveFiles } from './retrieveFiles';
 import { fileName, newConversation } from '../../domain/types';
@@ -266,6 +267,25 @@ export function useConversation(
     'waiting',
   );
   const chatRef = useRef(chat);
+  // The initial blank chat is created before the saved settings arrive.
+  const initialChat = useRef<string | null>(chat.id);
+  useEffect(() => {
+    if (!settings || !initialChat.current) return;
+    const current = chatRef.current;
+    const first = initialChat.current;
+    initialChat.current = null;
+    if (
+      current.id === first &&
+      !current.options &&
+      !current.messages.length &&
+      settings.chat_history !== 'full'
+    ) {
+      updateChat({
+        ...current,
+        options: { ...inheritedChatOptions, history: settings.chat_history },
+      });
+    }
+  }, [settings]);
   const requestRef = useRef<string | null>(null);
   const cancelledRef = useRef<string | null>(null);
   const sendPromise = useRef<Promise<void> | null>(null);
@@ -280,7 +300,7 @@ export function useConversation(
   );
   useEffect(() => {
     setContextError(null);
-  }, [chat.attachments, contextSize]);
+  }, [chat.attachments, chat.options?.history, contextSize]);
 
   function setInput(value: string) {
     inputRevision.current += 1;
@@ -475,7 +495,11 @@ export function useConversation(
     };
     const options = resolveChatOptions(current.options, settings, !!cloud);
     const replyTarget = contextSize
-      ? replyTargetTokens(contextSize, settings?.max_tokens, !!cloud)
+      ? replyTargetTokens(
+          contextSize,
+          cloud?.outputLimitSupported === false ? undefined : settings?.max_tokens,
+          !!cloud,
+        )
       : 0;
     const replyReserve = compacted ? minimumCompactionReply(replyTarget) : Math.min(1, replyTarget);
     // Keep automatic continuation conservative. An ordinary send lets the server decide
@@ -483,14 +507,49 @@ export function useConversation(
     const imageAllowance =
       compacted && visionSupported ? estimateImageTokens(current.attachments) : 0;
     const inputLimit = contextSize ? contextSize - replyReserve - imageAllowance : null;
-    const history = current.messages.slice(0, -1);
+    let history = current.messages.slice(0, -1);
+    const mode = historyMode(current);
+    const limited = mode !== 'full';
+    const fit = async (search: boolean) => {
+      const question = history.at(-1)!;
+      const window = historyWindow(history.slice(0, -1), mode);
+      const budget = contextSize
+        ? contextSize -
+          replyTarget -
+          (visionSupported ? estimateImageTokens(current.attachments) : 0)
+        : null;
+      const previous = await fitHistory(
+        window,
+        budget,
+        async (candidate) => {
+          const prompt = assembleProjectRequest(
+            current,
+            [...candidate, question],
+            settings,
+            project,
+            search ? [] : undefined,
+            search ? [] : undefined,
+            reasoningProviderId,
+          );
+          return cloud
+            ? approximatePromptTokens(prompt)
+            : (await estimatePromptTokens(prompt)).tokens;
+        },
+        () => cancelledRef.current === requestId,
+      );
+      return [...previous, question];
+    };
     let retrieved: FileRetrieval | undefined;
     const query = replacement
       ? ([...history].reverse().find((message) => message.role === 'user')?.content ?? '')
       : text;
     const hasDocuments = current.attachments?.some((file) => !file.image);
-    if ((project || hasDocuments) && contextSize && inputLimit !== null) {
-      const decision = await measureFiles(current, project, contextSize);
+    const decision =
+      (project || hasDocuments) && contextSize
+        ? await measureFiles(current, project, contextSize)
+        : null;
+    if (limited) history = await fit(decision?.context.search ?? false);
+    if (decision && inputLimit !== null) {
       setFileDecision(decision);
       const capacity = decision.context;
       if (project && capacity.level === 'over' && !capacity.search) {
@@ -545,7 +604,7 @@ export function useConversation(
         reasoningProviderId,
       );
     const estimate =
-      cloud && compacted
+      cloud && (compacted || limited)
         ? { tokens: approximatePromptTokens(messages), source: 'approximate' }
         : await estimatePromptTokens(messages);
     if (
@@ -580,7 +639,13 @@ export function useConversation(
     const replyRoom = contextSize ? contextSize - estimate.tokens - imageAllowance : null;
     // Let llama.cpp use the actual remaining context even when our estimate is conservative.
     const shorterReply =
-      cloud && compacted && replyRoom !== null && replyRoom < replyTarget ? replyRoom : undefined;
+      cloud &&
+      (compacted || limited) &&
+      cloud.outputLimitSupported !== false &&
+      replyRoom !== null &&
+      replyRoom < replyTarget
+        ? replyRoom
+        : undefined;
     if (compacted) {
       setInput('');
       submittedInputRevision = inputRevision.current;
@@ -761,6 +826,7 @@ export function useConversation(
   }
 
   function compactReason(value = chatRef.current): string | undefined {
+    if (historyMode(value) !== 'full') return 'Choose Full history in Context to use summaries.';
     if (editor) return 'Finish or cancel the current edit to summarize earlier messages.';
     const active = chatRef.current;
     if (value.id !== active.id) return 'Open this chat to summarize earlier messages.';
@@ -1310,7 +1376,7 @@ export function useConversation(
       updateConversations(snapshot);
       if (warning) setFileNotice(`Chat saved. ${warning}`);
     } else {
-      updateChat(newConversation());
+      updateChat(newConversation(settings?.chat_history));
       setInput('');
       setEditor(null);
     }
