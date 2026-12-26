@@ -80,7 +80,8 @@ reported cost, attachments and sources. A dash means the
 backend did not report that value. Close the panel to give that space back to
 the conversation.
 
-For local replies, **First token** includes prompt preparation and saving up to
+For local replies in the [development version](CHANGELOG.md#unreleased),
+**First token** includes prompt preparation and saving up to
 the first text or reasoning received by the app. **Prefill** is the server's
 prompt processing rate. **Processed** and **Cached** count newly evaluated
 and reused prompt tokens. These server figures describe the latest reported
@@ -94,6 +95,6 @@ outside a temporary panel to close it. Resizing preserves the desktop layout.
 
 ## Which version this guide describes
 
-This guide describes Straggler 1.4.0. See the [README](../../README.md) for
-installation, the [changelog](CHANGELOG.md) for release history and the
-[packaging guide](packaging-and-releases.md) for the bundled backend.
+This guide follows the source tree. See [Unreleased](CHANGELOG.md#unreleased)
+for changes since the latest release. For the published packages, use the
+[1.4.0 guide](https://github.com/etufarini/Straggler/blob/straggler-v1.4.0/straggler/docs/guide.md).

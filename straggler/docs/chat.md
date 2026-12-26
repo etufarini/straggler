@@ -101,7 +101,8 @@ code blocks, tables, and display formulas scroll within their blocks. The
 conversation surface uses a solid fill when reduced transparency is requested
 or backdrop blur is unavailable.
 
-During generation, the conversation follows the latest text while you stay at
+Open [Chat details](guide.md#find-your-way-around) to check response speed,
+tokens and sources. The conversation follows the latest text while you stay at
 the bottom, even if you resize the window. Opening live reasoning or scrolling
 up pauses automatic scrolling so you can keep reading as more text arrives.
 With focus on the conversation messages, press **Home** to go to the start.

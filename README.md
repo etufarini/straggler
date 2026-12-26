@@ -109,5 +109,4 @@ organizing projects, backing up data, and setting up optional cloud models or
 Use the [desktop development guide](straggler/desktop/README.md#setup-and-commands)
 for the toolchain, setup commands, and tests.
 [Architecture](straggler/docs/architecture.md) explains the responsibilities of
-the desktop interface, Rust runtime, and llama.cpp backend. Straggler is written
-for humans to read, maintain, and improve.
+the desktop interface, Rust runtime, and llama.cpp backend.
