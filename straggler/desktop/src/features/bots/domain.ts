@@ -84,11 +84,11 @@ export type Action =
       privacy: boolean;
     }
   | { action: 'run'; id: string; all: boolean }
-  | { action: 'delete' | 'stop' | 'retry'; id: string }
+  | { action: 'delete' | 'stop' | 'retry' | 'restoreAll'; id: string }
   | { action: 'pause'; id: string; paused: boolean }
   | { action: 'open' | 'chat' | 'seen'; id: string; file: string }
   | { action: 'mergeTags'; id: string; from: string; into: string }
-  | { action: 'hide'; id: string; pair: [string, string] }
+  | { action: 'hide' | 'restore'; id: string; pair: [string, string] }
   | { action: 'view'; id: string; graph: boolean };
 export const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export function frequency(s: Schedule) {

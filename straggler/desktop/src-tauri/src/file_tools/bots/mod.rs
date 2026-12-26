@@ -412,6 +412,13 @@ pub enum Action {
         id: Uuid,
         pair: [Uuid; 2],
     },
+    Restore {
+        id: Uuid,
+        pair: [Uuid; 2],
+    },
+    RestoreAll {
+        id: Uuid,
+    },
     View {
         id: Uuid,
         graph: bool,
@@ -501,7 +508,11 @@ impl Runtime {
                     state.revision += 1;
                     return Ok(Value::Null);
                 }
-                Seen { id, .. } | Hide { id, .. } | View { id, .. } => {
+                Seen { id, .. }
+                | Hide { id, .. }
+                | Restore { id, .. }
+                | RestoreAll { id }
+                | View { id, .. } => {
                     let mut bot = state.find(id)?.clone();
                     match action {
                         Seen { file, .. } => bot
@@ -512,7 +523,7 @@ impl Runtime {
                             .row
                             .badge
                             .clear(),
-                        Hide { pair, .. } => {
+                        Hide { pair, .. } | Restore { pair, .. } => {
                             if pair[0] == pair[1]
                                 || !pair
                                     .iter()
@@ -520,10 +531,16 @@ impl Runtime {
                             {
                                 return Err("Invalid connection.".into());
                             }
-                            if !bot.hidden.contains(&pair) {
-                                bot.hidden.push(pair)
+                            // Connections are undirected. Older bots can contain both orders.
+                            let reverse = [pair[1], pair[0]];
+                            let same = |entry: &[Uuid; 2]| *entry == pair || *entry == reverse;
+                            if matches!(action, Restore { .. }) {
+                                bot.hidden.retain(|entry| !same(entry));
+                            } else if !bot.hidden.iter().any(same) {
+                                bot.hidden.push(pair);
                             }
                         }
+                        RestoreAll { .. } => bot.hidden.clear(),
                         View { graph, .. } => {
                             bot.view = Some(if graph { "Graph" } else { "List" }.into())
                         }

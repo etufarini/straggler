@@ -5682,6 +5682,25 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
     call(json!({"action":"columns","id":id,"columns":["Count"]}))
         .await
         .unwrap();
+    let state = call(json!({"action":"list"})).await.unwrap();
+    let files = &state["bots"][0]["rows"];
+    let file_id = |name: &str| {
+        files
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == name)
+            .unwrap()["id"]
+            .clone()
+    };
+    let a = file_id("index.HTML");
+    let b = file_id("main.ts");
+    let c = file_id("README.md");
+    for pair in [json!([a, b]), json!([b, a]), json!([a, c])] {
+        call(json!({"action":"hide","id":id,"pair":pair}))
+            .await
+            .unwrap();
+    }
     runtime.stop().unwrap();
     drop(runtime);
     let reopened = fixture.runtime();
@@ -5699,4 +5718,25 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
     assert_eq!(snapshot["bots"][0]["columns"], json!(["Count"]));
     assert!(!snapshot.to_string().contains(".local-delegation.json"));
     assert_eq!(snapshot["bots"][0]["rows"].as_array().unwrap().len(), 6);
+    let call = |action| reopened.bot_action(serde_json::from_value(action).unwrap());
+    assert_eq!(snapshot["bots"][0]["hidden"], json!([[a, b], [a, c]]));
+    for pair in [json!([a, a]), json!([a, uuid::Uuid::new_v4()])] {
+        assert!(call(json!({"action":"restore","id":id,"pair":pair}))
+            .await
+            .is_err());
+    }
+    call(json!({"action":"restore","id":id,"pair":[b,a]}))
+        .await
+        .unwrap();
+    let one = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(one["bots"][0]["hidden"], json!([[a, c]]));
+    call(json!({"action":"restoreAll","id":id})).await.unwrap();
+    drop(reopened);
+    let restored = fixture
+        .runtime()
+        .bot_action(serde_json::from_value(json!({"action":"list"})).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(restored["bots"][0]["hidden"], json!([]));
+    assert_eq!(restored["bots"][0]["rows"], *files);
 }
