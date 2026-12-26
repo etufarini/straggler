@@ -80,6 +80,7 @@ struct Server {
     diagnostics: diagnostics::Diagnostics,
     temporary: bool,
     jinja: bool,
+    prompt_count: Option<tokens::PromptCount>,
 }
 
 pub struct Runtime {
@@ -240,6 +241,7 @@ impl Runtime {
                 diagnostics: diagnostics::Diagnostics::default(),
                 temporary: false,
                 jinja: false,
+                prompt_count: None,
             })),
             active: Mutex::new(Generation::default()),
             model_details: Mutex::new(None),

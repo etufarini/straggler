@@ -965,3 +965,9 @@ of repeated runs with the same cache state. Compare server prompt and
 generation rates separately from first streamed text latency. Check the
 processed and cached counts before attributing differences to prefill.
 Keep timings enabled in both paths and exclude unrelated background work.
+
+For the prompt count diagnostic, run
+`cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop measure_prompt_count_reuse -- --ignored --nocapture`.
+It compares 21 pairs of 64 KiB prompts against the synthetic server, including
+template rendering on every call. Only the most recent rendered prompt's digest
+and count are retained in memory per server run. Temporary chats bypass reuse.
