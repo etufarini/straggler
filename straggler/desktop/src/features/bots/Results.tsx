@@ -135,13 +135,20 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     if (!anchor) return;
     const row = panel.querySelector<HTMLElement>('tr[data-file="' + CSS.escape(anchor) + '"]');
     if (!row) return;
-    // Scroll only the data panel. scrollIntoView can move the enclosing workspace.
-    const bounds = panel.getBoundingClientRect();
-    const rect = row.getBoundingClientRect();
-    const bottom = Math.min(bounds.bottom, window.innerHeight);
-    const top = bounds.top + (panel.querySelector('thead')?.getBoundingClientRect().height ?? 0);
-    if (rect.top < top || rect.height > bottom - top) panel.scrollTop += rect.top - top;
-    else if (rect.bottom > bottom) panel.scrollTop += rect.bottom - bottom;
+    function revealRow(panel: HTMLElement, row: HTMLElement) {
+      // Scroll only the data panel. scrollIntoView can move the enclosing workspace.
+      const bounds = panel.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      const bottom = Math.min(bounds.bottom, window.innerHeight);
+      const top = bounds.top + (panel.querySelector('thead')?.getBoundingClientRect().height ?? 0);
+      if (rect.top < top || rect.height > bottom - top) panel.scrollTop += rect.top - top;
+      else if (rect.bottom > bottom) panel.scrollTop += rect.bottom - bottom;
+    }
+    revealRow(panel, row);
+    if (!file) return;
+    const observer = new ResizeObserver(() => revealRow(panel, row));
+    observer.observe(panel);
+    return () => observer.disconnect();
   }, [mapVisible, listKey, file]);
   if (!b.rows.length && running) return null;
   if (!b.rows.length)

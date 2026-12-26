@@ -252,6 +252,10 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
   await expect(leaf).toBeInViewport();
   await button('List').click();
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(listTop);
+  await page.setViewportSize({ width: 540, height: 750 });
+  await expect(selected).toBeInViewport();
+  await page.setViewportSize({ width: 1200, height: 820 });
+  await expect(selected).toBeInViewport();
   await button('Close file detail').click();
   await page.getByRole('searchbox', { name: 'Search files and results' }).fill('paper-40.md');
   const saved = page.evaluate(

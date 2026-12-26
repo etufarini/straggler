@@ -127,10 +127,13 @@ export function BotNetwork({
     }
     if (connected.has(hover)) direct.add(hover);
   }
+  // At small scales a full tag rectangle can cover the innermost files.
+  // Leave the tag in the breadcrumb and keep a focusable marker instead.
+  const compact = dense && frame.scale < 0.25;
   const labels = new Set<string>();
   const taken: { x: number; y: number }[] = [];
   function priority(v: Vertex) {
-    if (v.key === center) return 0;
+    if (v.key === center) return compact ? 4 : 0;
     if (v.key === target?.key) return 1;
     if (v.key === file) return 2;
     if (!v.row) return 3;
@@ -264,7 +267,13 @@ export function BotNetwork({
             145,
             (43 + Math.min(26, Math.sqrt(v.members.length) * 5)) * Math.min(2.2, frame.scale),
           );
-          const visible = isCenter || labels.has(v.key);
+          const crowdedTag =
+            dense &&
+            !v.row &&
+            points.some((p) => p.row && Math.abs(p.x - v.x) < 78 && Math.abs(p.y - v.y) < 33);
+          const visible = v.row
+            ? labels.has(v.key)
+            : !crowdedTag && (isCenter || labels.has(v.key));
           function activate() {
             if (v.row) open(v.row);
             else enter(isCenter ? '' : v.label);
