@@ -153,11 +153,11 @@ compile your own backend, check these prerequisites first.
 - **CUDA:** use a supported NVIDIA GPU, compatible NVIDIA driver and CUDA Toolkit,
   and a host compiler supported by that Toolkit. Follow the
   [NVIDIA Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
-  and [llama.cpp CUDA instructions](https://github.com/ggml-org/llama.cpp/blob/b12248/docs/build.md#cuda).
+  and [llama.cpp CUDA instructions](https://github.com/ggml-org/llama.cpp/blob/b13710/docs/build.md#cuda).
   Choose versions that support your GPU; the newest Toolkit is not necessarily
   appropriate for older hardware.
 - **Vulkan:** use a GPU and driver supported by llama.cpp's Vulkan backend. Follow
-  the [llama.cpp Vulkan instructions](https://github.com/ggml-org/llama.cpp/blob/b12248/docs/build.md#vulkan)
+  the [llama.cpp Vulkan instructions](https://github.com/ggml-org/llama.cpp/blob/b13710/docs/build.md#vulkan)
   for the SDK or system development packages. On Ubuntu these include
   `libvulkan-dev`, `glslc` and `spirv-headers`. Install `vulkan-tools` for
   `vulkaninfo` and check that it reports the intended GPU before compiling.
@@ -169,17 +169,14 @@ Straggler. The installed app does not install drivers, SDKs or compilers.
 ## Compile an external llama.cpp backend
 
 Install Git, CMake and a C/C++ build toolchain, plus the prerequisites for the
-chosen backend. The [upstream build guide](https://github.com/ggml-org/llama.cpp/blob/b12248/docs/build.md)
-is the reference for platform dependencies. The examples below retain the
-`b12248` backend used by Straggler 1.0.0, with separate directories for each backend.
-For the backend used by packages built from the current source, see
-[Building packages](packaging-and-releases.md#building-packages).
-Choose one example.
+chosen backend. The [upstream build guide](https://github.com/ggml-org/llama.cpp/blob/b13710/docs/build.md)
+covers platform dependencies. Choose one example below to build the same
+llama.cpp tag as the [bundled backend](../desktop/packaging/llama-runtime.json).
 
 For CUDA, after installing a compatible driver, Toolkit and compiler:
 
 ```bash
-git clone --branch b12248 --depth 1 https://github.com/ggml-org/llama.cpp.git llama.cpp-cuda
+git clone --branch b13710 --depth 1 https://github.com/ggml-org/llama.cpp.git llama.cpp-cuda
 cmake -S llama.cpp-cuda -B llama.cpp-cuda/build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON
 cmake --build llama.cpp-cuda/build --config Release --target llama-server
 ```
@@ -187,7 +184,7 @@ cmake --build llama.cpp-cuda/build --config Release --target llama-server
 For Vulkan, after installing its build dependencies and verifying `vulkaninfo`:
 
 ```bash
-git clone --branch b12248 --depth 1 https://github.com/ggml-org/llama.cpp.git llama.cpp-vulkan
+git clone --branch b13710 --depth 1 https://github.com/ggml-org/llama.cpp.git llama.cpp-vulkan
 cmake -S llama.cpp-vulkan -B llama.cpp-vulkan/build -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON
 cmake --build llama.cpp-vulkan/build --config Release --target llama-server
 ```

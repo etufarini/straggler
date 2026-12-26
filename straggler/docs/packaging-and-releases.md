@@ -17,7 +17,7 @@ needed fix ahead of the next semantic release. Verify the `llama-server` flags a
 HTTP contracts that Straggler uses on each update, and ship the validated pin with
 the next Straggler package.
 
-`packaging/llama-runtime.json` pins the precompiled
+[`packaging/llama-runtime.json`](../desktop/packaging/llama-runtime.json) pins the precompiled
 [llama.cpp b13710](https://github.com/ggml-org/llama.cpp/releases/tag/b13710)
 for fixes to [multimodal MoE cache sizing](https://github.com/ggml-org/llama.cpp/pull/35356)
 and [Muse tool arguments](https://github.com/ggml-org/llama.cpp/pull/35590).
@@ -66,8 +66,7 @@ The packager creates the GUI and a DMG with an Applications shortcut.
 Output is under
 `packaging/generated/build/<target>/release/bundle/macos/`. Libraries, helper and
 app are signed and checked; the DMG copies the signed app without rebuilding it.
-The default ad hoc signature is suitable for local checks and is the signature
-used by the published 1.0.0 package. For Developer ID distribution, use
+Use the default ad hoc signature for local checks. For Developer ID distribution, use
 `--signing-identity "Developer ID Application: YOUR IDENTITY"`, then notarize and
 staple the candidate using Apple's tooling before publishing. The packager does
 not notarize, upload or publish. See
@@ -93,8 +92,7 @@ of live picker grants requires a signed build and manual interaction. See the
 [workflow](../../.github/workflows/backend-packaging.yml) for the commands and
 evidence.
 
-The [1.2.0 Mac package](https://github.com/etufarini/straggler/releases/tag/straggler-v1.2.0)
-is an ad hoc signed DMG for Apple Silicon. Store Check builds are validation
+Store Check builds are validation
 artifacts. A Mac App Store release requires its own signed package and approval.
 
 #### Verify macOS permissions on a release candidate
@@ -208,8 +206,7 @@ Keep successful and failed check runs under normal GitHub retention.
 
 ### Release layout and publication checklist
 
-Use the [1.2.0 release](https://github.com/etufarini/straggler/releases/tag/straggler-v1.2.0)
-as the template. Replace `VERSION` with the Straggler version without a leading
+Use the [published downloads](../../README.md#download) as the template. Replace `VERSION` with the Straggler version without a leading
 `v` and `CUDA_VERSION` with the validated CUDA major and minor version.
 
 | Platform | Hardware | Complete package |
