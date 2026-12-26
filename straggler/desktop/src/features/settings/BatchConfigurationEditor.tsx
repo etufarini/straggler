@@ -4,6 +4,7 @@ import { chatDefaults, chatDefaultKeys } from '../../domain/chatDefaults';
 import { type Configuration, type Settings } from '../../domain/types';
 import { usePromptPresets } from '../prompts/PromptPresets';
 import { systemPromptError } from '../../domain/systemPrompts';
+import HistorySelect from '../../components/HistorySelect';
 import Select from '../../components/Select';
 import { partLabels, selectedValues, type Setup, type SetupChange } from './configurations';
 import type { ConfigurationController } from './useConfigurations';
@@ -123,6 +124,8 @@ export default function BatchConfigurationEditor({
             )}
             {typeof invalidPrompt === 'string' && <p role="alert">{invalidPrompt}</p>}
           </div>
+        ) : key === 'chat_history' ? (
+          <HistorySelect label={label} value={value} onChange={change} />
         ) : options ? (
           <Select
             aria-label={label}

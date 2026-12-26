@@ -49,6 +49,11 @@ impl Setup {
     // Restore fields added after version 1 only on disk reads. Incomplete
     // new IPC submissions must still fail validation.
     fn restore_legacy_defaults(&mut self) {
+        if let Some(fields) = &mut self.chat {
+            fields
+                .entry("chat_history".into())
+                .or_insert_with(|| Settings::default().chat_history);
+        }
         if let Some(fields) = &mut self.model_settings {
             fields
                 .entry("reasoning_budget".into())

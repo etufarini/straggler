@@ -25,6 +25,7 @@ export interface Settings {
   chat_reasoning: 'auto' | 'on' | 'off';
   chat_reasoning_effort: string;
   reasoning_budget: string;
+  chat_history: string;
   chat_auto_compact: 'on' | 'off';
   model: string;
   engram_file: string;
@@ -365,6 +366,7 @@ export interface GenerationMetrics {
   runId?: string;
 }
 export interface ChatOptions {
+  history?: string;
   systemPrompt: string | null;
   reasoning: 'auto' | 'on' | 'off' | null;
   effort: string | null;

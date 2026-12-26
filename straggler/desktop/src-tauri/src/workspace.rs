@@ -20,6 +20,8 @@ pub struct Settings {
     #[serde(default = "default_auto")]
     pub reasoning_budget: String,
     pub chat_auto_compact: String,
+    #[serde(default = "default_history")]
+    pub chat_history: String,
     pub model: String,
     #[serde(default)]
     pub engram_file: String,
@@ -54,6 +56,10 @@ pub struct Settings {
 
 fn default_ssd_offload() -> String {
     "off".into()
+}
+
+fn default_history() -> String {
+    "full".into()
 }
 
 fn default_auto() -> String {

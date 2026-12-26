@@ -11,9 +11,14 @@ pub fn fields() -> impl Iterator<Item = &'static str> {
 }
 
 pub fn chat_default_fields() -> impl Iterator<Item = &'static str> {
-    ["chat_system_prompt", "chat_reasoning", "chat_auto_compact"]
-        .into_iter()
-        .chain(fields())
+    [
+        "chat_system_prompt",
+        "chat_reasoning",
+        "chat_auto_compact",
+        "chat_history",
+    ]
+    .into_iter()
+    .chain(fields())
 }
 
 pub fn wire_name(kind: ProviderKind, field: &str) -> Option<&str> {
