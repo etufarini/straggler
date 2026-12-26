@@ -34,6 +34,10 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await expect(graph.locator('.file-dot,.shared-dot')).toHaveCount(4);
   await expect(graph.locator('.bot-hub')).toHaveCount(2);
   await expect(graph.locator('.group-edge')).toHaveCount(1);
+  await graph.getByRole('link', { name: /1 shared/ }).press('Enter');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody tr')).toContainText('Driver.md');
+  await page.keyboard.press('Escape');
   const core = graph.locator('.bot-hub').first();
   const start = await core.getAttribute('transform');
   await button('Zoom in').click();

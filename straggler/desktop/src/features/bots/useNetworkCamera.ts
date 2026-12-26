@@ -36,6 +36,8 @@ export function useNetworkCamera(all: Point[], viewKey: string) {
   const [manual, move] = useState<Frame>();
   const drag = useRef<(Point & { id: number }) | null>(null);
   useLayoutEffect(() => {
+    const rect = area.current!.getBoundingClientRect();
+    resize({ width: rect.width, height: rect.height });
     const observer = new ResizeObserver(([entry]) =>
       resize({ width: entry.contentRect.width, height: entry.contentRect.height }),
     );

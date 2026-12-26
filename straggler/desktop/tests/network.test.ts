@@ -1,13 +1,14 @@
 import { test, expect } from 'vitest';
 import type { Row } from '../src/features/bots/domain';
-import { network, fileKey, tagKey } from '../src/features/bots/network';
+import { coverage, partition, network, fileKey, tagKey } from '../src/features/bots/network';
 const row = (id: string, ...groups: string[]) => ({ id, name: id, groups }) as Row;
 test('shared memberships count once and untagged files have no invented connections', () => {
   const rows = [row('a', 'One', 'two', 'ONE'), row('b', 'one'), row('c'), row('d', 'two', 'One')];
   const { vertices, edges } = network(rows);
-  expect(vertices.size).toBe(3);
+  expect(vertices.size).toBe(2);
   expect(vertices.get(tagKey('One'))?.members).toEqual([rows[0], rows[1], rows[3]]);
-  expect(vertices.has(fileKey('c'))).toBe(true);
+  expect(vertices.has(fileKey('c'))).toBe(false);
+  expect(partition(rows, coverage(rows)).Untagged).toEqual([rows[2]]);
   expect(edges).toEqual([{ from: tagKey('one'), to: tagKey('two'), shared: 2 }]);
   const branch = network(rows, 'One');
   expect(branch.vertices.get(tagKey('two'))?.members).toEqual([rows[0], rows[3]]);
@@ -28,4 +29,29 @@ test('dense branches keep distinct positions when streaming or reordering files'
     for (const [i, p] of points.entries())
       expect(points.slice(i + 1).every((q) => Math.hypot(p.x - q.x, p.y - q.y) >= 34)).toBe(true);
   }
+});
+
+test('298 results use separate buckets without shifting connected nodes or reviving hidden links', () => {
+  const connected = [row('a', 'Shared'), row('b', 'shared')];
+  const skipped = Array.from({ length: 179 }, (_, i) => ({
+    ...row('skip' + i),
+    status: 'Skipped' as const,
+  }));
+  const failed = Array.from({ length: 99 }, (_, i) => ({
+    ...row('failed' + i),
+    failure: 'Invalid response',
+    status: 'Needs review' as const,
+  }));
+  const singletons = Array.from({ length: 17 }, (_, i) => row('single' + i, 'topic' + i));
+  const rows = [...skipped, ...failed, ...singletons, ...connected, row('untagged')];
+  const ids = coverage(rows);
+  const scope = partition(rows, ids);
+  expect(rows).toHaveLength(298);
+  expect(scope.excluded).toHaveLength(278);
+  expect(scope.Unconnected).toEqual(singletons);
+  expect(scope.Untagged).toHaveLength(1);
+  expect(scope.connected).toEqual(connected);
+  expect(partition([connected[0]], ids).connected).toHaveLength(1);
+  expect(coverage(rows, [['a', 'b']]).size).toBe(0);
+  expect(network(scope.connected).vertices.size).toBe(1);
 });

@@ -5,6 +5,7 @@ import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
 import { describe, resultFields, summary, type Bot, type Row } from './domain';
 
+import { coverage, partition } from './network';
 import { BotNetwork } from './BotNetwork';
 
 type Group = { name: string; files: Row[] };
@@ -36,7 +37,12 @@ type Props = {
 };
 export default function Results({ bot: b, controller: c, perform, running }: Props) {
   const [query, search] = useState('');
-  const [group, enter] = useState('');
+  const [group, setGroup] = useState('');
+  const [scope, focus] = useState<'Unconnected' | 'Untagged' | [string, string]>();
+  function enter(name: string) {
+    focus(undefined);
+    setGroup(name);
+  }
   const [file, select] = useState('');
   const [original, show] = useState('');
   const [notice, notify] = useState('');
@@ -52,10 +58,20 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   const groups = clusters(filtered);
   const active = groups.find((g) => g.name === group);
   const allGroups = clusters(b.rows);
-  const graphAvailable = allGroups.some((g) => g.files.length > 1);
+  const linked = coverage(b.rows, b.hidden);
+  const buckets = partition(filtered, linked);
+  const graphAvailable = linked.size > 0;
+  const subset =
+    typeof scope === 'string'
+      ? buckets[scope]
+      : scope
+        ? filtered.filter((r) => scope.every((name) => topics(r).includes(name.toLowerCase())))
+        : undefined;
+  const scopeName = typeof scope === 'string' ? scope : scope?.join(' ∩ ');
   const graph =
     graphAvailable && (b.view ? b.view === 'Graph' : !['invoice', 'contract'].includes(b.kind));
-  const rows = active?.files ?? filtered;
+  const mapVisible = graph && !subset && (active || buckets.connected.length > 0);
+  const rows = subset ?? active?.files ?? filtered;
   const id = b.id;
   const connections = selected ? b.rows.filter((r) => connection(b, selected, r)) : [];
   function open(r: Row) {
@@ -64,13 +80,14 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
       search('');
       filterStatus('');
     }
-    if ((graph || active) && !active?.files.includes(r))
+    if (!subset?.includes(r) && (graph || active || scope) && !active?.files.includes(r))
       enter(allGroups.find((g) => g.files.includes(r))?.name || '');
     if (r.badge) void perform(() => botService.request({ action: 'seen', id, file: r.id }));
   }
   function view(graph: boolean) {
+    if (graph && scope) focus(undefined);
     // A selected file in an unfiltered list needs a branch to be visible in Graph.
-    if (graph && selected && !active)
+    if (graph && selected && !active && linked.has(selected.id))
       enter(groups.find((g) => g.files.includes(selected))?.name ?? '');
     void perform(() => botService.request({ action: 'view', id, graph }));
   }
@@ -238,21 +255,35 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
         )}
         <div className="bot-switch">
           <button
-            aria-pressed={graph}
+            aria-pressed={!!mapVisible}
             disabled={!graphAvailable}
             title={graphAvailable ? 'Graph' : 'Requires files with a shared group'}
             onClick={() => view(true)}
           >
             <Network size={16} /> Graph
           </button>
-          <button aria-pressed={!graph} onClick={() => view(false)}>
+          <button aria-pressed={!mapVisible} onClick={() => view(false)}>
             <List size={16} /> List
           </button>
         </div>
         {output(contents)}
         <span role="status">{notice}</span>
       </div>
-      {(graph || active || selected) && (
+      {!graphAvailable && (
+        <p>Graph needs at least two files with a shared tag. Showing the list.</p>
+      )}
+      {graph && !active && !scope && (
+        <>
+          <p className="network-coverage">
+            {buckets.connected.length} connected · {buckets.Unconnected.length} unconnected ·{' '}
+            {buckets.Untagged.length} untagged · {buckets.excluded.length} excluded from graph
+          </p>
+          {!mapVisible && rows.length > 0 && (
+            <p>No connected files in this selection. Showing the list.</p>
+          )}
+        </>
+      )}
+      {(graph || active || selected || scope) && (
         <nav className="bot-tools" aria-label="Results path">
           <button
             onClick={() => {
@@ -268,6 +299,15 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
               / <button onClick={() => select('')}>{active.name}</button>
             </>
           )}
+          {scopeName && (
+            <>
+              {' '}
+              /{' '}
+              <button onClick={() => select('')}>
+                {scopeName} · {rows.length}
+              </button>
+            </>
+          )}
           {selected && <> / {selected.name}</>}
         </nav>
       )}
@@ -275,9 +315,15 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
         <div className="bot-data">
           {!rows.length ? (
             <p>No matching files</p>
-          ) : graph ? (
+          ) : mapVisible ? (
             <BotNetwork
-              rows={filtered}
+              rows={active ? filtered : buckets.connected}
+              buckets={buckets}
+              explore={(next) => {
+                select('');
+                setGroup('');
+                focus(next);
+              }}
               filterKey={JSON.stringify([status, query])}
               active={active?.name}
               selected={selected}

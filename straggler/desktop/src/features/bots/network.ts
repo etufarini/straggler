@@ -1,5 +1,60 @@
 import type { Row } from './domain';
 
+// Membership is computed on the complete run. Searching for a single file
+// should not turn a connected file into an orphan.
+export function coverage(rows: Row[], hidden: [string, string][] = []) {
+  const members = new Map<string, Set<string>>();
+  const blocked = new Map<string, Set<string>>();
+  for (const [a, b] of hidden) {
+    for (const [x, y] of [
+      [a, b],
+      [b, a],
+    ]) {
+      if (!blocked.has(x)) blocked.set(x, new Set());
+      blocked.get(x)!.add(y);
+    }
+  }
+  for (const row of rows) {
+    if (row.status === 'Skipped') continue;
+    for (const name of row.groups.filter(Boolean)) {
+      const key = tagKey(name);
+      if (!members.has(key)) members.set(key, new Set());
+      members.get(key)!.add(row.id);
+    }
+  }
+  const connected = new Set<string>();
+  for (const ids of members.values()) {
+    if (ids.size < 2) continue;
+    for (const id of ids) {
+      const ignore = blocked.get(id);
+      if (
+        !ignore ||
+        ids.size > ignore.size + 1 ||
+        [...ids].some((other) => other !== id && !ignore.has(other))
+      )
+        connected.add(id);
+    }
+  }
+  return connected;
+}
+
+export function partition(rows: Row[], connected: Set<string>) {
+  const buckets = {
+    connected: [] as Row[],
+    Unconnected: [] as Row[],
+    Untagged: [] as Row[],
+    excluded: [] as Row[],
+  };
+  for (const row of rows) {
+    if (row.status === 'Skipped' || (row.failure && !row.groups.length && !row.answer))
+      buckets.excluded.push(row);
+    else if (connected.has(row.id)) buckets.connected.push(row);
+    else if (row.groups.length) buckets.Unconnected.push(row);
+    else buckets.Untagged.push(row);
+  }
+  return buckets;
+}
+
 export type Point = { x: number; y: number };
 export const tagKey = (name: string) => 'tag:' + name.toLowerCase();
 export const fileKey = (id: string) => 'file:' + id;
@@ -71,7 +126,7 @@ export function network(rows: Row[], active = '', previous?: Scene): Scene {
           edge(file, key);
         }
     } else {
-      if (!keys.length) node(file, row.name, row);
+      if (!keys.length) continue;
       for (const [key, label] of tags) node(key, label).members.push(row);
       for (const [i, key] of keys.entries())
         for (let j = i + 1; j < keys.length; j++) edge(key, keys[j]);
@@ -91,6 +146,11 @@ export function network(rows: Row[], active = '', previous?: Scene): Scene {
         neighbours.get(a)!.push(b);
       }
     }
+    satellites.sort(
+      (a, b) =>
+        (neighbours.get(b.key)?.length ?? 0) - (neighbours.get(a.key)?.length ?? 0) ||
+        b.members.length - a.members.length,
+    );
     const ordered = new Set<Vertex>();
     for (const start of satellites) {
       const stack = [start];
@@ -114,7 +174,11 @@ export function network(rows: Row[], active = '', previous?: Scene): Scene {
       while (used.has(next)) next++;
       v.slot = next++;
     }
-    Object.assign(v, orbit(v.slot, !!center));
+    if (center) Object.assign(v, orbit(v.slot, true));
+    else if (v.slot > 0) {
+      // Start on a diagonal so that small networks use both axes.
+      Object.assign(v, orbit(v.slot <= 6 ? v.slot % 6 : v.slot - 1, false));
+    }
   }
   if (center) {
     // Place related tags beyond the files that lead to them.

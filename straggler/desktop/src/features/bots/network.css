@@ -89,3 +89,39 @@
 .bot-network > svg:active {
   cursor: grabbing;
 }
+.bot-network line.network-hit {
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.bot-network .network-hit:is(:hover, :focus-visible) {
+  stroke: var(--ui-focus-outline);
+  stroke-opacity: 0.35;
+}
+.network-isolates {
+  display: flex;
+  justify-content: center;
+  gap: clamp(8px, 3vw, 40px);
+  flex-wrap: wrap;
+  padding: 10px;
+  border-top: 1px solid var(--ui-border);
+}
+.network-isolates button {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border-color: transparent;
+}
+.network-isolates small {
+  display: block;
+  color: var(--ui-muted);
+}
+.network-isolates .cluster-disk {
+  stroke-dasharray: 4 3;
+}
+.network-coverage {
+  font-variant-numeric: tabular-nums;
+}

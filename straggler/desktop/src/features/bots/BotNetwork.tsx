@@ -7,6 +7,8 @@ import './network.css';
 
 type Props = {
   rows: Row[];
+  buckets: { Unconnected: Row[]; Untagged: Row[] };
+  explore: (scope: 'Unconnected' | 'Untagged' | [string, string]) => void;
   filterKey: string;
   active?: string;
   selected?: Row;
@@ -47,13 +49,24 @@ function Cluster({ members, radius, slot }: { members: Row[]; radius: number; sl
   );
 }
 
-export function BotNetwork({ rows, filterKey, active, selected, connections, open, enter }: Props) {
+export function BotNetwork({
+  rows,
+  buckets,
+  explore,
+  filterKey,
+  active,
+  selected,
+  connections,
+  open,
+  enter,
+}: Props) {
   const previous = useRef<Scene | undefined>(undefined);
   const scene = useMemo(() => network(rows, active, previous.current), [rows, active]);
   useLayoutEffect(() => {
     previous.current = scene;
   }, [scene]);
   const { vertices, edges, center } = scene;
+  const [isolates, showIsolates] = useState(true);
   const [hover, inspect] = useState('');
   const file = selected ? fileKey(selected.id) : '';
   const target = vertices.get(hover) ?? vertices.get(file);
@@ -110,24 +123,52 @@ export function BotNetwork({ rows, filterKey, active, selected, connections, ope
       labels.add(v.key);
     }
   }
+  const isolated = (['Unconnected', 'Untagged'] as const).filter((name) => buckets[name].length);
   function line(from: string, to: string, style: string, shared?: number) {
     const a = positions.get(from),
       b = positions.get(to);
     if (!a || !b) return null;
     const bright = target && (target.key === from || target.key === to);
+    const weight = 1.5 + Math.min(4, Math.log2(shared ?? 1));
+    const showShared = () => explore([a.label, b.label]);
     return (
-      <line
-        key={JSON.stringify([from, to])}
-        className={style}
-        x1={a.x}
-        y1={a.y}
-        x2={b.x}
-        y2={b.y}
-        opacity={target && !bright ? 0.22 : 1}
-        strokeWidth={bright ? 2.5 : 1.5}
-      >
-        {shared && <title>{shared} shared</title>}
-      </line>
+      <g key={JSON.stringify([from, to, style])}>
+        <line
+          className={style}
+          x1={a.x}
+          y1={a.y}
+          x2={b.x}
+          y2={b.y}
+          opacity={target && !bright ? 0.22 : 1}
+          strokeWidth={bright ? weight + 1 : weight}
+        >
+          {shared && <title>{shared} shared</title>}
+        </line>
+        {shared && (
+          <line
+            className="network-hit"
+            role="link"
+            tabIndex={0}
+            aria-label={a.label + ' and ' + b.label + ' · ' + shared + ' shared'}
+            x1={a.x}
+            y1={a.y}
+            x2={b.x}
+            y2={b.y}
+            onFocus={() => reveal({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })}
+            onClick={showShared}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                showShared();
+              }
+            }}
+          >
+            <title>
+              {a.label} · {b.label} · {shared} shared
+            </title>
+          </line>
+        )}
+      </g>
     );
   }
   return (
@@ -140,6 +181,11 @@ export function BotNetwork({ rows, filterKey, active, selected, connections, ope
               ? title(vertices.get(center)!)
               : count(rows.length) + ' · ' + count(tags, 'tag')}
         </span>
+        {!center && isolated.length > 0 && (
+          <button aria-pressed={isolates} onClick={() => showIsolates(!isolates)}>
+            {isolates ? 'Hide' : 'Show'} isolated files
+          </button>
+        )}
         <button aria-label="Zoom out" onClick={() => zoom(0.75)}>
           <Minus size={16} />
         </button>
@@ -175,8 +221,8 @@ export function BotNetwork({ rows, filterKey, active, selected, connections, ope
           const current = v.key === file;
           const cluster = !center && !v.row;
           const radius = Math.min(
-            78,
-            (43 + Math.min(26, Math.sqrt(v.members.length) * 5)) * Math.min(1, frame.scale),
+            145,
+            (43 + Math.min(26, Math.sqrt(v.members.length) * 5)) * Math.min(2.2, frame.scale),
           );
           const visible = isCenter || labels.has(v.key);
           function activate() {
@@ -213,7 +259,21 @@ export function BotNetwork({ rows, filterKey, active, selected, connections, ope
             >
               <title>{title(v)}</title>
               {cluster ? (
-                <Cluster slot={v.slot} members={v.members} radius={radius} />
+                <>
+                  <Cluster slot={v.slot} members={v.members} radius={radius} />
+                  {frame.scale > 2 &&
+                    radius > 87 &&
+                    v.members.slice(0, 5).map((r, i) => (
+                      <text
+                        key={r.id}
+                        textAnchor="middle"
+                        className="file-label"
+                        y={(i - (Math.min(5, v.members.length) - 1) / 2) * 21}
+                      >
+                        {short(r.name, 18)}
+                      </text>
+                    ))}
+                </>
               ) : v.row ? (
                 <>
                   <circle
@@ -258,6 +318,23 @@ export function BotNetwork({ rows, filterKey, active, selected, connections, ope
           );
         })}
       </svg>
+      {!center && isolates && isolated.length > 0 && (
+        <div className="network-isolates">
+          {isolated.map((name) => (
+            <button key={name} onClick={() => explore(name)}>
+              <svg width="48" height="48" aria-hidden="true">
+                <g transform="translate(24 24)">
+                  <Cluster members={buckets[name]} radius={21} slot={0} />
+                </g>
+              </svg>
+              <span>
+                {name}
+                <small>{count(buckets[name].length)}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
