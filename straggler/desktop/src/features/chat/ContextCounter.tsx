@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import HistorySelect from '../../components/HistorySelect';
 import Popover from '../../components/Popover';
 import { contextWindowUsage } from '../../domain/chat';
 import { summarizeMessagesLabel } from '../../domain/compaction';
@@ -18,17 +19,20 @@ export default function ContextCounter({
   controller,
   blocked,
   onViewSummary,
+  triggerId,
   recoveryActions,
   recoveryMessage,
 }: {
   controller: WorkspaceController;
   blocked: boolean;
   onViewSummary: () => void;
+  triggerId: string;
   recoveryActions: { label: string; run: () => void }[];
   recoveryMessage?: string;
 }) {
   const {
     available,
+    history,
     tokens,
     usage,
     approximate,
@@ -73,6 +77,7 @@ export default function ContextCounter({
   return (
     <Popover
       label="Context"
+      triggerProps={{ id: triggerId }}
       heading="Context for next message"
       valueLabel={status ? `${status.label} · ${usageLabel}` : usageLabel}
       className={`context-menu ctx-${status?.tone ?? 'neutral'}`}
@@ -146,7 +151,10 @@ export default function ContextCounter({
                   <ul>
                     <li>Applicable instructions and model formatting</li>
                     {controller.chat.messages.length > 0 && (
-                      <li>Chat history{controller.chat.summary ? ' and summary' : ''}</li>
+                      <li>
+                        Chat history
+                        {!history.limited && controller.chat.summary ? ' and summary' : ''}
+                      </li>
                     )}
                     {!!controller.currentProject?.files.some((file) => file.included) && (
                       <li>Included project files</li>
@@ -166,6 +174,35 @@ export default function ContextCounter({
               </p>
             )
           )}
+          <div className="ctx-history">
+            <HistorySelect
+              key={controller.chat.id}
+              label="Chat history"
+              value={history.mode}
+              disabled={
+                controller.chatOptionsDisabled ||
+                !!controller.currentProject?.archived ||
+                !!controller.editor
+              }
+              onChange={(history) => controller.setChatOptions({ history })}
+            />
+            {history.limited && (
+              <>
+                <p className="popover-note" role="status">
+                  {history.included} of {controller.chat.messages.length} previous messages included
+                </p>
+                <p className="popover-note">
+                  {history.mode === '0'
+                    ? 'Only your new message, instructions and enabled files are included.'
+                    : history.mode === 'auto'
+                      ? 'Auto keeps recent exchanges with room for a reply.'
+                      : 'Fewer messages may be used to keep exchanges together and leave room for a reply.'}{' '}
+                  Older messages stay in this chat.{' '}
+                  {controller.chat.summary && 'The saved summary is paused.'}
+                </p>
+              </>
+            )}
+          </div>
           {recoveryMessage && <p className="popover-note">{recoveryMessage}</p>}
           {compaction && (
             <p className="popover-note ctx-compaction">
@@ -192,7 +229,7 @@ export default function ContextCounter({
                 {label}
               </button>
             ))}
-            {controller.chat.summary && (
+            {!history.limited && controller.chat.summary && (
               <button
                 type="button"
                 className="text-button"
@@ -204,20 +241,22 @@ export default function ContextCounter({
                 View summary
               </button>
             )}
-            <button
-              type="button"
-              className="text-button"
-              disabled={!!compactReason}
-              aria-describedby={compactReason ? compactReasonId : undefined}
-              onClick={() => {
-                close();
-                void controller.compact();
-              }}
-            >
-              {summarizeMessagesLabel(controller.chat.summary)}
-            </button>
+            {!history.limited && (
+              <button
+                type="button"
+                className="text-button"
+                disabled={!!compactReason}
+                aria-describedby={compactReason ? compactReasonId : undefined}
+                onClick={() => {
+                  close();
+                  void controller.compact();
+                }}
+              >
+                {summarizeMessagesLabel(controller.chat.summary)}
+              </button>
+            )}
           </div>
-          {compactReason && (
+          {!history.limited && compactReason && (
             <p className="popover-note" id={compactReasonId}>
               {compactReason}
             </p>

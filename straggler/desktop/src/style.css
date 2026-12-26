@@ -1912,6 +1912,32 @@ input[type='checkbox'] {
 .ctx-percent {
   font-variant-numeric: tabular-nums;
 }
+.ctx-history {
+  margin-top: var(--ui-space-3);
+  padding-top: var(--ui-space-3);
+  border-top: 1px solid var(--ui-border);
+}
+.history-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-4);
+  padding: var(--ui-space-2) 0;
+  width: 100%;
+  color: var(--ui-muted);
+  font-size: var(--ui-fs-meta);
+  border: none;
+  background: transparent;
+}
+.history-divider:hover {
+  text-decoration: underline;
+}
+.history-divider::before,
+.history-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--ui-border);
+}
 .ctx-figures {
   display: flex;
   justify-content: space-between;

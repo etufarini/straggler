@@ -39,7 +39,7 @@ import { messageStatusLabel } from '../../components/statusLabels';
 import Feedback from '../../components/Feedback';
 import StorageFeedback from './StorageFeedback';
 import type { WorkspaceController } from '../../app/useWorkspace';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import { errorDetail } from '../../domain/errors';
 import { isContextRejection } from '../../domain/errors';
 import { ProjectLimitFeedback } from '../projects/ProjectCapacity';
@@ -61,6 +61,7 @@ export default function ChatPanel({
   const lastFileOperation = fileTurn?.operations.at(-1);
   const activeFileOperation =
     lastFileOperation?.status === 'running' ? lastFileOperation : undefined;
+  const contextTrigger = useId();
   const summaryDetails = useRef<HTMLDetailsElement>(null);
   const {
     listRef,
@@ -726,7 +727,17 @@ export default function ChatPanel({
                     </Feedback>
                   )}
                   {message.id === branchOrigin?.messageId && divider}
-                  {message.id === chat.summary?.throughMessageId && (
+                  {context.history.omitted === index + 1 && !generating && (
+                    <button
+                      className="history-divider"
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => document.getElementById(contextTrigger)?.click()}
+                    >
+                      Earlier messages not sent
+                    </button>
+                  )}
+                  {!context.history.limited && message.id === chat.summary?.throughMessageId && (
                     <ChatSummary
                       key={chat.id + chat.summary.createdAt}
                       controller={controller}
@@ -954,6 +965,7 @@ export default function ChatPanel({
             <div className="composer-send">
               <span className="keyboard-hint">{composerHint(composerMode)}</span>
               <ContextCounter
+                triggerId={contextTrigger}
                 controller={controller}
                 onViewSummary={viewSummary}
                 blocked={contextBlocked}
