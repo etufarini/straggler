@@ -1,3 +1,9 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { markdownResults } from '../src/features/bots/markdown';
+import type { Row } from '../src/features/bots/domain';
 import { test, expect } from 'vitest';
 import { resultFields, imported, share, summary, type Bot } from '../src/features/bots/domain';
 test('bot exports allow only portable fields and import rejects extra access', () => {
@@ -29,4 +35,32 @@ test('comparison fields have a stable order and stay within Results', () => {
   expect(resultFields('invoice')).toEqual(['Supplier', 'Date', 'Total']);
   expect(resultFields('contract')).toEqual(['Counterparty', 'Deadline', 'Notice']);
   expect(resultFields('security')).toEqual([]);
+});
+
+test('Markdown contains only supplied results and keeps markup and quotations inert', () => {
+  const row: Row = {
+    id: 'internal-id',
+    name: 'docs/sub/a|b.md',
+    status: 'Needs review',
+    reason: 'Missing date',
+    badge: '',
+    groups: ['Writing', '<img src=x>'],
+    values: { Total: '12' },
+    answer: '[Click](https://example.org)\n| rogue | row |',
+    quote: 'line one\n```\n![image](https://example.org/x)\n<div>',
+    location: 'line 4',
+  };
+  const markdown = markdownResults({ name: 'Notes', kind: 'brain' }, [row]);
+  expect(markdown).toContain('1 file · 0 done · 1 need review · 0 skipped');
+  expect(markdown).toContain('**Location** line 4');
+  expect(markdown).toContain('Total · 12');
+  expect(markdown).not.toContain('internal-id');
+  const html = renderToStaticMarkup(
+    createElement(Markdown, { remarkPlugins: [remarkGfm] }, markdown),
+  );
+  expect(html).not.toMatch(/<(img|a |div)/);
+  expect(html.match(/<td>/g)).toHaveLength(4);
+  expect(html).toContain('a|b.md');
+  expect(html).not.toContain('a\\|b.md');
+  expect(html).toContain('line one\n```');
 });

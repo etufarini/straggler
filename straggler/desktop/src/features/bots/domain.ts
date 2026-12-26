@@ -101,7 +101,7 @@ export function frequency(s: Schedule) {
 export function summary(rows: Row[]) {
   const done = rows.filter((r) => r.status === 'Done').length;
   const skipped = rows.filter((r) => r.status === 'Skipped').length;
-  return `${rows.length} files · ${done} done · ${rows.length - done - skipped} need review · ${skipped} skipped`;
+  return `${rows.length} ${rows.length === 1 ? 'file' : 'files'} · ${done} done · ${rows.length - done - skipped} need review · ${skipped} skipped`;
 }
 export function describe(r: Row) {
   return [

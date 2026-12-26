@@ -528,6 +528,6 @@ export const botService = {
       directory,
     }),
   read: () => invoke<string | null>('bot_import'),
-  save: (contents: string, definition: boolean) =>
-    invoke<boolean>('bot_save', { contents, definition }),
+  save: (contents: string, definition: boolean, markdown = false) =>
+    invoke<boolean>('bot_save', { contents, definition, markdown }),
 };

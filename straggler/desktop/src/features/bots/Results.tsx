@@ -5,6 +5,7 @@ import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
 import { describe, resultFields, summary, type Bot, type Row } from './domain';
 
+import { markdownResults } from './markdown';
 import { fileParts, fileLabels } from './fileNames';
 import { coverage, partition } from './network';
 import { BotNetwork, type NetworkMemory } from './BotNetwork';
@@ -142,7 +143,6 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   const failures = new Map<string, number>();
   for (const r of b.rows)
     if (r.failure) failures.set(r.failure, (failures.get(r.failure) ?? 0) + 1);
-  const contents = rows.map(describe).join('\n\n');
   function merge(from: string, into: string) {
     c.setConfirmation({
       title: 'Merge tags?',
@@ -156,28 +156,40 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
         }),
     });
   }
-  function output(text: string) {
+  function output(items: Row[]) {
+    const text = () => items.map(describe).join('\n\n');
     return (
       <div className="bot-tools">
         <button
           onClick={() =>
             void perform(async () => {
-              await navigator.clipboard.writeText(text);
+              await navigator.clipboard.writeText(text());
               notify('Copied');
             })
           }
         >
           Copy
         </button>
-        <button
-          onClick={() =>
+        <select
+          aria-label="Save results"
+          value=""
+          disabled={!items.length}
+          onChange={(event) => {
+            if (!event.target.value) return;
+            const markdown = event.target.value === 'md';
             void perform(async () => {
-              if (await botService.save(text, false)) notify('Saved');
-            })
-          }
+              const contents = markdown ? markdownResults(b, items) : text();
+              if (await botService.save(contents, false, markdown))
+                notify(markdown ? 'Markdown saved' : 'Saved');
+            });
+          }}
         >
-          Save results
-        </button>
+          <option value="" disabled>
+            Save results
+          </option>
+          <option value="md">Markdown (.md)</option>
+          <option value="txt">Plain text (.txt)</option>
+        </select>
       </div>
     );
   }
@@ -297,7 +309,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             <List size={16} /> List
           </button>
         </div>
-        {output(contents)}
+        {output(rows)}
         <span role="status">{notice}</span>
       </div>
       {!graphAvailable && (
@@ -576,7 +588,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
               </button>
             </div>
             {c.cloud.active && <small>Switch to a local model for chat.</small>}
-            {output(describe(selected))}
+            {output([selected])}
           </aside>
         )}
       </div>

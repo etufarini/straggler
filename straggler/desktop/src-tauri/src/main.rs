@@ -1754,12 +1754,19 @@ async fn bot_import(app: tauri::AppHandle) -> Result<Option<String>> {
 }
 
 #[tauri::command]
-async fn bot_save(app: tauri::AppHandle, contents: String, definition: bool) -> Result<bool> {
+async fn bot_save(
+    app: tauri::AppHandle,
+    contents: String,
+    definition: bool,
+    markdown: Option<bool>,
+) -> Result<bool> {
     use std::io::Write;
     use tauri_plugin_dialog::DialogExt;
     tauri::async_runtime::spawn_blocking(move || {
         let name = if definition {
             "Straggler Bot.json"
+        } else if markdown == Some(true) {
+            "Bot results.md"
         } else {
             "Bot results.txt"
         };
