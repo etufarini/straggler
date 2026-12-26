@@ -46,6 +46,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     setGroup(name);
   }
   const [file, select] = useState('');
+  const [detailsHidden, setDetailsHidden] = useState(false);
   const [lastHidden, setLastHidden] = useState<[string, string]>();
   const [expanded, expand] = useState(false);
   const [original, show] = useState('');
@@ -117,6 +118,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   function open(r: Row) {
     setLastHidden(undefined);
     expand(false);
+    setDetailsHidden(false);
     select(r.id);
     if (!filtered.includes(r)) {
       search('');
@@ -127,6 +129,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     if (r.badge) void perform(() => botService.request({ action: 'seen', id, file: r.id }));
   }
   function view(graph: boolean) {
+    setDetailsHidden(false);
     if (graph && scope) focus(undefined);
     void perform(() => botService.request({ action: 'view', id, graph }));
   }
@@ -423,6 +426,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
               filterKey={JSON.stringify([status, query])}
               active={branch}
               selected={selected}
+              showDetails={selected && detailsHidden ? () => setDetailsHidden(false) : undefined}
               connections={connections}
               open={open}
               enter={(name) => {
@@ -511,13 +515,19 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             </div>
           )}
         </div>
-        {selected && selectedPath && (
+        {selected && selectedPath && !(mapVisible && detailsHidden) && (
           <aside key={file} className="bot-file-panel" aria-label="File details">
             <div className="bot-detail">
               <div className="bot-detail-heading">
                 <FileText size={18} aria-hidden="true" />
                 <h3>{selectedPath.name}</h3>
-                <button aria-label="Close file detail" onClick={() => select('')}>
+                <button
+                  aria-label="Close file detail"
+                  onClick={() => {
+                    if (mapVisible) setDetailsHidden(true);
+                    else select('');
+                  }}
+                >
                   <X size={15} />
                 </button>
               </div>

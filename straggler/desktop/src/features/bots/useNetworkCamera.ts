@@ -49,6 +49,7 @@ export function useNetworkCamera(
   const area = useRef<SVGSVGElement>(null);
   const [size, resize] = useState<Size>({ width: 0, height: 0 });
   const [manual, setManual] = useState(() => memory.current.camera);
+  const manuallyPositioned = useRef(false);
   const drag = useRef<(Point & { id: number }) | null>(null);
   useLayoutEffect(() => {
     const rect = area.current!.getBoundingClientRect();
@@ -67,15 +68,20 @@ export function useNetworkCamera(
           y: manual.frame.y + (size.height - manual.size.height) / 2,
         }
       : fit(all, size);
-  function move(next?: Frame) {
+  function move(next?: Frame, manualChange = true) {
+    manuallyPositioned.current = !!next && manualChange;
     memory.current.camera = next ? { key: viewKey, frame: next, size } : undefined;
     setManual(memory.current.camera);
   }
   useLayoutEffect(() => {
+    manuallyPositioned.current = false;
+  }, [selected?.key, viewKey]);
+  useLayoutEffect(() => {
     drag.current = null;
+    // Resizing the graph when toggling details must not undo a deliberate pan or zoom.
+    if (manuallyPositioned.current) return;
     if (!size.width || !size.height || !selected) return;
     reveal({ x: selected.x * frame.sx + frame.x, y: selected.y * frame.sy + frame.y });
-    // A deliberate pan must remain possible after revealing the selection.
   }, [selected?.key, viewKey, size.width, size.height]);
   function zoom(factor: number) {
     const scale = Math.max(fit(all, size).scale / 2, Math.min(6, frame.scale * factor));
@@ -92,7 +98,7 @@ export function useNetworkCamera(
     const margin = Math.min(80, size.width / 4);
     const dx = Math.max(margin, Math.min(size.width - margin, p.x)) - p.x;
     const dy = Math.max(24, Math.min(size.height - 42, p.y)) - p.y;
-    if (dx || dy) move({ ...frame, x: frame.x + dx, y: frame.y + dy });
+    if (dx || dy) move({ ...frame, x: frame.x + dx, y: frame.y + dy }, false);
   }
   function onPointerDown(e: PointerEvent<SVGSVGElement>) {
     if (e.target !== e.currentTarget || e.button !== 0) return;

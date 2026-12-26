@@ -15,6 +15,7 @@ type Props = {
   filterKey: string;
   active?: string;
   selected?: Row;
+  showDetails?: () => void;
   connections: Row[];
   open: (row: Row) => void;
   enter: (tag: string) => void;
@@ -60,6 +61,7 @@ export function BotNetwork({
   filterKey,
   active,
   selected,
+  showDetails,
   connections,
   open,
   enter,
@@ -238,6 +240,7 @@ export function BotNetwork({
         <button onClick={reset}>
           <Scan size={16} /> Fit to view
         </button>
+        {showDetails && <button onClick={showDetails}>Show details</button>}
       </div>
       <svg {...controls} role="group" aria-label="Bot network">
         <defs>
