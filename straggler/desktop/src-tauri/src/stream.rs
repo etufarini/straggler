@@ -197,6 +197,10 @@ fn thinking_text(value: &Value) -> Result<String> {
 fn parse_event(data: &str, cloud: bool) -> Result<(Delta, Option<String>)> {
     let event: Value = serde_json::from_str(data)
         .map_err(|_| "The model returned an invalid response stream. Partial text was kept.")?;
+    parse_value(&event, cloud)
+}
+
+pub(crate) fn parse_value(event: &Value, cloud: bool) -> Result<(Delta, Option<String>)> {
     if let Some(error) = event.get("error") {
         if cloud {
             return Err("The cloud service rejected the response. Partial text was kept; review the selected model and supported features.".into());
@@ -234,7 +238,7 @@ fn parse_event(data: &str, cloud: bool) -> Result<(Delta, Option<String>)> {
         .unwrap_or(thinking);
     Ok((
         Delta {
-            metrics: metrics(&event, !cloud),
+            metrics: metrics(event, !cloud),
             content,
             reasoning,
             ..Delta::default()
@@ -347,6 +351,32 @@ mod tests {
                 .unwrap_err()
                 .contains("Partial text was kept")
         );
+    }
+
+    #[test]
+    #[ignore = "local stream parsing diagnostic"]
+    fn measure_stream_parsing() {
+        use std::{hint::black_box, time::Instant};
+        let wire = r#"{"choices":[{"delta":{"content":" token"}}],"timings":{"cache_n":236,"prompt_n":1,"predicted_n":35,"predicted_per_second":52.9}}"#;
+        for reuse in [false, true, true, false] {
+            let start = Instant::now();
+            for _ in 0..50_000 {
+                let event: Value = serde_json::from_str(black_box(wire)).unwrap();
+                black_box(&event);
+                black_box(
+                    if reuse {
+                        parse_value(&event, false)
+                    } else {
+                        parse(wire)
+                    }
+                    .unwrap(),
+                );
+            }
+            eprintln!(
+                "reuse={reuse} ns/event={}",
+                start.elapsed().as_nanos() / 50_000
+            );
+        }
     }
 
     #[test]
