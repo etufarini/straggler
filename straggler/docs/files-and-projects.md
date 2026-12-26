@@ -134,7 +134,18 @@ source clears the mappings. Privacy Check uses fixed categories only.
 The sidebar indicator explains which bots need attention on hover or focus.
 Search and group selection carry between views. Select a group, then a file.
 Press Escape to go back one level. In **Connected to**, follow a shared topic
-or remove an incorrect connection. **Open file** shows the extracted text
+or use the broken chain icon to hide the connection in both directions.
+**Undo** reverses the last hide while that file is open. The files and
+their results stay in **List**, even if the last link disappears from Graph.
+
+To recover an older connection, open either file and expand **Hidden
+connections**, then choose **Restore**. To clear all hidden links for this
+bot, select **Restore all connections** at the right of the results path
+and confirm. Narrow windows show a curved arrow there. This includes links
+outside the current filters. Only files that still share a tag will appear
+connected. Neither action requires a model or another run.
+
+**Open file** shows the extracted text
 inside Straggler. **Ask in chat** attaches the result to a new local chat
 without sending it. Copied results, saved results and chat attachments are
 independent copies and can contain private information.

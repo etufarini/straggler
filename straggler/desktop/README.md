@@ -75,6 +75,10 @@ isolates, merge cancellation and retry controls. The Paper Digest fixture
 provides 48 synthetic files to check label density, link prioritization and
 scroll position when switching views. Its in-memory save event lets the
 browser test inspect the filtered Markdown payload without writing to disk.
+The hidden connection case checks keyboard undo, restoring from the other
+endpoint and canceling or confirming a bot-wide restore after Graph becomes
+unavailable. The runtime fixture reopens saved results without a model to
+verify that restoring connections preserves every row.
 The bot browser cases also check focus, selection across views, responsive
 overflow and context confirmation in the rendered controls. They run with the
 changed spec and full suite, outside the baseline smoke set. The native smoke
