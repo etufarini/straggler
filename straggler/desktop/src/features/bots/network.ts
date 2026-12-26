@@ -85,7 +85,8 @@ function orbit(slot: number, detail: boolean): Point {
     detail && ring === 1
       ? ([-3, -1, 3, 1, -2, 2, -4, 0][slot] * Math.PI) / 4
       : -Math.PI / 2 + ((slot + (ring % 2 === 0 ? 0.5 : 0)) * 2 * Math.PI) / (capacity * ring);
-  return polar(angle, ring * (detail ? 112 : 186));
+  // Reserve room for the tag label at the center of the file rings.
+  return polar(angle, detail ? 80 + ring * 112 : ring * 186);
 }
 export function network(rows: Row[], active = '', previous?: Scene): Scene {
   const vertices = new Map<string, Vertex>();

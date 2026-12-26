@@ -37,7 +37,10 @@ export function botFixture() {
         model: 'sample.gguf',
         schedule: { mode: 'hours', hours: 6 },
       });
-    if (command === 'bot_save') return true;
+    if (command === 'bot_save') {
+      window.dispatchEvent(new CustomEvent('fixture-bot-save', { detail: args }));
+      return true;
+    }
     const request = args.action as Action;
     if (request.action === 'list') {
       const snapshot = { bots: structuredClone(bots), job: job && { ...job }, revision };
@@ -104,6 +107,16 @@ export function botFixture() {
       if (request.action === 'stop') job = null;
       if (request.action === 'run') {
         b.rows = structuredClone(rows);
+        if (b.kind === 'paper') {
+          b.rows = Array.from({ length: 48 }, (_, i) => ({
+            ...rows[0],
+            id: String(i),
+            name: 'papers/volume-' + (i % 4) + '/research-paper-' + i + '.md',
+            groups: i % 8 === 0 ? ['Research', 'Methods'] : ['Research'],
+            values: {},
+            answer: 'Study ' + i + ' describes the findings of a synthetic experiment.',
+          }));
+        }
         if (b.kind === 'security') {
           const base = { ...rows[0], groups: [], quote: '', answer: '' };
           b.rows.push(

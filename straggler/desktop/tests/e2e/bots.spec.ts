@@ -209,3 +209,62 @@ test('Isolated files and technical failures remain accessible outside the connec
   await button('Skipped 1').click();
   await expect(button('Skipped.bin')).toBeVisible();
 });
+
+test('Dense branches retain orientation and export the filtered list', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Straggler Bot').click();
+  await page.locator('.bot-card').filter({ hasText: 'Paper Digest' }).click();
+  await button('Choose folder').click();
+  await button('Launch model').click();
+  await button('Save bot').click();
+  await button('Run').click();
+  const graph = page.getByRole('group', { name: 'Bot network' });
+  await graph.getByRole('button', { name: 'Research · 48 files' }).click();
+  await expect(graph.locator('.bot-leaf')).toHaveCount(48);
+  const labels = graph.locator('.bot-leaf text');
+  const initial = await labels.count();
+  expect(initial).toBeLessThan(48);
+  await button('Zoom in').click();
+  await expect.poll(() => labels.count()).toBeGreaterThan(initial);
+  await button('Fit to view').click();
+  const leaf = graph.getByRole('button', { name: /research-paper-40\.md/ });
+  await leaf.press('Enter');
+  await expect(graph.locator('.file-edge')).toHaveCount(5);
+  await expect(page.locator('.bot-detail h3').first()).toHaveText('research-paper-40.md');
+  await expect(page.locator('.bot-folder')).toContainText('papers/volume-0');
+  await button('Show all 47 connections').click();
+  await expect(page.locator('.bot-connection')).toHaveCount(47);
+  const workspace = page.locator('.bots');
+  await workspace.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  const top = await workspace.evaluate((el) => el.scrollTop);
+  await button('List').click();
+  const list = page.locator('.bot-list');
+  const selected = page.locator('tr[aria-selected=true]');
+  await expect(selected).toBeInViewport();
+  expect(await workspace.evaluate((el) => el.scrollTop)).toBe(top);
+  const listTop = await list.evaluate((el) => el.scrollTop);
+  expect(listTop).toBeGreaterThan(0);
+  await button('Graph').click();
+  await expect(leaf).toHaveAttribute('aria-pressed', 'true');
+  await expect(leaf).toBeInViewport();
+  await button('List').click();
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(listTop);
+  await button('Close file detail').click();
+  await page.getByRole('searchbox', { name: 'Search files and results' }).fill('paper-40.md');
+  const saved = page.evaluate(
+    () =>
+      new Promise<{ contents: string; markdown: boolean }>((resolve) => {
+        window.addEventListener('fixture-bot-save', (e) => resolve((e as CustomEvent).detail), {
+          once: true,
+        });
+      }),
+  );
+  await page.getByLabel('Save results').selectOption('md');
+  const report = await saved;
+  expect(report.markdown).toBe(true);
+  expect(report.contents).toContain('research-paper-40.md');
+  expect(report.contents).not.toContain('research-paper-41.md');
+});

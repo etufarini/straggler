@@ -121,21 +121,27 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   }, [file, c.confirmation]);
   const networkMemory = useRef<NetworkMemory>({});
   const list = useRef<HTMLDivElement>(null);
+  const previousFile = useRef('');
   const position = useRef({ key: '', top: 0 });
   const listKey = JSON.stringify([status, query, group, scope]);
   useLayoutEffect(() => {
+    const previous = previousFile.current;
+    previousFile.current = file;
     const panel = list.current;
     if (!panel) return;
     const saved = position.current;
     panel.scrollTop = saved.key === listKey ? saved.top : 0;
-    const row = panel.querySelector<HTMLElement>('tr[aria-selected="true"]');
+    const anchor = file || (saved.key === listKey ? previous : '');
+    if (!anchor) return;
+    const row = panel.querySelector<HTMLElement>('tr[data-file="' + CSS.escape(anchor) + '"]');
     if (!row) return;
     // Scroll only the data panel. scrollIntoView can move the enclosing workspace.
     const bounds = panel.getBoundingClientRect();
     const rect = row.getBoundingClientRect();
+    const bottom = Math.min(bounds.bottom, window.innerHeight);
     const top = bounds.top + (panel.querySelector('thead')?.getBoundingClientRect().height ?? 0);
-    if (rect.top < top || rect.height > bounds.bottom - top) panel.scrollTop += rect.top - top;
-    else if (rect.bottom > bounds.bottom) panel.scrollTop += rect.bottom - bounds.bottom;
+    if (rect.top < top || rect.height > bottom - top) panel.scrollTop += rect.top - top;
+    else if (rect.bottom > bottom) panel.scrollTop += rect.bottom - bottom;
   }, [mapVisible, listKey, file]);
   if (!b.rows.length && running) return null;
   if (!b.rows.length)
@@ -193,7 +199,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
       </div>
     );
   }
-  return (
+  const overview = (
     <section>
       <div className="bot-counts" role="group" aria-label={summary(b.rows)}>
         {(['', 'Done', 'Needs review', 'Skipped'] as const).map((value) => (
@@ -249,6 +255,10 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
           ))}
         </details>
       )}
+    </section>
+  );
+  const workspace = (
+    <div className="bot-workspace">
       <div className="bot-tools bot-filters">
         <input
           type="search"
@@ -409,7 +419,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.id} aria-selected={file === r.id}>
+                    <tr key={r.id} data-file={r.id} aria-selected={file === r.id}>
                       <td>
                         <button
                           className="bot-filename"
@@ -597,6 +607,12 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
         {b.kind === 'privacy' && <p>Masked text · Some information may be missed.</p>}
         <pre>{original}</pre>
       </dialog>
-    </section>
+    </div>
+  );
+  return (
+    <>
+      {overview}
+      {workspace}
+    </>
   );
 }

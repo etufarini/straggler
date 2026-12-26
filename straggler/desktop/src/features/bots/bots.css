@@ -6,7 +6,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  container-type: inline-size;
+  container-type: size;
   outline: none;
   overflow-wrap: anywhere;
 }
@@ -274,10 +274,20 @@
   padding-left: 12px;
   white-space: pre-wrap;
 }
+.bot-workspace {
+  display: flex;
+  flex-direction: column;
+  height: min(calc(100cqh - clamp(16px, 2cqw, 32px)), 1050px);
+  min-height: min-content;
+}
+.bot-workspace > .bot-filters {
+  margin-bottom: 4px;
+}
 .bot-explore {
   display: flex;
   gap: 14px;
-  height: clamp(480px, calc(60vh + 142px), 922px);
+  flex: 1;
+  min-height: 340px;
 }
 .bot-path.bot-tools {
   flex-wrap: nowrap;
@@ -425,6 +435,7 @@
   }
   .bot-explore {
     flex-direction: column-reverse;
+    min-height: 460px;
   }
   .bot-detail,
   .bot-data {
