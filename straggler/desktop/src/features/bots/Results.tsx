@@ -6,7 +6,7 @@ import type { Conversation } from '../../domain/types';
 import { describe, resultFields, summary, type Bot, type Row } from './domain';
 
 import { coverage, partition } from './network';
-import { BotNetwork } from './BotNetwork';
+import { BotNetwork, type NetworkMemory } from './BotNetwork';
 
 type Group = { name: string; files: Row[] };
 function topics(r: Row) {
@@ -108,6 +108,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [file, c.confirmation]);
+  const networkMemory = useRef<NetworkMemory>({});
   const list = useRef<HTMLDivElement>(null);
   const position = useRef({ key: '', top: 0 });
   const listKey = JSON.stringify([status, query, group, scope]);
@@ -342,6 +343,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             <p>No matching files</p>
           ) : mapVisible ? (
             <BotNetwork
+              memory={networkMemory}
               rows={active ? filtered : buckets.connected}
               buckets={buckets}
               explore={(next) => {

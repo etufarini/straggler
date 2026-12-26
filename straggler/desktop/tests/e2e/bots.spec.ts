@@ -53,6 +53,15 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await core.press('Home');
   await expect(core).toHaveAttribute('transform', start!);
   await button('Zoom in').click();
+  const zoomed = await core.getAttribute('transform');
+  const workspace = page.locator('.bot-explore');
+  const before = await workspace.boundingBox();
+  await button('List').click();
+  await expect(page.locator('.bot-list')).toBeVisible();
+  expect(await workspace.boundingBox()).toEqual(before);
+  await button('Graph').click();
+  await expect(core).toHaveAttribute('transform', zoomed!);
+  expect(await workspace.boundingBox()).toEqual(before);
   const search = page.getByRole('searchbox', { name: 'Search files and results' });
   await search.fill('Board.md');
   await expect(graph.locator('.file-dot')).toHaveCount(1);

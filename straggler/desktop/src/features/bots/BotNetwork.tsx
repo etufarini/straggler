@@ -1,11 +1,13 @@
 import { Plus, Minus, Scan } from 'lucide-react';
-import { useNetworkCamera } from './useNetworkCamera';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNetworkCamera, type CameraMemory } from './useNetworkCamera';
+import { useLayoutEffect, useMemo, type RefObject, useState } from 'react';
 import { fileKey, network, type Scene, type Vertex } from './network';
 import type { Row } from './domain';
 import './network.css';
 
+export type NetworkMemory = { scene?: Scene; camera?: CameraMemory; isolates?: boolean };
 type Props = {
+  memory: RefObject<NetworkMemory>;
   rows: Row[];
   buckets: { Unconnected: Row[]; Untagged: Row[] };
   explore: (scope: 'Unconnected' | 'Untagged' | [string, string]) => void;
@@ -51,6 +53,7 @@ function Cluster({ members, radius, slot }: { members: Row[]; radius: number; sl
 
 export function BotNetwork({
   rows,
+  memory,
   buckets,
   explore,
   filterKey,
@@ -60,13 +63,12 @@ export function BotNetwork({
   open,
   enter,
 }: Props) {
-  const previous = useRef<Scene | undefined>(undefined);
-  const scene = useMemo(() => network(rows, active, previous.current), [rows, active]);
+  const scene = useMemo(() => network(rows, active, memory.current.scene), [rows, active, memory]);
   useLayoutEffect(() => {
-    previous.current = scene;
-  }, [scene]);
+    memory.current.scene = scene;
+  }, [scene, memory]);
   const { vertices, edges, center } = scene;
-  const [isolates, showIsolates] = useState(true);
+  const [isolates, showIsolates] = useState(() => memory.current.isolates ?? true);
   const [hover, inspect] = useState('');
   const file = selected ? fileKey(selected.id) : '';
   const target = vertices.get(hover) ?? vertices.get(file);
@@ -89,6 +91,8 @@ export function BotNetwork({
   const { size, frame, zoom, reset, reveal, controls } = useNetworkCamera(
     bounds,
     JSON.stringify([center, filterKey]),
+    memory,
+    vertices.get(file),
   );
   const points = list.map((v) => ({
     ...v,
@@ -182,7 +186,13 @@ export function BotNetwork({
               : count(rows.length) + ' · ' + count(tags, 'tag')}
         </span>
         {!center && isolated.length > 0 && (
-          <button aria-pressed={isolates} onClick={() => showIsolates(!isolates)}>
+          <button
+            aria-pressed={isolates}
+            onClick={() => {
+              memory.current.isolates = !isolates;
+              showIsolates(!isolates);
+            }}
+          >
             {isolates ? 'Hide' : 'Show'} isolated files
           </button>
         )}

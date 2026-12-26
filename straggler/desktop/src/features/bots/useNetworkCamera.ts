@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type PointerEvent,
+  type KeyboardEvent,
+} from 'react';
 import type { Point } from './network';
 
 type Frame = Point & { scale: number; sx: number; sy: number };
@@ -29,11 +36,19 @@ function fit(points: Point[], { width, height }: Size) {
   };
 }
 
-// Manual framing survives incoming results until navigation or resize.
-export function useNetworkCamera(all: Point[], viewKey: string) {
+export type CameraMemory = { key: string; frame: Frame; size: Size };
+
+// Store the last manually chosen frame outside the graph. Resizing the
+// workspace moves its center, but does not change the user's zoom.
+export function useNetworkCamera(
+  all: Point[],
+  viewKey: string,
+  memory: RefObject<{ camera?: CameraMemory }>,
+  selected?: Point & { key: string },
+) {
   const area = useRef<SVGSVGElement>(null);
-  const [size, resize] = useState({ width: 800, height: 420 });
-  const [manual, move] = useState<Frame>();
+  const [size, resize] = useState<Size>({ width: 0, height: 0 });
+  const [manual, setManual] = useState(() => memory.current.camera);
   const drag = useRef<(Point & { id: number }) | null>(null);
   useLayoutEffect(() => {
     const rect = area.current!.getBoundingClientRect();
@@ -44,11 +59,24 @@ export function useNetworkCamera(all: Point[], viewKey: string) {
     observer.observe(area.current!);
     return () => observer.disconnect();
   }, []);
+  const frame =
+    manual?.key === viewKey
+      ? {
+          ...manual.frame,
+          x: manual.frame.x + (size.width - manual.size.width) / 2,
+          y: manual.frame.y + (size.height - manual.size.height) / 2,
+        }
+      : fit(all, size);
+  function move(next?: Frame) {
+    memory.current.camera = next ? { key: viewKey, frame: next, size } : undefined;
+    setManual(memory.current.camera);
+  }
   useLayoutEffect(() => {
-    move(undefined);
     drag.current = null;
-  }, [viewKey, size]);
-  const frame = manual ?? fit(all, size);
+    if (!size.width || !size.height || !selected) return;
+    reveal({ x: selected.x * frame.sx + frame.x, y: selected.y * frame.sy + frame.y });
+    // A deliberate pan must remain possible after revealing the selection.
+  }, [selected?.key, viewKey, size.width, size.height]);
   function zoom(factor: number) {
     const scale = Math.max(fit(all, size).scale / 2, Math.min(6, frame.scale * factor));
     const ratio = scale / frame.scale;
@@ -61,8 +89,10 @@ export function useNetworkCamera(all: Point[], viewKey: string) {
     });
   }
   function reveal(p: Point) {
-    if (p.x < 20 || p.x > size.width - 20 || p.y < 20 || p.y > size.height - 20)
-      move({ ...frame, x: frame.x + size.width / 2 - p.x, y: frame.y + size.height / 2 - p.y });
+    const margin = Math.min(80, size.width / 4);
+    const dx = Math.max(margin, Math.min(size.width - margin, p.x)) - p.x;
+    const dy = Math.max(24, Math.min(size.height - 42, p.y)) - p.y;
+    if (dx || dy) move({ ...frame, x: frame.x + dx, y: frame.y + dy });
   }
   function onPointerDown(e: PointerEvent<SVGSVGElement>) {
     if (e.target !== e.currentTarget || e.button !== 0) return;
@@ -106,7 +136,7 @@ export function useNetworkCamera(all: Point[], viewKey: string) {
     e.preventDefault();
   }
   function reset() {
-    move(fit(all, size));
+    move();
   }
   return {
     size,
