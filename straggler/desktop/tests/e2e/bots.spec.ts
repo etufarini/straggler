@@ -75,13 +75,25 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await expect(graph.locator('.bot-leaf')).toHaveCount(2);
   await expect(graph.locator('.tag-edge')).toHaveCount(3);
   await expect(graph.getByRole('button', { name: 'Software · 1 shared' })).toBeVisible();
-  await graph.getByRole('button', { name: /Board.md/ }).press('Enter');
+  const board = graph.getByRole('button', { name: /Board.md/ });
+  await board.press('Enter');
   await expect(graph.locator('.file-edge')).toHaveCount(1);
   await button('Fit to view').click();
-  await expect(graph.getByRole('button', { name: /Board.md/ })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(board).toHaveAttribute('aria-pressed', 'true');
+  const details = button('Show details');
+  await expect(details).toHaveCount(0);
+  await button('Zoom in').click();
+  await board.press('ArrowRight');
+  const position = await board.getAttribute('transform');
+  await button('Close file detail').click();
+  await expect(page.locator('.bot-detail')).toHaveCount(0);
+  await expect(board).toHaveAttribute('aria-pressed', 'true');
+  await details.click();
+  await expect(details).toHaveCount(0);
+  await expect(board).toHaveAttribute('transform', position!);
+  await expect(page.locator('.bot-detail h3').first()).toHaveText('Board.md');
+  await button('Close file detail').click();
+  await board.press('Enter');
   await expect(page.locator('.bot-detail')).toContainText('Both in Hardware');
   await page.getByRole('button', { name: 'Driver.md · Both in Hardware' }).click();
   await page.getByRole('button', { name: 'Design.md · Both in Software' }).click();
