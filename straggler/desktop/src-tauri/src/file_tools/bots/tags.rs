@@ -155,10 +155,13 @@ impl Runtime {
         let labels: Vec<_> = labels
             .into_iter()
             .map(|(name, _)| name)
-            .filter(|name| name.len() <= 100 && !bot.aliases.values().any(|v| v == name))
+            .filter(|name| {
+                name.len() <= 100
+                    && !name.chars().any(char::is_control)
+                    && !bot.aliases.values().any(|v| v == name)
+            })
             .collect();
-        // Keep even escaped labels within the context budget. Group similar
-        // spelling together in large vocabularies.
+        // Keep even escaped labels within the context budget.
         for batch in labels.chunks(64).filter(|b| b.len() > 1) {
             self.bot_stage("Checking similar tags")?;
             let prompt = format!(
