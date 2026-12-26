@@ -1520,6 +1520,12 @@ export function createFixture(scenario: Scenario) {
           delta.content = '**File changes incomplete.**\n\n- `missing.txt` · Write not completed';
           channel.onmessage({ ...delta, replaceContent: true });
         } else if (scenario === 'reasoning-stream') {
+          delta.metrics = {
+            ...delta.metrics,
+            cachedTokens: 146,
+            prefillTokens: 31,
+            prefillPerSecond: 1000,
+          };
           const stepKey = 'straggler-fixture-reasoning-step';
           async function waitForStep(step: number) {
             if (localStorage.getItem(stepKey) === null) {
