@@ -111,7 +111,10 @@ see its connections in the side panel, ordered by shared tag count. In groups
 of more than 12 files, dashed lines highlight up to six files that share
 an additional tag. Hover or focus another connected file to trace that
 relationship. Use **Show all** to expand the list beyond five connections.
-Press **Esc** to step back one level.
+In **Graph**, use **×** to hide the panel while keeping the file selected.
+Choose **Show details** beside **Fit to view** to reopen it, or select a file
+node to show its details. Hiding and reopening the panel preserves manual
+zoom and pan. Press **Esc** to step back one level.
 
 Drag the background to pan. With a node focused, use the arrow keys to pan,
 **+** and **−** to zoom, and **Enter** or **Space** to select. **Fit to view**
