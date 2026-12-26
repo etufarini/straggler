@@ -723,3 +723,43 @@
   flex: 1 1 460px;
   min-width: 0;
 }
+.bots .bot-path .bot-restore-all {
+  display: inline-flex;
+  margin-left: auto;
+  flex: none;
+}
+@container (max-width: 620px) {
+  .bot-restore-all span {
+    display: none;
+  }
+}
+.bot-hidden {
+  color: var(--ui-muted);
+}
+.bot-hidden {
+  margin: 12px 0;
+}
+.bot-hidden summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.bot-hidden > div,
+.bot-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 8px;
+}
+.bot-hidden button,
+.bot-undo button {
+  flex: none;
+}
+.bot-undo {
+  position: sticky;
+  bottom: 0;
+  border: 1px solid var(--ui-chip-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  padding: 8px 12px;
+}

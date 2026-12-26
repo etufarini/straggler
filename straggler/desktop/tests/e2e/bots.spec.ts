@@ -91,7 +91,7 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await page.getByRole('button', { name: 'Driver.md · Both in Software' }).click();
   await page.getByRole('button', { name: 'Board.md · Both in Hardware' }).click();
   await expect(page.locator('tr[aria-selected=true]')).toContainText('Board.md');
-  await button('Remove connection to Driver.md').click();
+  await button('Hide connection to Driver.md').click();
   await expect(page.locator('.bot-detail')).toContainText('No connections');
   await page.keyboard.press('Escape');
   await expect(page.locator('.bot-detail')).toHaveCount(0);

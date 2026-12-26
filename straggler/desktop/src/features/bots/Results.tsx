@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Network, List, X, FileText, Copy } from 'lucide-react';
+import { Network, List, X, FileText, Copy, Unlink, Undo2 } from 'lucide-react';
 import { botService } from '../../services/desktop';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
@@ -46,6 +46,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     setGroup(name);
   }
   const [file, select] = useState('');
+  const [lastHidden, setLastHidden] = useState<[string, string]>();
   const [expanded, expand] = useState(false);
   const [original, show] = useState('');
   const [notice, notify] = useState('');
@@ -89,8 +90,32 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     connections.sort((a, b) => score(b) - score(a));
   }
   const selectedPath = selected && fileParts(selected.name);
-  const names = fileLabels(connections);
+  const hiddenIds = new Set(b.hidden.filter((pair) => pair.includes(file)).flat());
+  hiddenIds.delete(file);
+  const hidden = b.rows.filter((r) => hiddenIds.has(r.id));
+  const undoTarget =
+    lastHidden?.[0] === file ? hidden.find((r) => r.id === lastHidden[1]) : undefined;
+  const names = fileLabels([...connections, ...hidden]);
+  function restore(other: string) {
+    void perform(async () => {
+      await botService.request({ action: 'restore', id, pair: [file, other] });
+      if (undoTarget?.id === other) setLastHidden(undefined);
+    });
+  }
+  function restoreAll() {
+    c.setConfirmation({
+      title: 'Restore all connections?',
+      text: 'Clear every hidden connection in this bot, including those outside the current filters. Files that still share a tag will be linked again.',
+      actionLabel: 'Restore all',
+      action: () =>
+        perform(async () => {
+          await botService.request({ action: 'restoreAll', id });
+          setLastHidden(undefined);
+        }),
+    });
+  }
   function open(r: Row) {
+    setLastHidden(undefined);
     expand(false);
     select(r.id);
     if (!filtered.includes(r)) {
@@ -119,6 +144,10 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [file, c.confirmation]);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (undoTarget) undoButton.current?.focus({ preventScroll: true });
+  }, [undoTarget?.id]);
   const networkMemory = useRef<NetworkMemory>({});
   const list = useRef<HTMLDivElement>(null);
   const previousFile = useRef('');
@@ -343,7 +372,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
           )}
         </>
       )}
-      {(graphAvailable || active || selected || scope) && (
+      {(graphAvailable || b.hidden.length > 0 || active || selected || scope) && (
         <nav className="bot-tools bot-path" aria-label="Results path">
           <button
             onClick={() => {
@@ -373,6 +402,17 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
               {' '}
               / <span title={selected.name}>{selectedPath?.name}</span>
             </>
+          )}
+          {b.hidden.length > 0 && (
+            <button
+              className="bot-restore-all"
+              aria-label="Restore all connections"
+              title="Restore all connections"
+              onClick={restoreAll}
+            >
+              <Undo2 size={15} />
+              <span>Restore all connections</span>
+            </button>
           )}
         </nav>
       )}
@@ -538,6 +578,27 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                 ))}
               </div>
             )}
+            {hidden.length > 0 && (
+              <details className="bot-hidden">
+                <summary>Hidden connections · {hidden.length}</summary>
+                {hidden.map((r) => (
+                  <div key={r.id}>
+                    <span title={r.name}>
+                      {names.get(r.id)}
+                      {!r.groups.some((tag) => topics(selected).includes(tag.toLowerCase())) && (
+                        <small>No shared tag right now</small>
+                      )}
+                    </span>
+                    <button
+                      aria-label={'Restore connection to ' + r.name}
+                      onClick={() => restore(r.id)}
+                    >
+                      Restore
+                    </button>
+                  </div>
+                ))}
+              </details>
+            )}
             <h3>
               Connected to <span>{connections.length}</span>
             </h3>
@@ -558,14 +619,17 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                   </small>
                 </button>
                 <button
-                  aria-label={'Remove connection to ' + r.name}
+                  title="Hide connection"
+                  aria-label={'Hide connection to ' + r.name}
                   onClick={() =>
-                    void perform(() =>
-                      botService.request({ action: 'hide', id, pair: [file, r.id] }),
-                    )
+                    void perform(async () => {
+                      const pair: [string, string] = [file, r.id];
+                      await botService.request({ action: 'hide', id, pair });
+                      setLastHidden(pair);
+                    })
                   }
                 >
-                  <X size={14} />
+                  <Unlink size={15} />
                 </button>
               </div>
             ))}
@@ -606,6 +670,14 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             </div>
             {c.cloud.active && <small>Switch to a local model for chat.</small>}
             {output([selected])}
+            {undoTarget && (
+              <div className="bot-undo">
+                <span role="status">Connection to {names.get(undoTarget.id)} hidden</span>
+                <button ref={undoButton} onClick={() => restore(undoTarget.id)}>
+                  <Undo2 size={15} /> Undo
+                </button>
+              </div>
+            )}
           </aside>
         )}
       </div>
