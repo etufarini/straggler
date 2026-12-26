@@ -1084,3 +1084,37 @@ test('Auto reserves reply space and a new default leaves saved chats alone', asy
   await counter.click();
   await expect(selector).toHaveText('Auto');
 });
+
+test('current message only pauses an existing summary on cloud requests and restores it on demand', async ({
+  page,
+}) => {
+  await seed(page, 'cloud-ready');
+  await menuCompact(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.locator('.chat-summary')).toBeVisible();
+  const original = await saved(page, 'cloud-ready');
+  const counter = page.getByRole('button', { name: 'Context', exact: true });
+  const selector = page.getByRole('combobox', { name: 'Chat history' });
+  await counter.click();
+  await selector.click();
+  await page.getByRole('option', { name: 'Current message only' }).click();
+  await expect(page.getByRole('dialog', { name: 'Context' })).toContainText(
+    'The saved summary is paused.',
+  );
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Independent question');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(page.locator('.assistant .markdown').last()).toContainText('selected cloud fixture');
+  await expect(page.getByRole('button', { name: 'Stop response' })).toHaveCount(0);
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('straggler-fixture-request')!),
+  );
+  expect(request.messages.filter((m: { role: string }) => m.role !== 'system')).toEqual([
+    { role: 'user', content: 'Independent question' },
+  ]);
+  expect((await saved(page, 'cloud-ready')).summary).toEqual(original.summary);
+  await counter.click();
+  await selector.click();
+  await page.getByRole('option', { name: 'Full history' }).click();
+  await expect(page.locator('.chat-summary')).toBeVisible();
+});
