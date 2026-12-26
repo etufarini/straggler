@@ -80,6 +80,11 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   const rows = subset ?? active?.files ?? filtered;
   const id = b.id;
   const connections = selected ? b.rows.filter((r) => connection(b, selected, r)) : [];
+  if (selected) {
+    const tags = new Set(topics(selected));
+    const score = (r: Row) => topics(r).filter((tag) => tags.has(tag)).length;
+    connections.sort((a, b) => score(b) - score(a));
+  }
   function open(r: Row) {
     select(r.id);
     if (!filtered.includes(r)) {

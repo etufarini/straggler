@@ -3,6 +3,7 @@ import { useNetworkCamera, type CameraMemory } from './useNetworkCamera';
 import { useLayoutEffect, useMemo, type RefObject, useState } from 'react';
 import { fileKey, network, type Scene, type Vertex } from './network';
 import type { Row } from './domain';
+import { fileLabels } from './fileNames';
 import './network.css';
 
 export type NetworkMemory = { scene?: Scene; camera?: CameraMemory; isolates?: boolean };
@@ -110,17 +111,40 @@ export function BotNetwork({
           ' · ' +
           (center && v.key !== center ? v.members.length + ' shared' : count(v.members.length));
   }
+  const members = vertices.get(center)?.members ?? [];
+  const names = fileLabels(members);
+  const dense = members.length > 12;
+  // The hub already expresses the common tag. In a crowded branch reserve
+  // direct links for an additional shared tag or the file being inspected.
+  const direct = new Set<string>();
+  if (selected && dense) {
+    const extra = new Set(selected.groups.map((g) => g.toLowerCase()));
+    if (active) extra.delete(active.toLowerCase());
+    for (const row of connections) {
+      const key = fileKey(row.id);
+      if (positions.has(key) && row.groups.some((g) => extra.has(g.toLowerCase()))) direct.add(key);
+      if (direct.size === 6) break;
+    }
+    if (connected.has(hover)) direct.add(hover);
+  }
   const labels = new Set<string>();
   const taken: { x: number; y: number }[] = [];
-  const priority = (v: Vertex) =>
-    v.key === target?.key ? 0 : v.key === center ? 1 : v.row ? 3 : 2;
+  function priority(v: Vertex) {
+    if (v.key === center) return 0;
+    if (v.key === target?.key) return 1;
+    if (v.key === file) return 2;
+    if (!v.row) return 3;
+    return direct.has(v.key) || v.row.groups.length > 1 ? 4 : 5;
+  }
   for (const v of [...points].sort((a, b) => priority(a) - priority(b))) {
     if (v.x < 0 || v.x > size.width || v.y < 0 || v.y > size.height) continue;
+    if (dense && priority(v) === 5 && v.slot % Math.max(1, Math.floor(1.8 / frame.scale)) !== 0)
+      continue;
     if (
       !taken.some(
         (p) =>
-          Math.abs(p.x - v.x) < (center ? (v.row ? 116 : 140) : 105) &&
-          Math.abs(p.y - v.y) < (center ? 49 : 44),
+          Math.abs(p.x - v.x) < (dense ? 164 : center ? (v.row ? 116 : 140) : 105) &&
+          Math.abs(p.y - v.y) < (dense ? 57 : center ? 49 : 44),
       )
     ) {
       taken.push(v);
@@ -143,7 +167,13 @@ export function BotNetwork({
           y1={a.y}
           x2={b.x}
           y2={b.y}
-          opacity={target && !bright ? 0.22 : 1}
+          opacity={
+            target && !bright
+              ? 0.22
+              : dense && style === 'tag-edge' && from === center && !bright
+                ? 0.32
+                : 1
+          }
           strokeWidth={bright ? weight + 1 : weight}
         >
           {shared && <title>{shared} shared</title>}
@@ -225,7 +255,7 @@ export function BotNetwork({
             center ? undefined : edge.shared,
           ),
         )}
-        {selected && [...connected].map((key) => line(file, key, 'file-edge'))}
+        {selected && [...(dense ? direct : connected)].map((key) => line(file, key, 'file-edge'))}
         {points.map((v) => {
           const isCenter = v.key === center;
           const current = v.key === file;
@@ -251,7 +281,15 @@ export function BotNetwork({
               aria-pressed={current || isCenter}
               tabIndex={0}
               className={v.row ? 'bot-leaf' : isCenter ? 'bot-center' : 'bot-hub'}
-              opacity={!target || branch.has(v.key) || isCenter ? 1 : 0.45}
+              opacity={
+                current || !target || isCenter || direct.has(v.key)
+                  ? 1
+                  : branch.has(v.key)
+                    ? dense
+                      ? 0.76
+                      : 1
+                    : 0.45
+              }
               onMouseEnter={() => inspect(v.key)}
               onMouseLeave={() => inspect('')}
               onFocus={() => {
@@ -291,7 +329,7 @@ export function BotNetwork({
                     fill={v.row.groups.length > 1 ? 'url(#shared-glow)' : 'url(#file-glow)'}
                   />
                   <circle
-                    r={Math.max(3, Math.min(7, frame.scale * 10))}
+                    r={Math.max(3, Math.min(7, frame.scale * (dense ? 6 : 10)))}
                     className={v.row.groups.length > 1 ? 'shared-dot' : 'file-dot'}
                   />
                   {(current || target?.key === v.key) && (
@@ -316,7 +354,10 @@ export function BotNetwork({
                   y={labelY}
                   className={v.row ? 'file-label' : 'group-label'}
                 >
-                  {short(v.label, center && !v.row ? 16 : size.width < 500 ? 15 : 20)}
+                  {short(
+                    v.row ? (names.get(v.row.id) ?? v.label) : v.label,
+                    center && !v.row ? 16 : size.width < 500 ? 15 : 20,
+                  )}
                   {!v.row && (
                     <tspan className="group-count" x="0" dy="18">
                       {relatedCount}

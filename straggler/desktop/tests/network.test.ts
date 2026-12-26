@@ -1,3 +1,4 @@
+import { fileLabels, fileParts } from '../src/features/bots/fileNames';
 import { test, expect } from 'vitest';
 import type { Row } from '../src/features/bots/domain';
 import { coverage, partition, network, fileKey, tagKey } from '../src/features/bots/network';
@@ -54,4 +55,20 @@ test('298 results use separate buckets without shifting connected nodes or reviv
   expect(partition([connected[0]], ids).connected).toHaveLength(1);
   expect(coverage(rows, [['a', 'b']]).size).toBe(0);
   expect(network(scope.connected).vertices.size).toBe(1);
+});
+
+test('file labels use the shortest unique suffix and preserve the extension', () => {
+  const rows = [
+    row('src/lib/index.ts'),
+    row('test/lib/index.ts'),
+    row('docs/guide.md'),
+    row('lib.ts'),
+  ];
+  expect([...fileLabels(rows).values()]).toEqual([
+    'src/lib/index.ts',
+    'test/lib/index.ts',
+    'guide.md',
+    'lib.ts',
+  ]);
+  expect(fileParts('test/lib/index.ts')).toEqual({ folder: 'test/lib', name: 'index.ts' });
 });
