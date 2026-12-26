@@ -442,7 +442,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
               <table>
                 <colgroup>
                   <col style={{ width: '20%' }} />
-                  <col style={{ width: 'max(112px, 13%)' }} />
+                  <col className="bot-status-column" />
                   <col style={{ width: '22%' }} />
                   <col />
                 </colgroup>

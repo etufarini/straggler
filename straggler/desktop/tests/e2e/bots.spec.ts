@@ -45,6 +45,10 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await page.setViewportSize({ width: 1644, height: 835 });
   const headers = page.locator('thead th');
   await expect(headers).toHaveText(['Files', 'Status', 'Tags', 'Results']);
+  const widths = await headers.evaluateAll((cells) =>
+    cells.map((cell) => cell.getBoundingClientRect().width),
+  );
+  expect(widths[3]).toBeGreaterThan(widths[1] * 2);
   await page.locator('tbody').getByRole('button', { name: 'Hardware' }).first().click();
   await expect(page.locator('tbody tr')).toHaveCount(2);
   const merge = page.getByLabel('Merge selected tag into');
