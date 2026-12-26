@@ -72,6 +72,19 @@ Use **List** to compare values, or **Graph** to explore shared groups.
 Select a status count or a tag to filter results. **List** always shows **Files**,
 **Status**, **Tags** and **Results**. Invoice and contract values appear in a
 consistent order inside **Results**. Open a file to see all saved values.
+
+In **Graph**, the large central ring represents the bot. Dashed branches
+lead to tags and files without tags. They show membership in the bot's
+results, even when a file was unchanged since an earlier run. Solid branches
+connect each tag to its files. A file with multiple tags bridges those groups.
+Select a tag to focus its branch or a file to highlight its connections and
+read the reasons in the side panel. Press **Esc** to step back one level.
+
+Drag the background to pan. With a node focused, use the arrow keys to pan,
+**+** and **−** to zoom, and **Enter** or **Space** to select. **Fit to view**
+or **Home** shows the whole filtered network without closing the detail.
+Dense views show fewer labels. Hover or focus a node to identify it.
+
 The model can reuse up to 20 suggested tags from this bot, ranked by matching
 words and frequency. It can still miss a synonym or suggest an unrelated tag.
 Case, spacing and typographic hyphens are normalized automatically.

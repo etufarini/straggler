@@ -30,7 +30,7 @@ function fit(points: Point[], { width, height }: Size) {
 }
 
 // Manual framing survives incoming results until navigation or resize.
-export function useNetworkCamera(all: Point[], branch: Point[], focus?: string) {
+export function useNetworkCamera(all: Point[], branch: Point[], viewKey: string) {
   const area = useRef<SVGSVGElement>(null);
   const [size, resize] = useState({ width: 800, height: 420 });
   const [manual, move] = useState<Frame>();
@@ -45,7 +45,7 @@ export function useNetworkCamera(all: Point[], branch: Point[], focus?: string) 
   useLayoutEffect(() => {
     move(undefined);
     drag.current = null;
-  }, [focus, size]);
+  }, [viewKey, size]);
   const frame = manual ?? fit(branch, size);
   function zoom(factor: number) {
     const scale = Math.max(fit(all, size).scale / 2, Math.min(6, frame.scale * factor));

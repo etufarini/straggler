@@ -234,6 +234,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             <BotNetwork
               name={b.name}
               rows={filtered}
+              filterKey={JSON.stringify([status, query])}
               active={active?.name}
               selected={selected}
               connections={connections}

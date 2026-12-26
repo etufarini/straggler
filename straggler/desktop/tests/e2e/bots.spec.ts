@@ -43,6 +43,16 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await expect(core).not.toHaveAttribute('transform', start!);
   await core.press('Home');
   await expect(core).toHaveAttribute('transform', start!);
+  await button('Zoom in').click();
+  const search = page.getByRole('searchbox', { name: 'Search files and results' });
+  await search.fill('Board.md');
+  await expect(graph.locator('.bot-leaf')).toHaveCount(1);
+  await graph.scrollIntoViewIfNeeded();
+  await expect(graph.locator('.bot-leaf')).toBeInViewport();
+  await expect(graph.locator('.bot-core')).toBeInViewport();
+  await expect(graph.locator('.bot-hub')).toBeInViewport();
+  await search.clear();
+  await expect(graph.locator('.bot-leaf')).toHaveCount(3);
   await graph.getByRole('button', { name: /Hardware/ }).click();
   await graph.getByRole('button', { name: /Board.md/ }).press('Enter');
   await expect(graph.locator('.file-edge')).toHaveCount(1);

@@ -8,6 +8,7 @@ import './network.css';
 type Props = {
   name: string;
   rows: Row[];
+  filterKey: string;
   active?: string;
   selected?: Row;
   connections: Row[];
@@ -73,7 +74,16 @@ function captions(
   return labels;
 }
 
-export function BotNetwork({ name, rows, active, selected, connections, open, enter }: Props) {
+export function BotNetwork({
+  name,
+  rows,
+  filterKey,
+  active,
+  selected,
+  connections,
+  open,
+  enter,
+}: Props) {
   const previous = useRef(new Map<string, Vertex>());
   const nodes = useMemo(() => network(rows, name, previous.current), [rows, name]);
   useLayoutEffect(() => {
@@ -101,7 +111,7 @@ export function BotNetwork({ name, rows, active, selected, connections, open, en
   const { size, frame, zoom, reset, reveal, controls } = useNetworkCamera(
     vertices,
     vertices.filter((v) => related(v, focus)),
-    focus?.key,
+    JSON.stringify([focus?.key, filterKey]),
   );
   const points = vertices.map((v) => ({
     ...v,
