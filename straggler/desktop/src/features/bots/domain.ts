@@ -52,6 +52,7 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   source: Source | null;
   rows: Row[];
   model: string;
+  suggestions?: [string, string][];
   hidden: [string, string][];
   view: 'Graph' | 'List' | null;
   last: number;

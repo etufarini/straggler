@@ -100,6 +100,8 @@ struct Bot {
     stale: bool,
     #[serde(default)]
     aliases: BTreeMap<String, String>,
+    #[serde(default)]
+    suggestions: Vec<[String; 2]>,
     note_hashes: BTreeMap<String, String>,
 }
 impl Bot {
@@ -112,7 +114,7 @@ impl Bot {
             "source":self.source.as_ref().map(Source::label),
             "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,
             "rows":self.rows.iter().map(|r|&r.row).collect::<Vec<_>>(),
-            "columns":self.columns, "hidden":self.hidden, "view":self.view, "last":self.last,
+            "suggestions":self.suggestions,"columns":self.columns, "hidden":self.hidden, "view":self.view, "last":self.last,
             "changes":self.changes, "issue":self.issue, "stale":self.stale
         })
     }
@@ -271,6 +273,7 @@ impl State {
                 issue: String::new(),
                 stale: false,
                 aliases: BTreeMap::new(),
+                suggestions: vec![],
                 note_hashes: BTreeMap::new(),
             },
         };
@@ -288,6 +291,7 @@ impl State {
                 bot.hidden.clear();
                 bot.note_hashes.clear();
                 bot.aliases.clear();
+                bot.suggestions.clear();
                 bot.last = 0;
                 bot.changes.clear();
                 bot.stale = false;

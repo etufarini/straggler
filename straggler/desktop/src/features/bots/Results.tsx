@@ -92,6 +92,19 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   if (!b.rows.length)
     return <p>{b.last ? 'No files found.' : 'Run this bot to see results here.'}</p>;
   const contents = rows.map(describe).join('\n\n');
+  function merge(from: string, into: string) {
+    c.setConfirmation({
+      title: 'Merge tags?',
+      text: `Replace “${from}” with “${into}” in this bot’s results and future runs. Existing notes will stay unchanged. This merge cannot be undone.`,
+      actionLabel: 'Merge tags',
+      destructive: true,
+      action: () =>
+        perform(async () => {
+          await botService.request({ action: 'mergeTags', id, from, into });
+          enter(into);
+        }),
+    });
+  }
   function output(text: string) {
     return (
       <div className="bot-tools">
@@ -138,6 +151,20 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
         ))}
         <span>{running ? 'Showing saved results as files finish' : b.issue ? '' : b.changes}</span>
       </div>
+      {!running && !!b.suggestions?.length && (
+        <details>
+          <summary>Possible synonyms · {b.suggestions.length}</summary>
+          <p>Review these suggestions before combining tags. Related topics can stay separate.</p>
+          {b.suggestions.map(([from, into]) => (
+            <div key={from} className="bot-tools">
+              <span>
+                {from} → {into}
+              </span>
+              <button onClick={() => merge(from, into)}>Review merge</button>
+            </div>
+          ))}
+        </details>
+      )}
       <div className="bot-tools bot-filters">
         <input
           type="search"
@@ -172,17 +199,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
               const into = event.target.value;
               const from = active.name;
               if (!into) return;
-              c.setConfirmation({
-                title: 'Merge tags?',
-                text: `Replace “${from}” with “${into}” in this bot’s results and future runs. Existing notes will stay unchanged. This merge cannot be undone.`,
-                actionLabel: 'Merge tags',
-                destructive: true,
-                action: () =>
-                  perform(async () => {
-                    await botService.request({ action: 'mergeTags', id, from, into });
-                    enter(into);
-                  }),
-              });
+              merge(from, into);
             }}
           >
             <option value="">Merge tag into…</option>

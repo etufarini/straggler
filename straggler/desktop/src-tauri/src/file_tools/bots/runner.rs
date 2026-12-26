@@ -260,6 +260,9 @@ impl Runtime {
             .ok_or("Inconsistent file count. Run again.")?;
         bot.rows.retain(|r| present.contains(&r.path));
         bot.issue.clear();
+        if all || added + updated + removed > 0 {
+            self.compare_tags(bot, run).await?;
+        }
         bot.changes = if first {
             String::new()
         } else if added + updated + removed == 0 {
@@ -286,7 +289,7 @@ impl Runtime {
                 ))
             }
             if let Err(reason) = write_note(&source.root(self, 0)?, bot, "Index", &index) {
-                bot.issue = format!("Index: {reason}")
+                bot.issue = format!("{} Index: {reason}", bot.issue).trim().to_owned()
             }
         }
         Ok(Value::Null)
