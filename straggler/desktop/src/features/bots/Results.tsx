@@ -522,157 +522,161 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
           )}
         </div>
         {selected && selectedPath && (
-          <aside key={file} className="bot-detail" aria-label="File details">
-            <div className="bot-detail-heading">
-              <FileText size={18} aria-hidden="true" />
-              <h3>{selectedPath.name}</h3>
-              <button aria-label="Close file detail" onClick={() => select('')}>
-                <X size={15} />
-              </button>
-            </div>
-            {selectedPath.folder && (
-              <div className="bot-folder">
-                <span title={selected.name}>{selectedPath.folder}</span>
-                <button
-                  title="Copy relative path"
-                  aria-label="Copy relative path"
-                  onClick={() =>
-                    void perform(async () => {
-                      await navigator.clipboard.writeText(selected.name);
-                      notify('Path copied');
-                    })
-                  }
-                >
-                  <Copy size={14} />
+          <aside key={file} className="bot-file-panel" aria-label="File details">
+            <div className="bot-detail">
+              <div className="bot-detail-heading">
+                <FileText size={18} aria-hidden="true" />
+                <h3>{selectedPath.name}</h3>
+                <button aria-label="Close file detail" onClick={() => select('')}>
+                  <X size={15} />
                 </button>
               </div>
-            )}
-            <p>
-              <span className="bot-status" data-status={selected.status}>
-                {selected.status}
-              </span>
-            </p>
-            {selected.reason && <p className="bot-reason">{selected.reason}</p>}
-            {selected.answer && (
-              <>
-                <strong>Result</strong>
-                <p>{selected.answer}</p>
-              </>
-            )}
-            {Object.entries(selected.values).map(([k, v]) => (
-              <p key={k}>
-                {k} · {v}
+              {selectedPath.folder && (
+                <div className="bot-folder">
+                  <span title={selected.name}>{selectedPath.folder}</span>
+                  <button
+                    title="Copy relative path"
+                    aria-label="Copy relative path"
+                    onClick={() =>
+                      void perform(async () => {
+                        await navigator.clipboard.writeText(selected.name);
+                        notify('Path copied');
+                      })
+                    }
+                  >
+                    <Copy size={14} />
+                  </button>
+                </div>
+              )}
+              <p>
+                <span className="bot-status" data-status={selected.status}>
+                  {selected.status}
+                </span>
               </p>
-            ))}
-            {selected.quote && (
-              <>
-                <strong>Original passage</strong>
-                <blockquote>{selected.quote}</blockquote>
-                <small>{selected.location}</small>
-              </>
-            )}
-            {selected.groups.length > 0 && (
-              <div className="bot-tags detail-tags">
-                {selected.groups.map((tag) => (
-                  <span key={tag}>{tag}</span>
-                ))}
-              </div>
-            )}
-            {hidden.length > 0 && (
-              <details className="bot-hidden">
-                <summary>Hidden connections · {hidden.length}</summary>
-                {hidden.map((r) => (
-                  <div key={r.id}>
-                    <span title={r.name}>
-                      {names.get(r.id)}
-                      {!r.groups.some((tag) => topics(selected).includes(tag.toLowerCase())) && (
-                        <small>No shared tag right now</small>
-                      )}
-                    </span>
-                    <button
-                      aria-label={'Restore connection to ' + r.name}
-                      onClick={() => restore(r.id)}
-                    >
-                      Restore
-                    </button>
-                  </div>
-                ))}
-              </details>
-            )}
-            <h3>
-              Connected to <span>{connections.length}</span>
-            </h3>
-            {!connections.length && <p>No connections</p>}
-            {(expanded ? connections : connections.slice(0, 5)).map((r) => (
-              <div key={r.id} className="bot-connection">
-                <button
-                  title={r.name}
-                  aria-label={r.name + ' · Both in ' + connection(b, selected, r)}
-                  onClick={() => open(r)}
-                >
-                  <span>{names.get(r.id)}</span>
-                  <small>
-                    Both in{' '}
-                    {selected.groups
-                      .filter((tag) => topics(r).includes(tag.toLowerCase()))
-                      .join(' · ')}
-                  </small>
+              {selected.reason && <p className="bot-reason">{selected.reason}</p>}
+              {selected.answer && (
+                <>
+                  <strong>Result</strong>
+                  <p>{selected.answer}</p>
+                </>
+              )}
+              {Object.entries(selected.values).map(([k, v]) => (
+                <p key={k}>
+                  {k} · {v}
+                </p>
+              ))}
+              {selected.quote && (
+                <>
+                  <strong>Original passage</strong>
+                  <blockquote>{selected.quote}</blockquote>
+                  <small>{selected.location}</small>
+                </>
+              )}
+              {selected.groups.length > 0 && (
+                <div className="bot-tags detail-tags">
+                  {selected.groups.map((tag) => (
+                    <span key={tag}>{tag}</span>
+                  ))}
+                </div>
+              )}
+              {hidden.length > 0 && (
+                <details className="bot-hidden">
+                  <summary>Hidden connections · {hidden.length}</summary>
+                  {hidden.map((r) => (
+                    <div key={r.id}>
+                      <span title={r.name}>
+                        {names.get(r.id)}
+                        {!r.groups.some((tag) => topics(selected).includes(tag.toLowerCase())) && (
+                          <small>No shared tag right now</small>
+                        )}
+                      </span>
+                      <button
+                        aria-label={'Restore connection to ' + r.name}
+                        onClick={() => restore(r.id)}
+                      >
+                        Restore
+                      </button>
+                    </div>
+                  ))}
+                </details>
+              )}
+              <h3>
+                Connected to <span>{connections.length}</span>
+              </h3>
+              {!connections.length && <p>No connections</p>}
+              {(expanded ? connections : connections.slice(0, 5)).map((r) => (
+                <div key={r.id} className="bot-connection">
+                  <button
+                    title={r.name}
+                    aria-label={r.name + ' · Both in ' + connection(b, selected, r)}
+                    onClick={() => open(r)}
+                  >
+                    <span>{names.get(r.id)}</span>
+                    <small>
+                      Both in{' '}
+                      {selected.groups
+                        .filter((tag) => topics(r).includes(tag.toLowerCase()))
+                        .join(' · ')}
+                    </small>
+                  </button>
+                  <button
+                    title="Hide connection"
+                    aria-label={'Hide connection to ' + r.name}
+                    onClick={() =>
+                      void perform(async () => {
+                        const pair: [string, string] = [file, r.id];
+                        await botService.request({ action: 'hide', id, pair });
+                        setLastHidden(pair);
+                      })
+                    }
+                  >
+                    <Unlink size={15} />
+                  </button>
+                </div>
+              ))}
+              {connections.length > 5 && (
+                <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
+                  {expanded
+                    ? 'Show fewer connections'
+                    : 'Show all ' + connections.length + ' connections'}
                 </button>
+              )}
+              <div className="bot-tools">
                 <button
-                  title="Hide connection"
-                  aria-label={'Hide connection to ' + r.name}
                   onClick={() =>
                     void perform(async () => {
-                      const pair: [string, string] = [file, r.id];
-                      await botService.request({ action: 'hide', id, pair });
-                      setLastHidden(pair);
+                      show(await botService.request<string>({ action: 'open', id, file }));
+                      dialog.current?.showModal();
                     })
                   }
                 >
-                  <Unlink size={15} />
+                  Open file
+                </button>
+                <button
+                  disabled={c.generating || c.editingBusy || !!c.cloud.active}
+                  onClick={() =>
+                    void perform(async () => {
+                      const chat = await botService.request<Conversation>({
+                        action: 'chat',
+                        id,
+                        file,
+                      });
+                      c.acceptStoredConversation(chat);
+                      c.openChat(chat);
+                    })
+                  }
+                >
+                  Ask in chat
                 </button>
               </div>
-            ))}
-            {connections.length > 5 && (
-              <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
-                {expanded
-                  ? 'Show fewer connections'
-                  : 'Show all ' + connections.length + ' connections'}
-              </button>
-            )}
-            <div className="bot-tools">
-              <button
-                onClick={() =>
-                  void perform(async () => {
-                    show(await botService.request<string>({ action: 'open', id, file }));
-                    dialog.current?.showModal();
-                  })
-                }
-              >
-                Open file
-              </button>
-              <button
-                disabled={c.generating || c.editingBusy || !!c.cloud.active}
-                onClick={() =>
-                  void perform(async () => {
-                    const chat = await botService.request<Conversation>({
-                      action: 'chat',
-                      id,
-                      file,
-                    });
-                    c.acceptStoredConversation(chat);
-                    c.openChat(chat);
-                  })
-                }
-              >
-                Ask in chat
-              </button>
+              {c.cloud.active && <small>Switch to a local model for chat.</small>}
+              {output([selected])}
             </div>
-            {c.cloud.active && <small>Switch to a local model for chat.</small>}
-            {output([selected])}
             {undoTarget && (
               <div className="bot-undo">
-                <span role="status">Connection to {names.get(undoTarget.id)} hidden</span>
+                <span role="status" title={undoTarget.name}>
+                  Connection hidden · {names.get(undoTarget.id)}
+                </span>
                 <button ref={undoButton} onClick={() => restore(undoTarget.id)}>
                   <Undo2 size={15} /> Undo
                 </button>

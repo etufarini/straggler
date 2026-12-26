@@ -272,3 +272,48 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
   expect(report.contents).toContain('research-paper-40.md');
   expect(report.contents).not.toContain('research-paper-41.md');
 });
+
+test('Hidden links can be recovered from either file even when Graph is unavailable', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Straggler Bot').click();
+  await page.locator('.bot-card').filter({ hasText: 'Second Brain' }).click();
+  await button('Choose folder').click();
+  await button('Launch model').click();
+  await button('Save bot').click();
+  await button('Run').click();
+  await button('List').click();
+  await button('Driver.md').click();
+  await button('Hide connection to Board.md').click();
+  await expect(button('Undo')).toBeFocused();
+  await expect(button('Undo')).toBeInViewport();
+  const panel = await page.locator('.bot-detail').boundingBox();
+  expect((await button('Undo').boundingBox())!.y).toBeGreaterThan(panel!.y + panel!.height);
+  await button('Undo').press('Enter');
+  await expect(button('Hide connection to Board.md')).toBeVisible();
+  await expect(button('Restore all connections')).toHaveCount(0);
+  await button('Hide connection to Board.md').click();
+  await button('Hide connection to Design.md').click();
+  await expect(button('Graph')).toBeDisabled();
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await expect(page.locator('.bot-hidden summary')).toHaveText('Hidden connections · 2');
+  await button('Close file detail').click();
+  await button('Board.md').click();
+  await expect(button('Undo')).toHaveCount(0);
+  await page.locator('.bot-hidden summary').click();
+  await button('Restore connection to Driver.md').click();
+  await expect(button('Graph')).toBeEnabled();
+  await expect(button('Hide connection to Driver.md')).toBeVisible();
+  await button('Driver.md').click();
+  await expect(page.locator('.bot-hidden summary')).toHaveText('Hidden connections · 1');
+  await button('Restore all connections').click();
+  await button('Cancel').click();
+  await expect(page.locator('.bot-hidden summary')).toBeVisible();
+  await button('Restore all connections').click();
+  await button('Restore all').click();
+  await expect(page.locator('.bot-hidden')).toHaveCount(0);
+  await expect(page.locator('.bot-connection')).toHaveCount(2);
+  await expect(button('Restore all connections')).toHaveCount(0);
+});

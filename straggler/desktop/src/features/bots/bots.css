@@ -329,8 +329,15 @@
   flex: 1;
   container-type: inline-size;
 }
-.bot-detail {
+.bot-file-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
   width: clamp(280px, 32%, 430px);
+}
+.bot-detail {
+  flex: 1;
   min-height: 0;
   overflow: auto;
 }
@@ -437,11 +444,11 @@
     flex-direction: column-reverse;
     min-height: 460px;
   }
-  .bot-detail,
+  .bot-file-panel,
   .bot-data {
     width: 100%;
   }
-  .bot-detail {
+  .bot-file-panel {
     flex: 0 0 42%;
   }
 }
@@ -735,8 +742,6 @@
 }
 .bot-hidden {
   color: var(--ui-muted);
-}
-.bot-hidden {
   margin: 12px 0;
 }
 .bot-hidden summary {
@@ -755,9 +760,12 @@
 .bot-undo button {
   flex: none;
 }
+.bot-undo span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .bot-undo {
-  position: sticky;
-  bottom: 0;
   border: 1px solid var(--ui-chip-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
