@@ -63,6 +63,14 @@ from a document's printed layout. **Done** means processing finished. Verify
 important conclusions yourself. **Needs review** marks doubts, incomplete
 analysis or errors. **Skipped** explains why input could not be read.
 
+For malformed or incomplete findings the bot requests one correction for the
+affected part. If a passage cannot be verified, the bot discards that claim
+and keeps only topic labels found in the excerpt. A missing answer can still
+leave a verified quote and useful topics. **Analysis failed or incomplete**
+groups files by their first technical failure. **Retry failed files** checks
+only affected files still present, leaving the schedule and other results
+alone. Uncertainty alone does not trigger a retry.
+
 Unchanged files keep their results. Open a file result to clear **New** or
 **Updated**. Removing a file from a folder removes its result on the next
 complete scan. If the folder becomes unavailable, previous results stay.
@@ -82,7 +90,16 @@ consistent order inside **Results**. Open a file to see all saved values.
 In **Graph**, each circle represents a tag. A larger cyan dot marks a file
 that appears in multiple circles. A line between two circles means they
 share at least one file. The overall total includes each file once.
-Files without a tag appear separately.
+Thicker lines indicate more shared files. Select a line to list those files.
+Zoom in to preview file names. Select a circle to see its complete membership.
+
+The coverage counts reflect active filters. A file stays connected when
+search hides its neighbours. **Unconnected** collects files with tags but
+no visible relationship in the run. **Untagged** collects analyzed files
+without topics. Select either dashed circle to list its files or use
+**Hide isolated files** to hide both. Skipped files and failed analyses
+without usable results stay in **List**. If no files share a tag, the
+list opens automatically.
 
 Select a circle to see its files around the tag. Follow a file's line to
 another tag at the edge to see what the two groups share. Select a file to
@@ -96,7 +113,12 @@ Dense views show fewer labels. Hover or focus a node to identify it.
 
 The model can reuse up to 20 suggested tags from this bot, ranked by matching
 words and frequency. It can still miss a synonym or suggest an unrelated tag.
-Case, spacing and typographic hyphens are normalized automatically.
+Classification concerns the document subject even when the task finds
+nothing to report. Case, spacing and typographic hyphens are normalized
+automatically. After processing files the local model checks batches of up
+to 64 labels for synonyms. It can miss equivalents across batches. Expand
+**Possible synonyms** and select **Review merge** to check a suggestion.
+Only confirmation changes the tags.
 Select a tag in either view, choose **Merge tag into…**, then confirm the
 destination. The merge applies to existing results and future runs for this
 source. It cannot be undone. It leaves existing notes alone. Changing the

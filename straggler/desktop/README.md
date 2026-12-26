@@ -67,7 +67,12 @@ non-streaming JSON-object requests. Its fixed quote is intentionally absent
 from some files to exercise evidence rejection. These tests do not measure
 real model quality.
 
-The two bot browser cases check focus, selection across views, responsive
+The synthetic repair and persistent failure cases verify one corrective
+request and targeted retry without touching unrelated results. The Security
+Review browser fixture includes isolated files, a skipped input and one
+retryable failure. It exercises the coverage counts, keyboard access to
+isolates, merge cancellation and retry controls. The bot browser cases
+also check focus, selection across views, responsive
 overflow and context confirmation in the rendered controls. They run with the
 changed spec and full suite, outside the baseline smoke set. The native smoke
 window also round-trips one fileless definition through three IPC calls before

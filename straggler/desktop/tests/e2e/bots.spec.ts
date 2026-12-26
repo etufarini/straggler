@@ -163,3 +163,40 @@ test('Bot can be saved below 64K without restarting automatically', async ({ pag
   await button('Save bot').click();
   await expect(page.getByRole('heading', { name: 'Example' })).toBeVisible();
 });
+
+test('Isolated files and technical failures remain accessible outside the connected graph', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Straggler Bot').click();
+  await page.locator('.bot-card').filter({ hasText: 'Security Review' }).click();
+  await button('Choose folder').click();
+  await button('Launch model').click();
+  await button('Save bot').click();
+  await button('Run').click();
+  const coverage = page.locator('.network-coverage');
+  await expect(coverage).toHaveText(
+    '3 connected · 1 unconnected · 1 untagged · 2 excluded from graph',
+  );
+  await button('Hide isolated files').click();
+  await expect(page.locator('.network-isolates')).toHaveCount(0);
+  await button('Show isolated files').click();
+  for (const [name, file] of [
+    ['Unconnected', 'Unique.md'],
+    ['Untagged', 'Empty.md'],
+  ]) {
+    await page.locator('.network-isolates button').filter({ hasText: name }).press('Enter');
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await expect(button(file)).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+  await page.getByText('Possible synonyms · 1').click();
+  await button('Review merge').click();
+  await button('Cancel').click();
+  await button('Retry failed files').click();
+  await expect(coverage).toContainText('4 connected');
+  await expect(button('Retry failed files')).toHaveCount(0);
+  await button('Skipped 1').click();
+  await expect(button('Skipped.bin')).toBeVisible();
+});

@@ -104,10 +104,47 @@ export function botFixture() {
       if (request.action === 'stop') job = null;
       if (request.action === 'run') {
         b.rows = structuredClone(rows);
+        if (b.kind === 'security') {
+          const base = { ...rows[0], groups: [], quote: '', answer: '' };
+          b.rows.push(
+            { ...base, id: 'unique', name: 'Unique.md', groups: ['Writing'] },
+            { ...base, id: 'empty', name: 'Empty.md', answer: 'No clear topic.' },
+            {
+              ...base,
+              id: 'failed',
+              name: 'Failed.md',
+              status: 'Needs review',
+              reason: 'Missing local answer.',
+              failure: 'Missing local answer.',
+            },
+            {
+              ...base,
+              id: 'skipped',
+              name: 'Skipped.bin',
+              status: 'Skipped',
+              reason: 'Unsupported format.',
+            },
+          );
+          b.suggestions = [['Writing', 'Software']];
+        }
         b.last = Date.now();
+      }
+      if (request.action === 'retry') {
+        for (const row of b.rows)
+          if (row.failure) {
+            delete row.failure;
+            Object.assign(row, {
+              status: 'Done',
+              reason: '',
+              answer: 'Recovered.',
+              groups: ['Hardware'],
+              quote: 'Hardware',
+            });
+          }
       }
       if (request.action === 'open') return 'Hardware';
       if (request.action === 'mergeTags') {
+        b.suggestions = [];
         for (const row of b.rows)
           row.groups = [...new Set(row.groups.map((g) => (g === request.from ? request.into : g)))];
       }
