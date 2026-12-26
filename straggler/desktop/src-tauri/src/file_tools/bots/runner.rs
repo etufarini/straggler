@@ -60,7 +60,20 @@ fn merge_preferences(state: &State, bot: &mut Bot) -> Result<()> {
             .get(&record.row.id)
             .filter(|r| r.hash == record.hash)
         {
-            record.row.badge.clone_from(&previous.row.badge)
+            record.row.badge.clone_from(&previous.row.badge);
+            // Reading an unchanged result during a run must survive the next checkpoint.
+            if previous.row.review_seen
+                && record.row.reason == previous.row.reason
+                && record.row.location == previous.row.location
+                && record.row.groups == previous.row.groups
+                && record.row.answer == previous.row.answer
+                && record.row.quote == previous.row.quote
+                && record.row.values == previous.row.values
+                && record.row.status == previous.row.status
+                && record.row.failure == previous.row.failure
+            {
+                record.row.review_seen = true;
+            }
         }
     }
     Ok(())
@@ -260,7 +273,7 @@ impl Runtime {
                     added += 1
                 }
                 bot.model.clone_from(&model);
-                bot.issue = "Run interrupted. Completed results were kept.".into();
+                bot.issue = INTERRUPTED.into();
                 let mut state = self.bots.lock()?;
                 merge_preferences(&state, bot)?;
                 self.bots.save(&mut state, bot.clone())?;

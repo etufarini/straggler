@@ -51,11 +51,11 @@ impl Source {
     }
     pub fn root(&self, runtime: &Runtime, index: usize) -> Result<Folder> {
         let grant = self.0.get(index).ok_or("Choose files again.")?;
-        let (folder, _) = runtime.open_file_tool_folder(&grant.root).map_err(|_| {
-            "Folder unavailable. Choose the folder again. Previous results were kept."
-        })?;
+        let (folder, _) = runtime
+            .open_file_tool_folder(&grant.root)
+            .map_err(|_| FOLDER_UNAVAILABLE)?;
         if folder.identity() != grant.identity || folder.path() != grant.root {
-            return Err("The folder changed. Choose it again. Previous results were kept.".into());
+            return Err(FOLDER_CHANGED.into());
         }
         Ok(folder)
     }

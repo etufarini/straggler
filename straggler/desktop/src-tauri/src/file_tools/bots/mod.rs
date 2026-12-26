@@ -19,6 +19,12 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+const STOPPED: &str = "Stopped. Completed results were kept.";
+const INTERRUPTED: &str = "Run interrupted. Completed results were kept.";
+const FOLDER_UNAVAILABLE: &str =
+    "Folder unavailable. Choose the folder again. Previous results were kept.";
+const FOLDER_CHANGED: &str = "The folder changed. Choose it again. Previous results were kept.";
+
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(tag = "mode", rename_all = "lowercase", deny_unknown_fields)]
 enum Schedule {
@@ -67,6 +73,12 @@ struct Row {
     groups: Vec<String>,
     values: BTreeMap<String, String>,
     badge: String,
+    #[serde(
+        default,
+        rename = "reviewSeen",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    review_seen: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Record {
@@ -109,7 +121,14 @@ impl Bot {
         self.schedule != Schedule::Manual && self.next != 0 && self.next <= now && !self.stale
     }
     fn public(&self) -> Value {
+        // Saved issues are plain text. Only recognize exact diagnostics owned here.
+        let issue_kind = match self.issue.as_str() {
+            STOPPED | INTERRUPTED => Some("stopped"),
+            FOLDER_UNAVAILABLE | FOLDER_CHANGED => Some("source"),
+            _ => None,
+        };
         json!({
+            "next":self.next, "issueKind":issue_kind,
             "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
             "source":self.source.as_ref().map(Source::label),
             "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,
@@ -472,7 +491,17 @@ impl Runtime {
                             .map(Bot::public)
                             .collect::<Vec<_>>()
                     });
-                    return Ok(json!({"revision":state.revision,"bots":bots,"job":job}));
+                    // A deadline can pass without changing the saved revision.
+                    let now = timestamp_millis();
+                    let due: Vec<_> = state
+                        .bots
+                        .as_ref()
+                        .unwrap()
+                        .iter()
+                        .filter(|bot| bot.due(now))
+                        .map(|bot| bot.id)
+                        .collect();
+                    return Ok(json!({"revision":state.revision,"bots":bots,"job":job,"due":due}));
                 }
                 Pause { id, .. } | Stop { id } => {
                     let j = state
@@ -515,14 +544,16 @@ impl Runtime {
                 | View { id, .. } => {
                     let mut bot = state.find(id)?.clone();
                     match action {
-                        Seen { file, .. } => bot
-                            .rows
-                            .iter_mut()
-                            .find(|r| r.row.id == file)
-                            .ok_or("File missing.")?
-                            .row
-                            .badge
-                            .clear(),
+                        Seen { file, .. } => {
+                            let row = &mut bot
+                                .rows
+                                .iter_mut()
+                                .find(|r| r.row.id == file)
+                                .ok_or("File missing.")?
+                                .row;
+                            row.badge.clear();
+                            row.review_seen = row.status == "Needs review" && row.failure.is_none();
+                        }
                         Hide { pair, .. } | Restore { pair, .. } => {
                             if pair[0] == pair[1]
                                 || !pair

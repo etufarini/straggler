@@ -305,7 +305,7 @@ impl Runtime {
                 let mut state = self.bots.lock()?;
                 let job = state.job.as_mut().ok_or("Run ended.")?;
                 if job.stop {
-                    return Err("Stopped. Completed results were kept.".into());
+                    return Err(STOPPED.into());
                 }
                 job.waiting = active.current.is_some();
                 if !job.paused && !job.waiting {

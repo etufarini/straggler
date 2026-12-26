@@ -5255,6 +5255,12 @@ async fn bot_repairs_incomplete_answers_and_retries_only_failed_files() {
     assert_eq!(rows[0]["status"], "Done");
     assert_eq!(rows[1]["status"], "Needs review");
     assert!(rows[1]["failure"].is_string());
+    call(json!({"action":"seen","id":id,"file":rows[1]["id"]}))
+        .await
+        .unwrap();
+    let seen = call(json!({"action":"list"})).await.unwrap();
+    assert!(seen["bots"][0]["rows"][1]["reviewSeen"].is_null());
+    assert_eq!(seen["bots"][0]["rows"][1]["failure"], rows[1]["failure"]);
     assert_eq!(rows[1]["groups"], json!(["Hardware"]));
     fs::write(folder.join("a.md"), "changed").unwrap();
     fs::write(folder.join("b.md"), "Hardware").unwrap();
@@ -5351,6 +5357,7 @@ async fn bot_runs_are_local_incremental_and_preserve_sources() {
     fs::rename(&folder, folder.with_extension("away")).unwrap();
     assert!(call(run).await.is_err());
     let retained = call(list).await.unwrap();
+    assert_eq!(retained["bots"][0]["issueKind"], "source");
     assert_eq!(retained["bots"][0]["rows"].as_array().unwrap().len(), 2);
     assert_eq!(retained["bots"][0]["rows"][0]["badge"], "");
     call(json!({"action":"delete","id":id})).await.unwrap();
@@ -5512,6 +5519,14 @@ async fn bot_schedule_recovers_one_run_only_when_ready() {
     data["next"] = json!(1);
     fs::write(&path, serde_json::to_vec(&data).unwrap()).unwrap();
     let runtime = fixture.runtime();
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    let pending = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(pending["bots"][0]["next"], 1);
+    let unchanged = call(json!({"action":"list","revision":pending["revision"]}))
+        .await
+        .unwrap();
+    assert!(unchanged["bots"].is_null());
+    assert_eq!(unchanged["due"], json!([id]));
     runtime.scheduled_bot().await.unwrap();
     assert!(!fixture.record.exists());
     fixture.ready(&runtime).await;
@@ -5520,10 +5535,37 @@ async fn bot_schedule_recovers_one_run_only_when_ready() {
     let completed = fs::read(&path).unwrap();
     let state: serde_json::Value = serde_json::from_slice(&completed).unwrap();
     assert!(state["next"].as_u64().unwrap() > state["last"].as_u64().unwrap());
+    assert_eq!(
+        call(json!({"action":"list"})).await.unwrap()["due"],
+        json!([])
+    );
     assert_eq!(state["rows"].as_array().unwrap().len(), 1);
     runtime.scheduled_bot().await.unwrap();
     assert_eq!(fs::read(&path).unwrap(), completed);
     runtime.stop().unwrap();
+    drop(runtime);
+
+    // Older uncertain results have neither an unread flag nor a technical failure.
+    let mut legacy = state;
+    let row = &mut legacy["rows"][0]["row"];
+    row["status"] = json!("Needs review");
+    row["reason"] = json!("Check this finding.");
+    row["failure"] = json!(null);
+    let file = row["id"].clone();
+    fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    let runtime = fixture.runtime();
+    runtime
+        .bot_action(serde_json::from_value(json!({"action":"seen","id":id,"file":file})).unwrap())
+        .await
+        .unwrap();
+    drop(runtime);
+    let saved = fixture
+        .runtime()
+        .bot_action(serde_json::from_value(json!({"action":"list"})).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(saved["bots"][0]["rows"][0]["reviewSeen"], true);
+    assert_eq!(saved["bots"][0]["rows"][0]["status"], "Needs review");
 }
 
 #[tokio::test]
