@@ -6,7 +6,7 @@ fixtures. The [user guide](../docs/guide.md) covers app behavior and
 
 [Setup](#setup-and-commands) · [Test suites](#test-suites) ·
 [Browser fixtures](#browser-fixtures) · [Backend contracts](#upstream-fixture-contracts) ·
-[Visual diagnostics](#optional-visual-diagnostics) · [Packaging](#packaging-commands)
+[Visual diagnostics](#optional-visual-diagnostics) · [Performance](#performance-diagnostics) · [Packaging](#packaging-commands)
 
 ## Setup and commands
 
@@ -801,46 +801,28 @@ under the same load. The two tool schemas and result encodings differ.
 
 ## Optional visual diagnostics
 
-Run these commands from `straggler/desktop` with Vite running:
+Start `npm run dev` in `straggler/desktop`. Run the following commands
+from the same directory in another terminal. Captures go to `test-results/design/`.
 
-| Command | Output |
+| Command | Coverage |
 | --- | --- |
-| `node tests/design-review.mjs final` | Browser fixture captures under `test-results/design/` |
-| `node tests/design-review.mjs r001` | Captures including project scenarios |
-| `node tests/r001-copy-review.mjs [path/to/ui-design.html]` | D004/D005: 18 Compare proposals and live fixture views at 1200×820 and 760×620, plus the expanded compact overlay |
-| `node tests/d006-review.mjs` | D006: empty/message pairs at 760×620 and 1200×820, compact active Temporary, long model and geometry in `test-results/design/d006/` |
+| `node tests/d006-review.mjs` | Empty and populated chats at 760×620 and 1200×820, compact Temporary chat, long model names and geometry in `d006/` |
+| `node tests/design-review.mjs final` | Interface and project scenarios in Chromium and WebKit |
+| `node tests/design-review.mjs r001` | Project scenarios at four window sizes in Chromium and WebKit |
+| `node tests/r001-copy-review.mjs [path/to/ui-design.html]` | D004/D005 comparisons at 1200×820 and 760×620, including the expanded compact overlay |
+| `node --experimental-strip-types tests/d003-review.mjs [path/to/ui-design.html]` | D003 captures, comparisons and JSON in `d003/` |
 
-Both `design-review.mjs` phases compare the live interface with a separately
-supplied dossier at `straggler/docs/new-design/mir-ui-design.html`. That file is
-not included in the checkout; neither phase runs without it. Both phases use
-Playwright Chromium and WebKit.
-
-The copy/presence review (`r001-copy-review.mjs`) reads the local, Git-excluded
-`straggler/docs/design/to-be-implemented/ui-design.html` by default and writes
-screenshots, `comparison.html` and `checks.json` to `test-results/design/r001-copy/`.
-The input dossier stays unchanged. `STRAGGLER_REVIEW_URL` selects an existing
-fixture server; the default is `http://127.0.0.1:1420`.
+Both `design-review.mjs` commands require the local
+`straggler/docs/new-design/mir-ui-design.html` dossier.
 
 ### Review the D003 and R008/R009 layouts
 
-Start `npm run dev` in one terminal to capture the live fixtures alongside a
-supplied D003 dossier. In another terminal, run this from `straggler/desktop`.
-Replace `[path/to/ui-design.html]` with the dossier path or omit the argument
-to use the default.
-
-```bash
-node --experimental-strip-types tests/d003-review.mjs [path/to/ui-design.html]
-```
-
-The default reference is `straggler/docs/design/to-be-implemented/ui-design.html`,
-a local design input excluded from Git. Captures, comparisons and JSON results are
-written to `straggler/desktop/test-results/design/d003/`.
-
-The D003, D004/D005, and `r001` comparisons use local design inputs. Provide
-the appropriate dossier at the documented path or pass an input path to the
-commands that accept one.
-
-> TODO: Record who can provide the local D003, D004/D005, and `r001` dossiers.
+D003 and D004/D005 default to `straggler/docs/design/to-be-implemented/ui-design.html`.
+The dossiers are excluded from Git. Omit the bracketed argument to use the
+default or supply the HTML path. For D003, keep `web-search-prototype.html`
+beside it. D004/D005 writes screenshots, `comparison.html` and `checks.json`
+to `test-results/design/r001-copy/`. Set `STRAGGLER_REVIEW_URL` to override
+its fixture server (`http://127.0.0.1:1420`).
 
 The [R008/R009 evidence](../docs/ui-design-dossier/review/r008/README.md) and its
 [advisory layout audit](../docs/ui-design-dossier/scripts/README.md) are available
@@ -869,6 +851,8 @@ their 960-pixel display width. Keep `straggler/docs/screenshots/` flat with
 only those two files; temporary captures and historical design views stay under
 ignored test results. Keep the original dossier baseline immutable.
 
+## Performance diagnostics
+
 ### Measure chat responsiveness
 
 Browser captures show simulated UI states. From the
@@ -889,6 +873,30 @@ the display. CPU samples include GUI and fixture overhead. Results are in
 For a controlled desktop benchmark, set `STRAGGLER_ORB_MAX_FRAME_P95_MS` to a
 positive refresh callback interval limit in milliseconds. The environment
 variables and report filename retain their historical names for compatibility.
+
+### Local inference overhead
+
+Run both Cargo diagnostics from `straggler/desktop`. For the parser comparison, use
+`cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --lib measure_stream_parsing -- --ignored --nocapture`.
+It compares decoding the same synthetic event twice with reusing the parsed
+value, in both orders. Compare within one build. This measures CPU work per
+event, not model throughput.
+
+To check real inference, verify the server build against
+`packaging/llama-runtime.json`. Use the same model, launch arguments and
+synthetic messages for direct loopback requests and desktop turns. Compare
+fresh runs, a repeated prefix, a long history, returning to a conversation
+and an attachment turn. Record the request order and compare the median
+of repeated runs with the same cache state. Compare server prompt and
+generation rates separately from first streamed text latency. Check the
+processed and cached counts before attributing differences to prefill.
+Keep timings enabled in both paths and exclude unrelated background work.
+
+For the prompt count diagnostic, run
+`cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop measure_prompt_count_reuse -- --ignored --nocapture`.
+It compares 21 pairs of 64 KiB prompts against the synthetic server, including
+template rendering on every call. Only the most recent rendered prompt's digest
+and count are retained in memory per server run. Temporary chats bypass reuse.
 
 ## Dependency maintenance
 
@@ -947,27 +955,3 @@ cp packaging/generated/icons-small/32x32.png src-tauri/icons/
 macOS packaging generates the complete ICNS from `icon.svg`, including its
 1024 px representation. The app loads bundled SVG/PNG assets without external
 fonts, artwork scripts or network requests.
-
-### Local inference overhead
-
-Run the optional parser comparison from this directory with
-`cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --lib measure_stream_parsing -- --ignored --nocapture`.
-It compares decoding the same synthetic event twice with reusing the parsed
-value, in both orders. Compare within one build. This measures CPU work per
-event, not model throughput.
-
-To check real inference, verify the server build against
-`packaging/llama-runtime.json`. Use the same model, launch arguments and
-synthetic messages for direct loopback requests and desktop turns. Compare
-fresh runs, a repeated prefix, a long history, returning to a conversation
-and an attachment turn. Record the request order and compare the median
-of repeated runs with the same cache state. Compare server prompt and
-generation rates separately from first streamed text latency. Check the
-processed and cached counts before attributing differences to prefill.
-Keep timings enabled in both paths and exclude unrelated background work.
-
-For the prompt count diagnostic, run
-`cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop measure_prompt_count_reuse -- --ignored --nocapture`.
-It compares 21 pairs of 64 KiB prompts against the synthetic server, including
-template rendering on every call. Only the most recent rendered prompt's digest
-and count are retained in memory per server run. Temporary chats bypass reuse.

@@ -10,7 +10,7 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 - Chat details shows first-token latency, prefill speed and processed and
   cached token counts for local replies when available.
 - Local chats reuse exact prompt counts within a server run. Temporary chats
-  keep their counts separate.
+  bypass this reuse.
 
 ## 1.4.0
 

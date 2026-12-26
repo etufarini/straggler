@@ -69,7 +69,7 @@ warnings alone do not block chat.
 | Backend unavailable | In source development, select an existing external build. For a package missing its included backend, reinstall the package or choose an external build. |
 | Unsupported option or device | Read the server log and review explicit settings against the selected backend's advertised capabilities. Different builds may support different options. |
 | Reasoning unavailable | Check the running template's advertised capabilities. Separate reasoning is shown only if the server returns it. |
-| Context full | Exclude or remove files, or apply a larger supported context and restart. See [context limits](files-and-projects.md#shared-files-and-context-limits). Content is never dropped automatically to fit. |
+| Context full | Open **Context** to [free up space](files-and-projects.md#shared-files-and-context-limits). [Summarize earlier messages](chat.md#compact-a-long-chat), exclude files or increase the supported context and restart. |
 | Native services unavailable | Open the native app. A plain browser preview cannot access the desktop services or run local chat. |
 | Source build fails | Check Node/Rust versions, Tauri prerequisites, dependency downloads and free disk space. Follow [Local development](../desktop/README.md#setup-and-commands) for setup. |
 
