@@ -1,5 +1,13 @@
 use super::*;
 use sources::{digest, extract, write_note};
+
+fn note_block(text: &str) -> String {
+    // CommonMark treats a lone CR as a line ending too. Keep every line of
+    // untrusted file and model text inside the indented code block.
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    format!("    {}", normalized.replace('\n', "\n    "))
+}
+
 impl Schedule {
     pub(super) fn next(&self, now: u64) -> Result<u64> {
         match self {
@@ -236,7 +244,6 @@ impl Runtime {
                 }
                 self.bot_stage(format!("Saving results for {}", row.name))?;
                 if bot.notes && interrupted.is_none() {
-                    // Indent untrusted document and model text as Markdown code, including embedded links.
                     let note = [
                         &row.name,
                         &row.answer,
@@ -247,7 +254,7 @@ impl Runtime {
                     ]
                     .into_iter()
                     .filter(|s| !s.is_empty())
-                    .map(|s| format!("    {}", s.replace('\n', "\n    ")))
+                    .map(|s| note_block(s))
                     .collect::<Vec<_>>()
                     .join("\n\n");
                     if let Err(reason) =
@@ -340,6 +347,15 @@ impl Runtime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn note_blocks_keep_markdown_literal_across_line_endings() {
+        assert_eq!(
+            note_block("Answer\r![image](https://example.invalid/x)\r\n# Title\n\n<link>"),
+            "    Answer\n    ![image](https://example.invalid/x)\n    # Title\n    \n    <link>"
+        );
+    }
+
     #[test]
     fn schedule_validates_and_skips_missed_periods() {
         let now = 1_800_000_000_000;
