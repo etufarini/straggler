@@ -414,7 +414,13 @@ impl Runtime {
         };
         let vocabulary = tags::Vocabulary::new(bot);
         let mut line = 1;
-        for part in parts(text) {
+        let total = parts(text).count();
+        for (i, part) in parts(text).enumerate() {
+            let mut stage = format!("Analyzing {}", row.name);
+            if total > 1 {
+                stage.push_str(&format!(" · Part {} of {total}", i + 1));
+            }
+            self.bot_stage(stage)?;
             let tagging = if bot.kind == Kind::Privacy {
                 String::new()
             } else {
@@ -445,6 +451,7 @@ impl Runtime {
             line += part.matches('\n').count();
         }
         if text.len() > PART && bot.kind != Kind::Privacy && !row.answer.is_empty() {
+            self.bot_stage(format!("Summarizing {}", row.name))?;
             match self.summarize_parts(run, bot, row.answer.clone()).await {
                 Ok(answer) => row.answer = answer,
                 Err(_) => review(

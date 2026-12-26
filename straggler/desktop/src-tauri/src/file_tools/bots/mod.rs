@@ -117,6 +117,9 @@ impl Bot {
 }
 
 struct Job {
+    started: std::time::Instant,
+    all: bool,
+    stage: String,
     id: Uuid,
     paused: bool,
     stop: bool,
@@ -413,7 +416,8 @@ impl Runtime {
             let (bot, all, trial) = match action {
                 List { revision } => {
                     let job = state.job.as_ref().map(|j|json!({
-                        "id":j.id, "paused":j.paused,"done":j.done, "total":j.total, "waiting":j.waiting
+                        "id":j.id, "paused":j.paused,"done":j.done, "total":j.total, "waiting":j.waiting,
+                        "stage":j.stage,"elapsed":j.started.elapsed().as_secs(),"all":j.all
                     }));
                     let bots = (revision != Some(state.revision)).then(|| {
                         state
@@ -594,6 +598,9 @@ impl Runtime {
                 return Err("The task changed. Confirm Run again on all files.".into());
             }
             state.job = Some(Job {
+                started: std::time::Instant::now(),
+                stage: "Checking model".into(),
+                all,
                 id: bot.id,
                 paused: false,
                 stop: false,

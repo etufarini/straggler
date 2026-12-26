@@ -5362,6 +5362,11 @@ async fn bot_access_requires_native_selection_and_verified_context() {
 
 #[tokio::test]
 async fn bot_waits_for_chat_and_can_pause_or_stop() {
+    check_bot_wait(false).await;
+    check_bot_wait(true).await;
+}
+
+async fn check_bot_wait(all: bool) {
     use serde_json::json;
     let mut fixture = Fixture::new();
     fixture
@@ -5377,6 +5382,11 @@ async fn bot_waits_for_chat_and_can_pause_or_stop() {
     let draft = json!({"name":"Example","task":"Read","kind":"paper","source":source["key"],"notes":false,"schedule":{"mode":"manual"}});
     let id = call(json!({"action":"save","draft":draft})).await.unwrap();
     fixture.ready(&runtime).await;
+    if all {
+        call(json!({"action":"run","id":id,"all":false}))
+            .await
+            .unwrap();
+    }
     let chat_id = Uuid::new_v4();
     let (sent, received) = tokio::sync::oneshot::channel();
     let chat = runtime.clone();
@@ -5394,7 +5404,7 @@ async fn bot_waits_for_chat_and_can_pause_or_stop() {
         .await
         .unwrap()
         .unwrap();
-    let run = json!({"action":"run","id":id,"all":false});
+    let run = json!({"action":"run","id":id,"all":all});
     let bot = runtime.clone();
     let action = serde_json::from_value(run.clone()).unwrap();
     let running = tokio::spawn(async move { bot.bot_action(action).await });
@@ -5417,6 +5427,12 @@ async fn bot_waits_for_chat_and_can_pause_or_stop() {
     let paused = call(json!({"action":"list"})).await.unwrap();
     assert_eq!(paused["job"]["paused"], true);
     assert_eq!(paused["job"]["done"], 0);
+    assert_eq!(paused["job"]["all"], all);
+    assert_eq!(paused["job"]["total"], 1);
+    assert!(paused["job"]["elapsed"].is_number());
+    if all {
+        assert_eq!(paused["bots"][0]["rows"][0]["status"], "Done");
+    }
     call(json!({"action":"stop","id":id})).await.unwrap();
     assert!(running.await.unwrap().unwrap_err().contains("Stopped"));
     call(run).await.unwrap();
@@ -5636,6 +5652,7 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
         rows.iter().find(|row| row["name"] == "index.HTML").unwrap()["groups"],
         json!(["Hardware"])
     );
+    assert_eq!(snapshot["bots"][0]["changes"], "6 files reprocessed");
     assert_eq!(snapshot["bots"][0]["reasoning"], "on");
     assert_eq!(snapshot["bots"][0]["columns"], json!(["Count"]));
     assert!(!snapshot.to_string().contains(".local-delegation.json"));

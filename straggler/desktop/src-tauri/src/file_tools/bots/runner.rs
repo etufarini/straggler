@@ -66,6 +66,11 @@ fn merge_preferences(state: &State, bot: &mut Bot) -> Result<()> {
     Ok(())
 }
 impl Runtime {
+    pub(super) fn bot_stage(&self, stage: impl Into<String>) -> Result<()> {
+        self.bots.lock()?.job.as_mut().ok_or("Run ended.")?.stage = stage.into();
+        Ok(())
+    }
+
     pub(super) async fn execute_bot(
         &self,
         mut bot: Bot,
@@ -107,6 +112,7 @@ impl Runtime {
             .ok_or("Choose a folder or attach files in Edit.")?;
         let (details, _, model) = self.bot_model().await?;
         let run = details.run_id;
+        self.bot_stage("Scanning files")?;
         let inputs = if trial {
             source
                 .samples(self, bot.kind == Kind::Security, sample)?
@@ -118,6 +124,7 @@ impl Runtime {
         };
         self.bots.lock()?.job.as_mut().unwrap().total = inputs.len();
         if trial || bot.last == 0 || bot.stale {
+            self.bot_stage("Checking the task")?;
             self.clarify(run, bot).await?
         }
         bot.issue.clear();
@@ -136,6 +143,14 @@ impl Runtime {
             present.insert(input.key.clone());
             let index = indices.get(&input.key).copied();
             let old = index.map(|i| &bot.rows[i]);
+            // Only the public display name may reach the renderer, including during reads.
+            let id = old.map(|r| r.row.id).unwrap_or_else(Uuid::new_v4);
+            let name = if bot.kind == Kind::Privacy {
+                format!("Private file {}", &id.to_string()[..8])
+            } else {
+                input.name.clone()
+            };
+            self.bot_stage(format!("Reading {name}"))?;
             let bytes = source.bytes(self, &input);
             let hash = match &bytes {
                 Ok(data) => digest(data),
@@ -143,7 +158,6 @@ impl Runtime {
             };
             let changed = old.is_none_or(|r| r.hash != hash);
             if all || changed || old.is_some_and(|r| r.incomplete) {
-                let id = old.map(|r| r.row.id).unwrap_or_else(Uuid::new_v4);
                 let badge = if !changed || first {
                     String::new()
                 } else if old.is_none() {
@@ -153,11 +167,7 @@ impl Runtime {
                 };
                 let mut row = Row {
                     id,
-                    name: if bot.kind == Kind::Privacy {
-                        format!("Private file {}", &id.to_string()[..8])
-                    } else {
-                        input.name.clone()
-                    },
+                    name,
                     badge,
                     status: "Done".into(),
                     ..Default::default()
@@ -189,6 +199,7 @@ impl Runtime {
                 if trial {
                     return Ok(json!(row));
                 }
+                self.bot_stage(format!("Saving results for {}", row.name))?;
                 if bot.notes && interrupted.is_none() {
                     // Indent untrusted document and model text as Markdown code, including embedded links.
                     let note = [
@@ -237,6 +248,7 @@ impl Runtime {
             }
             self.bots.lock()?.job.as_mut().unwrap().done += 1;
         }
+        self.bot_stage("Finishing run")?;
         self.ready_for_bot().await?;
         if source.folder() {
             source.root(self, 0)?;
@@ -255,6 +267,15 @@ impl Runtime {
         } else {
             format!("{added} new · {updated} updated · {removed} removed")
         };
+        if all && !trial {
+            let count = bot.rows.len();
+            let noun = if count == 1 { "file" } else { "files" };
+            let mut report = format!("{count} {noun} reprocessed");
+            if added + updated + removed > 0 && !first {
+                report.push_str(&format!(" · {}", bot.changes));
+            }
+            bot.changes = report;
+        }
         if bot.notes {
             let mut index = String::from("# Straggler notes\n\n");
             for r in &bot.rows {
