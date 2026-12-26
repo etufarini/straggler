@@ -356,6 +356,10 @@ export interface GenerationMetrics {
   tokensPerSecond?: number;
   generationMs?: number;
   promptMs?: number;
+  firstTokenMs?: number;
+  prefillPerSecond?: number;
+  prefillTokens?: number;
+  cachedTokens?: number;
   cost?: number;
   costCurrency?: string;
   runId?: string;

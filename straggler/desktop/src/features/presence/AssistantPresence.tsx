@@ -40,6 +40,30 @@ export default function AssistantPresence({
                 {value(metrics?.generationMs, ' s', 1000)}
               </dd>
             </div>
+            {metrics?.firstTokenMs !== undefined && (
+              <div>
+                <dt>First token</dt>
+                <dd>{value(metrics.firstTokenMs, ' ms')}</dd>
+              </div>
+            )}
+            {metrics?.prefillPerSecond !== undefined && (
+              <div>
+                <dt>Prefill</dt>
+                <dd>{value(metrics.prefillPerSecond, ' t/s')}</dd>
+              </div>
+            )}
+            {metrics?.prefillTokens !== undefined && (
+              <div>
+                <dt>Processed</dt>
+                <dd>{value(metrics.prefillTokens, '')}</dd>
+              </div>
+            )}
+            {metrics?.cachedTokens !== undefined && (
+              <div>
+                <dt>Cached</dt>
+                <dd>{value(metrics.cachedTokens, '')}</dd>
+              </div>
+            )}
             {metrics?.cost !== undefined && (
               <div>
                 <dt>Cost</dt>

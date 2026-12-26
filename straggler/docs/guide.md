@@ -80,6 +80,12 @@ reported cost, attachments and sources. A dash means the
 backend did not report that value. Close the panel to give that space back to
 the conversation.
 
+For local replies, **First token** includes prompt preparation and saving up to
+the first text or reasoning received by the app. **Prefill** is the server's
+prompt processing rate. **Processed** and **Cached** count newly evaluated
+and reused prompt tokens. These server figures describe the latest reported
+step when tools require multiple requests. **Speed** measures output generation.
+
 Wide windows remember the sidebar and details preferences separately from
 saved configurations and browser preferences. At 1100 px or less, details open
 over the conversation. Below 900 px, use **Open navigation** for the sidebar.
