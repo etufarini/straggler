@@ -426,18 +426,19 @@ fn chat_defaults_reuse_profile_serialization_and_preserve_environment_precedence
         temperature: "0.6".into(),
         seed: "42".into(),
         chat_auto_compact: "on".into(),
+        chat_history: "10".into(),
         chat_system_prompt: "Literal $(touch unsafe)\nUnicode: caffè ☕".into(),
         ..Settings::default()
     };
     store.save_chat_defaults(&settings).unwrap();
     let path = store.environment.config.join("chat-defaults.conf");
     let data = fs::read_to_string(&path).unwrap();
-    assert_eq!(data.lines().count(), 12);
+    assert_eq!(data.lines().count(), 13);
     assert_eq!(
         data,
         concat!(
             "chat_system_prompt=\"Literal $(touch unsafe)\\nUnicode: caffè ☕\"\n",
-            "chat_reasoning=auto\nchat_auto_compact=on\n",
+            "chat_reasoning=auto\nchat_auto_compact=on\nchat_history=10\n",
             "temperature=0.6\ntop_p=auto\ntop_k=auto\nmin_p=auto\n",
             "repeat_penalty=auto\npresence_penalty=auto\nfrequency_penalty=auto\n",
             "seed=42\nmax_tokens=auto\n",
@@ -459,8 +460,16 @@ fn chat_defaults_reuse_profile_serialization_and_preserve_environment_precedence
     assert_eq!(loaded.seed, "42");
     assert_eq!(loaded.chat_system_prompt, settings.chat_system_prompt);
     assert_eq!(loaded.chat_auto_compact, "on");
+    assert_eq!(loaded.chat_history, "10");
+    assert_eq!(
+        Settings::from_profile("model=test.gguf\n")
+            .unwrap()
+            .chat_history,
+        "full"
+    );
     assert!(loaded.same_server_configuration(&Settings {
         chat_auto_compact: "off".into(),
+        chat_history: "auto".into(),
         ..loaded.clone()
     }));
     assert_eq!(
