@@ -22,6 +22,40 @@ export function botFixture() {
     },
     badge: '',
   }));
+  if (localStorage.getItem('straggler-fixture-bot-actions')) {
+    const example: Bot = {
+      id: 'first',
+      name: 'Daily digest',
+      kind: 'paper',
+      task: 'Summarize papers.',
+      source,
+      last: Date.now() - 7200000,
+      next: Date.now() - 60000,
+      schedule: { mode: 'hours', hours: 2 },
+      rows: [],
+      issue: '',
+      changes: '',
+      view: null,
+      hidden: [],
+      stale: false,
+      model: '',
+      notes: false,
+    };
+    bots.push(
+      example,
+      { ...example, id: 'second', name: 'Project overview' },
+      { ...example, id: 'later', name: 'Upcoming run', next: Date.now() + 3600000 },
+      {
+        ...example,
+        id: 'review',
+        name: 'Check invoices',
+        kind: 'invoice',
+        schedule: { mode: 'manual' },
+        next: 0,
+        rows: [rows[0], { ...rows[1], status: 'Needs review', reason: 'Check the amount.' }],
+      },
+    );
+  }
   let revision = 0;
   let job: Job | null = null;
   let picked = source;
@@ -43,7 +77,12 @@ export function botFixture() {
     }
     const request = args.action as Action;
     if (request.action === 'list') {
-      const snapshot = { bots: structuredClone(bots), job: job && { ...job }, revision };
+      const due = bots
+        .filter(
+          (b) => !b.stale && b.schedule.mode !== 'manual' && b.next > 0 && b.next <= Date.now(),
+        )
+        .map((b) => b.id);
+      const snapshot = { due, bots: structuredClone(bots), job: job && { ...job }, revision };
       if (job && !job.paused) {
         const bot = bots.find((b) => b.id === job!.id)!;
         job.done++;
@@ -64,10 +103,12 @@ export function botFixture() {
     if (request.action === 'try') return rows.find((r) => r.id === request.sample) ?? rows[0];
     revision++;
     if (request.action === 'save') {
+      const next = request.draft.schedule.mode === 'manual' ? 0 : Date.now() + 3600000;
       const old = bots.find((b) => b.id === request.draft.id);
       if (old) {
         Object.assign(old, {
           ...request.draft,
+          next,
           source: request.draft.source ? picked : old.source,
         });
         return old.id;
@@ -80,6 +121,7 @@ export function botFixture() {
         rows: [],
         model: '',
         last: 0,
+        next,
         issue: '',
         changes: '',
         view: null,
@@ -154,6 +196,11 @@ export function botFixture() {
               quote: 'Hardware',
             });
           }
+      }
+      if (request.action === 'seen') {
+        const row = b.rows.find((row) => row.id === request.file)!;
+        row.badge = '';
+        if (row.status === 'Needs review' && !row.failure) row.reviewSeen = true;
       }
       if (request.action === 'open') return 'Hardware';
       if (request.action === 'mergeTags') {

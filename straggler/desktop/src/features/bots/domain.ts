@@ -47,6 +47,7 @@ export type Row = {
   groups: string[];
   values: Record<string, string>;
   badge: string;
+  reviewSeen?: boolean;
 };
 export type Bot = Omit<Draft, 'source' | 'id'> & {
   id: string;
@@ -57,6 +58,8 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   hidden: [string, string][];
   view: 'Graph' | 'List' | null;
   last: number;
+  next: number;
+  issueKind?: 'stopped' | 'source' | null;
   changes: string;
   issue: string;
   stale: boolean;
@@ -71,7 +74,7 @@ export type Job = {
   done: number;
   total: number;
 };
-export type Snapshot = { revision: number; bots: Bot[] | null; job: Job | null };
+export type Snapshot = { due: string[]; revision: number; bots: Bot[] | null; job: Job | null };
 export type Action =
   | { action: 'list'; revision?: number }
   | { action: 'save'; draft: Draft }
