@@ -277,18 +277,51 @@
 .bot-explore {
   display: flex;
   gap: 14px;
-  align-items: flex-start;
+  height: clamp(480px, calc(60vh + 142px), 922px);
+}
+.bot-path.bot-tools {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.bot-path > span,
+.bot-path > button:not(:first-child) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bot-path > button:first-child {
+  flex: none;
+}
+.bot-list {
+  overflow: auto;
+  height: 100%;
+  scroll-padding-top: 48px;
+  scrollbar-gutter: stable;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bot-list,
+  .bot-data .bot-network {
+    animation: bot-view-in 150ms ease-out;
+  }
+  @keyframes bot-view-in {
+    from {
+      opacity: 0.45;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 .bot-data {
+  min-height: 0;
   min-width: 0;
   flex: 1;
   container-type: inline-size;
 }
 .bot-detail {
   width: clamp(280px, 32%, 430px);
-  position: sticky;
-  top: 12px;
-  max-height: calc(100vh - 110px);
+  min-height: 0;
   overflow: auto;
 }
 .bot-detail > button {
@@ -335,8 +368,7 @@
     width: 100%;
   }
   .bot-detail {
-    max-height: 45vh;
-    z-index: 2;
+    flex: 0 0 42%;
   }
 }
 

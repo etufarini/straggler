@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Network, List, X } from 'lucide-react';
 import { botService } from '../../services/desktop';
 import type { WorkspaceController } from '../../app/useWorkspace';
@@ -70,7 +70,13 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   const scopeName = typeof scope === 'string' ? scope : scope?.join(' ∩ ');
   const graph =
     graphAvailable && (b.view ? b.view === 'Graph' : !['invoice', 'contract'].includes(b.kind));
-  const mapVisible = graph && !subset && (active || buckets.connected.length > 0);
+  const mapVisible = graph && !subset && (!!active || buckets.connected.length > 0);
+  // A file selected in All tags needs a branch in Graph, without narrowing List.
+  const branch =
+    active?.name ??
+    (selected && linked.has(selected.id)
+      ? groups.find((g) => g.files.includes(selected))?.name
+      : undefined);
   const rows = subset ?? active?.files ?? filtered;
   const id = b.id;
   const connections = selected ? b.rows.filter((r) => connection(b, selected, r)) : [];
@@ -86,9 +92,6 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
   }
   function view(graph: boolean) {
     if (graph && scope) focus(undefined);
-    // A selected file in an unfiltered list needs a branch to be visible in Graph.
-    if (graph && selected && !active && linked.has(selected.id))
-      enter(groups.find((g) => g.files.includes(selected))?.name ?? '');
     void perform(() => botService.request({ action: 'view', id, graph }));
   }
   useEffect(() => {
@@ -105,6 +108,23 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [file, c.confirmation]);
+  const list = useRef<HTMLDivElement>(null);
+  const position = useRef({ key: '', top: 0 });
+  const listKey = JSON.stringify([status, query, group, scope]);
+  useLayoutEffect(() => {
+    const panel = list.current;
+    if (!panel) return;
+    const saved = position.current;
+    panel.scrollTop = saved.key === listKey ? saved.top : 0;
+    const row = panel.querySelector<HTMLElement>('tr[aria-selected="true"]');
+    if (!row) return;
+    // Scroll only the data panel. scrollIntoView can move the enclosing workspace.
+    const bounds = panel.getBoundingClientRect();
+    const rect = row.getBoundingClientRect();
+    const top = bounds.top + (panel.querySelector('thead')?.getBoundingClientRect().height ?? 0);
+    if (rect.top < top || rect.height > bounds.bottom - top) panel.scrollTop += rect.top - top;
+    else if (rect.bottom > bounds.bottom) panel.scrollTop += rect.bottom - bounds.bottom;
+  }, [mapVisible, listKey, file]);
   if (!b.rows.length && running) return null;
   if (!b.rows.length)
     return <p>{b.last ? 'No files found.' : 'Run this bot to see results here.'}</p>;
@@ -272,19 +292,19 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
       {!graphAvailable && (
         <p>Graph needs at least two files with a shared tag. Showing the list.</p>
       )}
-      {graph && !active && !scope && (
+      {graphAvailable && !active && !scope && (
         <>
           <p className="network-coverage">
             {buckets.connected.length} connected · {buckets.Unconnected.length} unconnected ·{' '}
             {buckets.Untagged.length} untagged · {buckets.excluded.length} excluded from graph
           </p>
-          {!mapVisible && rows.length > 0 && (
+          {!buckets.connected.length && rows.length > 0 && (
             <p>No connected files in this selection. Showing the list.</p>
           )}
         </>
       )}
-      {(graph || active || selected || scope) && (
-        <nav className="bot-tools" aria-label="Results path">
+      {(graphAvailable || active || selected || scope) && (
+        <nav className="bot-tools bot-path" aria-label="Results path">
           <button
             onClick={() => {
               enter('');
@@ -308,7 +328,12 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
               </button>
             </>
           )}
-          {selected && <> / {selected.name}</>}
+          {selected && (
+            <>
+              {' '}
+              / <span title={selected.name}>{selected.name}</span>
+            </>
+          )}
         </nav>
       )}
       <div className="bot-explore">
@@ -325,7 +350,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                 focus(next);
               }}
               filterKey={JSON.stringify([status, query])}
-              active={active?.name}
+              active={branch}
               selected={selected}
               connections={connections}
               open={open}
@@ -335,7 +360,13 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
               }}
             />
           ) : (
-            <>
+            <div
+              className="bot-list"
+              ref={list}
+              onScroll={(e) => {
+                position.current = { key: listKey, top: e.currentTarget.scrollTop };
+              }}
+            >
               <table>
                 <colgroup>
                   <col style={{ width: '20%' }} />
@@ -400,7 +431,7 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
                   ))}
                 </tbody>
               </table>
-            </>
+            </div>
           )}
         </div>
         {selected && (
