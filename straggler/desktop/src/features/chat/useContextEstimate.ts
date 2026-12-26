@@ -68,7 +68,7 @@ export function useContextEstimate(
     return messages === chat.messages ? chat : { ...chat, messages };
   }, [chat, rejectedUserId]);
   const promptFor = useCallback(
-    (conversation: Conversation, includeFull = true) => {
+    (conversation: Conversation, includeFull: boolean) => {
       const history = historyForDraft(conversation.messages, rejectedUserId);
       return assembleProjectRequest(
         conversation,
@@ -88,32 +88,29 @@ export function useContextEstimate(
     },
     [draft, rejectedUserId, defaultPrompt, project, searchFiles, reasoningProviderId, filePlan],
   );
-  const messages = unavailable ? [] : promptFor(draftChat);
-  const key = JSON.stringify(messages);
+  const preview = unavailable ? [] : promptFor(draftChat, true);
+  const previewKey = JSON.stringify(preview);
   const canMeasureLocally = available && !cloud;
-  const previewCount = useLocalPromptCount(key, server.runId, canMeasureLocally);
-  const preview: TokenEstimate = previewCount ?? {
-    tokens: approximatePromptTokens(messages),
-    source: 'approximate',
-  };
-  // Complete files in a mixed preview are optional. Never block a draft
-  // solely because they would overflow before retrieval can reclaim space.
-  const fallback =
-    !unavailable &&
+  const previewCount = useLocalPromptCount(previewKey, server.runId, canMeasureLocally);
+  const previewTokens = previewCount?.tokens ?? approximatePromptTokens(preview);
+  // Keep the same optional files on both sides of every compaction comparison.
+  const includeFull = !(
     capacity &&
-    preview.tokens >= capacity &&
+    previewTokens >= capacity &&
     (filePlan?.full.project.size || filePlan?.full.attachments.size)
-      ? promptFor(draftChat, false)
-      : null;
+  );
+  const messages = includeFull ? preview : promptFor(draftChat, false);
+  const key = includeFull ? previewKey : JSON.stringify(messages);
   const fallbackCount = useLocalPromptCount(
-    fallback ? JSON.stringify(fallback) : null,
+    includeFull ? null : key,
     server.runId,
     canMeasureLocally,
   );
-  const localCount = fallback ? fallbackCount : previewCount;
-  const estimate: TokenEstimate = fallback
-    ? (fallbackCount ?? { tokens: approximatePromptTokens(fallback), source: 'approximate' })
-    : preview;
+  const localCount = includeFull ? previewCount : fallbackCount;
+  const estimate: TokenEstimate = localCount ?? {
+    tokens: includeFull ? previewTokens : approximatePromptTokens(messages),
+    source: 'approximate',
+  };
   const imageTokens = details?.visionSupported === true ? estimateImageTokens(chat.attachments) : 0;
   const includesImages = imageTokens > 0;
   const tokens = estimate.tokens + imageTokens;
@@ -143,7 +140,7 @@ export function useContextEstimate(
         originalTokens + imageTokens,
         replyTarget,
         async (candidate) => {
-          const prompt = promptFor(candidate);
+          const prompt = promptFor(candidate, includeFull);
           const tokens = canMeasureLocally
             ? (await estimatePromptTokens(prompt)).tokens
             : approximatePromptTokens(prompt);
@@ -152,7 +149,7 @@ export function useContextEstimate(
         stopped,
       );
     },
-    [draftChat, capacity, imageTokens, replyTarget, promptFor, canMeasureLocally],
+    [draftChat, capacity, imageTokens, replyTarget, promptFor, includeFull, canMeasureLocally],
   );
   const [measuredPlan, setMeasuredPlan] = useState<{
     planner: typeof planDraft;
@@ -212,8 +209,8 @@ export function useContextEstimate(
     before: Conversation,
     after: Conversation,
   ): Promise<CompactionResult> {
-    const previous = promptFor(before);
-    const next = promptFor(after);
+    const previous = promptFor(before, includeFull);
+    const next = promptFor(after, includeFull);
     const priorCount = key === JSON.stringify(previous) ? localCount : undefined;
     const [beforeCount, afterCount] = canMeasureLocally
       ? await Promise.all([

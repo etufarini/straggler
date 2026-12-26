@@ -168,9 +168,10 @@ window, Straggler sends them in full. Above that allowance, **Search mode**
 keeps instructions intact if they fit. It uses up to half of the remaining
 file allowance for complete documents, considering named files first and
 then smaller files. It searches the remaining files for passages.
-The panel shows **In context**
-or **Searchable** for each text attachment. This is a preview. The final choice
-also accounts for your message and chat history.
+**In context** and **Searchable** preview how each text attachment will be used.
+If the draft fills the context, **Summarize and send** can still be available
+when optional full files are left out. Straggler checks the space available
+for files against your message and chat history again before sending.
 
 Search runs locally using words in the documents. It needs no additional model
 or server. With a cloud model, the selected text goes to that provider along

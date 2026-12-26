@@ -1,10 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('large attachments enter search mode, append request-only excerpts and keep clickable saved sources', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
+async function openArchive(page: Page, withHistory = false) {
+  await page.addInitScript((withHistory) => {
     if (localStorage.getItem('straggler-fixture-normal')) return;
+    const memo = withHistory ? 'M'.repeat(1200) : 'Neutrino brief memo';
     localStorage.setItem(
       'straggler-fixture-normal',
       JSON.stringify([
@@ -15,7 +14,13 @@ test('large attachments enter search mode, append request-only excerpts and keep
           createdAt: 1,
           updatedAt: 1,
           model: null,
-          messages: [],
+          messages: Array.from({ length: withHistory ? 4 : 0 }, (_, i) => ({
+            id: `40000000-0000-4000-8000-00000000001${i}`,
+            role: i % 2 ? 'assistant' : 'user',
+            content: 'Context facts. '.repeat(160),
+            reasoning: '',
+            status: 'complete',
+          })),
           attachments: [
             {
               id: '30000000-0000-4000-8000-000000000001',
@@ -28,17 +33,37 @@ test('large attachments enter search mode, append request-only excerpts and keep
               id: '30000000-0000-4000-8000-000000000002',
               name: 'memo.txt',
               extension: 'txt',
-              size: 19,
-              text: 'Neutrino brief memo',
+              size: memo.length,
+              text: memo,
             },
           ],
         },
       ]),
     );
-  });
+  }, withHistory);
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Research archive', exact: true }).click();
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
+}
+
+test('compaction keeps optional full files out of a tight draft budget', async ({ page }) => {
+  await openArchive(page, true);
+  const draft = 'D'.repeat(10400);
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill(draft);
+  await page.getByRole('button', { name: 'Summarize and send', exact: true }).click();
+  await expect(page.locator('.chat-summary')).toBeVisible();
+  await expect(page.locator('.assistant .markdown').last()).toContainText('local answer');
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('straggler-fixture-request')!),
+  );
+  expect(request.messages.at(-1).content).toBe(draft);
+  expect(JSON.stringify(request.messages)).not.toContain('memo.txt');
+});
+
+test('large attachments enter search mode, append request-only excerpts and keep clickable saved sources', async ({
+  page,
+}) => {
+  await openArchive(page);
   await page.getByRole('button', { name: 'Expand assistant panel', exact: true }).click();
   await expect(page.getByText('Search mode', { exact: true })).toBeVisible();
   const rows = page.locator('.attachments-section .file-row');

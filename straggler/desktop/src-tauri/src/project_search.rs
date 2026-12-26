@@ -64,9 +64,11 @@ fn language(text: &str) -> &'static str {
         .unwrap_or("plain")
 }
 
-fn schema() -> (Schema, Field, Vec<(&'static str, Field)>) {
+type LanguageFields = Vec<(&'static str, Field)>;
+
+fn schema() -> (Schema, Field, Field, LanguageFields) {
     let mut builder = Schema::builder();
-    builder.add_text_field("file", tantivy::schema::STRING);
+    let file = builder.add_text_field("file", tantivy::schema::STRING);
     let stored = builder.add_text_field("passage", STORED);
     let fields = std::iter::once("plain")
         .chain(LANGUAGES.iter().map(|(code, _)| *code))
@@ -84,7 +86,7 @@ fn schema() -> (Schema, Field, Vec<(&'static str, Field)>) {
             )
         })
         .collect();
-    (builder.build(), stored, fields)
+    (builder.build(), file, stored, fields)
 }
 
 fn register_analyzers(index: &Index) {
@@ -130,8 +132,8 @@ fn sections(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
             .flatten();
         let end = boundary.unwrap_or(limit);
         let part = &text[..end];
+        let start = part.char_indices().rev().nth(399).unwrap().0;
         let overlap = if boundary.is_some() {
-            let start = part.char_indices().rev().nth(399).unwrap().0;
             // Keep a complete trailing line where possible, without cutting a word.
             part[start..]
                 .trim_end()
@@ -139,7 +141,7 @@ fn sections(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
                 .or_else(|| part[start..].find(' '))
                 .map_or(end, |offset| start + offset + 1)
         } else {
-            window.char_indices().rev().nth(399).unwrap().0
+            start
         };
         text = &text[overlap..];
         Some(part)
@@ -178,8 +180,9 @@ struct IndexedPassage {
 
 struct PassageIndex {
     index: Index,
+    file: Field,
     stored: Field,
-    fields: Vec<(&'static str, Field)>,
+    fields: LanguageFields,
 }
 
 impl PassageIndex {
@@ -188,7 +191,7 @@ impl PassageIndex {
         documents: &[SearchDocument<'_>],
         structured: bool,
     ) -> Result<Self> {
-        let (schema, stored, fields) = schema();
+        let (schema, file, stored, fields) = schema();
         let (index, marker) = if let Some(directory) = directory {
             let fingerprint = format!("v3:{:x}", fingerprint(documents)?);
             let path = directory.join("fingerprint");
@@ -214,6 +217,7 @@ impl PassageIndex {
         register_analyzers(&index);
         let result = Self {
             index,
+            file,
             stored,
             fields,
         };
@@ -232,11 +236,6 @@ impl PassageIndex {
             .writer_with_num_threads::<TantivyDocument>(1, 20_000_000)
             .map_err(|e| e.to_string())?;
         writer.delete_all_documents().map_err(|e| e.to_string())?;
-        let file_field = self
-            .index
-            .schema()
-            .get_field("file")
-            .map_err(|e| e.to_string())?;
         for source in documents {
             let sample: String = source.text.chars().take(16000).collect();
             let code = language(&sample);
@@ -254,7 +253,7 @@ impl PassageIndex {
                     text: text.into(),
                 };
                 let mut document = TantivyDocument::default();
-                document.add_text(file_field, source.id.to_string());
+                document.add_text(self.file, source.id.to_string());
                 document.add_text(field, &passage.text);
                 document.add_text(
                     self.stored,

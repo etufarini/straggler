@@ -433,15 +433,12 @@ export async function measureResourceContext(text: string, instructions: string,
     estimateTextTokens(text),
     estimateTextTokens(instructions),
   ]);
-  return {
-    context: projectContextState(
-      resources.tokens,
-      capacity,
-      resources.source !== 'server',
-      prompt.tokens,
-    ),
-    instructionTokens: prompt.tokens,
-  };
+  return projectContextState(
+    resources.tokens,
+    capacity,
+    resources.source !== 'server',
+    prompt.tokens,
+  );
 }
 
 let settingsWriteQueue: Promise<void> = Promise.resolve();

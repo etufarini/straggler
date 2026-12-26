@@ -430,7 +430,7 @@ export default function ProjectDetail({
                       key={file.id}
                       row={{ ...file, state: 'ready', attachment: file }}
                       project
-                      projectSearch={filePlan?.search.project.fileIds.includes(file.id)}
+                      searched={filePlan?.search.project.fileIds.includes(file.id)}
                       estimate={projects.estimate(file.text)}
                       excluded={!file.included}
                     >

@@ -17,7 +17,6 @@ export default function AttachmentRow({
   estimate,
   excluded = false,
   project = false,
-  projectSearch = false,
   searched = false,
   visionSupported = false,
   children,
@@ -27,13 +26,13 @@ export default function AttachmentRow({
   estimate?: TokenEstimate | null;
   excluded?: boolean;
   project?: boolean;
-  projectSearch?: boolean;
   searched?: boolean;
   visionSupported?: boolean;
   children: ReactNode;
   onClickCapture?: React.MouseEventHandler<HTMLLIElement>;
 }) {
   const Icon = icons[row.extension as keyof typeof icons] ?? FileText;
+  const searchLabel = project ? 'In project search' : 'Searchable';
   return (
     <li
       onClickCapture={onClickCapture}
@@ -81,12 +80,7 @@ export default function AttachmentRow({
                 {estimate?.source === 'approximate' ? (project ? '≈ ' : '~') : ''}
                 {estimate?.tokens.toLocaleString('en-US')} tokens
               </span>
-              {!project && <span>{searched ? 'Searchable' : 'In context'}</span>}
-              {project && (
-                <span>
-                  {excluded ? 'Excluded' : projectSearch ? 'In project search' : 'In context'}
-                </span>
-              )}
+              <span>{excluded ? 'Excluded' : searched ? searchLabel : 'In context'}</span>
             </>
           )}
         </div>

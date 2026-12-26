@@ -170,9 +170,6 @@ pub(super) fn ranked_passages(
     query: &str,
     budget: usize,
 ) -> Result<Vec<Passage>> {
-    if budget == 0 {
-        return Ok(vec![]);
-    }
     let mode = selection.map_or(SearchMode::Lookup, |s| s.mode);
     let lower = query.to_lowercase();
     let selected: Vec<_> = documents
@@ -182,30 +179,23 @@ pub(super) fn ranked_passages(
     if selected.is_empty() {
         return Ok(vec![]);
     }
-    let named: HashSet<_> = selected
-        .iter()
-        .filter(|doc| lower.contains(&files[&doc.id].to_lowercase()))
-        .map(|doc| doc.id)
-        .collect();
+    let mut named = HashSet::new();
     let mut words = keywords(query);
     for doc in &selected {
-        if named.contains(&doc.id) {
-            let name = keywords(files[&doc.id]);
-            words.retain(|term| !name.contains(term));
+        let name = files[&doc.id];
+        if lower.contains(&name.to_lowercase()) {
+            named.insert(doc.id);
+            let name_terms = keywords(name);
+            words.retain(|term| !name_terms.contains(term));
         }
     }
     let mut candidates = Vec::new();
     if mode != SearchMode::Overview && !words.is_empty() {
         if let Some(terms) = index.query(&words.join(" "), false)? {
-            let field = index
-                .index
-                .schema()
-                .get_field("file")
-                .map_err(|e| e.to_string())?;
             let allowed = TermSetQuery::new(
                 selected
                     .iter()
-                    .map(|file| Term::from_field_text(field, &file.id.to_string())),
+                    .map(|file| Term::from_field_text(index.file, &file.id.to_string())),
             );
             let restricted = BooleanQuery::intersection(vec![Box::new(terms), Box::new(allowed)]);
             let reader = index.index.reader().map_err(|e| e.to_string())?;

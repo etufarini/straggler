@@ -435,11 +435,14 @@ selects nothing. Absence preserves the original whole-scope lookup. The file
 filter runs before ranking. A change to the derived section format requires
 updating the index fingerprint version. Saved citations retain their own text.
 
-The existing attachment browser flow checks mixed file labels, highlighted
-source navigation and search feedback after sending. These depend on rendered
-state and WebKit event handling. The native window reuses its attachment fixture
-for one additional filtered IPC request to check argument decoding and file
-selection. Neither adds a job, browser launch or baseline smoke case. Runtime
+The attachment browser tests cover mixed file labels, highlighted sources and
+search feedback. A tight draft checks that **Summarize and send** remains
+available when the preview drops optional files. Unit tests of the budget
+alone miss mismatches between the React preview, compaction and sent request.
+This case took 4.5 seconds on one local WebKit worker (0.075 worker minutes)
+and runs with the changed spec and full suite. The native window reuses its
+attachment fixture for a filtered IPC request to check argument decoding and
+file selection. Neither adds a job or baseline smoke case. Runtime
 tests cover ranking and Unicode boundaries without requiring a model or GPU.
 CI wait and runner-minute comparisons require ten comparable runs, with queue
 time tracked separately.
