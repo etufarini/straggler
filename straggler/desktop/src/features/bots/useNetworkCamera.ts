@@ -15,10 +15,10 @@ function fit(points: Point[], { width, height }: Size) {
     bottom = Math.max(bottom, y);
   }
   // Allow modest stretching to use both axes without flattening small branches.
-  const horizontal = Math.max(80, width - Math.min(width * 0.2, 164)) / Math.max(1, right - left);
+  const horizontal = Math.max(80, width - Math.min(width * 0.48, 164)) / Math.max(1, right - left);
   const vertical = Math.max(100, height - 114) / Math.max(1, bottom - top);
   const scale = Math.min(1.85, horizontal, vertical);
-  const sx = Math.min(horizontal, scale * 1.65, 2.1);
+  const sx = Math.min(horizontal, scale * 2.6, 2.1);
   const sy = Math.min(vertical, scale * 1.65, 1.85);
   return {
     scale,
@@ -30,7 +30,7 @@ function fit(points: Point[], { width, height }: Size) {
 }
 
 // Manual framing survives incoming results until navigation or resize.
-export function useNetworkCamera(all: Point[], branch: Point[], viewKey: string) {
+export function useNetworkCamera(all: Point[], viewKey: string) {
   const area = useRef<SVGSVGElement>(null);
   const [size, resize] = useState({ width: 800, height: 420 });
   const [manual, move] = useState<Frame>();
@@ -46,7 +46,7 @@ export function useNetworkCamera(all: Point[], branch: Point[], viewKey: string)
     move(undefined);
     drag.current = null;
   }, [viewKey, size]);
-  const frame = manual ?? fit(branch, size);
+  const frame = manual ?? fit(all, size);
   function zoom(factor: number) {
     const scale = Math.max(fit(all, size).scale / 2, Math.min(6, frame.scale * factor));
     const ratio = scale / frame.scale;

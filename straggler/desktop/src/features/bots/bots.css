@@ -263,16 +263,6 @@
 .bots select option {
   background: var(--ui-surface);
 }
-.bots .bot-cluster svg {
-  overflow: visible;
-}
-.bots .bot-cluster path {
-  filter: drop-shadow(0 0 4px var(--ui-focus-outline));
-}
-.bots .bot-cluster:hover,
-.bots .bot-cluster:focus-visible {
-  background: radial-gradient(ellipse, var(--ui-accent-glow), var(--ui-surface));
-}
 .bot-card span {
   margin-bottom: 0;
 }

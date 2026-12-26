@@ -8,45 +8,58 @@
 .bot-network > svg {
   display: block;
   width: 100%;
-  height: clamp(340px, 54vh, 780px);
+  height: clamp(420px, 60vh, 780px);
 }
-.bot-network path {
-  fill: none;
+.bot-network line {
+  stroke: var(--ui-chip-border);
   pointer-events: none;
-}
-.bot-network .run-edge {
-  stroke: var(--ui-muted);
-  stroke-width: 1.2;
-  stroke-dasharray: 3 5;
-}
-.bot-network .tag-edge {
-  stroke: var(--ui-focus-outline);
-  stroke-width: 1.7;
 }
 .bot-network .file-edge {
   stroke: var(--ui-ready);
-  stroke-width: 2.4;
+  stroke-dasharray: 5 3;
 }
 .bot-network g[role] {
   cursor: pointer;
   background: none;
 }
-.bot-network .bot-core {
-  color: var(--ui-warning);
+.bot-network .cluster-disk {
+  fill: var(--ui-elev-1);
+  stroke: var(--ui-chip-border);
 }
-.bot-network .bot-hub {
-  color: var(--ui-ready);
+.bot-network g:hover .cluster-disk,
+.bot-network g:focus-visible .cluster-disk {
+  stroke: var(--ui-focus-outline);
+  stroke-width: 2;
 }
-.bot-network .bot-leaf {
-  color: var(--ui-focus-outline);
+.bot-network .center-label {
+  fill: var(--ui-deep);
+}
+.bot-network .file-dot {
+  fill: var(--ui-text-2);
+}
+.bot-network .shared-dot {
+  fill: #61d6ff;
+  stroke: var(--ui-list-focus);
+  stroke-width: 0.7;
 }
 .bot-network text {
-  font-size: 13px;
   fill: currentColor;
   stroke: var(--ui-deep);
   stroke-width: 4;
   paint-order: stroke;
-  pointer-events: none;
+  font-size: 13px;
+}
+.bot-network .group-label {
+  font-size: 15px;
+  font-weight: 600;
+}
+.bot-network .bot-center text {
+  font-size: 17px;
+}
+.bot-network .group-count {
+  font-size: 12px;
+  fill: var(--ui-muted);
+  font-weight: 400;
 }
 .network-bar {
   display: flex;

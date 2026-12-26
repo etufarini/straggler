@@ -233,7 +233,6 @@ export default function Results({ bot: b, controller: c, perform, running }: Pro
             <p>No matching files</p>
           ) : graph ? (
             <BotNetwork
-              name={b.name}
               rows={filtered}
               filterKey={JSON.stringify([status, query])}
               active={active?.name}
