@@ -559,10 +559,8 @@ impl Runtime {
                 {
                     usage = Some((counts.0 as usize, counts.1 as usize));
                 }
-                let (delta, reason) = match destination {
-                    Destination::Local { .. } => stream::parse(&data)?,
-                    Destination::Cloud(_) => stream::parse_cloud(&data)?,
-                };
+                let (delta, reason) =
+                    stream::parse_value(&event, matches!(destination, Destination::Cloud(_)))?;
                 content.push_str(&delta.content);
                 reasoning.push_str(&delta.reasoning);
                 if !delta.content.is_empty()

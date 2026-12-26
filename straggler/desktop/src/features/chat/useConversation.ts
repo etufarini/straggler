@@ -413,6 +413,7 @@ export function useConversation(
       ? undefined
       : (searchRetry?.id ?? webSearch.activeProvider);
     const useWebSearch = requestSearchProvider !== undefined;
+    const submittedAt = performance.now();
     const requestId = crypto.randomUUID();
     requestRef.current = requestId;
     setGenerating(true);
@@ -626,6 +627,13 @@ export function useConversation(
           ...delta.metrics,
           ...(cloud ? {} : { runId: server.runId }),
         };
+      if (
+        !cloud &&
+        (delta.content || delta.reasoning) &&
+        assistant.metrics?.firstTokenMs === undefined
+      ) {
+        assistant.metrics = { ...assistant.metrics, firstTokenMs: performance.now() - submittedAt };
+      }
       if (delta.content) phase = 'generating';
       else if (delta.reasoning) phase = 'reasoning';
       if (streamFrame.current === null && mounted.current)

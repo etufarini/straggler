@@ -5,7 +5,7 @@ use std::{
     fs,
     net::TcpListener,
     os::unix::fs::PermissionsExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU16, Ordering},
         Arc, Mutex,
@@ -546,6 +546,13 @@ async fn temporary_requests_disable_ram_cache_erase_the_advertised_slot_and_neve
         assert!(runtime.ensure_persistent(id).is_err());
         let mut temporary = request(Uuid::new_v4(), "private test prompt");
         temporary.temporary_id = Some(id);
+        for _ in 0..2 {
+            runtime
+                .prompt_tokens(temporary.messages.clone())
+                .await
+                .unwrap();
+            fs::remove_file(format!("{}.tokenize", fixture.record.display())).unwrap();
+        }
         runtime.generate(temporary, |_| Ok(())).await.unwrap();
         let recorded = fixture.recorded_request();
         assert_eq!(recorded["cache_prompt"], false);
@@ -1245,6 +1252,36 @@ async fn bundled_backend_selection_preserves_settings_and_uses_the_pinned_releas
 }
 
 #[tokio::test]
+#[ignore = "local prompt counting diagnostic with a synthetic backend"]
+async fn measure_prompt_count_reuse() {
+    let fixture = Fixture::new();
+    let runtime = fixture.runtime();
+    fixture.ready(&runtime).await;
+    let mut cold = Vec::new();
+    let mut warm = Vec::new();
+    for index in 0..21 {
+        let messages = request(
+            Uuid::new_v4(),
+            &format!("{index:02} {}", "data".repeat(16384)),
+        )
+        .messages;
+        for times in [&mut cold, &mut warm] {
+            let start = std::time::Instant::now();
+            let count = runtime.prompt_tokens(messages.clone()).await.unwrap();
+            times.push(start.elapsed());
+            assert!(count.templated);
+        }
+    }
+    runtime.stop().unwrap();
+    cold.sort();
+    warm.sort();
+    eprintln!(
+        "Median for 21 prompt pairs: new {:?}, repeated {:?}",
+        cold[10], warm[10]
+    );
+}
+
+#[tokio::test]
 async fn tokenization_counts_text_and_rendered_prompts_without_generation() {
     let fixture = Fixture::new();
     let runtime = fixture.runtime();
@@ -1256,16 +1293,38 @@ async fn tokenization_counts_text_and_rendered_prompts_without_generation() {
     )
     .unwrap();
     assert_eq!(recorded["parse_special"], false);
-    let count = runtime
-        .prompt_tokens(vec![ChatMessage {
-            reasoning_content: None,
-            role: "user".into(),
-            content: "Attachment text".into(),
-        }])
-        .await
-        .unwrap();
+    let messages = vec![ChatMessage {
+        reasoning_content: None,
+        role: "user".into(),
+        content: "Attachment text".into(),
+    }];
+    let count = runtime.prompt_tokens(messages.clone()).await.unwrap();
     assert!(count.templated);
     assert_eq!(count.tokens, "Attachment text<think>".len().div_ceil(4));
+    let record = format!("{}.tokenize", fixture.record.display());
+    fs::remove_file(&record).unwrap();
+    let repeated = runtime.prompt_tokens(messages.clone()).await.unwrap();
+    assert_eq!(repeated.tokens, count.tokens);
+    assert!(!Path::new(&record).exists());
+    // An identical message can render differently even in the same server run.
+    fs::write(
+        format!("{}.reasoning-default", fixture.record.display()),
+        "distinct",
+    )
+    .unwrap();
+    let changed = runtime.prompt_tokens(messages.clone()).await.unwrap();
+    assert_eq!(
+        changed.tokens,
+        "Attachment text<adaptive>".len().div_ceil(4)
+    );
+    fs::remove_file(&record).unwrap();
+    runtime.stop().unwrap();
+    fixture.ready(&runtime).await;
+    assert_eq!(
+        runtime.prompt_tokens(messages).await.unwrap().tokens,
+        changed.tokens
+    );
+    assert!(Path::new(&record).exists());
     assert!(!fixture.record.exists());
     runtime.stop().unwrap();
     assert!(runtime.tokenize_text("offline").await.is_err());

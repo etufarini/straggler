@@ -145,6 +145,7 @@ impl Runtime {
             error: None,
             diagnostics: crate::diagnostics::Diagnostics::default(),
             temporary,
+            prompt_count: None,
             jinja: arguments.iter().any(|argument| argument == "--jinja"),
         };
         #[cfg(target_os = "linux")]
@@ -468,6 +469,7 @@ mod tests {
             error: None,
             diagnostics: crate::diagnostics::Diagnostics::default(),
             temporary: false,
+            prompt_count: None,
             jinja: false,
         };
         let mut signaled = false;

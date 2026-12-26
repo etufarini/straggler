@@ -18,6 +18,14 @@ pub struct GenerationMetrics {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_token_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefill_per_second: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefill_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub run_id: Option<uuid::Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost: Option<f64>,
@@ -38,6 +46,10 @@ impl GenerationMetrics {
         update(&mut self.tokens_per_second, &newer.tokens_per_second);
         update(&mut self.generation_ms, &newer.generation_ms);
         update(&mut self.prompt_ms, &newer.prompt_ms);
+        update(&mut self.first_token_ms, &newer.first_token_ms);
+        update(&mut self.prefill_per_second, &newer.prefill_per_second);
+        update(&mut self.prefill_tokens, &newer.prefill_tokens);
+        update(&mut self.cached_tokens, &newer.cached_tokens);
         update(&mut self.run_id, &newer.run_id);
         update(&mut self.cost, &newer.cost);
         update(&mut self.cost_currency, &newer.cost_currency);
@@ -75,6 +87,10 @@ fn metrics(event: &Value, allow_timings: bool) -> Option<GenerationMetrics> {
         tokens_per_second: number("predicted_per_second"),
         generation_ms: number("predicted_ms"),
         prompt_ms: number("prompt_ms"),
+        cached_tokens: timings["cache_n"].as_u64(),
+        prefill_tokens: timings["prompt_n"].as_u64(),
+        prefill_per_second: number("prompt_per_second"),
+        first_token_ms: None,
         run_id: None,
         cost: usage["cost"]
             .as_f64()
@@ -181,6 +197,10 @@ fn thinking_text(value: &Value) -> Result<String> {
 fn parse_event(data: &str, cloud: bool) -> Result<(Delta, Option<String>)> {
     let event: Value = serde_json::from_str(data)
         .map_err(|_| "The model returned an invalid response stream. Partial text was kept.")?;
+    parse_value(&event, cloud)
+}
+
+pub(crate) fn parse_value(event: &Value, cloud: bool) -> Result<(Delta, Option<String>)> {
     if let Some(error) = event.get("error") {
         if cloud {
             return Err("The cloud service rejected the response. Partial text was kept; review the selected model and supported features.".into());
@@ -218,7 +238,7 @@ fn parse_event(data: &str, cloud: bool) -> Result<(Delta, Option<String>)> {
         .unwrap_or(thinking);
     Ok((
         Delta {
-            metrics: metrics(&event, !cloud),
+            metrics: metrics(event, !cloud),
             content,
             reasoning,
             ..Delta::default()
@@ -334,8 +354,34 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "local stream parsing diagnostic"]
+    fn measure_stream_parsing() {
+        use std::{hint::black_box, time::Instant};
+        let wire = r#"{"choices":[{"delta":{"content":" token"}}],"timings":{"cache_n":236,"prompt_n":1,"predicted_n":35,"predicted_per_second":52.9}}"#;
+        for reuse in [false, true, true, false] {
+            let start = Instant::now();
+            for _ in 0..50_000 {
+                let event: Value = serde_json::from_str(black_box(wire)).unwrap();
+                black_box(&event);
+                black_box(
+                    if reuse {
+                        parse_value(&event, false)
+                    } else {
+                        parse(wire)
+                    }
+                    .unwrap(),
+                );
+            }
+            eprintln!(
+                "reuse={reuse} ns/event={}",
+                start.elapsed().as_nanos() / 50_000
+            );
+        }
+    }
+
+    #[test]
     fn timings_and_usage_only_chunks_preserve_real_measurements() {
-        let (delta, _) = parse(r#"{"choices":[{"delta":{"reasoning_content":"Thinking"}}],"timings":{"cache_n":236,"prompt_n":1,"predicted_n":35,"predicted_ms":661.064,"predicted_per_second":52.9449,"prompt_ms":30.958}}"#).unwrap();
+        let (delta, _) = parse(r#"{"choices":[{"delta":{"reasoning_content":"Thinking"}}],"timings":{"prompt_per_second":32.3,"cache_n":236,"prompt_n":1,"predicted_n":35,"predicted_ms":661.064,"predicted_per_second":52.9449,"prompt_ms":30.958}}"#).unwrap();
         let mut current = delta.metrics.unwrap();
         assert_eq!(current.context_tokens, Some(272));
         let (delta, finish) = parse(r#"{"choices":[],"usage":{"prompt_tokens":237,"completion_tokens":36,"total_tokens":273}}"#).unwrap();
@@ -345,6 +391,9 @@ mod tests {
         assert_eq!(current.context_tokens, Some(273));
         assert_eq!(current.context_source.as_deref(), Some("usage"));
         assert_eq!(current.output_tokens, Some(36));
+        assert_eq!(current.cached_tokens, Some(236));
+        assert_eq!(current.prefill_tokens, Some(1));
+        assert_eq!(current.prefill_per_second, Some(32.3));
         assert_eq!(current.tokens_per_second, Some(52.9449));
         assert_eq!(current.generation_ms, Some(661.064));
         assert!(parse(r#"{"choices":[{"delta":{"content":"text"}}]}"#)

@@ -478,8 +478,15 @@ test('presence follows reasoning deltas through completion', async ({ page }) =>
   await expect(status).toHaveAttribute('data-state', 'reasoning');
   await expect(page.locator('.presence-caption')).toContainText('Thinking…');
   await expect(page.locator('.typing-indicator')).toHaveText('Thinking');
+  const firstToken = status.getByText('First token', { exact: true }).locator('..');
+  await expect(firstToken).toContainText(/ms$/);
+  const latency = await firstToken.innerText();
   await expect(status).toHaveAttribute('data-state', 'generating');
   await expect(page.locator('.typing-indicator')).toHaveText('Generating');
   await expect(status).toHaveAttribute('data-state', 'ready');
+  expect(await firstToken.innerText()).toBe(latency);
+  await expect(status).toContainText('Prefill1,000 t/s');
+  await expect(status).toContainText('Processed31');
+  await expect(status).toContainText('Cached146');
   await expect(page.locator('.typing-indicator')).toHaveCount(0);
 });

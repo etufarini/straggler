@@ -947,3 +947,27 @@ cp packaging/generated/icons-small/32x32.png src-tauri/icons/
 macOS packaging generates the complete ICNS from `icon.svg`, including its
 1024 px representation. The app loads bundled SVG/PNG assets without external
 fonts, artwork scripts or network requests.
+
+### Local inference overhead
+
+Run the optional parser comparison from this directory with
+`cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --lib measure_stream_parsing -- --ignored --nocapture`.
+It compares decoding the same synthetic event twice with reusing the parsed
+value, in both orders. Compare within one build. This measures CPU work per
+event, not model throughput.
+
+To check real inference, verify the server build against
+`packaging/llama-runtime.json`. Use the same model, launch arguments and
+synthetic messages for direct loopback requests and desktop turns. Compare
+fresh runs, a repeated prefix, a long history, returning to a conversation
+and an attachment turn. Record the request order and compare the median
+of repeated runs with the same cache state. Compare server prompt and
+generation rates separately from first streamed text latency. Check the
+processed and cached counts before attributing differences to prefill.
+Keep timings enabled in both paths and exclude unrelated background work.
+
+For the prompt count diagnostic, run
+`cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop measure_prompt_count_reuse -- --ignored --nocapture`.
+It compares 21 pairs of 64 KiB prompts against the synthetic server, including
+template rendering on every call. Only the most recent rendered prompt's digest
+and count are retained in memory per server run. Temporary chats bypass reuse.
