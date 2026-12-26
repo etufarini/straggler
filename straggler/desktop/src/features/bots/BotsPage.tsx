@@ -2,6 +2,7 @@ import { ReasoningControl } from '../chat/ReasoningMenu';
 import { resolveChatOptions } from '../../domain/chat';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Bot as BotIcon,
   Brain,
   BookOpen,
   CalendarClock,
@@ -130,6 +131,17 @@ const icons = {
   privacy: ScanEye,
   security: ShieldCheck,
 };
+
+function cardStatus(bot: Bot) {
+  const stopped = 'Stopped.';
+  if (bot.issue.startsWith(stopped))
+    return { status: 'Stopped', notice: bot.issue.slice(stopped.length).trim(), attention: true };
+  if (bot.issue) return { status: 'Needs attention', notice: bot.issue, attention: true };
+  if (bot.stale) return { status: 'Refresh results', attention: true };
+  if (bot.rows.some((row) => row.status === 'Needs review'))
+    return { status: 'Needs review', attention: true };
+  return { status: bot.last ? 'Completed' : 'Not run yet', attention: false };
+}
 
 function Timing({ value, change }: { value: Schedule; change: (s: Schedule) => void }) {
   return (
@@ -782,28 +794,68 @@ export default function BotsPage({
               </div>
             </div>
             {bots.length > 0 && <h2>Your bots</h2>}
-            {bots.map((b) => (
-              <article key={b.id} className="bot-heading">
-                <button className="bot-card" onClick={() => select(b.id)}>
-                  <strong>{b.name}</strong>
-                  {b.task}
-                  <small>
-                    {b.source?.name || 'Choose files'} · {frequency(b.schedule)}
-                  </small>
-                  <small>
-                    {b.last
-                      ? new Date(b.last).toLocaleString() + ' · ' + summary(b.rows)
-                      : 'Not run yet'}
-                  </small>
-                  {job?.id !== b.id && b.issue && <span className="bot-warning">{b.issue}</span>}
-                  {b.stale && <span>Results need refreshing</span>}
-                </button>
-                <div className="bot-card-actions">
-                  {controls(b)}
-                  {controls(b, true)}
-                </div>
-              </article>
-            ))}
+            <div className="saved-bots">
+              {bots.map((b) => {
+                const Icon = b.kind === 'custom' ? BotIcon : icons[b.kind];
+                const busy = job?.id === b.id;
+                const { status, notice, attention } = cardStatus(b);
+                return (
+                  <article className="saved-bot" key={b.id}>
+                    <header>
+                      <button className="saved-bot-title" onClick={() => select(b.id)}>
+                        <Icon size={22} aria-hidden="true" />
+                        {b.name}
+                      </button>
+                      {!busy && (
+                        <span className="saved-bot-status" data-warning={!!attention}>
+                          {status}
+                        </span>
+                      )}
+                      {!busy && controls(b)}
+                    </header>
+                    <div>{b.task}</div>
+                    <div className="bot-meta">
+                      <span>
+                        {b.source?.folder ? <Folder size={15} /> : <Paperclip size={15} />}
+                        {b.source?.name || 'Choose files'}
+                      </span>
+                      <span>
+                        <Clock size={15} />
+                        {frequency(b.schedule)}
+                      </span>
+                    </div>
+                    {busy ? (
+                      controls(b)
+                    ) : (
+                      <>
+                        {notice && (
+                          <div className="saved-bot-notice">
+                            <Info size={15} />
+                            {notice}
+                          </div>
+                        )}
+                        {b.stale && <div className="saved-bot-notice">Results need refreshing</div>}
+                      </>
+                    )}
+                    {b.rows.length > 0 && (
+                      <strong className="saved-bot-summary">{summary(b.rows)}</strong>
+                    )}
+                    <footer>
+                      {b.last > 0 && (
+                        <span>
+                          Last run ·{' '}
+                          {new Date(b.last).toLocaleString(undefined, {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
+                        </span>
+                      )}
+                      {controls(b, true)}
+                    </footer>
+                  </article>
+                );
+              })}
+            </div>
             <h2>Ready to use</h2>
             <div className="bot-grid">
               {columns.map(([label, ...keys]) => (

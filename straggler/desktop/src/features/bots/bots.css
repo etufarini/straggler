@@ -127,10 +127,98 @@
 .bot-grid section:nth-child(3) svg {
   color: var(--ui-ready);
 }
-.bots article .bot-card {
-  flex: 1 1 320px;
-  padding: 4px;
-  border-color: transparent;
+.saved-bots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
+  gap: 16px;
+}
+@container (min-width:1100px) {
+  .saved-bots:has(article + article) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.saved-bot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.saved-bot:has(.saved-bot-title:hover) {
+  border-color: var(--ui-chip-border);
+}
+.saved-bot header,
+.saved-bot footer,
+.saved-bot-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bots .saved-bot-title {
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  justify-content: flex-start;
+  font-weight: 600;
+  font-size: 1.16em;
+  margin-right: auto;
+  gap: 10px;
+}
+.saved-bot-title svg {
+  color: var(--ui-list-focus);
+}
+.saved-bot-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ui-radius-lg);
+}
+.saved-bot .bot-tools {
+  position: relative;
+}
+.saved-bot-status {
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: var(--ui-deep);
+  color: var(--ui-muted);
+  font-size: 0.91em;
+}
+.saved-bot-status[data-warning='true'],
+.saved-bot-notice {
+  color: var(--ui-warning);
+}
+.saved-bot-notice {
+  align-items: baseline;
+  flex-wrap: nowrap;
+}
+.saved-bot-summary {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.saved-bot footer {
+  margin-top: auto;
+  border-top: 1px solid var(--ui-border);
+  padding-top: 10px;
+}
+.saved-bot footer > span {
+  color: var(--ui-muted);
+  font-size: 0.94em;
+}
+.saved-bot .bot-management {
+  margin-left: auto;
+  gap: 6px;
+}
+.saved-bot .bot-management button {
+  padding: 6px 8px;
+}
+.saved-bot .bot-run:has(.bot-progress) {
+  flex: auto;
+}
+.saved-bot .bot-meta span {
+  min-width: 0;
+  max-width: 100%;
 }
 .bot-title {
   display: flex;
@@ -307,7 +395,6 @@
 .bot-meta,
 .bot-meta span,
 .bot-source,
-.bot-card-actions,
 .bot-overview,
 .bot-counts,
 .bot-preview,
@@ -356,8 +443,7 @@
   flex: 1;
   min-width: min(165px, 100%);
 }
-.bot-overview,
-.bot-card-actions {
+.bot-overview {
   justify-content: space-between;
   gap: 22px;
 }

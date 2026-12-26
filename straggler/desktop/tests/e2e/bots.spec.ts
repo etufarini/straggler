@@ -131,6 +131,13 @@ test('Bot can be saved below 64K without restarting automatically', async ({ pag
   ).toBeVisible();
   await page.locator('.bots').getByRole('button', { name: 'Straggler Bot' }).click();
   await expect(page.locator('.bots article')).toContainText('Only when I choose');
+  const saved = page.locator('.saved-bot');
+  await expect(saved.locator('.saved-bot-status')).toHaveText('Not run yet');
+  for (const name of ['Run', 'Edit', 'Export', 'Delete'])
+    await expect(saved.getByRole('button', { name, exact: true })).toBeVisible();
+  await saved.getByRole('button', { name: 'Imported sample' }).click();
+  await expect(page.getByRole('heading', { name: 'Imported sample' })).toBeVisible();
+  await page.locator('.bots').getByRole('button', { name: 'Straggler Bot' }).click();
   await button('New bot').click();
   await page.locator('#bot-task').fill('Read each file');
   await page.locator('#bot-name').fill('Example');
