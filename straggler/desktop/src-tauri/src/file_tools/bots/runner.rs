@@ -118,7 +118,7 @@ impl Runtime {
         };
         self.bots.lock()?.job.as_mut().unwrap().total = inputs.len();
         if trial || bot.last == 0 || bot.stale {
-            self.clarify(run, &bot.task).await?
+            self.clarify(run, bot).await?
         }
         bot.issue.clear();
         let mut added = 0;

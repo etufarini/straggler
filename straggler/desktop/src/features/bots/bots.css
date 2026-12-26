@@ -38,7 +38,7 @@
   display: block;
 }
 .bots button,
-.bots input,
+.bots input:where(:not([type='radio'])),
 .bots select,
 .bots textarea {
   font: inherit;
@@ -132,15 +132,46 @@
   padding: 4px;
   border-color: transparent;
 }
-.bot-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
-  align-items: start;
-  gap: 18px clamp(24px, 4cqw, 64px);
+.bot-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ui-muted);
+  cursor: text;
 }
-.bot-editor textarea,
-#bot-name {
+.bots #bot-name {
+  font-size: 1.9em;
+  letter-spacing: -0.03em;
+  field-sizing: content;
+  min-width: 0;
+  width: auto;
+  max-width: min(60cqw, 48ch);
+  padding: 4px 0;
+  color: var(--ui-text);
+  background: transparent;
+  border-color: transparent;
+}
+.bots #bot-name:hover {
+  border-bottom-color: var(--ui-border);
+}
+.bot-editor .reasoning-menu {
+  max-width: 100%;
+}
+.bot-editor .composer-popover {
+  position: static;
+  margin-top: 8px;
+  width: min(440px, 100%);
+}
+.bot-editor .reasoning-menu:has(.composer-popover) {
   width: 100%;
+}
+.bot-editor textarea {
+  width: 100%;
+}
+.bot-editor .bot-tools small {
+  margin: 0;
 }
 .bot-editor textarea {
   resize: vertical;
@@ -330,11 +361,6 @@
 .bot-detail small {
   color: var(--ui-muted);
 }
-.bot-editor .bot-heading {
-  grid-column: 1/-1;
-  margin-bottom: 0;
-}
-.bot-options,
 .bot-overview,
 .bot-source,
 .bot-columns > div {
@@ -343,7 +369,6 @@
   border-radius: var(--ui-radius-lg);
   padding: 20px;
 }
-.bot-options h2:first-child,
 .bot-task > label:first-child {
   margin-top: 0;
 }
@@ -543,9 +568,6 @@
   overflow: hidden;
 }
 @container (max-width:900px) {
-  .bot-editor {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .bot-columns {
     position: static;
   }

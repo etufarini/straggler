@@ -5574,6 +5574,15 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
     assert_eq!(custom["temperature"], 0.35);
     assert_eq!(custom["chat_template_kwargs"]["enable_thinking"], false);
     assert!(!custom.to_string().contains("Chat only"));
+    let mut draft = draft;
+    draft["reasoning"] = json!("invalid");
+    assert!(call(json!({"action":"try","draft":draft})).await.is_err());
+    draft["reasoning"] = json!("on");
+    call(json!({"action":"try","draft":draft})).await.unwrap();
+    assert_eq!(
+        fixture.recorded_request()["chat_template_kwargs"]["enable_thinking"],
+        true
+    );
     runtime
         .save_chat_defaults(std::collections::BTreeMap::from([(
             "max_tokens".into(),
@@ -5585,6 +5594,10 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
         .await
         .unwrap();
     assert_eq!(fixture.recorded_request()["max_tokens"], -1);
+    assert_eq!(
+        fixture.recorded_request()["chat_template_kwargs"]["enable_thinking"],
+        true
+    );
     assert!(
         call(json!({"action":"columns","id":id,"columns":["unknown"]}))
             .await
@@ -5600,6 +5613,7 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
         .bot_action(serde_json::from_value(json!({"action":"list"})).unwrap())
         .await
         .unwrap();
+    assert_eq!(snapshot["bots"][0]["reasoning"], "on");
     assert_eq!(snapshot["bots"][0]["columns"], json!(["Count"]));
     assert!(!snapshot.to_string().contains(".local-delegation.json"));
     assert_eq!(snapshot["bots"][0]["rows"].as_array().unwrap().len(), 6);

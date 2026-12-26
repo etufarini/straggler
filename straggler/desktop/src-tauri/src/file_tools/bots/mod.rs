@@ -48,6 +48,8 @@ pub struct Draft {
     source: Option<Uuid>,
     schedule: Schedule,
     notes: bool,
+    reasoning: Option<String>,
+    effort: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]
@@ -80,6 +82,8 @@ struct Bot {
     source: Option<Source>,
     schedule: Schedule,
     notes: bool,
+    reasoning: Option<String>,
+    effort: Option<String>,
     model: String,
     rows: Vec<Record>,
     hidden: Vec<[Uuid; 2]>,
@@ -101,7 +105,7 @@ impl Bot {
         json!({
             "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
             "source":self.source.as_ref().map(Source::label),
-            "schedule":self.schedule, "notes":self.notes, "model":self.model,
+            "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,
             "rows":self.rows.iter().map(|r|&r.row).collect::<Vec<_>>(),
             "columns":self.columns, "hidden":self.hidden, "view":self.view, "last":self.last,
             "changes":self.changes, "issue":self.issue, "stale":self.stale
@@ -245,6 +249,8 @@ impl State {
                 source: None,
                 schedule: Schedule::Manual,
                 notes: false,
+                reasoning: None,
+                effort: None,
                 model: String::new(),
                 rows: vec![],
                 hidden: vec![],
@@ -293,6 +299,17 @@ impl State {
         bot.name = d.name;
         bot.task = d.task;
         bot.schedule = d.schedule;
+        if d.reasoning
+            .as_deref()
+            .is_some_and(|v| !matches!(v, "on" | "off" | "auto"))
+            || d.effort
+                .as_deref()
+                .is_some_and(|v| !crate::model::valid_effort(v))
+        {
+            return Err("Choose a valid reasoning mode and effort.".into());
+        }
+        bot.reasoning = d.reasoning;
+        bot.effort = d.effort;
         bot.notes = d.notes;
         Ok(bot)
     }

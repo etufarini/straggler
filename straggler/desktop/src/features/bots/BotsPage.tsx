@@ -1,3 +1,5 @@
+import { ReasoningControl } from '../chat/ReasoningMenu';
+import { resolveChatOptions } from '../../domain/chat';
 import { useEffect, useRef, useState } from 'react';
 import {
   Brain,
@@ -251,6 +253,8 @@ export default function BotsPage({
       draft: {
         id: old?.id ?? null,
         name: old?.name ?? name,
+        reasoning: old?.reasoning,
+        effort: old?.effort,
         task: old?.task ?? task,
         kind,
         source: null,
@@ -445,7 +449,10 @@ export default function BotsPage({
         draft: { ...d, ...patch },
         source,
         attempted,
-        sample: patch.task === undefined ? sample : undefined,
+        sample:
+          patch.task === undefined && !('reasoning' in patch || 'effort' in patch)
+            ? sample
+            : undefined,
       });
     }
     function pick(directory: boolean) {
@@ -486,7 +493,17 @@ export default function BotsPage({
     return (
       <div className="bot-editor">
         <div className="bot-heading">
-          <h1>{d.id ? 'Edit bot' : 'New bot'}</h1>{' '}
+          <label className="bot-title">
+            <input
+              id="bot-name"
+              aria-label="Bot name"
+              placeholder="New bot"
+              maxLength={100}
+              value={d.name}
+              onChange={(e) => change({ name: e.target.value })}
+            />
+            <Pencil size={16} aria-hidden="true" />
+          </label>
           <div className="bot-tools">
             <button
               className="primary-button"
@@ -555,6 +572,25 @@ export default function BotsPage({
               Allow one note per file and an index in “Straggler notes”. Your edits are preserved.
             </label>
           )}
+          <div className="bot-tools">
+            <ReasoningControl
+              saved={resolveChatOptions(
+                { systemPrompt: null, reasoning: d.reasoning ?? null, effort: d.effort ?? null },
+                c.config?.settings,
+              )}
+              serverDetails={c.serverDetails}
+              disabled={trying}
+              inherited={d.reasoning == null && d.effort == null}
+              update={({ reasoning = d.reasoning, effort = d.effort }) =>
+                change({ reasoning, effort })
+              }
+            />
+            <small>
+              {d.reasoning == null && d.effort == null
+                ? 'Using chat defaults'
+                : 'Only for this bot'}
+            </small>
+          </div>
           <div className="bot-preview">
             {source && (
               <>
@@ -611,8 +647,7 @@ export default function BotsPage({
               </button>
             )}
           </div>
-        </section>
-        <section className="bot-options">
+
           <h2>Run</h2>
           {source && !source.folder ? (
             <p>Only when I choose. Attached files can only be run manually.</p>
@@ -621,13 +656,6 @@ export default function BotsPage({
           ) : (
             <p>Only when I choose. Choose a folder to schedule runs.</p>
           )}
-          <label htmlFor="bot-name">Name</label>
-          <input
-            id="bot-name"
-            maxLength={100}
-            value={d.name}
-            onChange={(e) => change({ name: e.target.value })}
-          />
         </section>
       </div>
     );

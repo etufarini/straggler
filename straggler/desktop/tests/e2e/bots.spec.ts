@@ -5,8 +5,15 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await button('Straggler Bot').click();
   await expect(page.locator('.bot-grid button')).toHaveCount(6);
   await page.locator('.bot-card').filter({ hasText: 'Second Brain' }).click();
+  const title = page.getByRole('textbox', { name: 'Bot name' });
+  await expect(title).toHaveValue('Second Brain');
+  await title.fill('Library');
   await button('Choose folder').click();
   await button('Launch model').click();
+  await button('Reasoning').click();
+  await page.locator('.reasoning-menu .segmented label').filter({ hasText: 'High' }).click();
+  await button('Close reasoning').click();
+  await expect(button('Reasoning')).toContainText('High');
   const sample = page.getByLabel('Sample file');
   await expect(sample).toHaveValue('Board');
   await sample.selectOption('Driver');
@@ -16,6 +23,7 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await button('Try on one file').click();
   await expect(page.getByText('Fixture result for Board')).toBeVisible();
   await button('Save bot').click();
+  await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
   await button('Run').click();
   await page.locator('.bot-cluster').filter({ hasText: 'Hardware' }).click();
   await page.locator('.bot-stars button').first().click();

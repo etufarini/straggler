@@ -5,10 +5,34 @@ import { requestReasoning, resolveChatOptions } from '../../domain/chat';
 import type { WorkspaceController } from '../../app/useWorkspace';
 
 export default function ReasoningMenu({ controller }: { controller: WorkspaceController }) {
-  const id = useId();
   const { chat, cloud, config, serverDetails, chatOptionsDisabled, setChatOptions } = controller;
   const kind = cloud.active?.kind;
   const saved = resolveChatOptions(chat.options, config?.settings, !!kind);
+  return (
+    <ReasoningControl
+      {...{ saved, serverDetails, kind }}
+      disabled={chatOptionsDisabled || !!controller.currentProject?.archived}
+      update={setChatOptions}
+    />
+  );
+}
+
+export function ReasoningControl({
+  saved,
+  serverDetails,
+  kind,
+  disabled,
+  update,
+  inherited,
+}: {
+  saved: ReturnType<typeof resolveChatOptions>;
+  serverDetails: WorkspaceController['serverDetails'];
+  kind?: string;
+  disabled: boolean;
+  update: WorkspaceController['setChatOptions'];
+  inherited?: boolean;
+}) {
+  const id = useId();
   const options = requestReasoning(saved, serverDetails, !!kind);
   const available = serverDetails?.reasoningSupported === true;
   const required = serverDetails?.reasoningRequired === true;
@@ -22,7 +46,6 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
   const effort = !offOverride && levels.includes(options.effort) ? options.effort : 'auto';
   const effortLabel =
     effort === 'auto' ? '' : ` · ${effort.charAt(0).toUpperCase()}${effort.slice(1)}`;
-  const disabled = chatOptionsDisabled || !!controller.currentProject?.archived;
 
   let state: 'on' | 'off' | 'auto' = 'auto';
   let label =
@@ -57,7 +80,8 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
   if (!note && !canToggle && !levels.length) note = label;
   const compactLabel =
     state === 'on' ? (required ? 'Always on' : 'On') : state === 'off' ? 'Off' : 'Unknown';
-  const canReset = saved.reasoning !== 'auto' || saved.effort !== 'auto';
+  const canReset =
+    inherited === undefined ? saved.reasoning !== 'auto' || saved.effort !== 'auto' : !inherited;
   return (
     <Popover
       label="Reasoning"
@@ -97,7 +121,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
                       value={reasoning}
                       checked={state === reasoning}
                       onChange={() =>
-                        setChatOptions({ reasoning, ...(legacyOff ? { effort: 'auto' } : {}) })
+                        update({ reasoning, ...(legacyOff ? { effort: 'auto' } : {}) })
                       }
                     />
                     <span>{reasoning === 'on' ? 'On' : 'Off'}</span>
@@ -118,7 +142,7 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
                       name={`${id}-effort`}
                       checked={effort === level}
                       onChange={() =>
-                        setChatOptions(
+                        update(
                           level === 'auto'
                             ? { effort: 'auto' }
                             : { reasoning: 'on', effort: level },
@@ -135,13 +159,23 @@ export default function ReasoningMenu({ controller }: { controller: WorkspaceCon
             </fieldset>
           )}
           <div className="reasoning-footer">
-            <span>Applies to the next message</span>
+            <span>
+              {inherited === undefined
+                ? 'Applies to the next message'
+                : inherited
+                  ? 'Using chat defaults'
+                  : 'Only for this bot'}
+            </span>
             <button
               type="button"
               className="text-button"
               disabled={disabled || !canReset}
               onClick={() => {
-                setChatOptions({ reasoning: 'auto', effort: 'auto' });
+                update(
+                  inherited === undefined
+                    ? { reasoning: 'auto', effort: 'auto' }
+                    : { reasoning: null, effort: null },
+                );
                 close();
               }}
             >

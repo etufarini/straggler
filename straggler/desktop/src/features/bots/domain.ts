@@ -25,6 +25,8 @@ export type Schedule =
   | { mode: 'days'; days: number[]; time: string };
 export type Source = { folder: boolean; name: string };
 export type Draft = {
+  reasoning?: 'auto' | 'on' | 'off' | null;
+  effort?: string | null;
   id: string | null;
   name: string;
   task: string;

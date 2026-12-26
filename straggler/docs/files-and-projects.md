@@ -12,13 +12,16 @@ or link a folder to work with originals under explicit permissions.
 ## Straggler Bot
 
 Use **Straggler Bot** to process one file at a time with the supervised local
-model. Choose **New bot** or one of the six starters. Write what you want to
+model. Choose **New bot** or one of the six starters. Edit the title directly to name the bot. Write what you want to
 learn from each file. For a comparison across documents, use chat instead.
 When a request needs clarification, edit the task and try it again.
 
 Previews and runs use the local chat defaults for sampling, supported reasoning
 controls and **Longest reply (tokens)**. **Auto** leaves the reply limit to the
-server. A positive value sets a limit, `-1` requests no explicit limit and `0`
+server. Use **Reasoning** in the editor to override the mode or effort for
+this bot's previews and future runs, including scheduled runs. **Reset** restores
+inheritance from local chat defaults. Available controls depend on the loaded model.
+A positive value sets a limit, `-1` requests no explicit limit and `0`
 evaluates the prompt without generating an answer. The model's context still
 applies. Bots use their own task and do not inherit chat history or system prompts.
 
