@@ -53,6 +53,9 @@ test('viewing a doubt clears the prompt without hiding a failed analysis', () =>
   const failure = { ...seen, failure: 'Incomplete' };
   expect(check([row, failure]).attention[0].label).toBe('Retry 1 file');
   expect(check([failure]).sidebar.count).toBe(1);
+  expect(check([row, seen, failure]).attention[0].summary).toBe(
+    '3 files · 1 incomplete · 1 to review · 1 viewed',
+  );
 });
 
 test('specific recovery actions use native classifications and preserve unknown diagnostics', () => {

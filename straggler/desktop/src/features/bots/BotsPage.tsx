@@ -26,7 +26,7 @@ import {
 import type { WorkspaceController } from '../../app/useWorkspace';
 import { botService } from '../../services/desktop';
 import { errorDetail } from '../../domain/errors';
-import { templates, frequency, summary, share, imported, warning, days } from './domain';
+import { templates, frequency, share, imported, warning, days } from './domain';
 import type { Bot, Draft, Job, Kind, Source, Row, Snapshot, Schedule } from './domain';
 import Results from './Results';
 import { botOverview } from './attention';
@@ -815,7 +815,7 @@ export default function BotsPage({
             {card.needsRun && job && <div>Available when the current run finishes.</div>}
           </>
         )}
-        {b.rows.length > 0 && <strong className="saved-bot-summary">{summary(b.rows)}</strong>}
+        {b.rows.length > 0 && <strong className="saved-bot-summary">{card.summary}</strong>}
         <footer>
           {b.last > 0 && (
             <span>

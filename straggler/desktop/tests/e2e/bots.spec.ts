@@ -376,6 +376,9 @@ test('Retry from a bot card targets only failed files', async ({ page }) => {
   await button('Run').click();
   await expect(nav).toContainText('Retry 1 file');
   await nav.click();
+  await expect(page.locator('.saved-bot-summary')).toHaveText(
+    '7 files · 5 done · 1 incomplete · 1 skipped',
+  );
   await button('Retry 1 file').click();
   await expect(button('Skipped 1')).toBeVisible();
   await expect(button('Needs review 0')).toBeVisible();

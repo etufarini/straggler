@@ -49,6 +49,7 @@ export function botFixture() {
         ...example,
         id: 'review',
         name: 'Check invoices',
+        task: 'Check invoice totals and due dates.',
         kind: 'invoice',
         schedule: { mode: 'manual' },
         next: 0,

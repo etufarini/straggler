@@ -8,7 +8,40 @@ export function unreadReview(row: Row) {
 type Action = 'source' | 'refresh' | 'review' | 'retry' | 'run' | 'details' | 'resume';
 type Status = { status: string; notice?: string; action?: Action; label?: string };
 
-function cardStatus(bot: Bot, active: Job | null, due: boolean): Status {
+// The saved status combines uncertain results and failed processing. Display
+// each file once, using the same categories as the card's recovery action.
+function resultCounts(rows: Row[]) {
+  let failures = 0,
+    unread = 0,
+    viewed = 0,
+    skipped = 0,
+    done = 0;
+  for (const row of rows) {
+    if (row.failure) failures++;
+    else if (unreadReview(row)) unread++;
+    else if (row.status === 'Needs review') viewed++;
+    else if (row.status === 'Skipped') skipped++;
+    else done++;
+  }
+  const summary = [
+    countLabel(rows.length, 'file'),
+    done && `${done} done`,
+    failures && `${failures} incomplete`,
+    unread && `${unread} to review`,
+    viewed && `${viewed} viewed`,
+    skipped && `${skipped} skipped`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return { failures, unread, viewed, summary };
+}
+
+function cardStatus(
+  bot: Bot,
+  active: Job | null,
+  due: boolean,
+  { failures, unread, viewed }: ReturnType<typeof resultCounts>,
+): Status {
   if (active) {
     if (active.paused) return { status: 'Paused', action: 'resume', label: 'Resume' };
     return { status: active.waiting ? 'Waiting for chat' : 'Working' };
@@ -41,7 +74,6 @@ function cardStatus(bot: Bot, active: Job | null, due: boolean): Status {
       action: 'details',
       label: 'View details',
     };
-  const failures = bot.rows.filter((row) => row.failure).length;
   if (failures)
     return {
       status: 'Incomplete',
@@ -49,7 +81,6 @@ function cardStatus(bot: Bot, active: Job | null, due: boolean): Status {
       action: 'retry',
       label: `Retry ${countLabel(failures, 'file')}`,
     };
-  const unread = bot.rows.filter(unreadReview).length;
   if (unread)
     return {
       status: 'Needs review',
@@ -58,7 +89,7 @@ function cardStatus(bot: Bot, active: Job | null, due: boolean): Status {
       label: 'Review results',
     };
   if (due) return { status: 'Queued' };
-  if (bot.rows.some((row) => row.status === 'Needs review')) return { status: 'Results viewed' };
+  if (viewed) return { status: 'Results viewed' };
   return { status: bot.last ? 'Completed' : 'Not run yet' };
 }
 
@@ -77,7 +108,8 @@ export function botOverview(
   const cards = bots.map((bot) => {
     const active = job?.id === bot.id ? job : null;
     const scheduled = !active && due.has(bot.id);
-    const info = cardStatus(bot, active, scheduled);
+    const counts = resultCounts(bot.rows);
+    const info = cardStatus(bot, active, scheduled, counts);
     const needsRun = info.action === 'refresh' || info.action === 'retry' || info.action === 'run';
     const blocked = !ready && (scheduled || needsRun);
     if (blocked) waiting.push(bot);
@@ -85,7 +117,7 @@ export function botOverview(
       info.status = loading ? 'Loading model' : 'Waiting for model';
     const action = needsRun && (blocked || job) ? undefined : info.action;
     if (action && info.label) actions.push({ name: bot.name, label: info.label });
-    return { bot, ...info, action, blocked, scheduled, needsRun };
+    return { bot, ...info, summary: counts.summary, action, blocked, scheduled, needsRun };
   });
   if (waiting.length && !loading)
     actions.unshift({ name: waiting.map((b) => b.name).join(', '), label: 'Local model required' });
