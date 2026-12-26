@@ -109,15 +109,15 @@ export function useContextEstimate(
   );
   const fit = useCallback(
     async (stopped: () => boolean) => {
-      if (!window) return [];
+      if (!window) return;
       return fitHistory(
         window,
         budget,
         async (messages) => {
           const prompt = promptFor({ ...draftChat, messages }, false);
           return canMeasureLocally
-            ? (await estimatePromptTokens(prompt)).tokens
-            : approximatePromptTokens(prompt);
+            ? estimatePromptTokens(prompt)
+            : { tokens: approximatePromptTokens(prompt), source: 'approximate' as const };
         },
         stopped,
       );
@@ -128,14 +128,18 @@ export function useContextEstimate(
     fit: typeof fit;
     backend: typeof backend;
     messages: Conversation['messages'];
+    estimate?: TokenEstimate;
   }>();
   useEffect(() => {
-    if (!window?.maximum || budget === null) return;
+    if (!window?.maximum || budget === null) {
+      setSelection(undefined);
+      return;
+    }
     let disposed = false;
     const timer = setTimeout(
       () => {
-        void fit(() => disposed).then((messages) => {
-          if (!disposed) setSelection({ fit, backend, messages });
+        void fit(() => disposed).then((result) => {
+          if (!disposed && result) setSelection({ fit, backend, ...result });
         });
       },
       canMeasureLocally ? 250 : 0,
@@ -145,31 +149,37 @@ export function useContextEstimate(
       clearTimeout(timer);
     };
   }, [fit, backend, window, budget, canMeasureLocally]);
-  const previous =
-    selection?.fit === fit && selection.backend === backend
-      ? selection.messages
-      : (window?.candidate(window.maximum) ?? draftChat.messages);
+  const fitted = selection?.fit === fit && selection.backend === backend ? selection : undefined;
+  const previous = fitted?.messages ?? window?.candidate(window.maximum) ?? draftChat.messages;
   const previewChat = limited ? { ...draftChat, messages: previous } : draftChat;
   const first = previous[0];
   const omitted = limited ? (first ? chat.messages.indexOf(first) : chat.messages.length) : 0;
   const preview = unavailable ? [] : promptFor(previewChat, true);
   const previewKey = JSON.stringify(preview);
-  const previewCount = useLocalPromptCount(previewKey, server.runId, canMeasureLocally);
+  // The fit already measured the selected prompt unless optional files change it.
+  const fitting = !!window?.maximum && budget !== null && !fitted;
+  const measured = searchFiles ? undefined : fitted?.estimate;
+  const count = useLocalPromptCount(
+    previewKey,
+    server.runId,
+    canMeasureLocally && !fitting && !measured,
+  );
+  const previewCount = measured ?? count;
   const previewTokens = previewCount?.tokens ?? approximatePromptTokens(preview);
   // Keep the same optional files on both sides of every compaction comparison.
   const includeFull = !(
     capacity &&
-    previewTokens >= capacity &&
+    (limited && budget !== null ? previewTokens > budget : previewTokens >= capacity) &&
     (filePlan?.full.project.size || filePlan?.full.attachments.size)
   );
   const messages = includeFull ? preview : promptFor(previewChat, false);
   const key = includeFull ? previewKey : JSON.stringify(messages);
   const fallbackCount = useLocalPromptCount(
-    includeFull ? null : key,
+    includeFull || fitted?.estimate || fitting ? null : key,
     server.runId,
     canMeasureLocally,
   );
-  const localCount = includeFull ? previewCount : fallbackCount;
+  const localCount = includeFull ? previewCount : (fitted?.estimate ?? fallbackCount);
   const estimate: TokenEstimate = localCount ?? {
     tokens: includeFull ? previewTokens : approximatePromptTokens(messages),
     source: 'approximate',

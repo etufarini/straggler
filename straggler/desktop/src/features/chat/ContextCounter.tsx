@@ -150,7 +150,7 @@ export default function ContextCounter({
                   <summary>Review what’s included</summary>
                   <ul>
                     <li>Applicable instructions and model formatting</li>
-                    {controller.chat.messages.length > 0 && (
+                    {history.included > 0 && (
                       <li>
                         Chat history
                         {!history.limited && controller.chat.summary ? ' and summary' : ''}
@@ -193,9 +193,11 @@ export default function ContextCounter({
                 </p>
                 <p className="popover-note">
                   {history.mode === '0'
-                    ? 'Only your new message, instructions and enabled files are included.'
+                    ? 'Previous exchanges are excluded. Instructions and enabled files still apply.'
                     : history.mode === 'auto'
-                      ? 'Auto keeps recent exchanges with room for a reply.'
+                      ? usage
+                        ? 'Auto keeps recent exchanges with room for a reply.'
+                        : 'Without a known capacity, Auto keeps all eligible messages.'
                       : 'Fewer messages may be used to keep exchanges together and leave room for a reply.'}{' '}
                   Older messages stay in this chat.{' '}
                   {controller.chat.summary && 'The saved summary is paused.'}

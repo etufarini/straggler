@@ -510,7 +510,14 @@ export function useConversation(
     let history = current.messages.slice(0, -1);
     const mode = historyMode(current);
     const limited = mode !== 'full';
-    const fit = async (search: boolean) => {
+    const hasDocuments = current.attachments?.some((file) => !file.image);
+    const decision =
+      (project || hasDocuments) && contextSize
+        ? await measureFiles(current, project, contextSize)
+        : null;
+    let fittedCount;
+    if (limited) {
+      const search = decision?.context.search;
       const question = history.at(-1)!;
       const window = historyWindow(history.slice(0, -1), mode);
       const budget = contextSize
@@ -518,7 +525,7 @@ export function useConversation(
           replyTarget -
           (visionSupported ? estimateImageTokens(current.attachments) : 0)
         : null;
-      const previous = await fitHistory(
+      const fitted = await fitHistory(
         window,
         budget,
         async (candidate) => {
@@ -532,23 +539,18 @@ export function useConversation(
             reasoningProviderId,
           );
           return cloud
-            ? approximatePromptTokens(prompt)
-            : (await estimatePromptTokens(prompt)).tokens;
+            ? { tokens: approximatePromptTokens(prompt), source: 'approximate' as const }
+            : estimatePromptTokens(prompt);
         },
         () => cancelledRef.current === requestId,
       );
-      return [...previous, question];
-    };
+      history = [...fitted.messages, question];
+      fittedCount = fitted.estimate;
+    }
     let retrieved: FileRetrieval | undefined;
     const query = replacement
       ? ([...history].reverse().find((message) => message.role === 'user')?.content ?? '')
       : text;
-    const hasDocuments = current.attachments?.some((file) => !file.image);
-    const decision =
-      (project || hasDocuments) && contextSize
-        ? await measureFiles(current, project, contextSize)
-        : null;
-    if (limited) history = await fit(decision?.context.search ?? false);
     if (decision && inputLimit !== null) {
       setFileDecision(decision);
       const capacity = decision.context;
@@ -604,9 +606,11 @@ export function useConversation(
         reasoningProviderId,
       );
     const estimate =
-      cloud && (compacted || limited)
-        ? { tokens: approximatePromptTokens(messages), source: 'approximate' }
-        : await estimatePromptTokens(messages);
+      !retrieved && fittedCount
+        ? fittedCount
+        : cloud && (compacted || limited)
+          ? { tokens: approximatePromptTokens(messages), source: 'approximate' }
+          : await estimatePromptTokens(messages);
     if (
       compacted &&
       (cancelledRef.current === requestId || inputRevision.current !== draftRevision)

@@ -22,24 +22,31 @@ export function historyWindow(previous: Message[], mode: string) {
   return { candidate, maximum };
 }
 
-export type HistoryWindow = ReturnType<typeof historyWindow>;
+type HistoryWindow = ReturnType<typeof historyWindow>;
 
 // Try the requested count first. Only oversized prompts need a binary search.
 // Index zero always keeps the current question for the normal overflow check.
-export async function fitHistory(
+export async function fitHistory<T extends { tokens: number }>(
   window: HistoryWindow,
   budget: number | null,
-  measure: (previous: Message[]) => Promise<number>,
+  measure: (previous: Message[]) => Promise<T>,
   stopped: () => boolean = () => false,
 ) {
   let high = window.maximum;
-  if (budget === null || !high || (await measure(window.candidate(high))) <= budget)
-    return window.candidate(high);
+  const messages = window.candidate(high);
+  if (budget === null || !high) return { messages, estimate: undefined };
+  const estimate = await measure(messages);
+  if (estimate.tokens <= budget) return { messages, estimate };
+
   let low = 0;
+  let best: T | undefined;
   while (low + 1 < high && !stopped()) {
     const middle = Math.floor((low + high) / 2);
-    if ((await measure(window.candidate(middle))) <= budget) low = middle;
-    else high = middle;
+    const count = await measure(window.candidate(middle));
+    if (count.tokens <= budget) {
+      low = middle;
+      best = count;
+    } else high = middle;
   }
-  return window.candidate(low);
+  return { messages: window.candidate(low), estimate: best };
 }
