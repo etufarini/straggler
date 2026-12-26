@@ -39,6 +39,9 @@ export default function ProjectSourceDialog({
       active = false;
     };
   }, [source, attachmentText]);
+  const text = file && 'text' in file ? file.text : '';
+  const position = source.text ? text.indexOf(source.text) : -1;
+  const unique = position >= 0 && text.indexOf(source.text, position + 1) === -1;
   return (
     <dialog
       ref={dialog}
@@ -61,9 +64,24 @@ export default function ProjectSourceDialog({
             The saved passage is shown above.
           </Feedback>
         ) : (
-          <details>
+          <details
+            onToggle={(event) => {
+              if (event.currentTarget.open)
+                event.currentTarget.querySelector('mark')?.scrollIntoView({ block: 'nearest' });
+            }}
+          >
             <summary>Full file text</summary>
-            <pre>{file.text}</pre>
+            <pre>
+              {unique ? (
+                <>
+                  {text.slice(0, position)}
+                  <mark>{source.text}</mark>
+                  {text.slice(position + source.text.length)}
+                </>
+              ) : (
+                text
+              )}
+            </pre>
           </details>
         ))}
       {!file && <p role="status">Opening source file…</p>}

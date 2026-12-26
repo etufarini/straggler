@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Project } from '../../domain/projects';
+import { planFiles } from '../../domain/fileRetrieval';
 import { documentTypesLabel } from '../../domain/attachments';
 import { ProjectCapacity, ProjectLimitFeedback } from './ProjectCapacity';
 import Feedback from '../../components/Feedback';
@@ -54,6 +55,9 @@ export default function ProjectDetail({
   const filesHeading = useRef<HTMLHeadingElement>(null);
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const context = projects.context(project);
+  const filePlan = context.search
+    ? planFiles(project, [], draft, context.fileAllowance!)
+    : undefined;
   const chats = controller.conversations
     .filter(
       (chat) =>
@@ -426,7 +430,7 @@ export default function ProjectDetail({
                       key={file.id}
                       row={{ ...file, state: 'ready', attachment: file }}
                       project
-                      projectSearch={context.search}
+                      searched={filePlan?.search.project.fileIds.includes(file.id)}
                       estimate={projects.estimate(file.text)}
                       excluded={!file.included}
                     >

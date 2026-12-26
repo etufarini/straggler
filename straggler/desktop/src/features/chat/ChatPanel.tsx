@@ -433,10 +433,25 @@ export default function ChatPanel({
                     />
                   )}
                   {message.projectSources && (
-                    <ProjectSearchActivity sources={message.projectSources} />
+                    <ProjectSearchActivity
+                      sources={message.projectSources}
+                      status={
+                        controller.fileSearchResult?.id === message.id
+                          ? controller.fileSearchResult.status.project
+                          : undefined
+                      }
+                    />
                   )}
                   {message.attachmentSources && (
-                    <ProjectSearchActivity sources={message.attachmentSources} attachments />
+                    <ProjectSearchActivity
+                      sources={message.attachmentSources}
+                      attachments
+                      status={
+                        controller.fileSearchResult?.id === message.id
+                          ? controller.fileSearchResult.status.attachments
+                          : undefined
+                      }
+                    />
                   )}
                   {message.role === 'assistant' && (
                     <FileToolReview
@@ -993,7 +1008,9 @@ export default function ChatPanel({
 function ProjectSearchActivity({
   sources,
   attachments = false,
+  status,
 }: {
+  status?: 'empty' | 'space' | 'partial';
   sources: ProjectPassage[];
   attachments?: boolean;
 }) {
@@ -1003,7 +1020,8 @@ function ProjectSearchActivity({
     <p className="web-search-activity reasoning" role="status">
       {sources.length
         ? `${label} · ${sources.length} ${sources.length === 1 ? 'passage' : 'passages'} from ${files} ${files === 1 ? 'file' : 'files'}`
-        : `${label} · No passages fit or matched this message.`}
+        : `${label} · ${status === 'space' ? 'Not enough context space for excerpts.' : status === 'empty' ? 'No relevant passages found.' : 'No excerpts included.'}`}
+      {status === 'partial' && ' Only part of the selected files was included.'}
     </p>
   );
 }

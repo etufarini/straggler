@@ -36,6 +36,7 @@ export default function AttachmentSection({
     });
   }
   const ready = controller.rows.filter((row) => row.state === 'ready').length;
+  const searchMode = !!controller.searchedFiles?.length;
   return (
     <section
       id="chat-attachments"
@@ -46,17 +47,17 @@ export default function AttachmentSection({
       <div className="presence-section-heading">
         <h2 id={`${id}-title`}>Attachments</h2>
         <span className="attachments-summary">
-          {controller.searchMode
+          {searchMode
             ? 'Search mode'
             : ready
               ? `${ready} ready · ${controller.approximate ? '~' : ''}${controller.tokens.toLocaleString('en-US')} tokens`
               : 'None'}
         </span>
       </div>
-      {controller.searchMode && (
+      {searchMode && (
         <p className="presence-note" role="status">
-          <TextSearch size={14} /> Too large for this chat’s context: Straggler searches these files
-          for each message.
+          <TextSearch size={14} /> Straggler searches large files on send. Smaller files can stay in
+          context.
         </p>
       )}
       {files.button}
@@ -77,7 +78,7 @@ export default function AttachmentSection({
                 row={row}
                 estimate={tokens}
                 visionSupported={controller.visionSupported}
-                searched={controller.searchMode}
+                searched={!!row.attachment && controller.searchedFiles?.includes(row.attachment.id)}
               >
                 {row.state !== 'error' && (
                   <button

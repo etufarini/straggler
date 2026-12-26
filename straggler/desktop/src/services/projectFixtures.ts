@@ -1,3 +1,4 @@
+import type { SearchSelection } from '../domain/fileRetrieval';
 import {
   assertProjectWritable,
   moveConversationToProject,
@@ -8,6 +9,17 @@ import {
 import type { Project, ProjectUndo, BatchRequest, BatchResult } from '../domain/projects';
 import type { Conversation } from '../domain/types';
 import { documentTypes } from '../domain/attachments';
+
+export function fixtureFileMatch(args: Record<string, unknown>) {
+  const selection = args.selection as SearchSelection | undefined;
+  const query = String(args.query).toLowerCase();
+  const terms = query.split(/\W+/).filter(Boolean);
+  return (file: { id: string; name: string; text: string }) =>
+    (!selection || selection.fileIds.includes(file.id)) &&
+    ((selection && selection.mode !== 'lookup') ||
+      query.includes(file.name.toLowerCase()) ||
+      terms.some((word) => file.text.toLowerCase().includes(word)));
+}
 
 // Development transport only. Native storage/rollback is verified independently.
 export function createProjectFixture(
@@ -52,10 +64,8 @@ export function createProjectFixture(
       if (localStorage.getItem('straggler-fixture-project-search-error'))
         throw new Error('Project search is unavailable.');
       const project = find(args.projectId);
-      const query = String(args.query).toLowerCase().split(/\W+/).filter(Boolean);
-      const file = project.files.find(
-        (value) => value.included && query.some((word) => value.text.toLowerCase().includes(word)),
-      );
+      const matches = fixtureFileMatch(args);
+      const file = project.files.find((value) => value.included && matches(value));
       if (!file || Number(args.budget) < 32) return [];
       return [
         {

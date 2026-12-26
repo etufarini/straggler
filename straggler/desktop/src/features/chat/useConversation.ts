@@ -25,10 +25,10 @@ import {
   saveConversationExport,
   chooseConversationImport,
   estimatePromptTokens,
-  estimateTextTokens,
   measureResourceContext,
-  projectService,
 } from '../../services/desktop';
+import { planFiles } from '../../domain/fileRetrieval';
+import { retrieveFiles } from './retrieveFiles';
 import { fileName, newConversation } from '../../domain/types';
 import {
   historyForDraft,
@@ -44,12 +44,8 @@ import {
   assembleProjectRequest,
   resourceContextState,
   resourceRequestText,
-  passageContext,
-  passageBudgets,
   resolveProjectSystemPrompt,
-  shrinkPassages,
 } from '../../domain/projectContext';
-import type { ProjectContextState } from '../../domain/projectContext';
 import { flushStorage, serializeStorage } from '../../domain/storageQueue';
 import type { StorageQueue } from '../../domain/storageQueue';
 import type { ProjectsController } from '../projects/useProjects';
@@ -70,10 +66,10 @@ import type {
   ServerStatus,
   Settings,
   ChatOptions,
-  ProjectPassage,
 } from '../../domain/types';
 
 const summaryCanceled = 'Summary canceled.';
+type FileRetrieval = Awaited<ReturnType<typeof retrieveFiles>>;
 type CompactionContext = {
   compareCompaction: (before: Conversation, after: Conversation) => Promise<CompactionResult>;
   recordCompaction: (conversation: Conversation, report: CompactionReport) => void;
@@ -125,15 +121,28 @@ export function useConversation(
       contextSize,
     ],
   );
-  const [fileDecision, setFileDecision] = useState<{
-    id: string;
-    attachments: Conversation['attachments'];
-    project?: Project;
-    instructions: string;
-    capacity: number | null | undefined;
-    runId: string | undefined;
-    context: ProjectContextState;
-  } | null>(null);
+  async function measureFiles(
+    current: Conversation,
+    project: Project | undefined,
+    capacity: number,
+    instructions = resolveProjectSystemPrompt(current, settings, project),
+  ) {
+    const context = await measureResourceContext(
+      resourceRequestText(current, settings, project),
+      instructions,
+      capacity,
+    );
+    return {
+      id: current.id,
+      attachments: current.attachments,
+      project,
+      instructions,
+      capacity,
+      runId: server.runId,
+      context,
+    };
+  }
+  const [fileDecision, setFileDecision] = useState<Awaited<ReturnType<typeof measureFiles>>>();
   useEffect(() => {
     if (
       !contextSize ||
@@ -142,21 +151,8 @@ export function useConversation(
     )
       return;
     let active = true;
-    void measureResourceContext(
-      resourceRequestText(chat, settings, resourceProject),
-      resourceInstructions,
-      contextSize,
-    ).then(({ context }) => {
-      if (active)
-        setFileDecision({
-          id: chat.id,
-          attachments: chat.attachments,
-          project: resourceProject,
-          instructions: resourceInstructions,
-          capacity: contextSize,
-          runId: server.runId,
-          context,
-        });
+    void measureFiles(chat, resourceProject, contextSize, resourceInstructions).then((decision) => {
+      if (active) setFileDecision(decision);
     });
     return () => {
       active = false;
@@ -180,8 +176,18 @@ export function useConversation(
     fileDecision.runId === server.runId
       ? fileDecision.context
       : inferredResourceContext;
-  const resourceSearch = resourceContext?.search ?? false;
-  const attachmentSearch = resourceSearch && (chat.attachments ?? []).some((file) => !file.image);
+  const [input, updateInput] = useState('');
+  const [fileSearchResult, setFileSearchResult] = useState<{
+    id: string;
+    status: FileRetrieval['status'];
+  }>();
+  const filePlan = useMemo(
+    () =>
+      resourceContext?.search
+        ? planFiles(resourceProject, chat.attachments, input, resourceContext.fileAllowance!)
+        : undefined,
+    [resourceContext, resourceProject, chat.attachments, input],
+  );
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<{ message: string; details?: string } | null>(
     null,
@@ -227,7 +233,7 @@ export function useConversation(
       : undefined;
   const fileToolBlock =
     fileTools.folder?.read && !fileToolContextWarning && !cloud ? fileToolUnavailable : undefined;
-  const [input, updateInput] = useState('');
+
   const inputRevision = useRef(0);
   const temporaryRef = useRef<string | null>(null);
   const [contextError, setContextError] = useState<{
@@ -477,35 +483,15 @@ export function useConversation(
       compacted && visionSupported ? estimateImageTokens(current.attachments) : 0;
     const inputLimit = contextSize ? contextSize - replyReserve - imageAllowance : null;
     const history = current.messages.slice(0, -1);
-    let messages = assembleProjectRequest(
-      current,
-      history,
-      settings,
-      project,
-      undefined,
-      undefined,
-      reasoningProviderId,
-    );
+    let retrieved: FileRetrieval | undefined;
     const query = replacement
       ? ([...history].reverse().find((message) => message.role === 'user')?.content ?? '')
       : text;
-    const documents = (current.attachments ?? []).filter((file) => !file.image);
-    if ((project || documents.length) && contextSize && inputLimit !== null) {
-      const instructions = resolveProjectSystemPrompt(current, settings, project);
-      const { context: capacity, instructionTokens } = await measureResourceContext(
-        resourceRequestText(current, settings, project),
-        instructions,
-        contextSize,
-      );
-      setFileDecision({
-        id: current.id,
-        attachments: current.attachments,
-        project,
-        instructions,
-        capacity: contextSize,
-        runId: server.runId,
-        context: capacity,
-      });
+    const hasDocuments = current.attachments?.some((file) => !file.image);
+    if ((project || hasDocuments) && contextSize && inputLimit !== null) {
+      const decision = await measureFiles(current, project, contextSize);
+      setFileDecision(decision);
+      const capacity = decision.context;
       if (project && capacity.level === 'over' && !capacity.search) {
         restoreSubmittedInput();
         setContextError({
@@ -518,68 +504,26 @@ export function useConversation(
       }
       if (capacity.search) {
         try {
-          const base = assembleProjectRequest(
+          retrieved = await retrieveFiles({
             current,
             history,
             settings,
             project,
-            [],
-            [],
+            query,
+            available: capacity.available!,
+            fileAllowance: capacity.fileAllowance!,
+            inputLimit,
+            temporary: !!temporaryRef.current,
             reasoningProviderId,
-          );
-          const baseCount = await estimatePromptTokens(base);
-          const budgets = passageBudgets(
-            Math.min(capacity.available! - instructionTokens, inputLimit - baseCount.tokens),
-            !!project?.files.some((file) => file.included),
-            documents.length > 0,
-          );
-          let [projectPassages, attachmentPassages] = await Promise.all([
-            project
-              ? projectService.search(project.id, query, budgets.project)
-              : Promise.resolve([]),
-            documents.length
-              ? invoke<ProjectPassage[]>('attachment_search', {
-                  id: current.id,
-                  temporary: !!temporaryRef.current,
-                  query,
-                  budget: budgets.attachments,
-                })
-              : Promise.resolve([]),
-          ]);
-          // Remeasure the actual request, retaining the highest ranked excerpts first.
-          messages = base;
-          while (projectPassages.length || attachmentPassages.length) {
-            const candidate = assembleProjectRequest(
-              current,
-              history,
-              settings,
-              project,
-              projectPassages,
-              attachmentPassages,
-              reasoningProviderId,
-            );
-            const [resourceTokens, promptCount] = await Promise.all([
-              estimateTextTokens(
-                [instructions, passageContext(projectPassages, attachmentPassages)]
-                  .filter(Boolean)
-                  .join('\n\n'),
-              ),
-              estimatePromptTokens(candidate),
-            ]);
-            if (resourceTokens.tokens <= capacity.available! && promptCount.tokens <= inputLimit) {
-              messages = candidate;
-              break;
-            }
-            projectPassages = shrinkPassages(projectPassages);
-            attachmentPassages = shrinkPassages(attachmentPassages);
-          }
-          if (project) assistant.projectSources = projectPassages;
-          if (documents.length) assistant.attachmentSources = attachmentPassages;
+          });
+          assistant.projectSources = retrieved.projectSources;
+          assistant.attachmentSources = retrieved.attachmentSources;
+          setFileSearchResult({ id: assistant.id, status: retrieved.status });
           current.messages[current.messages.length - 1] = { ...assistant };
         } catch (error) {
           restoreSubmittedInput();
           setContextError({
-            message: `Couldn’t search ${project ? (documents.length ? 'project files or attachments' : 'project files') : 'attachments'}. ${errorDetail(error).message}`,
+            message: `Couldn’t search ${project ? (hasDocuments ? 'project files or attachments' : 'project files') : 'attachments'}. ${errorDetail(error).message}`,
             kind: 'other',
           });
           requestRef.current = null;
@@ -588,6 +532,17 @@ export function useConversation(
         }
       }
     }
+    const messages =
+      retrieved?.messages ??
+      assembleProjectRequest(
+        current,
+        history,
+        settings,
+        project,
+        undefined,
+        undefined,
+        reasoningProviderId,
+      );
     const estimate =
       cloud && compacted
         ? { tokens: approximatePromptTokens(messages), source: 'approximate' }
@@ -1374,8 +1329,8 @@ export function useConversation(
       setEditor({ messageId: 'summary', text: chatRef.current.summary.text });
     },
     resourceContext,
-    resourceSearch,
-    attachmentSearch,
+    filePlan,
+    fileSearchResult,
     reasoningProviderId,
     webSearchOn,
     fileTools,

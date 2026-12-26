@@ -123,7 +123,7 @@ export function ProjectLimitFeedback({
       }
     >
       {context.search ? (
-        'Too large for one chat, so Straggler searches these files for each message and uses the most relevant passages.'
+        'Straggler searches large files on send. Smaller files can stay in context.'
       ) : (
         <>
           Prompts and files need {number(context.used)} tokens. Free up {number(context.shortfall)}{' '}
