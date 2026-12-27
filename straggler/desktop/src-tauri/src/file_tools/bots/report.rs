@@ -36,6 +36,11 @@ fn eligible(record: &Record) -> bool {
     let r = &record.row;
     !record.incomplete && r.failure.is_none() && r.status != "Skipped" && !r.quote.trim().is_empty()
 }
+impl Finding {
+    fn supported_by(&self, ids: &BTreeSet<Uuid>) -> bool {
+        !self.sources.is_empty() && self.sources.iter().all(|id| ids.contains(id))
+    }
+}
 impl Bot {
     pub(super) fn invalidate_report(&mut self) {
         self.report.findings.clear();
@@ -54,7 +59,7 @@ impl Bot {
             .report
             .findings
             .iter()
-            .filter(|f| !f.sources.is_empty() && f.sources.iter().all(|id| ids.contains(id)))
+            .filter(|f| f.supported_by(&ids))
             .collect();
         json!({"pending":!ids.is_empty() && findings.is_empty(),"eligible":ids.len(),"findings":findings})
     }
@@ -72,7 +77,9 @@ fn parse(reply: &str, inputs: &[Input]) -> Option<Vec<Finding>> {
         sources: Vec<usize>,
     }
     let response: Response = serde_json::from_str(reply).ok()?;
-    if !(1..=4).contains(&response.findings.len()) {
+    if !(1..=4).contains(&response.findings.len())
+        || !matches!(response.findings[0].section, Section::Summary)
+    {
         return None;
     }
     response
@@ -159,18 +166,47 @@ impl Runtime {
         prompt: String,
         inputs: &[Input],
     ) -> Result<Option<Vec<Finding>>> {
+        // Older servers can reject a schema. The correction uses
+        // plain JSON mode and never echoes a generated reply.
+        let schema = json!({
+            "type":"object","required":["findings"],"additionalProperties":false,
+            "properties":{"findings":{"type":"array","minItems":1,"maxItems":4,"items":{
+                "type":"object","required":["section","text","sources"],"additionalProperties":false,
+                "properties":{
+                    "section":{"enum":["Summary","Finding","Conflict","Question","Action"]},
+                    "text":{"type":"string"},
+                    "sources":{"type":"array","minItems":1,"maxItems":inputs.len(),"items":{"type":"integer"}}
+                }
+            }}}
+        });
         for attempt in 0..2 {
             let request = if attempt == 0 {
                 prompt.clone()
             } else {
                 format!("{prompt}\nCorrection: use the exact JSON shape and only valid integer indices from the entries.")
             };
-            let reply = self.structured_completion(run, bot, request, None).await;
+            let reply = self
+                .structured_completion(run, bot, request, (attempt == 0).then_some(&schema))
+                .await;
             self.ready_for_bot().await?;
             if self.bot_model().await?.0.run_id != run {
                 return Err("The local model changed.".into());
             }
-            let Ok(text) = reply else { return Ok(None) };
+            let text = match reply {
+                Ok(text) => text,
+                Err(reason)
+                    if attempt == 0
+                        && matches!(
+                            reason.as_str(),
+                            "Local model returned HTTP 400."
+                                | "Local model returned HTTP 422."
+                                | "Model output was cut short."
+                        ) =>
+                {
+                    continue
+                }
+                Err(_) => return Ok(None),
+            };
             if let Some(findings) = parse(&text, inputs) {
                 return Ok(Some(findings));
             }
@@ -254,7 +290,14 @@ impl Runtime {
                         .to_string()
                         .as_bytes(),
                 );
-                let findings = if let Some(saved) = bot.report.cache.get(&key) {
+                let cached = bot.report.cache.get(&key).filter(|saved| {
+                    let allowed: BTreeSet<_> = batch
+                        .iter()
+                        .flat_map(|input| input.sources.iter().copied())
+                        .collect();
+                    !saved.is_empty() && saved.iter().all(|f| f.supported_by(&allowed))
+                });
+                let findings = if let Some(saved) = cached {
                     saved.clone()
                 } else if let Some(f) = self.report_batch(bot, run, request, batch).await? {
                     f
@@ -309,6 +352,7 @@ mod tests {
         for invalid in ["[]", "[2]", "[-1]", "[0,2]", r#"["0"]"#] {
             assert!(parse(&reply(invalid), &inputs).is_none());
         }
+        assert!(parse(&reply("[0]").replace("Summary", "Unknown"), &inputs).is_none());
         let result = parse(&reply("[0]"), &inputs).unwrap();
         assert_eq!(result[0].sources.len(), 2);
         assert!(!result[0].sources.contains(&ids[2]));

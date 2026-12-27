@@ -256,7 +256,10 @@ fn include(row: &mut Row, kind: &Kind, part: &str, line: usize, finding: Finding
     }
     match finding.uncertain.trim() {
         "" => {}
-        "needs_comparison" => review(row, "Compare the documents in chat to verify this result."),
+        "needs_comparison" => review(
+            row,
+            "This file alone cannot answer the question. Check the sources in Overview.",
+        ),
         _ if privacy => review(row, "The model was uncertain."),
         reason => review(row, reason),
     }

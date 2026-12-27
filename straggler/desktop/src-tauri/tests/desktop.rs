@@ -5261,7 +5261,7 @@ async fn bot_reports_task_limits_per_file_and_continues() {
     assert!(rows[0]["reason"]
         .as_str()
         .unwrap()
-        .contains("Compare the documents in chat"));
+        .contains("This file alone cannot answer the question"));
     assert_eq!(rows[1]["reason"], "The current price is unclear.");
     assert_eq!(rows[2]["status"], "Done");
     let requests = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
@@ -5400,6 +5400,21 @@ async fn bot_repairs_incomplete_answers_and_retries_only_failed_files() {
         fixture.recorded_request()["response_format"]["schema"]["required"],
         json!(["pairs"])
     );
+    let pair = &result["suggestions"][0];
+    call(json!({"action":"suggestion","id":id,"pair":pair,"restore":false}))
+        .await
+        .unwrap();
+    call(json!({"action":"run","id":id,"all":true}))
+        .await
+        .unwrap();
+    let repeated = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(repeated["bots"][0]["suggestions"], json!([]));
+    assert_eq!(repeated["bots"][0]["dismissed"], json!([pair]));
+    call(json!({"action":"suggestion","id":id,"pair":pair,"restore":true}))
+        .await
+        .unwrap();
+    let restored = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(restored["bots"][0]["suggestions"], json!([pair]));
     runtime.stop().unwrap();
 }
 
@@ -5731,6 +5746,8 @@ async fn bot_masking_covers_result_preview_and_chat_and_ignores_file_instruction
         .unwrap();
     assert!(fixture.recorded_request().get("tools").is_none());
     let snapshot = call(json!({"action":"list"})).await.unwrap();
+    assert!(snapshot["bots"][0]["report"].is_null());
+    assert!(call(json!({"action":"summarize","id":id})).await.is_err());
     let result = &snapshot["bots"][0]["rows"][0];
     let detail = call(json!({"action":"open","id":id,"file":result["id"]}))
         .await
@@ -5909,6 +5926,8 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
         rows.iter().find(|row| row["name"] == "index.HTML").unwrap()["groups"],
         json!(["Hardware"])
     );
+    assert_eq!(snapshot["bots"][0]["report"], state["bots"][0]["report"]);
+    assert_eq!(snapshot["bots"][0]["report"]["pending"], false);
     assert_eq!(snapshot["bots"][0]["changes"], "6 files reprocessed");
     assert_eq!(snapshot["bots"][0]["reasoning"], "on");
     assert_eq!(snapshot["bots"][0]["columns"], json!(["Count"]));
