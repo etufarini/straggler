@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-test('Bot authoring, local context gate and linked results', async ({ page }) => {
+test('Bot authoring, local context gate, source navigation and full rebuild', async ({ page }) => {
   await page.goto('/?scenario=file-tools');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Straggler Bot').click();
@@ -44,6 +44,21 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await expect(graph.locator('.file-dot,.shared-dot')).toHaveCount(4);
   await expect(graph.locator('.bot-hub')).toHaveCount(2);
   await expect(graph.locator('.group-edge')).toHaveCount(1);
+});
+
+test('Second Brain keeps linked results in sync across graph, list and tag merges', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Straggler Bot').click();
+  await page.locator('.bot-card').filter({ hasText: 'Second Brain' }).click();
+  await button('Choose folder').click();
+  await button('Launch model').click();
+  await button('Save bot').click();
+  await button('Run').click();
+  await button('Graph').click();
+  const graph = page.getByRole('group', { name: 'Bot network' });
   await graph.getByRole('link', { name: /1 shared/ }).press('Enter');
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await expect(page.locator('tbody tr')).toContainText('Driver.md');
