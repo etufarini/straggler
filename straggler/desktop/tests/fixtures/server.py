@@ -157,7 +157,8 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_error(400, 'Unsupported schema')
                         return
                     finding = {'answer': 'The date was revised.', 'tags': ['Schedule'],
-                               'source_row': 2, 'source_column': 99 if invalid else 2, 'uncertain': ''}
+                               'anchor': '2030-05-01', 'source_row': 2,
+                               'source_column': 99 if invalid else 2, 'uncertain': ''}
             if 'repair-example' in content and not content.startswith('Correct this output error'):
                 finding = {'quote': 'Hardware', 'tags': ['Hardware']}
             if 'persistent-example' in content:

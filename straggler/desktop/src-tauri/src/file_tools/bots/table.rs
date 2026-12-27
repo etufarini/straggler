@@ -73,6 +73,17 @@ pub(super) fn decoded(field: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
+pub(super) fn entries<'a>(
+    row: usize,
+    fields: &[&'a str],
+) -> Vec<(usize, usize, std::borrow::Cow<'a, str>)> {
+    fields
+        .iter()
+        .enumerate()
+        .map(|(index, field)| (row, index + 1, decoded(field)))
+        .collect()
+}
+
 fn split(text: &str, delimiter: u8, limit: usize) -> Result<Vec<Batch<'_>>> {
     let mut batches = Vec::new();
     let mut rest = text;
@@ -99,11 +110,10 @@ fn split(text: &str, delimiter: u8, limit: usize) -> Result<Vec<Batch<'_>>> {
         // Reserve space for JSON on retry. A single record can fit as raw
         // text but exceed the JSON budget. Keep it intact for normal analysis
         // and let recovery enforce its own request limit.
-        let encoded =
-            serde_json::to_string(&(number, cells.iter().map(|s| decoded(s)).collect::<Vec<_>>()))
-                .map_err(|e| e.to_string())?
-                .len()
-                + 1;
+        let encoded = serde_json::to_string(&entries(number, &cells))
+            .map_err(|e| e.to_string())?
+            .len()
+            - 1;
         if start.len() - rest.len() > limit
             || (number != first && encoded_size + encoded > super::inference::PART)
         {
@@ -148,7 +158,7 @@ pub(super) fn batches<'a>(
     }
     let mut selected = None;
     let mut error = MALFORMED.to_owned();
-    for delimiter in [b',', b';', b'\t', b'|'] {
+    for &delimiter in b",;\t|" {
         if !text.as_bytes().contains(&delimiter) {
             continue;
         }

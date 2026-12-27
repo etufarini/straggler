@@ -11,6 +11,7 @@ struct Finding {
     source_line: Option<usize>,
     source_row: Option<usize>,
     source_column: Option<usize>,
+    anchor: String,
     #[serde(skip)]
     location: Option<String>,
     #[serde(alias = "tags")]
@@ -610,8 +611,10 @@ Leave uncertain empty for supported results, including topic links, grouping and
                                 "Verifying table cell · Part {} of {total}",
                                 i + 1
                             ))?;
-                            let shape = shape
-                                .replace(r#""quote":"...""#, r#""source_row":1,"source_column":1"#);
+                            let shape = shape.replace(
+                                r#""quote":"...""#,
+                                r#""anchor":"...","source_row":1,"source_column":1"#,
+                            );
                             let instructions = format!("Task: {}\n{guidance} {tagging} Return only JSON shaped like {shape}. Replace the example coordinates. Preserve ambiguity in uncertain.",bot.task);
                             self.recover_cell(bot, run, batches[i], line, &instructions)
                                 .await
