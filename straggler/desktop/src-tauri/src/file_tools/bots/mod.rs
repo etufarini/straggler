@@ -150,6 +150,7 @@ impl Bot {
 }
 
 struct Job {
+    report_only: bool,
     started: std::time::Instant,
     all: bool,
     stage: String,
@@ -506,7 +507,14 @@ impl Runtime {
         {
             let state = self.bots.lock()?;
             let now = timestamp_millis();
-            if state.job.is_some() || !state.bots.as_ref().unwrap().iter().any(|b| b.due(now)) {
+            if state.job.is_some()
+                || !state
+                    .bots
+                    .as_ref()
+                    .unwrap()
+                    .iter()
+                    .any(|b| b.due(now) || b.refresh_due(now))
+            {
                 return Ok(());
             }
         }
@@ -517,7 +525,7 @@ impl Runtime {
     }
     pub async fn bot_action(&self, action: Action) -> Result<Value> {
         use Action::*;
-        let report_only = matches!(action, Summarize { .. });
+        let mut report_only = matches!(action, Summarize { .. });
         let retry = matches!(action, Retry { .. });
         let sample = match &action {
             Try { sample, .. } => sample.clone(),
@@ -525,10 +533,10 @@ impl Runtime {
         };
         let (bot, all, trial) = {
             let mut state = self.bots.lock()?;
-            let (bot, all, trial) = match action {
+            let (mut bot, all, trial) = match action {
                 List { revision } => {
                     let job = state.job.as_ref().map(|j|json!({
-                        "id":j.id, "paused":j.paused,"done":j.done, "total":j.total, "waiting":j.waiting,
+                        "id":j.id, "reportOnly":j.report_only, "paused":j.paused,"done":j.done, "total":j.total, "waiting":j.waiting,
                         "stage":j.stage,"elapsed":j.started.elapsed().as_secs(),"all":j.all
                     }));
                     let bots = (revision != Some(state.revision)).then(|| {
@@ -691,7 +699,11 @@ impl Runtime {
                     ));
                 }
                 Suggestion { id, pair, restore } => {
-                    if state.job.as_ref().is_some_and(|job| job.id == id) {
+                    if state
+                        .job
+                        .as_ref()
+                        .is_some_and(|job| job.id == id && !job.report_only)
+                    {
                         return Err("Wait for this run to finish before reviewing tags.".into());
                     }
                     let mut bot = state.find(id)?.clone();
@@ -700,12 +712,20 @@ impl Runtime {
                     return Ok(Value::Null);
                 }
                 MergeTags { id, from, into } => {
-                    if state.job.as_ref().is_some_and(|job| job.id == id) {
+                    if state
+                        .job
+                        .as_ref()
+                        .is_some_and(|job| job.id == id && !job.report_only)
+                    {
                         return Err("Wait for this run to finish before merging tags.".into());
                     }
                     let mut bot = state.find(id)?.clone();
                     bot.merge_tags(&from, &into)?;
                     self.bots.save(&mut state, bot)?;
+                    if let Some(job) = state.job.as_mut().filter(|j| j.id == id) {
+                        job.stop = true;
+                        job.token.cancel();
+                    }
                     return Ok(Value::Null);
                 }
                 Columns { id, columns } => {
@@ -731,17 +751,19 @@ impl Runtime {
                         return Ok(Value::Null);
                     }
                     let now = timestamp_millis();
-                    let Some(bot) = state
-                        .bots
-                        .as_ref()
-                        .unwrap()
+                    let bots = state.bots.as_ref().unwrap();
+                    if let Some(bot) = bots.iter().filter(|b| b.due(now)).min_by_key(|b| b.next) {
+                        (bot.clone(), false, false)
+                    } else if let Some(bot) = bots
                         .iter()
-                        .filter(|b| b.due(now))
-                        .min_by_key(|b| b.next)
-                    else {
+                        .filter(|b| b.refresh_due(now))
+                        .min_by_key(|b| b.report.refresh_after)
+                    {
+                        report_only = true;
+                        (bot.clone(), false, false)
+                    } else {
                         return Ok(Value::Null);
-                    };
-                    (bot.clone(), false, false)
+                    }
                 }
             };
             if state.job.is_some() {
@@ -760,7 +782,13 @@ impl Runtime {
                 state.preview = Some(preview);
                 state.revision += 1;
             }
+            // Consume a queued refresh once. Stop and invalid replies must not cause
+            // an automatic retry every scheduler tick.
+            if report_only && bot.report.refresh_after.take().is_some() {
+                self.bots.save(&mut state, bot.clone())?;
+            }
             state.job = Some(Job {
+                report_only,
                 started: std::time::Instant::now(),
                 stage: "Checking model".into(),
                 all: all && !trial,

@@ -5415,6 +5415,52 @@ async fn bot_repairs_incomplete_answers_and_retries_only_failed_files() {
         .unwrap();
     let restored = call(json!({"action":"list"})).await.unwrap();
     assert_eq!(restored["bots"][0]["suggestions"], json!([pair]));
+
+    let turns = fixture.record.with_extension("json.turns");
+    let before = fs::read_to_string(&turns).unwrap();
+    for from in ["CPU", "Processor"] {
+        call(json!({"action":"mergeTags","id":id,"from":from,"into":"Storage"}))
+            .await
+            .unwrap();
+        let snapshot = call(json!({"action":"list"})).await.unwrap();
+        assert_eq!(snapshot["bots"][0]["report"]["queued"], true);
+        assert_eq!(snapshot["bots"][0]["report"]["findings"], json!([]));
+        runtime.scheduled_bot().await.unwrap();
+    }
+    assert_eq!(before, fs::read_to_string(&turns).unwrap());
+    runtime.stop().unwrap();
+    drop(runtime);
+
+    // Advance only the saved deadline. No sleeps or actual file reads are needed.
+    let path = fixture
+        .data
+        .join("bots")
+        .join(format!("{}.json", id.as_str().unwrap()));
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(saved["report"]["refresh_after"].as_u64().unwrap() > 1);
+    saved["report"]["refresh_after"] = json!(1);
+    fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+    fs::rename(&folder, folder.with_extension("offline")).unwrap();
+    let runtime = fixture.runtime();
+    runtime.scheduled_bot().await.unwrap();
+    fixture.ready(&runtime).await;
+    let offset = fs::read_to_string(&turns).unwrap_or_default().len();
+    runtime.scheduled_bot().await.unwrap();
+    runtime.scheduled_bot().await.unwrap();
+    let requests = fs::read_to_string(&turns).unwrap();
+    assert_eq!(
+        requests[offset..]
+            .matches("Synthesize local evidence.")
+            .count(),
+        1
+    );
+    assert!(!requests[offset..].contains("Analyze this document independently"));
+    let list = runtime
+        .bot_action(serde_json::from_value(json!({"action":"list"})).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(list["bots"][0]["report"]["queued"], false);
+    assert_eq!(list["bots"][0]["report"]["pending"], false);
     runtime.stop().unwrap();
 }
 

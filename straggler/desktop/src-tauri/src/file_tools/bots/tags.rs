@@ -64,7 +64,7 @@ impl Bot {
         self.suggestions
             .retain(|pair| !pair.iter().any(|name| name == from));
         self.normalize_tags();
-        self.invalidate_report();
+        self.queue_report(timestamp_millis());
         Ok(())
     }
 
@@ -306,6 +306,7 @@ mod tests {
             hash: String::new(),
             incomplete: false,
             row: Row {
+                quote: "A quote".into(),
                 groups: [
                     " JS ",
                     "js",
@@ -323,7 +324,11 @@ mod tests {
         });
         bot.normalize_tags();
         bot.merge_tags("JS", "JavaScript").unwrap();
+        bot.report.refresh_after = Some(1);
         bot.merge_tags("JavaScript", "ECMAScript").unwrap();
+        let due = bot.report.refresh_after.unwrap();
+        assert!(!bot.refresh_due(due - 1));
+        assert!(bot.refresh_due(due));
         assert_eq!(
             bot.rows[0].row.groups,
             ["ECMAScript", "C++", "C#", "Sign-in"]

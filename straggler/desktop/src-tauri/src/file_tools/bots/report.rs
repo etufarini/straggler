@@ -22,6 +22,8 @@ enum Section {
 pub(super) struct Report {
     findings: Vec<Finding>,
     cache: BTreeMap<String, Vec<Finding>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) refresh_after: Option<u64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -42,6 +44,16 @@ impl Finding {
     }
 }
 impl Bot {
+    pub(super) fn queue_report(&mut self, now: u64) {
+        self.invalidate_report();
+        self.report.refresh_after =
+            (!self.stale && self.rows.iter().any(eligible)).then(|| now.saturating_add(8_000));
+    }
+    pub(super) fn refresh_due(&self, now: u64) -> bool {
+        !self.stale
+            && self.kind != Kind::Privacy
+            && self.report.refresh_after.is_some_and(|at| at <= now)
+    }
     pub(super) fn invalidate_report(&mut self) {
         self.report.findings.clear();
     }
@@ -61,7 +73,7 @@ impl Bot {
             .iter()
             .filter(|f| f.supported_by(&ids))
             .collect();
-        json!({"pending":!ids.is_empty() && findings.is_empty(),"eligible":ids.len(),"findings":findings})
+        json!({"queued":self.report.refresh_after.is_some(),"pending":!ids.is_empty() && findings.is_empty(),"eligible":ids.len(),"findings":findings})
     }
 }
 
@@ -151,7 +163,10 @@ impl Runtime {
         }
         .await;
         let mut state = self.bots.lock()?;
-        state.job = None;
+        // A later merge can supersede an in-flight reply, even after its last token.
+        if state.job.take().is_some_and(|job| job.stop) {
+            return Ok(Value::Null);
+        }
         result?;
         let mut current = state.find(bot.id)?.clone();
         current.report = bot.report;
@@ -215,6 +230,7 @@ impl Runtime {
     }
 
     pub(super) async fn summarize_bot(&self, bot: &mut Bot, run: Uuid) -> Result<()> {
+        bot.report.refresh_after = None;
         if bot.kind == Kind::Privacy {
             bot.report = Report::default();
             return Ok(());
