@@ -1,5 +1,6 @@
 //! Bot inputs are grants from a native picker. The renderer never supplies a path.
 mod inference;
+mod overview;
 mod runner;
 mod sources;
 mod tags;
@@ -132,7 +133,7 @@ impl Bot {
             _ => None,
         };
         json!({
-            "comparisonPending":self.comparison_pending, "next":self.next, "issueKind":issue_kind,
+            "comparisonPending":self.comparison_pending, "overview":self.overview(), "next":self.next, "issueKind":issue_kind,
             "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
             "source":self.source.as_ref().map(Source::label),
             "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,

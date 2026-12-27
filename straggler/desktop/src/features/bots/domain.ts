@@ -49,11 +49,14 @@ export type Row = {
   badge: string;
   reviewSeen?: boolean;
 };
+export type ReportItem = { label: string; sources: string[] };
+export type Overview = { topics: ReportItem[]; connections: ReportItem[]; facts: ReportItem[] };
 export type Bot = Omit<Draft, 'source' | 'id'> & {
   id: string;
   source: Source | null;
   rows: Row[];
   model: string;
+  overview?: Overview;
   suggestions?: [string, string][];
   hidden: [string, string][];
   view: 'Graph' | 'List' | null;
