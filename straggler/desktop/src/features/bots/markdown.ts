@@ -75,7 +75,8 @@ export function exportOverview(bot: Bot, markdown: boolean) {
       heading(group.title);
       group.items.forEach(item);
     }
-    if (!groups.length) lines.push('Summary unavailable.');
+    if (!groups.length)
+      lines.push(bot.report?.queued ? 'Report update queued.' : 'Summary unavailable.');
   }
   for (const [title, entries] of [
     [

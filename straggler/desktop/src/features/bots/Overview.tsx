@@ -8,6 +8,7 @@ type Props = {
   bot: Bot;
   isolated: Row[];
   canRun: boolean;
+  refreshing: boolean;
   refresh: () => void;
   open: (row: Row) => void;
   graph: (topic: string) => void;
@@ -41,7 +42,7 @@ function Sources({
   );
 }
 
-export function Overview({ bot, isolated, canRun, refresh, open, graph }: Props) {
+export function Overview({ bot, isolated, canRun, refreshing, refresh, open, graph }: Props) {
   const { report, overview } = bot;
   const { groups, coverage } = reportLayout(bot);
   const byId = new Map(bot.rows.map((row) => [row.id, row]));
@@ -97,6 +98,12 @@ export function Overview({ bot, isolated, canRun, refresh, open, graph }: Props)
             {bot.stale ? (
               <p>
                 These results belong to the previous task. Refresh all files to update the report.
+              </p>
+            ) : report?.queued || refreshing ? (
+              <p>
+                {report?.queued
+                  ? 'Report update queued. You can continue merging tags.'
+                  : 'Preparing a new summary…'}
               </p>
             ) : report?.pending ? (
               <>

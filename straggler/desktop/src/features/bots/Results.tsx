@@ -36,6 +36,7 @@ function clusters(rows: Row[]) {
 }
 type Props = {
   running: boolean;
+  refreshing: boolean;
   rebuilding: boolean;
   review: boolean;
   canRetry: boolean;
@@ -48,6 +49,7 @@ export default function Results({
   controller: c,
   perform,
   running,
+  refreshing,
   rebuilding,
   review,
   canRetry,
@@ -225,7 +227,6 @@ export default function Results({
         perform(async () => {
           await botService.request({ action: 'mergeTags', id, from, into });
           if (!reportVisible) enter(into);
-          if (canRetry && !b.stale) await botService.request({ action: 'summarize', id });
         }),
     });
   }
@@ -294,6 +295,13 @@ export default function Results({
                 : b.changes}
         </span>
       </div>
+      {!running && (refreshing || b.report?.queued) && (
+        <p role="status">
+          {b.report?.queued
+            ? 'Tags saved. The report will update automatically when a local model is available.'
+            : 'Updating the report from saved results…'}
+        </p>
+      )}
       {!running && (
         <ResultActions
           bot={b}
@@ -737,6 +745,7 @@ export default function Results({
           bot={b}
           isolated={b.rows.filter((r) => !linked.has(r.id) && r.status !== 'Skipped' && !r.failure)}
           canRun={canRetry}
+          refreshing={refreshing}
           refresh={() => void perform(() => botService.request({ action: 'summarize', id }))}
           open={(r) => {
             filterStatus('');

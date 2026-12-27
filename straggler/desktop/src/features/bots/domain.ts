@@ -59,6 +59,7 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   overview?: Overview;
   report?: {
     eligible: number;
+    queued?: boolean;
     pending: boolean;
     findings: (ReportItem & {
       section: 'Summary' | 'Finding' | 'Conflict' | 'Question' | 'Action';
@@ -77,6 +78,7 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   stale: boolean;
 };
 export type Job = {
+  reportOnly?: boolean;
   stage: string;
   elapsed: number;
   all: boolean;

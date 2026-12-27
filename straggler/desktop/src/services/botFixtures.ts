@@ -200,6 +200,13 @@ export function botFixture() {
                 label: 'The documents describe related technical work.',
                 sources: b.rows.slice(0, 2).map((row) => row.id),
               },
+              {
+                section: 'Finding',
+                label: 'Hardware appears in the notes.',
+                sources: [b.rows[0].id],
+              },
+              { section: 'Conflict', label: 'Check the release dates.', sources: [b.rows[0].id] },
+              { section: 'Finding', label: 'Testing is documented.', sources: [b.rows[0].id] },
             ],
           };
         b.last = Date.now();
@@ -225,6 +232,7 @@ export function botFixture() {
       if (request.action === 'open') return 'Hardware';
       if (request.action === 'mergeTags') {
         b.suggestions = [];
+        if (b.report) b.report = { ...b.report, pending: true, queued: true, findings: [] };
         for (const row of b.rows)
           row.groups = [...new Set(row.groups.map((g) => (g === request.from ? request.into : g)))];
       }

@@ -26,7 +26,13 @@ test('Bot authoring, local context gate, source navigation and full rebuild', as
   await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
   await button('Run').click();
   await expect(button('Overview')).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('.report-summary summary').click();
+  await expect(page.locator('.report-summary h3')).toHaveText([
+    'Summary',
+    'Key findings (2)',
+    'Possible conflicts (1)',
+  ]);
+  await expect(page.locator('.report-coverage')).toContainText('2 cited files');
+  await page.locator('.report-summary summary').first().click();
   await page.locator('.report-summary').getByRole('button', { name: 'Board.md' }).click();
   await expect(page.locator('.bot-detail')).toContainText('Fixture result for Board');
   await button('Overview').click();
@@ -149,6 +155,7 @@ test('Second Brain keeps linked results in sync across graph, list and tag merge
   await expect(page.locator('tbody tr')).toHaveCount(2);
   await merge.selectOption('Software');
   await button('Merge tags').click();
+  await expect(page.getByText(/Tags saved/)).toBeVisible();
   await expect(page.getByLabel('Filter by tag')).toHaveValue('Software');
   await expect(page.locator('tbody tr')).toHaveCount(3);
   await expect(page.locator('tbody').getByRole('button', { name: 'Software' })).toHaveCount(3);

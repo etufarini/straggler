@@ -919,7 +919,8 @@ export default function BotsPage({
               rebuilding={job?.id === bot.id && job.all}
               review={s.review}
               canRetry={ready && !job}
-              running={job?.id === bot.id}
+              running={job?.id === bot.id && !job.reportOnly}
+              refreshing={job?.id === bot.id && !!job.reportOnly}
               key={job?.id === bot.id && job.all ? bot.id + '-rebuild' : bot.id}
               bot={bot}
               controller={c}
