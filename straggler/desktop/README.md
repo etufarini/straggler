@@ -105,8 +105,12 @@ hierarchical references and cache reuse through recorded loopback requests.
 The merge fixture checks persistent dismissal across a full run. It also
 advances the saved report deadline after two merges, reopens the bot with
 its folder offline and checks for one synthesis request. The synthetic CSV
-fixture rejects two initial quotations and verifies recovery on line three. Unit tests
-alone cannot verify server request counts, disk state or source navigation.
+fixture verifies a legacy citation on line three. For multiline cells,
+`request.json.bad-cell` forces an out-of-range column. Removing it exercises
+schema rejection and JSON recovery on Retry. The test checks the original
+field, logical coordinates, stable file IDs and unchanged neighboring rows.
+Unit tests alone cannot verify server request counts, disk state or source
+navigation.
 The existing WebKit cases exercise navigation and reversible tag review.
 These additions reuse the same jobs and server launches. They add local
 fixture requests and UI interactions with no budget increase. Compare

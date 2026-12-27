@@ -87,16 +87,27 @@ from a document's printed layout. **Done** means processing finished. Verify
 important conclusions yourself. **Needs review** marks doubts, incomplete
 analysis or errors. **Skipped** explains why input could not be read.
 
-For malformed or incomplete findings the bot requests one correction for the
-affected part. If the reply is still malformed or incomplete, Straggler can
-make up to four additional local requests per file using smaller groups of
-numbered lines. Each group needs a matching quotation on the selected line.
-For CSV, the model can cite a cell and Straggler shows the original short
-line with its delimiters. Line numbers refer to extracted text. A quoted CSV
-record may span several lines. If verification fails, the bot discards that claim
-and keeps only topic labels found in the excerpt. A missing answer can still
-leave a verified quote and useful topics. **Incomplete analysis** shows the
-number of failed files on **Retry**. Expand **Show details** for the reasons.
+For a malformed or incomplete finding, the bot requests a correction for the
+affected part. For ordinary text, it can then make up to four additional
+local requests per file using smaller groups of numbered lines. Each group
+needs a matching quotation on the selected line.
+
+**CSV and TSV** use logical records for recovery. A quoted field may contain
+delimiters, doubled quotes and line breaks. If the initial answer needs repair,
+the bot asks for a row, column and short piece of supporting text. Both
+coordinates start at 1. Headers count as records. Straggler ignores blank
+lines outside records and counts empty columns.
+Straggler verifies that the selected cell contains the text and copies the
+original field with its quotes and line breaks. It can retry once if a
+reference is invalid or the model server declines the response schema.
+Check the cited cell to confirm it supports the interpretation.
+
+TSV uses tabs. CSV checks commas, semicolons, tabs and pipes. If the delimiter
+is ambiguous, columns are inconsistent or a record exceeds the size limit,
+plain text analysis remains available. When recovery fails, the file details
+show the reason. A missing answer can still leave a verified quote and
+useful topics. **Incomplete analysis** shows the number of failed files on
+**Retry**. Expand **Show details** for the reasons.
 Retry checks only affected files still present and leaves the schedule alone.
 Use **Review** for uncertain findings. The selected queue stays visible as
 you read it. Choose the **Needs review** count to see all flagged files.
