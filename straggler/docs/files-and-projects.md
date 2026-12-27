@@ -77,8 +77,9 @@ Select a saved bot card to open results. The card shows the source,
 schedule, latest run, result counts and any issue. Use **Run** for a manual pass. Folders also support an interval of 1–24 hours
 or chosen days and local time. Straggler must be open with a ready local model.
 One run catches up after missed periods. Chat takes priority. **Pause** keeps
-the job open and **Stop** keeps completed results. After a stop, run again to
-pick up remaining changes. Only one bot runs at a time.
+the job open. During an incremental run, **Stop** keeps completed results.
+Run again to pick up remaining changes. Stopping a full rebuild restores
+the results from before the rebuild. Only one bot runs at a time.
 
 Straggler reads long text in consecutive parts and checks quoted passages
 against extracted text. Line numbers refer to that text, which can differ
@@ -101,9 +102,15 @@ complete scan. If the folder becomes unavailable, previous results stay.
 including unchanged files. After a task edit, use **Refresh results**. While a run is
 active, the progress bar counts finished files. The current stage shows
 the file and, for long inputs, which part the model is analyzing. Elapsed
-time includes pauses and waits for chat. Earlier results stay visible until
-each replacement is saved. The final report counts reprocessed files even
-if the source files did not change.
+time includes pauses and waits for chat.
+
+An incremental **Run** keeps earlier results visible. A full rebuild starts
+with an empty list and a fresh tag vocabulary. Confirmed tag merges still
+apply. Files appear as they finish and the graph becomes available when
+two files share a tag. The new results replace the saved set only when
+the run finishes. If you stop the rebuild or close the app mid-analysis,
+the previous set remains available. Note updates wait until the end of a
+full rebuild. The final report counts unchanged files too.
 
 Use **List** to compare values, or **Graph** to explore shared groups.
 Select a status count or a tag to filter results. **List** always shows **Files**,
@@ -149,7 +156,11 @@ words and frequency. It can still miss a synonym or suggest an unrelated tag.
 Classification concerns the document subject even when the task finds
 nothing to report. Case, spacing and typographic hyphens are normalized
 automatically. After processing files the local model checks batches of up
-to 64 labels for synonyms. It can miss equivalents across batches. Expand
+to 64 labels for synonyms. If the reply has the wrong format, Straggler
+requests a correction and can split the batch into smaller groups.
+Equivalents across groups can be missed. If a check remains incomplete,
+the tags stay available and the next **Run** retries the comparison even
+when no files changed. No bot settings need to change. Expand
 **Possible synonyms** and select **Review merge** to check a suggestion.
 Only confirmation changes the tags.
 Select a tag in either view, choose **Merge tag into…**, then confirm the

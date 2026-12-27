@@ -314,11 +314,16 @@ impl Runtime {
             tokio::time::sleep(Duration::from_millis(150)).await
         }
     }
-    pub(super) async fn bot_completion(
+    async fn bot_completion(&self, run: Uuid, bot: &Bot, prompt: String) -> Result<String> {
+        self.structured_completion(run, bot, prompt, None).await
+    }
+
+    pub(super) async fn structured_completion(
         &self,
         run: Uuid,
         bot: &Bot,
         prompt: String,
+        schema: Option<&Value>,
     ) -> Result<String> {
         loop {
             let token = self.ready_for_bot().await?;
@@ -338,6 +343,9 @@ impl Runtime {
             body["messages"] = json!([{"role":"user","content":prompt}]);
             body["stream"] = json!(false);
             body["response_format"] = json!({"type":"json_object"});
+            if let Some(schema) = schema {
+                body["response_format"]["schema"] = schema.clone();
+            }
             // Use only effort levels advertised by the active local model.
             if details.reasoning_supported == Some(true) {
                 let effort = if details

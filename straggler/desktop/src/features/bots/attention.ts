@@ -60,6 +60,8 @@ function cardStatus(
       action: 'refresh',
       label: 'Refresh results',
     };
+  if (bot.issueKind === 'rebuildStopped')
+    return { status: 'Stopped', notice: bot.issue, action: 'refresh', label: 'Rebuild results' };
   if (bot.issueKind === 'stopped')
     return {
       status: 'Stopped',

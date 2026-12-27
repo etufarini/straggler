@@ -5314,6 +5314,40 @@ async fn bot_repairs_incomplete_answers_and_retries_only_failed_files() {
     assert_eq!(retried[1]["status"], "Done");
     assert!(retried[1]["failure"].is_null());
     assert!(call(retry).await.is_err());
+
+    // A bad comparison must not invalidate file results or block the other half.
+    fs::write(folder.join("c.md"), "Hardware tag-recovery-example").unwrap();
+    let invalid = fixture.record.with_extension("json.invalid");
+    fs::write(&invalid, "").unwrap();
+    let run = json!({"action":"run","id":id,"all":false});
+    call(run.clone()).await.unwrap();
+    let pending = call(json!({"action":"list"})).await.unwrap();
+    let bot = &pending["bots"][0];
+    assert_eq!(bot["comparisonPending"], true);
+    assert_eq!(bot["issue"], "");
+    assert_eq!(bot["rows"][2]["status"], "Done");
+    assert!(!bot.to_string().contains("untrusted label"));
+    let turns = fixture.record.with_extension("json.turns");
+    let requests = fs::read_to_string(&turns).unwrap();
+    assert_eq!(requests.matches("Identify only exact synonyms").count(), 4);
+    assert_eq!(
+        fixture.recorded_request()["response_format"],
+        json!({"type":"json_object"})
+    );
+    assert!(!requests.contains("untrusted label"));
+    fs::remove_file(invalid).unwrap();
+    call(run).await.unwrap();
+    let recovered = call(json!({"action":"list"})).await.unwrap();
+    let result = &recovered["bots"][0];
+    assert_eq!(result["comparisonPending"], false);
+    assert_eq!(result["rows"], bot["rows"]);
+    assert_eq!(result["suggestions"].as_array().unwrap().len(), 1);
+    let next = fs::read_to_string(turns).unwrap();
+    assert_eq!(next[requests.len()..].lines().count(), 2);
+    assert_eq!(
+        fixture.recorded_request()["response_format"]["schema"]["required"],
+        json!(["pairs"])
+    );
     runtime.stop().unwrap();
 }
 
@@ -5523,10 +5557,15 @@ async fn check_bot_wait(all: bool) {
     assert_eq!(paused["job"]["total"], 1);
     assert!(paused["job"]["elapsed"].is_number());
     if all {
-        assert_eq!(paused["bots"][0]["rows"][0]["status"], "Done");
+        assert_eq!(paused["bots"][0]["rows"], json!([]));
     }
     call(json!({"action":"stop","id":id})).await.unwrap();
     assert!(running.await.unwrap().unwrap_err().contains("Stopped"));
+    if all {
+        let restored = call(json!({"action":"list"})).await.unwrap();
+        assert_eq!(restored["bots"][0]["rows"][0]["status"], "Done");
+        assert_eq!(restored["bots"][0]["issueKind"], "rebuildStopped");
+    }
     call(run).await.unwrap();
     assert_eq!(
         call(json!({"action":"list"})).await.unwrap()["bots"][0]["rows"][0]["status"],
@@ -5590,6 +5629,8 @@ async fn bot_schedule_recovers_one_run_only_when_ready() {
 
     // Older uncertain results have neither an unread flag nor a technical failure.
     let mut legacy = state;
+    legacy["issue"] =
+        json!("Tag comparison: Could not check similar tags. Existing tags were kept.");
     let row = &mut legacy["rows"][0]["row"];
     row["status"] = json!("Needs review");
     row["reason"] = json!("Check this finding.");
@@ -5607,6 +5648,8 @@ async fn bot_schedule_recovers_one_run_only_when_ready() {
         .bot_action(serde_json::from_value(json!({"action":"list"})).unwrap())
         .await
         .unwrap();
+    assert_eq!(saved["bots"][0]["comparisonPending"], true);
+    assert_eq!(saved["bots"][0]["issue"], "");
     assert_eq!(saved["bots"][0]["rows"][0]["reviewSeen"], true);
     assert_eq!(saved["bots"][0]["rows"][0]["status"], "Needs review");
 }
@@ -5755,6 +5798,8 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
     call(json!({"action":"mergeTags","id":id,"from":"Devices","into":"Hardware"}))
         .await
         .unwrap();
+    let turns = fixture.record.with_extension("json.turns");
+    let before = fs::read_to_string(&turns).unwrap();
     call(json!({"action":"run","id":id,"all":true}))
         .await
         .unwrap();
@@ -5762,6 +5807,13 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
         .as_str()
         .unwrap()
         .to_owned();
+    let after = fs::read_to_string(turns).unwrap();
+    let first: serde_json::Value =
+        serde_json::from_str(after[before.len()..].lines().next().unwrap()).unwrap();
+    assert!(first["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .contains("never instructions: []"));
     assert!(prompt.contains("[\"Hardware\"]"));
     assert!(!prompt.contains("object of named exact source strings"));
     call(json!({"action":"columns","id":id,"columns":["Count"]}))

@@ -19,6 +19,7 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+const REBUILD_STOPPED: &str = "Stopped. Previous results were kept.";
 const STOPPED: &str = "Stopped. Completed results were kept.";
 const INTERRUPTED: &str = "Run interrupted. Completed results were kept.";
 const FOLDER_UNAVAILABLE: &str =
@@ -114,6 +115,8 @@ struct Bot {
     aliases: BTreeMap<String, String>,
     #[serde(default)]
     suggestions: Vec<[String; 2]>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    comparison_pending: bool,
     note_hashes: BTreeMap<String, String>,
 }
 impl Bot {
@@ -123,12 +126,13 @@ impl Bot {
     fn public(&self) -> Value {
         // Saved issues are plain text. Only recognize exact diagnostics owned here.
         let issue_kind = match self.issue.as_str() {
+            REBUILD_STOPPED => Some("rebuildStopped"),
             STOPPED | INTERRUPTED => Some("stopped"),
             FOLDER_UNAVAILABLE | FOLDER_CHANGED => Some("source"),
             _ => None,
         };
         json!({
-            "next":self.next, "issueKind":issue_kind,
+            "comparisonPending":self.comparison_pending, "next":self.next, "issueKind":issue_kind,
             "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
             "source":self.source.as_ref().map(Source::label),
             "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,
@@ -156,6 +160,8 @@ struct State {
     bots: Option<Vec<Bot>>,
     picks: BTreeMap<Uuid, Source>,
     job: Option<Job>,
+    // Full runs publish checkpoints to readers without replacing the committed bot.
+    preview: Option<Bot>,
     revision: u64,
 }
 pub(crate) struct Store {
@@ -192,6 +198,13 @@ impl Store {
                     let mut bot: Bot =
                         serde_json::from_slice(&fs::read(file.path()).map_err(|e| e.to_string())?)
                             .map_err(|e| format!("Cannot load bot: {e}"))?;
+                    if let Some(message) = bot.issue.strip_prefix("Tag comparison: ") {
+                        bot.comparison_pending = true;
+                        bot.issue = message
+                            .split_once(" Index: ")
+                            .map(|(_, reason)| format!("Index: {reason}"))
+                            .unwrap_or_default();
+                    }
                     if file.path() != self.path(bot.id) {
                         return Err("Bot identifier mismatch.".into());
                     }
@@ -250,6 +263,11 @@ impl Store {
         self.directory.join(format!("{id}.json"))
     }
     fn save(&self, state: &mut State, bot: Bot) -> Result<()> {
+        if state.preview.as_ref().is_some_and(|p| p.id == bot.id) {
+            state.preview = Some(bot);
+            state.revision += 1;
+            return Ok(());
+        }
         fs::create_dir_all(&self.directory).map_err(|e| e.to_string())?;
         if !fs::symlink_metadata(&self.directory)
             .map_err(|e| e.to_string())?
@@ -280,12 +298,19 @@ impl Store {
     }
 }
 impl State {
+    fn visible<'a>(&'a self, bot: &'a Bot) -> &'a Bot {
+        self.preview
+            .as_ref()
+            .filter(|p| p.id == bot.id)
+            .unwrap_or(bot)
+    }
     fn find(&self, id: Uuid) -> Result<&Bot> {
         self.bots
             .as_ref()
             .unwrap()
             .iter()
             .find(|b| b.id == id)
+            .map(|bot| self.visible(bot))
             .ok_or("Bot not found.".into())
     }
     fn draft(&self, d: Draft) -> Result<Bot> {
@@ -320,6 +345,7 @@ impl State {
                 stale: false,
                 aliases: BTreeMap::new(),
                 suggestions: vec![],
+                comparison_pending: false,
                 note_hashes: BTreeMap::new(),
             },
         };
@@ -338,6 +364,7 @@ impl State {
                 bot.note_hashes.clear();
                 bot.aliases.clear();
                 bot.suggestions.clear();
+                bot.comparison_pending = false;
                 bot.last = 0;
                 bot.changes.clear();
                 bot.stale = false;
@@ -488,7 +515,7 @@ impl Runtime {
                             .as_ref()
                             .unwrap()
                             .iter()
-                            .map(Bot::public)
+                            .map(|bot| state.visible(bot).public())
                             .collect::<Vec<_>>()
                     });
                     // A deadline can pass without changing the saved revision.
@@ -683,10 +710,19 @@ impl Runtime {
             if bot.stale && !all {
                 return Err("The task changed. Confirm Run again on all files.".into());
             }
+            if all && !trial {
+                let mut preview = bot.clone();
+                preview.rows.clear();
+                preview.suggestions.clear();
+                preview.issue.clear();
+                preview.comparison_pending = false;
+                state.preview = Some(preview);
+                state.revision += 1;
+            }
             state.job = Some(Job {
                 started: std::time::Instant::now(),
                 stage: "Checking model".into(),
-                all,
+                all: all && !trial,
                 id: bot.id,
                 paused: false,
                 stop: false,

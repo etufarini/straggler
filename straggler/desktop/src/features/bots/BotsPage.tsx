@@ -441,7 +441,7 @@ export default function BotsPage({
     const again = () =>
       confirm(
         'Run again on all files?',
-        'All files will be read again. Completed results will replace previous results.',
+        'Results will rebuild from scratch as files finish. Stopping restores the previous results.',
         'Run again',
         async () => {
           run(true);
@@ -899,7 +899,8 @@ export default function BotsPage({
                     {bot.source?.folder ? 'Choose folder' : 'Choose files'}
                   </button>
                 ) : (
-                  bot.issueKind !== 'stopped' && (
+                  bot.issueKind !== 'stopped' &&
+                  bot.issueKind !== 'rebuildStopped' && (
                     <button onClick={() => start(bot.kind, bot)}>Edit bot</button>
                   )
                 )}
@@ -909,11 +910,17 @@ export default function BotsPage({
               </p>
             )}
             {warning(bot.kind) && <p>{warning(bot.kind)}</p>}
+            {bot.comparisonPending && job?.id !== bot.id && (
+              <p role="status">
+                Some similar tags may remain separate. Straggler will check again on the next run.
+              </p>
+            )}
             <Results
+              rebuilding={job?.id === bot.id && job.all}
               review={s.review}
               canRetry={ready && !job}
               running={job?.id === bot.id}
-              key={bot.id}
+              key={job?.id === bot.id && job.all ? bot.id + '-rebuild' : bot.id}
               bot={bot}
               controller={c}
               perform={perform}

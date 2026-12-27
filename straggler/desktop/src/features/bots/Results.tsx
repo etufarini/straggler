@@ -34,6 +34,7 @@ function clusters(rows: Row[]) {
 }
 type Props = {
   running: boolean;
+  rebuilding: boolean;
   review: boolean;
   canRetry: boolean;
   bot: Bot;
@@ -45,6 +46,7 @@ export default function Results({
   controller: c,
   perform,
   running,
+  rebuilding,
   review,
   canRetry,
 }: Props) {
@@ -197,6 +199,8 @@ export default function Results({
     observer.observe(panel);
     return () => observer.disconnect();
   }, [mapVisible, listKey, file]);
+  if (!b.rows.length && rebuilding)
+    return <p role="status">Rebuilding results. Waiting for the first file…</p>;
   if (!b.rows.length && running) return null;
   if (!b.rows.length)
     return <p>{b.last ? 'No files found.' : 'Run this bot to see results here.'}</p>;
@@ -263,7 +267,15 @@ export default function Results({
             </strong>
           </button>
         ))}
-        <span>{running ? 'Showing saved results as files finish' : b.issue ? '' : b.changes}</span>
+        <span>
+          {rebuilding
+            ? 'Rebuilding results as files finish'
+            : running
+              ? 'Showing saved results as files finish'
+              : b.issue
+                ? ''
+                : b.changes}
+        </span>
       </div>
       {!running && failures.size > 0 && (
         <div className="bot-tools">

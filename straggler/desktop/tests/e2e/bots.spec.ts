@@ -28,7 +28,11 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await button('Run again on all files').click();
   await button('Run again').click();
   await expect(page.locator('.bot-progress')).toContainText('Analyzing Board.md · Part 1 of 2');
+  await expect(page.getByText('Rebuilding results. Waiting for the first file…')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Bot network' })).toHaveCount(0);
   await expect(page.locator('.bot-progress')).toContainText('Reprocessing all files · 1 / 3');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByText('2 files · 2 tags')).toBeVisible();
   await expect(page.locator('.bot-counts')).toContainText('3 files reprocessed');
   const graph = page.getByRole('group', { name: 'Bot network' });
   await expect(graph.locator('.file-dot,.shared-dot')).toHaveCount(4);

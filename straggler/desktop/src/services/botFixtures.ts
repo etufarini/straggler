@@ -86,6 +86,8 @@ export function botFixture() {
       const snapshot = { due, bots: structuredClone(bots), job: job && { ...job }, revision };
       if (job && !job.paused) {
         const bot = bots.find((b) => b.id === job!.id)!;
+        const preview = snapshot.bots.find((b) => b.id === bot.id)!;
+        preview.rows = preview.rows.slice(0, job.done);
         job.done++;
         if (job.done === rows.length) {
           bot.changes = '3 files reprocessed';

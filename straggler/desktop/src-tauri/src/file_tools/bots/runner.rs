@@ -57,8 +57,29 @@ impl Schedule {
         }
     }
 }
-fn merge_preferences(state: &State, bot: &mut Bot) -> Result<()> {
-    let old = state.find(bot.id)?;
+fn save_file_note(runtime: &Runtime, source: &Source, bot: &mut Bot, row: &mut Row) -> Result<()> {
+    let id = row.id;
+    let note = [
+        &row.name,
+        &row.answer,
+        &row.reason,
+        &row.groups.join(", "),
+        &row.quote,
+        &row.location,
+    ]
+    .into_iter()
+    .filter(|s| !s.is_empty())
+    .map(|s| note_block(s))
+    .collect::<Vec<_>>()
+    .join("\n\n");
+    if let Err(reason) = write_note(&source.root(runtime, 0)?, bot, &id.to_string(), &note) {
+        row.status = "Needs review".into();
+        row.reason = format!("{} {reason}", row.reason).trim().to_string()
+    }
+    Ok(())
+}
+
+fn merge_preferences(old: &Bot, bot: &mut Bot) {
     bot.hidden.clone_from(&old.hidden);
     bot.view.clone_from(&old.view);
     bot.columns.clone_from(&old.columns);
@@ -84,7 +105,6 @@ fn merge_preferences(state: &State, bot: &mut Bot) -> Result<()> {
             }
         }
     }
-    Ok(())
 }
 impl Runtime {
     pub(super) fn bot_stage(&self, stage: impl Into<String>) -> Result<()> {
@@ -100,16 +120,23 @@ impl Runtime {
         retry: bool,
         sample: Option<&str>,
     ) -> Result<Value> {
-        let result = self.process_bot(&mut bot, all, trial, retry, sample).await;
+        let mut result = self.process_bot(&mut bot, all, trial, retry, sample).await;
+        if all && !trial && matches!(&result, Err(message) if message == STOPPED) {
+            result = Err(REBUILD_STOPPED.into());
+        }
         let ready = self.server.lock().map_err(|e| e.to_string())?.phase == "ready";
         let mut state = self.bots.lock()?;
         state.job = None;
+        let preview = state.preview.take();
+        if preview.is_some() {
+            state.revision += 1;
+        }
         if !trial {
             if let Err(message) = &result {
                 bot = state.find(bot.id)?.clone();
                 bot.issue = message.clone();
             } else {
-                merge_preferences(&state, &mut bot)?;
+                merge_preferences(preview.as_ref().unwrap_or(state.find(bot.id)?), &mut bot);
                 if !retry {
                     bot.last = timestamp_millis();
                 }
@@ -169,8 +196,15 @@ impl Runtime {
         let mut added = 0;
         let mut updated = 0;
         let first = bot.last == 0;
-        let indices: BTreeMap<_, _> = bot
-            .rows
+        // Preserve file identity and change counts, never previous tag candidates.
+        let rebuilding = all && !trial;
+        let previous = if rebuilding {
+            std::mem::take(&mut bot.rows)
+        } else {
+            Vec::new()
+        };
+        let baseline = if rebuilding { &previous } else { &bot.rows };
+        let indices: BTreeMap<_, _> = baseline
             .iter()
             .enumerate()
             .map(|(i, r)| (r.path.clone(), i))
@@ -180,7 +214,13 @@ impl Runtime {
             self.ready_for_bot().await?;
             present.insert(input.key.clone());
             let index = indices.get(&input.key).copied();
-            let old = index.map(|i| &bot.rows[i]);
+            let old = index.map(|i| {
+                if rebuilding {
+                    &previous[i]
+                } else {
+                    &bot.rows[i]
+                }
+            });
             // Only the public display name may reach the renderer, including during reads.
             let id = old.map(|r| r.row.id).unwrap_or_else(Uuid::new_v4);
             let name = if bot.kind == Kind::Privacy {
@@ -239,26 +279,8 @@ impl Runtime {
                     return Ok(json!(row));
                 }
                 self.bot_stage(format!("Saving results for {}", row.name))?;
-                if bot.notes && interrupted.is_none() {
-                    let note = [
-                        &row.name,
-                        &row.answer,
-                        &row.reason,
-                        &row.groups.join(", "),
-                        &row.quote,
-                        &row.location,
-                    ]
-                    .into_iter()
-                    .filter(|s| !s.is_empty())
-                    .map(|s| note_block(s))
-                    .collect::<Vec<_>>()
-                    .join("\n\n");
-                    if let Err(reason) =
-                        write_note(&source.root(self, 0)?, bot, &id.to_string(), &note)
-                    {
-                        row.status = "Needs review".into();
-                        row.reason = format!("{} {reason}", row.reason).trim().to_string()
-                    }
+                if bot.notes && !rebuilding && interrupted.is_none() {
+                    save_file_note(self, &source, bot, &mut row)?;
                 }
                 let record = Record {
                     incomplete: interrupted.is_some(),
@@ -266,19 +288,22 @@ impl Runtime {
                     hash,
                     path: input.key,
                 };
-                if let Some(i) = index {
+                if let Some(i) = index.filter(|_| !rebuilding) {
                     bot.rows[i] = record;
+                } else {
+                    bot.rows.push(record);
+                }
+                if index.is_some() {
                     if changed {
                         updated += 1
                     }
                 } else {
-                    bot.rows.push(record);
                     added += 1
                 }
                 bot.model.clone_from(&model);
                 bot.issue = INTERRUPTED.into();
                 let mut state = self.bots.lock()?;
-                merge_preferences(&state, bot)?;
+                merge_preferences(state.find(bot.id)?, bot);
                 self.bots.save(&mut state, bot.clone())?;
                 if let Some(reason) = interrupted {
                     return Err(reason);
@@ -297,14 +322,13 @@ impl Runtime {
             self.compare_tags(bot, run).await?;
             return Ok(Value::Null);
         }
-        let removed = bot
-            .rows
-            .len()
-            .checked_sub(present.len())
-            .ok_or("Inconsistent file count. Run again.")?;
+        let removed = indices
+            .keys()
+            .filter(|path| !present.contains(*path))
+            .count();
         bot.rows.retain(|r| present.contains(&r.path));
         bot.issue.clear();
-        if all || added + updated + removed > 0 {
+        if all || bot.comparison_pending || added + updated + removed > 0 {
             self.compare_tags(bot, run).await?;
         }
         bot.changes = if first {
@@ -324,6 +348,13 @@ impl Runtime {
             bot.changes = report;
         }
         if bot.notes {
+            // Do not touch earlier notes while a rebuild can still be cancelled.
+            if rebuilding {
+                for mut record in std::mem::take(&mut bot.rows) {
+                    save_file_note(self, &source, bot, &mut record.row)?;
+                    bot.rows.push(record);
+                }
+            }
             let mut index = String::from("# Straggler notes\n\n");
             for r in &bot.rows {
                 index.push_str(&format!(

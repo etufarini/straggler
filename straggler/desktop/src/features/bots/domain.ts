@@ -59,7 +59,8 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   view: 'Graph' | 'List' | null;
   last: number;
   next: number;
-  issueKind?: 'stopped' | 'source' | null;
+  issueKind?: 'stopped' | 'rebuildStopped' | 'source' | null;
+  comparisonPending?: boolean;
   changes: string;
   issue: string;
   stale: boolean;

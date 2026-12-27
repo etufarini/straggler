@@ -140,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
         prompt = content.split('\n\n')[-1]
         if os.environ.get('TEST_EMIT_PROMPT_LOG'):
             print(prompt, file=sys.stderr, flush=True)
-        if request.get('response_format') == {'type': 'json_object'} and request.get('stream') is False:
+        if request.get('response_format', {}).get('type') == 'json_object' and request.get('stream') is False:
             finding = {'answer': 'A test result.', 'quote': 'Hardware', 'groups': ['Hardware', ' hardware ']}
             if '<title>R&amp;D  5</title>' in content:
                 finding = {'answer': 'Title found.', 'quote': 'R&D 5', 'tags': ['Devices'], 'values': {'Count': 5}}
@@ -148,8 +148,20 @@ class Handler(BaseHTTPRequestHandler):
                 finding = {'quote': 'Hardware', 'tags': ['Hardware']}
             if 'persistent-example' in content:
                 finding = {'quote': 'Hardware', 'tags': ['Hardware']}
+            if 'tag-recovery-example' in content:
+                finding = {'answer': 'Example.', 'quote': 'Hardware', 'tags': ['CPU', 'Processor', 'Storage']}
             if content.startswith('Identify only exact synonyms'):
                 finding = {'pairs': []}
+                if 'Processor' in content:
+                    if os.path.exists(os.environ['TEST_REQUEST'] + '.invalid'):
+                        if 'schema' in request['response_format']:
+                            self.send_error(400, 'Unsupported schema')
+                            return
+                        finding = {'pairs': [['untrusted label', 1]]}
+                    elif 'Correction:' in content:
+                        finding = {'pairs': [[0, 1]]}
+                    else:
+                        finding = {'pairs': [[0]]}
             if 'comparison-example' in content:
                 finding = {'answer': 'Only the current price is listed.', 'quote': 'Hardware',
                            'uncertain': 'needs_comparison'}

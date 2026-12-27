@@ -54,7 +54,9 @@ Run `npm run test:e2e -- bots.spec.ts` for the WebKit editor, context gate
 and result navigation checks. Development scenarios use `botFixtures.ts`
 with in-memory rows and no access to the filesystem or inference. Full reruns
 simulate 900 ms snapshots to exercise the 700 ms polling interval and ensure
-slow progress updates reach the UI. The test also follows a shared file
+slow progress updates reach the UI. The existing navigation case checks
+the empty preview, first result and first shared tag before completion.
+Only the rendered view can reveal stale graph state during polling. The test also follows a shared file
 from the tag overview to the radial detail and verifies card actions. Repeated,
 rare and long values check that extra details stay out of the four fixed columns. The
 existing navigation case checks both the table and page widths because a
@@ -65,7 +67,12 @@ chat priority and scheduled recovery with isolated files. The supervised test
 server in `tests/fixtures/server.py` returns a deterministic JSON response for
 non-streaming JSON-object requests. Its fixed quote is intentionally absent
 from some files to exercise evidence rejection. These tests do not measure
-real model quality.
+real model quality. The existing retry case uses `tag-recovery-example`
+and a temporary `request.json.invalid` marker to reject the schema and then return malformed pairs.
+It checks subdivision, bounded request counts and recovery without rereading
+file content into the model. The pause case checks rollback. These assertions
+reuse existing server launches and browser polling intervals, adding a few
+loopback requests without new CI jobs or budget changes.
 
 The Second Brain preview and run count recorded requests to catch an extra
 task classification that could block a valid job. The custom task fixture
