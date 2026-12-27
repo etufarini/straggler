@@ -223,12 +223,21 @@ test('Isolated files and technical failures remain accessible outside the connec
     await expect(button(file)).toBeVisible();
     await page.keyboard.press('Escape');
   }
-  await page.getByText('Possible synonyms · 1').click();
+  await button('Review 1 suggestion').click();
+  await page.getByText('Writing · 1 file', { exact: true }).click();
+  await expect(page.locator('.pair-sources')).toContainText('Unique.md');
+  await page.getByLabel('Keep name').selectOption('Writing');
+  await button('Keep separate').click();
+  await expect(button('Review 1 suggestion')).toHaveCount(0);
+  await page.getByText('Kept separate · 1').click();
+  await button('Restore suggestion').click();
+  await page.getByLabel('Keep name').selectOption('Writing');
   await button('Review merge').click();
+  await expect(page.getByText(/Replace “Software” with “Writing”/)).toBeVisible();
   await button('Cancel').click();
-  await button('Retry failed files').click();
+  await button('Retry 1 file').click();
   await expect(coverage).toContainText('4 connected');
-  await expect(button('Retry failed files')).toHaveCount(0);
+  await expect(button('Retry 1 file')).toHaveCount(0);
   await button('Skipped 1').click();
   await expect(button('Skipped.bin')).toBeVisible();
 });

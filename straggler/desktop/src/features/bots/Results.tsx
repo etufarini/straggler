@@ -6,6 +6,7 @@ import type { Conversation } from '../../domain/types';
 import { describe, resultFields, summary, type Bot, type Row } from './domain';
 
 import { unreadReview } from './attention';
+import { ResultActions } from './ResultActions';
 import { Overview } from './Overview';
 import { exportOverview, markdownResults } from './markdown';
 import { fileParts, fileLabels } from './fileNames';
@@ -209,9 +210,6 @@ export default function Results({
   if (!b.rows.length && running) return null;
   if (!b.rows.length)
     return <p>{b.last ? 'No files found.' : 'Run this bot to see results here.'}</p>;
-  const failures = new Map<string, number>();
-  for (const r of b.rows)
-    if (r.failure) failures.set(r.failure, (failures.get(r.failure) ?? 0) + 1);
   function merge(from: string, into: string) {
     c.setConfirmation({
       title: 'Merge tags?',
@@ -222,6 +220,7 @@ export default function Results({
         perform(async () => {
           await botService.request({ action: 'mergeTags', id, from, into });
           enter(into);
+          if (canRetry && !b.stale) await botService.request({ action: 'summarize', id });
         }),
     });
   }
@@ -291,43 +290,23 @@ export default function Results({
                 : b.changes}
         </span>
       </div>
-      {!running && failures.size > 0 && (
-        <div className="bot-tools">
-          <details>
-            <summary>
-              Analysis failed or incomplete · {b.rows.filter((r) => r.failure).length}
-            </summary>
-            <ul>
-              {[...failures].map(([reason, n]) => (
-                <li key={reason}>
-                  {n} · {reason}
-                </li>
-              ))}
-            </ul>
-          </details>
-          {!b.stale && (
-            <button
-              disabled={!canRetry}
-              onClick={() => void perform(() => botService.request({ action: 'retry', id }))}
-            >
-              Retry failed files
-            </button>
-          )}
-        </div>
-      )}
-      {!running && !!b.suggestions?.length && (
-        <details>
-          <summary>Possible synonyms · {b.suggestions.length}</summary>
-          <p>Review these suggestions before combining tags. Related topics can stay separate.</p>
-          {b.suggestions.map(([from, into]) => (
-            <div key={from} className="bot-tools">
-              <span>
-                {from} → {into}
-              </span>
-              <button onClick={() => merge(from, into)}>Review merge</button>
-            </div>
-          ))}
-        </details>
+      {!running && (
+        <ResultActions
+          bot={b}
+          canRetry={canRetry}
+          merge={merge}
+          retry={() => void perform(() => botService.request({ action: 'retry', id }))}
+          review={() => {
+            search('');
+            enter('');
+            select('');
+            setReviewList(true);
+            filterStatus('Needs review');
+          }}
+          decide={(pair, restore) =>
+            void perform(() => botService.request({ action: 'suggestion', id, pair, restore }))
+          }
+        />
       )}
     </section>
   );
