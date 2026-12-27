@@ -216,6 +216,13 @@ export function botFixture() {
         if (request.action === 'hide') b.hidden.push(request.pair);
       }
       if (request.action === 'restoreAll') b.hidden = [];
+      if (request.action === 'overview') b.view = 'Overview';
+      if (request.action === 'suggestion') {
+        const from = request.restore ? 'dismissed' : 'suggestions';
+        const to = request.restore ? 'suggestions' : 'dismissed';
+        b[from] = b[from]?.filter(([a, b]) => a !== request.pair[0] || b !== request.pair[1]);
+        b[to] = [...(b[to] ?? []), request.pair];
+      }
       if (request.action === 'view') b.view = request.graph ? 'Graph' : 'List';
       if (request.action === 'delete') bots.splice(bots.indexOf(b), 1);
     }

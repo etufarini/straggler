@@ -66,7 +66,8 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   } | null;
   suggestions?: [string, string][];
   hidden: [string, string][];
-  view: 'Graph' | 'List' | null;
+  dismissed?: [string, string][];
+  view: 'Overview' | 'Graph' | 'List' | null;
   last: number;
   next: number;
   issueKind?: 'stopped' | 'rebuildStopped' | 'source' | null;
@@ -103,6 +104,8 @@ export type Action =
   | { action: 'open' | 'chat' | 'seen'; id: string; file: string }
   | { action: 'mergeTags'; id: string; from: string; into: string }
   | { action: 'hide' | 'restore'; id: string; pair: [string, string] }
+  | { action: 'suggestion'; id: string; pair: [string, string]; restore: boolean }
+  | { action: 'overview'; id: string }
   | { action: 'view'; id: string; graph: boolean };
 export const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export function frequency(s: Schedule) {

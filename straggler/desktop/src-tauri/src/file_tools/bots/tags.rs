@@ -12,7 +12,39 @@ fn key(raw: &str) -> String {
     label(raw).to_lowercase()
 }
 
+fn pair_key(pair: &[String; 2]) -> [String; 2] {
+    let mut keys = [key(&pair[0]), key(&pair[1])];
+    keys.sort();
+    keys
+}
 impl Bot {
+    pub(super) fn review_pair(&mut self, pair: [String; 2], restore: bool) -> Result<()> {
+        if self.kind == Kind::Privacy {
+            return Err("Privacy categories are fixed.".into());
+        }
+        // Never persist arbitrary labels from IPC. Move an existing pair only.
+        let (from, to) = if restore {
+            (&mut self.dismissed, &mut self.suggestions)
+        } else {
+            (&mut self.suggestions, &mut self.dismissed)
+        };
+        let i = from
+            .iter()
+            .position(|p| p == &pair)
+            .ok_or("Suggestion unavailable.")?;
+        let saved = from.remove(i);
+        if !restore
+            || saved
+                .iter()
+                .all(|name| self.rows.iter().any(|r| r.row.groups.contains(name)))
+        {
+            to.push(saved);
+        } else {
+            self.comparison_pending = true;
+        }
+        Ok(())
+    }
+
     pub(super) fn merge_tags(&mut self, from: &str, into: &str) -> Result<()> {
         let exists = |name: &str| {
             self.rows
@@ -176,6 +208,7 @@ impl Runtime {
                 "type":"array","minItems":2,"maxItems":2,"items":{"type":"integer"}
             }}}
         });
+        let dismissed: BTreeSet<_> = bot.dismissed.iter().map(pair_key).collect();
         let mut constrained = true;
         // Bound recovery to one correction and one subdivision per original batch.
         for batch in labels.chunks(64).filter(|b| b.len() > 1) {
@@ -202,7 +235,11 @@ impl Runtime {
                 let recoverable = match reply {
                     Ok(text) => match suggestions(&text, names) {
                         Ok(pairs) => {
-                            bot.suggestions.extend(pairs);
+                            bot.suggestions.extend(
+                                pairs
+                                    .into_iter()
+                                    .filter(|pair| !dismissed.contains(&pair_key(pair))),
+                            );
                             continue;
                         }
                         Err(reason) => {
@@ -302,6 +339,24 @@ mod tests {
         assert_eq!(Vocabulary::new(&bot).suggestions("", ""), "[]");
     }
 
+    #[test]
+    fn ignored_pairs_are_undirected_and_only_existing_suggestions_can_move() {
+        let mut bot=State::default().draft(serde_json::from_value(json!({"name":"Example","task":"Read","kind":"brain","notes":false,"schedule":{"mode":"manual"}})).unwrap()).unwrap();
+        let pair = ["JS".into(), "JavaScript".into()];
+        assert!(bot.review_pair(pair.clone(), false).is_err());
+        bot.suggestions.push(pair.clone());
+        bot.review_pair(pair.clone(), false).unwrap();
+        assert_eq!(
+            pair_key(&bot.dismissed[0]),
+            pair_key(&["javascript".into(), "js".into()])
+        );
+        assert!(bot.suggestions.is_empty());
+        bot.review_pair(pair.clone(), true).unwrap();
+        assert!(bot.dismissed.is_empty() && bot.comparison_pending);
+        bot.kind = Kind::Privacy;
+        bot.suggestions.push(pair.clone());
+        assert!(bot.review_pair(pair, false).is_err());
+    }
     #[test]
     fn suggestions_are_bounded_and_prefer_matching_words() {
         let mut vocab = Vocabulary::default();

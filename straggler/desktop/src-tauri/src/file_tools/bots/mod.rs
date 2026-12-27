@@ -119,6 +119,8 @@ struct Bot {
     suggestions: Vec<[String; 2]>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     comparison_pending: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    dismissed: Vec<[String; 2]>,
     #[serde(default)]
     report: report::Report,
     note_hashes: BTreeMap<String, String>,
@@ -141,7 +143,7 @@ impl Bot {
             "source":self.source.as_ref().map(Source::label),
             "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,
             "rows":self.rows.iter().map(|r|&r.row).collect::<Vec<_>>(),
-            "suggestions":self.suggestions,"columns":self.columns, "hidden":self.hidden, "view":self.view, "last":self.last,
+            "dismissed":self.dismissed,"suggestions":self.suggestions,"columns":self.columns, "hidden":self.hidden, "view":self.view, "last":self.last,
             "changes":self.changes, "issue":self.issue, "stale":self.stale
         })
     }
@@ -350,6 +352,7 @@ impl State {
                 aliases: BTreeMap::new(),
                 suggestions: vec![],
                 comparison_pending: false,
+                dismissed: vec![],
                 report: report::Report::default(),
                 note_hashes: BTreeMap::new(),
             },
@@ -369,6 +372,7 @@ impl State {
                 bot.note_hashes.clear();
                 bot.report = report::Report::default();
                 bot.aliases.clear();
+                bot.dismissed.clear();
                 bot.suggestions.clear();
                 bot.comparison_pending = false;
                 bot.last = 0;
@@ -438,6 +442,14 @@ pub enum Action {
         source: Option<Uuid>,
         security: bool,
         privacy: bool,
+    },
+    Suggestion {
+        id: Uuid,
+        pair: [String; 2],
+        restore: bool,
+    },
+    Overview {
+        id: Uuid,
     },
     MergeTags {
         id: Uuid,
@@ -578,6 +590,7 @@ impl Runtime {
                 | Hide { id, .. }
                 | Restore { id, .. }
                 | RestoreAll { id }
+                | Overview { id }
                 | View { id, .. } => {
                     let mut bot = state.find(id)?.clone();
                     match action {
@@ -609,6 +622,7 @@ impl Runtime {
                             }
                         }
                         RestoreAll { .. } => bot.hidden.clear(),
+                        Overview { .. } => bot.view = Some("Overview".into()),
                         View { graph, .. } => {
                             bot.view = Some(if graph { "Graph" } else { "List" }.into())
                         }
@@ -675,6 +689,15 @@ impl Runtime {
                             })
                             .collect(),
                     ));
+                }
+                Suggestion { id, pair, restore } => {
+                    if state.job.as_ref().is_some_and(|job| job.id == id) {
+                        return Err("Wait for this run to finish before reviewing tags.".into());
+                    }
+                    let mut bot = state.find(id)?.clone();
+                    bot.review_pair(pair, restore)?;
+                    self.bots.save(&mut state, bot)?;
+                    return Ok(Value::Null);
                 }
                 MergeTags { id, from, into } => {
                     if state.job.as_ref().is_some_and(|job| job.id == id) {
