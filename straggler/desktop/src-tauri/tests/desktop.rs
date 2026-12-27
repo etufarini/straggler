@@ -5482,6 +5482,68 @@ async fn bot_repairs_incomplete_answers_and_retries_only_failed_files() {
     assert_eq!(csv["quote"], "2,delayed");
     assert_eq!(csv["location"], "Extracted text · line 3");
     assert_eq!(csv["answer"], "The shipment is delayed.");
+
+    // A logical record spans two physical lines. Exercise failed coordinates
+    // followed by Retry with a server supporting JSON but not schemas.
+    fs::write(folder.join("a.md"), "Hardware").unwrap();
+    let cell = "\"multiline-table-example, \"\"check date\nby 2030-05-01.\"\"\"";
+    fs::write(
+        folder.join("Field.csv"),
+        format!("id,note,state\n1,{cell},open\n2,\"second note\",closed\n"),
+    )
+    .unwrap();
+    let invalid = fixture.record.with_extension("json.bad-cell");
+    fs::write(&invalid, "").unwrap();
+    call(json!({"action":"run","id":id,"all":false}))
+        .await
+        .unwrap();
+    let snapshot = call(json!({"action":"list"})).await.unwrap();
+    let before = snapshot["bots"][0]["rows"].as_array().unwrap();
+    let index = before
+        .iter()
+        .position(|row| row["name"] == "Field.csv")
+        .unwrap();
+    assert_eq!(
+        before[index]["failure"],
+        "The cited column is outside the supplied table."
+    );
+    assert_eq!(before[index]["quote"], "");
+    assert_eq!(
+        before
+            .iter()
+            .filter(|row| row["failure"].is_string())
+            .count(),
+        1
+    );
+    fs::remove_file(invalid).unwrap();
+    let offset = fs::read_to_string(&turns).unwrap().len();
+    call(json!({"action":"retry","id":id})).await.unwrap();
+    let snapshot = call(json!({"action":"list"})).await.unwrap();
+    let after = snapshot["bots"][0]["rows"].as_array().unwrap();
+    assert_eq!(before.len(), after.len());
+    for (i, row) in after.iter().enumerate() {
+        if i != index {
+            assert_eq!(row, &before[i]);
+        }
+    }
+    assert_eq!(after[index]["id"], before[index]["id"]);
+    assert_eq!(after[index]["status"], "Done");
+    assert_eq!(after[index]["quote"], cell);
+    assert_eq!(
+        after[index]["location"],
+        "Extracted text · row 2 · column 2"
+    );
+    assert_eq!(after[index]["answer"], "The date was revised.");
+    assert!(after[index]["failure"].is_null());
+    let requests = fs::read_to_string(&turns).unwrap();
+    let retry = &requests[offset..];
+    assert_eq!(
+        retry.matches("Analyze this document independently").count(),
+        1
+    );
+    assert_eq!(retry.matches("Recover a source citation.").count(), 2);
+    assert!(retry.contains("source_column"));
+    assert!(!retry.contains("Field.csv"));
     runtime.stop().unwrap();
 }
 

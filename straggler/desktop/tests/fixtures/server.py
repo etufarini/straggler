@@ -149,6 +149,15 @@ class Handler(BaseHTTPRequestHandler):
                 if content.startswith('Recover a source citation.'):
                     finding = {'answer': 'The shipment is delayed.', 'quote': 'delayed',
                                'source_line': 3, 'tags': ['Shipment']}
+            if 'multiline-table-example' in content:
+                finding = {'answer': 'Unsupported.', 'quote': 'A regenerated row'}
+                if content.startswith('Recover a source citation.'):
+                    invalid = os.path.exists(os.environ['TEST_REQUEST'] + '.bad-cell')
+                    if not invalid and 'schema' in request['response_format']:
+                        self.send_error(400, 'Unsupported schema')
+                        return
+                    finding = {'answer': 'The date was revised.', 'tags': ['Schedule'],
+                               'source_row': 2, 'source_column': 99 if invalid else 2, 'uncertain': ''}
             if 'repair-example' in content and not content.startswith('Correct this output error'):
                 finding = {'quote': 'Hardware', 'tags': ['Hardware']}
             if 'persistent-example' in content:
