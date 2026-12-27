@@ -4,6 +4,7 @@ mod overview;
 mod report;
 mod runner;
 mod sources;
+mod table;
 mod tags;
 use crate::{
     files::{timestamp_millis, write_atomic},

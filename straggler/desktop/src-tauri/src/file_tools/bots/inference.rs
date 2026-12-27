@@ -526,8 +526,9 @@ impl Runtime {
         run: Uuid,
         text: &str,
         row: &mut Row,
-        html: bool,
+        name: &str,
     ) -> Result<()> {
+        let html = sources::html(name);
         let guidance = match bot.kind {
             Kind::Invoice => "Include values (object with Supplier, Date and Total as exact source strings).",
             Kind::Contract => "Include values (object with Counterparty, Deadline and Notice as exact source strings). Only copy explicit dates, never calculate. Quote the deadline clause.",
@@ -541,11 +542,16 @@ impl Runtime {
             ""
         };
         let vocabulary = tags::Vocabulary::new(bot);
-        let csv = row.name.to_ascii_lowercase().ends_with(".csv");
+        let table = table::batches(name, text, PART);
+        let csv = table.is_some();
         let mut recovery_budget = 4;
         let mut line = 1;
-        let total = parts(text).count();
-        for (i, part) in parts(text).enumerate() {
+        let chunks: Vec<_> = match &table {
+            Some(Ok(batches)) => batches.iter().map(|batch| batch.text).collect(),
+            _ => parts(text).collect(),
+        };
+        let total = chunks.len();
+        for (i, part) in chunks.into_iter().enumerate() {
             let mut stage = format!("Analyzing {}", row.name);
             if total > 1 {
                 stage.push_str(&format!(" · Part {} of {total}", i + 1));
@@ -681,7 +687,7 @@ Leave uncertain empty for supported results, including topic links, grouping and
             }
             line += part.matches('\n').count();
         }
-        if text.len() > PART && bot.kind != Kind::Privacy && !row.answer.is_empty() {
+        if total > 1 && bot.kind != Kind::Privacy && !row.answer.is_empty() {
             self.bot_stage(format!("Summarizing {}", row.name))?;
             match self.summarize_parts(run, bot, row.answer.clone()).await {
                 Ok(answer) => row.answer = answer,

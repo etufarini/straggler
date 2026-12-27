@@ -254,9 +254,8 @@ impl Runtime {
                 let mut interrupted = None;
                 match bytes.and_then(|b| extract(&input.name, &b)) {
                     Ok(text) => {
-                        if let Err(reason) = self
-                            .analyze(bot, run, &text, &mut row, sources::html(&input.name))
-                            .await
+                        if let Err(reason) =
+                            self.analyze(bot, run, &text, &mut row, &input.name).await
                         {
                             if trial || row.quote.is_empty() {
                                 return Err(reason);
