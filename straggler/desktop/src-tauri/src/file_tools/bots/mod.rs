@@ -1,6 +1,7 @@
 //! Bot inputs are grants from a native picker. The renderer never supplies a path.
 mod inference;
 mod overview;
+mod report;
 mod runner;
 mod sources;
 mod tags;
@@ -118,6 +119,8 @@ struct Bot {
     suggestions: Vec<[String; 2]>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     comparison_pending: bool,
+    #[serde(default)]
+    report: report::Report,
     note_hashes: BTreeMap<String, String>,
 }
 impl Bot {
@@ -133,7 +136,7 @@ impl Bot {
             _ => None,
         };
         json!({
-            "comparisonPending":self.comparison_pending, "overview":self.overview(), "next":self.next, "issueKind":issue_kind,
+            "comparisonPending":self.comparison_pending, "overview":self.overview(), "report":self.public_report(), "next":self.next, "issueKind":issue_kind,
             "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
             "source":self.source.as_ref().map(Source::label),
             "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,
@@ -347,6 +350,7 @@ impl State {
                 aliases: BTreeMap::new(),
                 suggestions: vec![],
                 comparison_pending: false,
+                report: report::Report::default(),
                 note_hashes: BTreeMap::new(),
             },
         };
@@ -363,6 +367,7 @@ impl State {
                 bot.rows.clear();
                 bot.hidden.clear();
                 bot.note_hashes.clear();
+                bot.report = report::Report::default();
                 bot.aliases.clear();
                 bot.suggestions.clear();
                 bot.comparison_pending = false;
@@ -414,6 +419,9 @@ pub enum Action {
         draft: Draft,
     },
     Delete {
+        id: Uuid,
+    },
+    Summarize {
         id: Uuid,
     },
     Retry {
@@ -497,6 +505,7 @@ impl Runtime {
     }
     pub async fn bot_action(&self, action: Action) -> Result<Value> {
         use Action::*;
+        let report_only = matches!(action, Summarize { .. });
         let retry = matches!(action, Retry { .. });
         let sample = match &action {
             Try { sample, .. } => sample.clone(),
@@ -623,6 +632,13 @@ impl Runtime {
                         self.bot_open(&bot, record)
                     };
                 }
+                Summarize { id } => {
+                    let bot = state.find(id)?;
+                    if bot.kind == Kind::Privacy || bot.rows.is_empty() {
+                        return Err("No results available for synthesis.".into());
+                    }
+                    (bot.clone(), false, false)
+                }
                 Retry { id } => (state.find(id)?.clone(), false, false),
                 Run { id, all } => (state.find(id)?.clone(), all, false),
                 Samples {
@@ -714,6 +730,7 @@ impl Runtime {
             if all && !trial {
                 let mut preview = bot.clone();
                 preview.rows.clear();
+                preview.report = report::Report::default();
                 preview.suggestions.clear();
                 preview.issue.clear();
                 preview.comparison_pending = false;
@@ -734,6 +751,9 @@ impl Runtime {
             });
             (bot, all, trial)
         };
+        if report_only {
+            return self.refresh_report(bot).await;
+        }
         self.execute_bot(bot, all, trial, retry, sample.as_deref())
             .await
     }

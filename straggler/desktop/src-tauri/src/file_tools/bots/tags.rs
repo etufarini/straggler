@@ -32,6 +32,7 @@ impl Bot {
         self.suggestions
             .retain(|pair| !pair.iter().any(|name| name == from));
         self.normalize_tags();
+        self.invalidate_report();
         Ok(())
     }
 

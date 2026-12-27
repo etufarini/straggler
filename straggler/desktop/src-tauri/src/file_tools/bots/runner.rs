@@ -199,6 +199,7 @@ impl Runtime {
         // Preserve file identity and change counts, never previous tag candidates.
         let rebuilding = all && !trial;
         let previous = if rebuilding {
+            bot.report = report::Report::default();
             std::mem::take(&mut bot.rows)
         } else {
             Vec::new()
@@ -300,6 +301,7 @@ impl Runtime {
                 } else {
                     added += 1
                 }
+                bot.invalidate_report();
                 bot.model.clone_from(&model);
                 bot.issue = INTERRUPTED.into();
                 let mut state = self.bots.lock()?;
@@ -316,6 +318,10 @@ impl Runtime {
         if source.folder() {
             source.root(self, 0)?;
         }
+        if !retry {
+            bot.rows.retain(|r| present.contains(&r.path));
+        }
+        self.summarize_bot(bot, run).await?;
         if retry {
             bot.issue.clear();
             bot.changes = format!("Retried {count} · {unavailable} unavailable");
@@ -326,7 +332,6 @@ impl Runtime {
             .keys()
             .filter(|path| !present.contains(*path))
             .count();
-        bot.rows.retain(|r| present.contains(&r.path));
         bot.issue.clear();
         if all || bot.comparison_pending || added + updated + removed > 0 {
             self.compare_tags(bot, run).await?;

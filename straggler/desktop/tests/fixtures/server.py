@@ -168,6 +168,10 @@ class Handler(BaseHTTPRequestHandler):
             if 'ambiguous-example' in content:
                 finding = {'answer': 'Two prices are listed.', 'quote': 'Hardware',
                            'uncertain': 'The current price is unclear.'}
+            if content.startswith('Synthesize local evidence.'):
+                invalid = os.path.exists(os.environ['TEST_REQUEST'] + '.bad-report')
+                finding = {'findings': [{'section': 'Summary', 'text': 'A shared finding.',
+                                         'sources': [999] if invalid else [0, 1]}]}
             body = json.dumps({'choices': [{'message': {'content': json.dumps(finding)}}]}).encode()
             self.send_response(200)
             self.send_header('Content-Length', str(len(body)))

@@ -5243,7 +5243,7 @@ async fn bot_reports_task_limits_per_file_and_continues() {
     fs::write(folder.join("a.md"), "Hardware comparison-example").unwrap();
     fs::write(folder.join("b.md"), "Hardware ambiguous-example").unwrap();
     fs::write(folder.join("c.md"), "Hardware").unwrap();
-    let pick = runtime.bot_pick(vec![folder], true).unwrap();
+    let pick = runtime.bot_pick(vec![folder.clone()], true).unwrap();
     let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
     let draft = json!({"name":"Prices","task":"Compare current and previous prices","kind":"custom","source":pick["key"],"notes":false,"schedule":{"mode":"manual"}});
     let id = call(json!({"action":"save","draft":draft})).await.unwrap();
@@ -5265,7 +5265,59 @@ async fn bot_reports_task_limits_per_file_and_continues() {
     assert_eq!(rows[1]["reason"], "The current price is unclear.");
     assert_eq!(rows[2]["status"], "Done");
     let requests = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
-    assert_eq!(requests.lines().count(), 3);
+    let turns: Vec<serde_json::Value> = requests
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(turns.len(), 4);
+    for turn in &turns[..3] {
+        assert!(turn["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("Analyze this document independently"));
+    }
+    assert!(turns[3]["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .starts_with("Synthesize local evidence."));
+    let report = &snapshot["bots"][0]["report"];
+    assert_eq!(
+        report["findings"][0]["sources"].as_array().unwrap().len(),
+        2
+    );
+    assert_eq!(report["eligible"], 3);
+    call(json!({"action":"run","id":id,"all":false}))
+        .await
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap(),
+        requests
+    );
+    // A bad reference must never escape or force another scan to recover.
+    let marker = fixture.record.with_extension("json.bad-report");
+    fs::write(&marker, "").unwrap();
+    for index in 0..10 {
+        fs::write(folder.join(format!("extra{index}.md")), "Hardware").unwrap();
+    }
+    call(json!({"action":"run","id":id,"all":false}))
+        .await
+        .unwrap();
+    let partial = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(partial["bots"][0]["report"]["pending"], true);
+    assert_eq!(partial["bots"][0]["report"]["findings"], json!([]));
+    fs::remove_file(marker).unwrap();
+    fs::rename(&folder, folder.with_extension("offline")).unwrap();
+    call(json!({"action":"summarize","id":id})).await.unwrap();
+    let done = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(done["bots"][0]["report"]["pending"], false);
+    assert_eq!(done["bots"][0]["rows"], partial["bots"][0]["rows"]);
+    assert_eq!(
+        done["bots"][0]["report"]["findings"][0]["sources"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
     runtime.stop().unwrap();
 }
 
@@ -5803,11 +5855,18 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
     call(json!({"action":"run","id":id,"all":true}))
         .await
         .unwrap();
-    let prompt = fixture.recorded_request()["messages"][0]["content"]
-        .as_str()
-        .unwrap()
-        .to_owned();
     let after = fs::read_to_string(turns).unwrap();
+    let prompt = after[before.len()..]
+        .lines()
+        .rev()
+        .map(|line| {
+            serde_json::from_str::<serde_json::Value>(line).unwrap()["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .find(|s| s.starts_with("Analyze this document independently"))
+        .unwrap();
     let first: serde_json::Value =
         serde_json::from_str(after[before.len()..].lines().next().unwrap()).unwrap();
     assert!(first["messages"][0]["content"]

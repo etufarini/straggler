@@ -57,6 +57,13 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   rows: Row[];
   model: string;
   overview?: Overview;
+  report?: {
+    eligible: number;
+    pending: boolean;
+    findings: (ReportItem & {
+      section: 'Summary' | 'Finding' | 'Conflict' | 'Question' | 'Action';
+    })[];
+  } | null;
   suggestions?: [string, string][];
   hidden: [string, string][];
   view: 'Graph' | 'List' | null;
@@ -91,7 +98,7 @@ export type Action =
       privacy: boolean;
     }
   | { action: 'run'; id: string; all: boolean }
-  | { action: 'delete' | 'stop' | 'retry' | 'restoreAll'; id: string }
+  | { action: 'delete' | 'stop' | 'retry' | 'restoreAll' | 'summarize'; id: string }
   | { action: 'pause'; id: string; paused: boolean }
   | { action: 'open' | 'chat' | 'seen'; id: string; file: string }
   | { action: 'mergeTags'; id: string; from: string; into: string }
