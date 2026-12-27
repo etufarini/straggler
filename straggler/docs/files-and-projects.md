@@ -13,8 +13,10 @@ or link a folder to work with originals under explicit permissions.
 
 Use **Straggler Bot** to process one file at a time with the supervised local
 model. Choose **New bot** or one of the six starters. Edit the title directly to name the bot. Write what you want to
-learn from each file. For a comparison across documents, use chat instead.
-When a request needs clarification, edit the task and try it again.
+learn from each file. The bot applies the task directly to each document.
+If the model reports ambiguity or missing context, the result shows **Needs review**
+and the bot continues with the remaining files. Check the reason and any supporting
+passage. For a comparison that requires several documents together, use chat.
 
 Previews and runs use the local chat defaults for sampling, supported reasoning
 controls and **Longest reply (tokens)**. **Auto** leaves the reply limit to the

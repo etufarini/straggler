@@ -150,8 +150,12 @@ class Handler(BaseHTTPRequestHandler):
                 finding = {'quote': 'Hardware', 'tags': ['Hardware']}
             if content.startswith('Identify only exact synonyms'):
                 finding = {'pairs': []}
-            if content.startswith('Can this task'):
-                finding = {'decision': 'ok'}
+            if 'comparison-example' in content:
+                finding = {'answer': 'Only the current price is listed.', 'quote': 'Hardware',
+                           'uncertain': 'needs_comparison'}
+            if 'ambiguous-example' in content:
+                finding = {'answer': 'Two prices are listed.', 'quote': 'Hardware',
+                           'uncertain': 'The current price is unclear.'}
             body = json.dumps({'choices': [{'message': {'content': json.dumps(finding)}}]}).encode()
             self.send_response(200)
             self.send_header('Content-Length', str(len(body)))

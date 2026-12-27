@@ -165,10 +165,6 @@ impl Runtime {
         }
         let count = inputs.len();
         self.bots.lock()?.job.as_mut().unwrap().total = count;
-        if trial || bot.last == 0 || bot.stale {
-            self.bot_stage("Checking the task")?;
-            self.clarify(run, bot).await?
-        }
         bot.issue.clear();
         let mut added = 0;
         let mut updated = 0;

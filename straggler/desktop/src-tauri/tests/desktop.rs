@@ -5230,6 +5230,46 @@ async fn temporary_server_does_not_create_last_launch() {
 }
 
 #[tokio::test]
+async fn bot_reports_task_limits_per_file_and_continues() {
+    use serde_json::json;
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("TEST_CONTEXT".into(), "65536".into());
+    let runtime = fixture.runtime();
+    let folder = fixture._directory.path().join("inputs");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("a.md"), "Hardware comparison-example").unwrap();
+    fs::write(folder.join("b.md"), "Hardware ambiguous-example").unwrap();
+    fs::write(folder.join("c.md"), "Hardware").unwrap();
+    let pick = runtime.bot_pick(vec![folder], true).unwrap();
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    let draft = json!({"name":"Prices","task":"Compare current and previous prices","kind":"custom","source":pick["key"],"notes":false,"schedule":{"mode":"manual"}});
+    let id = call(json!({"action":"save","draft":draft})).await.unwrap();
+    fixture.ready(&runtime).await;
+    call(json!({"action":"run","id":id,"all":false}))
+        .await
+        .unwrap();
+    let snapshot = call(json!({"action":"list"})).await.unwrap();
+    let rows = &snapshot["bots"][0]["rows"];
+    for index in [0, 1] {
+        assert_eq!(rows[index]["status"], "Needs review");
+        assert!(rows[index]["failure"].is_null());
+        assert_eq!(rows[index]["quote"], "Hardware");
+    }
+    assert!(rows[0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("Compare the documents in chat"));
+    assert_eq!(rows[1]["reason"], "The current price is unclear.");
+    assert_eq!(rows[2]["status"], "Done");
+    let requests = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
+    assert_eq!(requests.lines().count(), 3);
+    runtime.stop().unwrap();
+}
+
+#[tokio::test]
 async fn bot_repairs_incomplete_answers_and_retries_only_failed_files() {
     use serde_json::json;
     let mut fixture = Fixture::new();
@@ -5294,7 +5334,7 @@ async fn bot_runs_are_local_incremental_and_preserve_sources() {
     std::os::unix::fs::symlink(&file, folder.join("link.md")).unwrap();
     let pick = runtime.bot_pick(vec![folder.clone()], true).unwrap();
     let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
-    let mut draft = json!({"name":"Notes","task":"Summarize","kind":"brain","source":pick["key"],"notes":true,"schedule":{"mode":"manual"}});
+    let mut draft = json!({"name":"Second Brain","task":"Connect notes and documents by their main topics. Summarize the key idea.","kind":"brain","source":pick["key"],"notes":true,"schedule":{"mode":"manual"}});
     let id = call(json!({"action":"save","draft":draft})).await.unwrap();
     let run = json!({"action":"run","id":id,"all":false});
     let list = json!({"action":"list"});
@@ -5311,6 +5351,9 @@ async fn bot_runs_are_local_incremental_and_preserve_sources() {
     assert_eq!(sample["location"], "Extracted text · line 2");
     assert!(!folder.join("Straggler notes").exists());
     call(run.clone()).await.unwrap();
+    // One readable file in preview and one in the run. Neither needs a task preflight.
+    let requests = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
+    assert_eq!(requests.lines().count(), 2);
     let snapshot = call(list.clone()).await.unwrap();
     let bot = &snapshot["bots"][0];
     assert!(!bot

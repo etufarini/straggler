@@ -67,6 +67,15 @@ non-streaming JSON-object requests. Its fixed quote is intentionally absent
 from some files to exercise evidence rejection. These tests do not measure
 real model quality.
 
+The Second Brain preview and run count recorded requests to catch an extra
+task classification that could block a valid job. The custom task fixture
+uses `comparison-example` and `ambiguous-example` to check that uncertainty
+stays with the affected file and the next file runs. A parser test alone
+cannot observe the request count or batch continuation. These cases use
+the existing runtime suite and local test server with no additional CI jobs.
+The extra fixture startup adds a small runtime cost. Measure merge wait and
+runner minutes over ten comparable runs, tracking queue time separately.
+
 The in-memory `straggler-fixture-bot-actions` case includes two overdue bots,
 one future run and a result awaiting review. The sidebar, collapsed badge and
 card actions must agree. A second case retries a failed file from its card.
