@@ -11,12 +11,12 @@ or link a folder to work with originals under explicit permissions.
 
 ## Straggler Bot
 
-Use **Straggler Bot** to process one file at a time with the supervised local
-model. Choose **New bot** or one of the six starters. Edit the title directly to name the bot. Write what you want to
-learn from each file. The bot applies the task directly to each document.
-If the model reports ambiguity or missing context, the result shows **Needs review**
-and the bot continues with the remaining files. Check the reason and any supporting
-passage. For a comparison that requires several documents together, use chat.
+Choose **New bot** or one of the six starters. Edit the title directly to name
+the bot and describe what you want to learn. For example, ask it to identify
+each paper’s main finding and compare the conclusions. The supervised local
+model analyzes each document independently. Straggler then prepares a report
+from the saved results. Ambiguity or missing context marks the individual
+result **Needs review** and processing continues.
 
 Previews and runs use the local chat defaults for sampling, supported reasoning
 controls and **Longest reply (tokens)**. **Auto** leaves the reply limit to the
@@ -61,8 +61,8 @@ above the other cards. Opening the page does not run a bot.
   launch a compatible model, or review the proposed context change. Pending
   scheduled runs start automatically when ready. Future runs show **Next run**
   and do not trigger this prompt. **Waiting for chat** needs no action.
-- **Review results** opens the list with **Needs review** selected. Open an
-  uncertain result to clear its reminder. **Viewed** leaves the finding and
+- **Review results** opens the unread results with **Needs review** selected.
+  Open an uncertain result to clear its reminder. **Viewed** leaves the finding and
   its status intact. Reading a technical failure does not clear it. Use the
   card's **Retry** action to retry just the failed files.
 - **Refresh results** asks for confirmation before reprocessing all files
@@ -90,10 +90,11 @@ analysis or errors. **Skipped** explains why input could not be read.
 For malformed or incomplete findings the bot requests one correction for the
 affected part. If a passage cannot be verified, the bot discards that claim
 and keeps only topic labels found in the excerpt. A missing answer can still
-leave a verified quote and useful topics. **Analysis failed or incomplete**
-groups files by their first technical failure. **Retry failed files** checks
-only affected files still present, leaving the schedule and other results
-alone. Uncertainty alone does not trigger a retry.
+leave a verified quote and useful topics. **Incomplete analysis** shows the
+number of failed files on **Retry**. Expand **Show details** for the reasons.
+Retry checks only affected files still present and leaves the schedule alone.
+Use **Review** for uncertain findings. The selected queue stays visible as
+you read it. Choose the **Needs review** count to see all flagged files.
 
 Unchanged files keep their results. Open a file result to clear **New** or
 **Updated**. Removing a file from a folder removes its result on the next
@@ -111,6 +112,36 @@ two files share a tag. The new results replace the saved set only when
 the run finishes. If you stop the rebuild or close the app mid-analysis,
 the previous set remains available. Note updates wait until the end of a
 full rebuild. The final report counts unchanged files too.
+
+### Read the report
+
+**Overview** opens by default after processing. Straggler remembers an explicit
+choice of Overview, Graph or List for each bot. During a run you can follow
+the incoming files in Graph or List.
+
+Expand the source count below a finding to inspect saved passages and locations.
+Select a file name to open the result in List. Use the network button beside
+a shared topic to explore the group. Topic counts overlap. A shared topic
+describes a classification, not proof that two documents refer to the same event.
+
+The local model uses short excerpts from saved answers, passages, tags and
+uncertainty notes. It combines related results in batches and can summarize
+those batches again. Files outside the connected graph participate. The
+coverage count excludes skipped files, technical failures and results without
+a supporting passage. A single eligible file uses its saved answer. Sources
+for a combined finding include the files cited by its supporting summaries.
+Straggler checks references against the inputs. Verify the interpretation
+against the original documents, especially for possible conflicts, omissions
+and actions. Short excerpts can miss details.
+
+Saved reports remain readable with the server off. Older bots can show
+topics immediately. Choose **Build report** with a local model ready to
+synthesize saved evidence without scanning files or changing the schedule.
+A malformed response gets one correction. If the summary remains incomplete,
+counts, sources and individual results stay available. The next **Run** tries
+again. Unchanged batches can reuse cached findings. Full rebuilds start fresh.
+
+### Explore the results
 
 Use **List** to compare values, or **Graph** to explore shared groups.
 Select a status count or a tag to filter results. **List** always shows **Files**,
@@ -160,13 +191,20 @@ to 64 labels for synonyms. If the reply has the wrong format, Straggler
 requests a correction and can split the batch into smaller groups.
 Equivalents across groups can be missed. If a check remains incomplete,
 the tags stay available and the next **Run** retries the comparison even
-when no files changed. No bot settings need to change. Expand
-**Possible synonyms** and select **Review merge** to check a suggestion.
-Only confirmation changes the tags.
-Select a tag in either view, choose **Merge tag into…**, then confirm the
-destination. The merge applies to existing results and future runs for this
-source. It cannot be undone. It leaves existing notes alone. Changing the
-source clears the mappings. Privacy Check uses fixed categories only.
+when no files changed. No bot settings need to change.
+
+Under **Possible synonyms**, choose **Review** and expand either label
+to compare the files. **Keep separate** hides that pair across future
+runs, even if its order changes. Expand **Kept separate** to restore it.
+Choose **Keep name** and **Review merge** to check the direction before
+confirming. For a manual merge, select a tag in Graph or List and choose
+**Merge tag into…**.
+
+Confirmed merges update the topic counts immediately. With a local model
+available Straggler refreshes the summary. Otherwise use **Build report**
+later. The merge applies to existing results and future runs for this source.
+It cannot be undone. It leaves existing notes alone. Changing the source
+clears merges and dismissed suggestions. Privacy Check uses fixed categories.
 
 Search and group selection carry between views. Select a group, then a file.
 Press Escape to go back one level. In **Connected to**, follow a shared topic
@@ -186,10 +224,12 @@ inside Straggler. **Ask in chat** attaches the result to a new local chat
 without sending it. Copied results, saved results and chat attachments are
 independent copies and can contain private information.
 
-Use **Copy** for plain text or **Export Markdown** to save a report. Both
-actions in the toolbar include all rows matching the current search, status
-and group, even those outside the visible area. In the detail panel, both
-actions apply only to the selected file. The Markdown report
+Use **Copy** for plain text or **Export Markdown** to save a report. In
+Overview both include the whole report and numbered sources, regardless
+of Graph or List filters. In Graph and List the toolbar includes all rows
+matching the current search, status and group, even those outside the visible
+area. In the detail panel, both actions apply only to the selected file.
+The Graph and List Markdown report
 includes a summary, a comparison table and file details with available
 source passages and locations. Privacy Check keeps the displayed masking.
 Choose a new file name. Existing files are protected from replacement.
@@ -200,10 +240,16 @@ Use **Export** on the bot itself to share only the bot definition.
 - **Second Brain** can write an index and a Markdown note for each file.
   Enable this once for the selected folder. It only writes inside
   **Straggler notes**. Existing unrecognized or edited notes are preserved.
-- **Invoice Reader** and **Contract Deadlines** start in List. Check original
-  wording when a deadline is relative or unclear.
-- **Paper Digest** covers the question, method and main finding.
-- **Privacy Check** masks passages and the text preview. Detection is
+- **Invoice Reader** totals completed invoices by explicit three-letter currency
+  code. Use amounts like `USD 120.50` or `120,50 EUR`. Integers are accepted.
+  Symbols alone, grouped digits and ambiguous values are excluded. Check the
+  excluded files before relying on totals. Matching supplier, date and amount
+  flags a possible duplicate. Both amounts remain in the total.
+- **Contract Deadlines** sorts dates written as YYYY-MM-DD and lists other
+  formats separately for review. Check original wording and date validity.
+- **Paper Digest** compares questions, methods, findings and limitations.
+- **Privacy Check** uses category counts instead of sending findings through
+  another model pass. It masks passages and the text preview. Detection is
   incomplete. Keep original files and results private.
 - **Security Review** flags possible problems in individual files. It may miss
   issues involving several files. No findings does not mean the code is safe.

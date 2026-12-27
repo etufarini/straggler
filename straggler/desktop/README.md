@@ -92,6 +92,23 @@ full suite without a new smoke case, job or budget change. Compare ten
 comparable successful runs and track queue time separately before estimating
 the effect on merge wait and runner minutes.
 
+Overview facts come from the Rust rows. The optional saved report contains
+findings with source UUIDs and a private cache keyed by model, bot reasoning
+settings, prompt and ordered input data. The renderer receives only the final
+findings, coverage and pending state. The `summarize` action consumes existing
+evidence. The `overview` action saves the view. The `suggestion` action moves
+an existing pair between suggested and dismissed lists.
+
+The existing custom-task fixture uses `request.json.bad-report` to return an
+invalid source index. It checks recovery with the source directory offline,
+hierarchical references and cache reuse through recorded loopback requests.
+The merge fixture checks persistent dismissal across a full run. Unit tests
+alone cannot verify server request counts, disk state or source navigation.
+The existing WebKit cases exercise navigation and reversible tag review.
+These additions reuse the same jobs and server launches. They add local
+fixture requests and UI interactions with no budget increase. Compare
+execution time across ten successful runs and track queue time separately.
+
 The native list response includes each bot's next run in milliseconds and
 an optional issue classification. It returns due IDs even when the revision
 is unchanged. Opening an uncertain result saves `reviewSeen` through the
