@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { markdownResults } from '../src/features/bots/markdown';
+import { exportOverview, markdownResults } from '../src/features/bots/markdown';
 import type { Row } from '../src/features/bots/domain';
 import { test, expect } from 'vitest';
 import { resultFields, imported, share, summary, type Bot } from '../src/features/bots/domain';
@@ -62,5 +62,24 @@ test('Markdown contains only supplied results and keeps markup and quotations in
   expect(html.match(/<td>/g)).toHaveLength(4);
   expect(html).toContain('a|b.md');
   expect(html).not.toContain('a\\|b.md');
+  const bot = {
+    name: 'Example',
+    kind: 'brain',
+    rows: [row],
+    report: {
+      eligible: 1,
+      pending: false,
+      findings: [
+        { label: row.answer, section: 'Summary', sources: [row.id] },
+        { label: 'Invalid evidence', section: 'Action', sources: ['unknown'] },
+      ],
+    },
+  } as Bot;
+  const report = exportOverview(bot, true);
+  expect(report).toContain('Sources 1');
+  expect(report).not.toContain('internal-id');
+  expect(report).not.toContain('Invalid evidence');
+  expect(renderToStaticMarkup(createElement(Markdown, null, report))).not.toMatch(/<(img|a |div)/);
+  expect(exportOverview({ ...bot, kind: 'privacy' }, false)).not.toContain(row.quote);
   expect(html).toContain('line one\n```');
 });

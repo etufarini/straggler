@@ -1,4 +1,4 @@
-import { summary, warning, type Bot, type Row } from './domain';
+import { summary, warning, type Bot, type ReportItem, type Row } from './domain';
 import { fileParts } from './fileNames';
 
 // The table and headings contain untrusted filenames and model output.
@@ -52,5 +52,57 @@ export function markdownResults(bot: Pick<Bot, 'name' | 'kind'>, rows: Row[]) {
       field('Location', r.location);
     }
   }
+  return lines.join('\n');
+}
+
+// Overview always describes the entire run. Keep filtered table exports independent.
+export function exportOverview(bot: Bot, markdown: boolean) {
+  const literal = (text: string) => (markdown ? inline(text) : text);
+  const indexes = new Map(bot.rows.map((r, i) => [r.id, i + 1]));
+  const lines = [(markdown ? '# ' : '') + literal(bot.name), summary(bot.rows), warning(bot.kind)];
+  const heading = (label: string) => lines.push('', (markdown ? '## ' : '') + label);
+  const item = (entry: ReportItem) => {
+    const ids = entry.sources.map((id) => indexes.get(id)).filter(Boolean);
+    if (ids.length) lines.push('- ' + literal(entry.label) + ' · Sources ' + ids.join(', '));
+  };
+  if (bot.stale) lines.push('Previous results · task changed.');
+  else if (bot.kind !== 'privacy') {
+    heading('Summary');
+    if (bot.report?.findings.length) {
+      lines.push('Based on ' + bot.report.eligible + ' of ' + bot.rows.length + ' files.');
+      for (const entry of bot.report.findings)
+        item({
+          ...entry,
+          label: entry.section === 'Summary' ? entry.label : entry.section + ' · ' + entry.label,
+        });
+    } else lines.push('Summary unavailable.');
+  }
+  for (const [title, entries] of [
+    [
+      bot.kind === 'invoice' ? 'Invoice totals and suppliers' : 'Deadlines and notice terms',
+      bot.overview?.facts,
+    ],
+    [bot.kind === 'privacy' ? 'Masked categories' : 'Topics', bot.overview?.topics],
+    ['Shared topics', bot.overview?.connections],
+  ] as const) {
+    if (entries?.length) {
+      heading(title);
+      entries.forEach(item);
+    }
+  }
+  heading('Sources');
+  bot.rows.forEach((row, i) => {
+    lines.push(
+      '',
+      (markdown ? '### ' : '') + (i + 1) + ' · ' + literal(row.name),
+      '',
+      literal([row.status, row.reason, row.location].filter(Boolean).join(' · ')),
+    );
+    if (row.quote && bot.kind !== 'privacy') {
+      const ticks = fence(row.quote, 3);
+      if (markdown) lines.push('', ticks, row.quote, ticks);
+      else lines.push(row.quote);
+    }
+  });
   return lines.join('\n');
 }

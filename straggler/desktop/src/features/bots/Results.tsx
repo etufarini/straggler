@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Network, List, X, FileText, Copy, Unlink, Undo2 } from 'lucide-react';
+import { BookOpen, Network, List, X, FileText, Copy, Unlink, Undo2 } from 'lucide-react';
 import { botService } from '../../services/desktop';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
 import { describe, resultFields, summary, type Bot, type Row } from './domain';
 
 import { unreadReview } from './attention';
-import { markdownResults } from './markdown';
+import { Overview } from './Overview';
+import { exportOverview, markdownResults } from './markdown';
 import { fileParts, fileLabels } from './fileNames';
 import { coverage, partition } from './network';
 import { BotNetwork, type NetworkMemory } from './BotNetwork';
@@ -79,6 +80,7 @@ export default function Results({
   const linked = coverage(b.rows, b.hidden);
   const buckets = partition(filtered, linked);
   const graphAvailable = linked.size > 0;
+  const reportVisible = !running && !reviewList && (!b.view || b.view === 'Overview');
   const subset =
     typeof scope === 'string'
       ? buckets[scope]
@@ -88,8 +90,11 @@ export default function Results({
   const scopeName = typeof scope === 'string' ? scope : scope?.join(' ∩ ');
   const graph =
     !(reviewList && status === 'Needs review') &&
+    !reportVisible &&
     graphAvailable &&
-    (b.view ? b.view === 'Graph' : !['invoice', 'contract'].includes(b.kind));
+    (b.view && b.view !== 'Overview'
+      ? b.view === 'Graph'
+      : !['invoice', 'contract'].includes(b.kind));
   const mapVisible = graph && !subset && (!!active || buckets.connected.length > 0);
   // A file selected in All tags needs a branch in Graph, without narrowing List.
   const branch =
@@ -220,13 +225,15 @@ export default function Results({
         }),
     });
   }
-  function output(items: Row[]) {
+  function output(items: Row[], report = false) {
     return (
       <div className="bot-tools">
         <button
           onClick={() =>
             void perform(async () => {
-              await navigator.clipboard.writeText(items.map(describe).join('\n\n'));
+              await navigator.clipboard.writeText(
+                report ? exportOverview(b, false) : items.map(describe).join('\n\n'),
+              );
               notify('Copied');
             })
           }
@@ -237,7 +244,13 @@ export default function Results({
           disabled={!items.length}
           onClick={() =>
             void perform(async () => {
-              if (await botService.save(markdownResults(b, items), false, true))
+              if (
+                await botService.save(
+                  report ? exportOverview(b, true) : markdownResults(b, items),
+                  false,
+                  true,
+                )
+              )
                 notify('Markdown saved');
             })
           }
@@ -255,7 +268,8 @@ export default function Results({
             key={value}
             aria-pressed={status === value}
             onClick={() => {
-              setReviewList(false);
+              if (reportVisible) view(false);
+              else setReviewList(false);
               filterStatus(value);
               enter('');
               select('');
@@ -317,71 +331,8 @@ export default function Results({
       )}
     </section>
   );
-  const workspace = (
-    <div className="bot-workspace">
-      <div className="bot-tools bot-filters">
-        <input
-          type="search"
-          aria-label="Search files and results"
-          placeholder="Search files and results…"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-        />
-        {groups.length > 0 && (
-          <select
-            aria-label="Filter by tag"
-            value={active?.name ?? ''}
-            onChange={(e) => {
-              enter(e.target.value);
-              select('');
-            }}
-          >
-            <option value="">All tags</option>
-            {groups.map((g) => (
-              <option key={g.name} value={g.name}>
-                {g.name} · {g.files.length}
-              </option>
-            ))}
-          </select>
-        )}
-        {active && b.kind !== 'privacy' && allGroups.length > 1 && (
-          <select
-            aria-label="Merge selected tag into"
-            disabled={running}
-            value=""
-            onChange={(event) => {
-              const into = event.target.value;
-              const from = active.name;
-              if (!into) return;
-              merge(from, into);
-            }}
-          >
-            <option value="">Merge tag into…</option>
-            {allGroups
-              .filter((g) => g.name !== active.name)
-              .map((g) => (
-                <option key={g.name} value={g.name}>
-                  {g.name}
-                </option>
-              ))}
-          </select>
-        )}
-        <div className="bot-switch">
-          <button
-            aria-pressed={!!mapVisible}
-            disabled={!graphAvailable}
-            title={graphAvailable ? 'Graph' : 'Requires files with a shared group'}
-            onClick={() => view(true)}
-          >
-            <Network size={16} /> Graph
-          </button>
-          <button aria-pressed={!mapVisible} onClick={() => view(false)}>
-            <List size={16} /> List
-          </button>
-        </div>
-        {output(rows)}
-        <span role="status">{notice}</span>
-      </div>
+  const explorer = (
+    <>
       {!graphAvailable && (
         <p>Graph needs at least two files with a shared tag. Showing the list.</p>
       )}
@@ -717,6 +668,111 @@ export default function Results({
           </aside>
         )}
       </div>
+    </>
+  );
+  const workspace = (
+    <div className={reportVisible ? 'bot-overview-workspace' : 'bot-workspace'}>
+      <div className="bot-tools bot-filters">
+        {!reportVisible && (
+          <>
+            <input
+              type="search"
+              aria-label="Search files and results"
+              placeholder="Search files and results…"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            {groups.length > 0 && (
+              <select
+                aria-label="Filter by tag"
+                value={active?.name ?? ''}
+                onChange={(e) => {
+                  enter(e.target.value);
+                  select('');
+                }}
+              >
+                <option value="">All tags</option>
+                {groups.map((g) => (
+                  <option key={g.name} value={g.name}>
+                    {g.name} · {g.files.length}
+                  </option>
+                ))}
+              </select>
+            )}
+            {active && b.kind !== 'privacy' && allGroups.length > 1 && (
+              <select
+                aria-label="Merge selected tag into"
+                disabled={running}
+                value=""
+                onChange={(event) => {
+                  const into = event.target.value;
+                  const from = active.name;
+                  if (!into) return;
+                  merge(from, into);
+                }}
+              >
+                <option value="">Merge tag into…</option>
+                {allGroups
+                  .filter((g) => g.name !== active.name)
+                  .map((g) => (
+                    <option key={g.name} value={g.name}>
+                      {g.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+          </>
+        )}
+        <div className="bot-switch">
+          <button
+            aria-pressed={reportVisible}
+            disabled={running}
+            onClick={() => {
+              setReviewList(false);
+              void perform(() => botService.request({ action: 'overview', id }));
+            }}
+          >
+            <BookOpen size={16} /> Overview
+          </button>
+          <button
+            aria-pressed={!!mapVisible}
+            disabled={!graphAvailable}
+            title={graphAvailable ? 'Graph' : 'Requires files with a shared group'}
+            onClick={() => view(true)}
+          >
+            <Network size={16} /> Graph
+          </button>
+          <button aria-pressed={!reportVisible && !mapVisible} onClick={() => view(false)}>
+            <List size={16} /> List
+          </button>
+        </div>
+        {output(reportVisible ? b.rows : rows, reportVisible)}
+        <span role="status">{notice}</span>
+      </div>
+      {reportVisible ? (
+        <Overview
+          bot={b}
+          isolated={b.rows.filter((r) => !linked.has(r.id) && r.status !== 'Skipped' && !r.failure)}
+          canRun={canRetry}
+          refresh={() => void perform(() => botService.request({ action: 'summarize', id }))}
+          open={(r) => {
+            filterStatus('');
+            search('');
+            enter('');
+            open(r);
+            view(false);
+          }}
+          graph={(topic) => {
+            search('');
+            filterStatus('');
+            enter(topic);
+            select('');
+            view(true);
+          }}
+        />
+      ) : (
+        explorer
+      )}
       <dialog ref={dialog} aria-label="Original file" onClose={() => show('')}>
         <button onClick={() => dialog.current?.close()}>Close</button>
         {b.kind === 'privacy' && <p>Masked text · Some information may be missed.</p>}

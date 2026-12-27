@@ -185,6 +185,23 @@ export function botFixture() {
           );
           b.suggestions = [['Writing', 'Software']];
         }
+        const topics = [...new Set(b.rows.flatMap((row) => row.groups))].map((label) => ({
+          label,
+          sources: b.rows.filter((row) => row.groups.includes(label)).map((row) => row.id),
+        }));
+        b.overview = { topics, connections: [], facts: [] };
+        if (b.kind !== 'privacy')
+          b.report = {
+            eligible: b.rows.filter((row) => !row.failure && row.status !== 'Skipped').length,
+            pending: false,
+            findings: [
+              {
+                section: 'Summary',
+                label: 'The documents describe related technical work.',
+                sources: b.rows.slice(0, 2).map((row) => row.id),
+              },
+            ],
+          };
         b.last = Date.now();
       }
       if (request.action === 'retry') {

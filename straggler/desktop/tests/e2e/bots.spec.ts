@@ -25,6 +25,11 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await button('Save bot').click();
   await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
   await button('Run').click();
+  await expect(button('Overview')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.report-summary summary').click();
+  await page.locator('.report-summary').getByRole('button', { name: 'Board.md' }).click();
+  await expect(page.locator('.bot-detail')).toContainText('Fixture result for Board');
+  await button('Overview').click();
   await button('Run again on all files').click();
   await button('Run again').click();
   await expect(page.locator('.bot-progress')).toContainText('Analyzing Board.md · Part 1 of 2');
@@ -34,6 +39,7 @@ test('Bot authoring, local context gate and linked results', async ({ page }) =>
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await expect(page.getByText('2 files · 2 tags')).toBeVisible();
   await expect(page.locator('.bot-counts')).toContainText('3 files reprocessed');
+  await button('Graph').click();
   const graph = page.getByRole('group', { name: 'Bot network' });
   await expect(graph.locator('.file-dot,.shared-dot')).toHaveCount(4);
   await expect(graph.locator('.bot-hub')).toHaveCount(2);
@@ -200,6 +206,7 @@ test('Isolated files and technical failures remain accessible outside the connec
   await button('Launch model').click();
   await button('Save bot').click();
   await button('Run').click();
+  await button('Graph').click();
   const coverage = page.locator('.network-coverage');
   await expect(coverage).toHaveText(
     '3 connected · 1 unconnected · 1 untagged · 2 excluded from graph',
@@ -235,6 +242,7 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
   await button('Launch model').click();
   await button('Save bot').click();
   await button('Run').click();
+  await button('Graph').click();
   const graph = page.getByRole('group', { name: 'Bot network' });
   await graph.getByRole('button', { name: 'Research · 48 files' }).click();
   await expect(graph.locator('.bot-leaf')).toHaveCount(48);
