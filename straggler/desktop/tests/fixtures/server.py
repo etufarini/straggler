@@ -144,6 +144,11 @@ class Handler(BaseHTTPRequestHandler):
             finding = {'answer': 'A test result.', 'quote': 'Hardware', 'groups': ['Hardware', ' hardware ']}
             if '<title>R&amp;D  5</title>' in content:
                 finding = {'answer': 'Title found.', 'quote': 'R&D 5', 'tags': ['Devices'], 'values': {'Count': 5}}
+            if 'csv-recovery-example' in content:
+                finding = {'answer': 'Unsupported result.', 'quote': 'reformatted text'}
+                if content.startswith('Recover a source citation.'):
+                    finding = {'answer': 'The shipment is delayed.', 'quote': 'delayed',
+                               'source_line': 3, 'tags': ['Shipment']}
             if 'repair-example' in content and not content.startswith('Correct this output error'):
                 finding = {'quote': 'Hardware', 'tags': ['Hardware']}
             if 'persistent-example' in content:

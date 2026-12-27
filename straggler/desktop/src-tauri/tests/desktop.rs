@@ -5461,6 +5461,27 @@ async fn bot_repairs_incomplete_answers_and_retries_only_failed_files() {
         .unwrap();
     assert_eq!(list["bots"][0]["report"]["queued"], false);
     assert_eq!(list["bots"][0]["report"]["pending"], false);
+    fs::rename(folder.with_extension("offline"), &folder).unwrap();
+    fs::write(
+        folder.join("Field.csv"),
+        "id,status\n1,csv-recovery-example\n2,delayed",
+    )
+    .unwrap();
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    call(json!({"action":"run","id":id,"all":false}))
+        .await
+        .unwrap();
+    let updated = call(json!({"action":"list"})).await.unwrap();
+    let csv = updated["bots"][0]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["name"] == "Field.csv")
+        .unwrap();
+    assert_eq!(csv["status"], "Done");
+    assert_eq!(csv["quote"], "2,delayed");
+    assert_eq!(csv["location"], "Extracted text · line 3");
+    assert_eq!(csv["answer"], "The shipment is delayed.");
     runtime.stop().unwrap();
 }
 
