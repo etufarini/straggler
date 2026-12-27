@@ -65,7 +65,8 @@ export function ResultActions({ bot, canRetry, retry, review, merge, decide }: P
   const [expanded, show] = useState(false);
   const suggestions = bot.suggestions ?? [];
   const dismissed = bot.dismissed ?? [];
-  if (bot.stale) return null;
+  if (bot.stale || (!failed.length && !unread && !suggestions.length && !dismissed.length))
+    return null;
   return (
     <>
       <div className="result-actions">

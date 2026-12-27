@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BookOpen, Network, Sparkles } from 'lucide-react';
 import type { Bot, ReportItem, Row } from './domain';
 import { countLabel } from '../../domain/text';
@@ -11,16 +12,17 @@ type Props = {
   graph: (topic: string) => void;
 };
 
-export function Overview({ bot, isolated, canRun, refresh, open, graph }: Props) {
-  const { report, overview } = bot;
-  const byId = new Map(bot.rows.map((row) => [row.id, row]));
-  const doubts = bot.rows.filter((row) => row.status === 'Needs review' && !row.failure);
-  const topics = overview?.topics ?? [];
-  function sources(item: ReportItem) {
-    return (
-      <details className="report-sources">
-        <summary>{countLabel(item.sources.length, 'source')}</summary>
-        {item.sources.map((id) => {
+function Sources({
+  item,
+  byId,
+  open,
+}: Pick<Props, 'open'> & { item: ReportItem; byId: Map<string, Row> }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details className="report-sources" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary>{countLabel(item.sources.length, 'source')}</summary>
+      {expanded &&
+        item.sources.map((id) => {
           const row = byId.get(id);
           if (!row) return null;
           return (
@@ -34,8 +36,17 @@ export function Overview({ bot, isolated, canRun, refresh, open, graph }: Props)
             </div>
           );
         })}
-      </details>
-    );
+    </details>
+  );
+}
+
+export function Overview({ bot, isolated, canRun, refresh, open, graph }: Props) {
+  const { report, overview } = bot;
+  const byId = new Map(bot.rows.map((row) => [row.id, row]));
+  const doubts = bot.rows.filter((row) => row.status === 'Needs review' && !row.failure);
+  const topics = overview?.topics ?? [];
+  function sources(item: ReportItem) {
+    return <Sources item={item} byId={byId} open={open} />;
   }
   function facts(title: string, items: ReportItem[]) {
     if (!items.length) return null;
@@ -92,7 +103,7 @@ export function Overview({ bot, isolated, canRun, refresh, open, graph }: Props)
                   Build report
                 </button>
                 {!canRun && (
-                  <small>A ready local model and an available bot slot are required.</small>
+                  <small>Start a local model and wait for any active run to finish.</small>
                 )}
               </>
             ) : !report?.findings.length ? (

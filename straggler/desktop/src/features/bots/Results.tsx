@@ -53,7 +53,11 @@ export default function Results({
   canRetry,
 }: Props) {
   const [query, search] = useState('');
-  const [reviewList, setReviewList] = useState(review);
+  // Freeze the review queue on entry so opening a result keeps it visible.
+  const [reviewIds, setReviewIds] = useState(() =>
+    review ? new Set(b.rows.filter(unreadReview).map((r) => r.id)) : null,
+  );
+  const reviewList = reviewIds !== null;
   const [group, setGroup] = useState('');
   const [scope, focus] = useState<'Unconnected' | 'Untagged' | [string, string]>();
   function enter(name: string) {
@@ -72,6 +76,7 @@ export default function Results({
   const fields = resultFields(b.kind);
   const filtered = b.rows.filter(
     (r) =>
+      (!reviewIds || reviewIds.has(r.id)) &&
       (!status || r.status === status) &&
       describe(r).toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -151,7 +156,7 @@ export default function Results({
       void perform(() => botService.request({ action: 'seen', id, file: r.id }));
   }
   function view(graph: boolean) {
-    setReviewList(false);
+    setReviewIds(null);
     setDetailsHidden(false);
     if (graph && scope) focus(undefined);
     void perform(() => botService.request({ action: 'view', id, graph }));
@@ -204,7 +209,7 @@ export default function Results({
     const observer = new ResizeObserver(() => revealRow(panel, row));
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [mapVisible, listKey, file]);
+  }, [mapVisible, listKey, file, reportVisible]);
   if (!b.rows.length && rebuilding)
     return <p role="status">Rebuilding results. Waiting for the first file…</p>;
   if (!b.rows.length && running) return null;
@@ -219,7 +224,7 @@ export default function Results({
       action: () =>
         perform(async () => {
           await botService.request({ action: 'mergeTags', id, from, into });
-          enter(into);
+          if (!reportVisible) enter(into);
           if (canRetry && !b.stale) await botService.request({ action: 'summarize', id });
         }),
     });
@@ -267,8 +272,7 @@ export default function Results({
             key={value}
             aria-pressed={status === value}
             onClick={() => {
-              if (reportVisible) view(false);
-              else setReviewList(false);
+              if (reportVisible || reviewList) view(false);
               filterStatus(value);
               enter('');
               select('');
@@ -300,7 +304,7 @@ export default function Results({
             search('');
             enter('');
             select('');
-            setReviewList(true);
+            setReviewIds(new Set(b.rows.filter(unreadReview).map((r) => r.id)));
             filterStatus('Needs review');
           }}
           decide={(pair, restore) =>
@@ -707,7 +711,7 @@ export default function Results({
             aria-pressed={reportVisible}
             disabled={running}
             onClick={() => {
-              setReviewList(false);
+              setReviewIds(null);
               void perform(() => botService.request({ action: 'overview', id }));
             }}
           >

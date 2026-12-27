@@ -627,11 +627,11 @@ export default function BotsPage({
           </div>
         </div>
         <section className="bot-task">
-          <label htmlFor="bot-task">What should it do with each file?</label>
+          <label htmlFor="bot-task">What should the bot find?</label>
           <textarea
             id="bot-task"
             rows={4}
-            placeholder="Example: Find the supplier, date and total on each invoice."
+            placeholder="Example: Identify the main findings of each paper and compare their conclusions."
             value={d.task}
             onChange={(e) => change({ task: e.target.value })}
           />
@@ -931,7 +931,7 @@ export default function BotsPage({
             <div className="bot-heading">
               <div>
                 <h1>Straggler Bot</h1>
-                <p>Repeat one task across your files. Private, on this computer.</p>
+                <p>Analyze files and review the findings together. Private, on this computer.</p>
               </div>
               <div className="bot-tools">
                 <button onClick={importBot}>

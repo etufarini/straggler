@@ -63,7 +63,8 @@ export function exportOverview(bot: Bot, markdown: boolean) {
   const heading = (label: string) => lines.push('', (markdown ? '## ' : '') + label);
   const item = (entry: ReportItem) => {
     const ids = entry.sources.map((id) => indexes.get(id)).filter(Boolean);
-    if (ids.length) lines.push('- ' + literal(entry.label) + ' · Sources ' + ids.join(', '));
+    if (ids.length && ids.length === entry.sources.length)
+      lines.push('- ' + literal(entry.label) + ' · Sources ' + ids.join(', '));
   };
   if (bot.stale) lines.push('Previous results · task changed.');
   else if (bot.kind !== 'privacy') {
