@@ -65,6 +65,14 @@ fn record<'a>(input: &mut &'a str, delimiter: u8) -> Result<Vec<&'a str>> {
     Ok(fields)
 }
 
+pub(super) fn decoded(field: &str) -> std::borrow::Cow<'_, str> {
+    match field.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        Some(inner) if inner.contains("\"\"") => inner.replace("\"\"", "\"").into(),
+        Some(inner) => inner.into(),
+        None => field.into(),
+    }
+}
+
 fn split(text: &str, delimiter: u8, limit: usize) -> Result<Vec<Batch<'_>>> {
     let mut batches = Vec::new();
     let mut rest = text;
@@ -72,6 +80,7 @@ fn split(text: &str, delimiter: u8, limit: usize) -> Result<Vec<Batch<'_>>> {
     let mut first = 1;
     let mut number = 1;
     let mut width = None;
+    let mut encoded_size = 2;
     while !rest.is_empty() {
         let before = rest;
         let cells = record(&mut rest, delimiter)?;
@@ -87,7 +96,17 @@ fn split(text: &str, delimiter: u8, limit: usize) -> Result<Vec<Batch<'_>>> {
         if before.len() - rest.len() > limit {
             return Err(TOO_LARGE.into());
         }
-        if start.len() - rest.len() > limit {
+        // Reserve space for JSON on retry. A single record can fit as raw
+        // text but exceed the JSON budget. Keep it intact for normal analysis
+        // and let recovery enforce its own request limit.
+        let encoded =
+            serde_json::to_string(&(number, cells.iter().map(|s| decoded(s)).collect::<Vec<_>>()))
+                .map_err(|e| e.to_string())?
+                .len()
+                + 1;
+        if start.len() - rest.len() > limit
+            || (number != first && encoded_size + encoded > super::inference::PART)
+        {
             if number == first {
                 return Err(TOO_LARGE.into());
             }
@@ -98,7 +117,9 @@ fn split(text: &str, delimiter: u8, limit: usize) -> Result<Vec<Batch<'_>>> {
             });
             first = number;
             start = before;
+            encoded_size = 2;
         }
+        encoded_size += encoded;
         number += 1;
     }
     if width.is_none() {
