@@ -88,7 +88,12 @@ important conclusions yourself. **Needs review** marks doubts, incomplete
 analysis or errors. **Skipped** explains why input could not be read.
 
 For malformed or incomplete findings the bot requests one correction for the
-affected part. If a passage cannot be verified, the bot discards that claim
+affected part. If the reply is still malformed or incomplete, Straggler can
+make up to four additional local requests per file using smaller groups of
+numbered lines. Each group needs a matching quotation on the selected line.
+For CSV, the model can cite a cell and Straggler shows the original short
+line with its delimiters. Line numbers refer to extracted text. A quoted CSV
+record may span several lines. If verification fails, the bot discards that claim
 and keeps only topic labels found in the excerpt. A missing answer can still
 leave a verified quote and useful topics. **Incomplete analysis** shows the
 number of failed files on **Retry**. Expand **Show details** for the reasons.
@@ -118,6 +123,13 @@ full rebuild. The final report counts unchanged files too.
 **Overview** opens by default after processing. Straggler remembers an explicit
 choice of Overview, Graph or List for each bot. During a run you can follow
 the incoming files in Graph or List.
+
+The header distinguishes files with supporting passages from distinct files
+cited by the final report. One document can support multiple observations.
+Incomplete and skipped counts appear when applicable. Summary, Key findings,
+Possible conflicts, Open questions and Suggested actions appear in that order
+when present. Repeated text in a section shares a single list of sources.
+Copy and Markdown use the same groups and counts.
 
 Expand the source count below a finding to inspect saved passages and locations.
 Select a file name to open the result in List. Use the network button beside
@@ -200,9 +212,13 @@ Choose **Keep name** and **Review merge** to check the direction before
 confirming. For a manual merge, select a tag in Graph or List and choose
 **Merge tag into…**.
 
-Confirmed merges update the topic counts immediately. With a local model
-available Straggler refreshes the summary. Otherwise use **Build report**
-later. The merge applies to existing results and future runs for this source.
+Confirmed merges update the topic counts immediately. Further merges within
+eight seconds reset the wait. The native scheduler checks every 15 seconds
+and refreshes the summary from saved results when a local model is available.
+The queue survives a restart. You can continue exploring and merging. A new
+merge cancels a summary in progress and queues the updated one. Use **Build
+report** if a refresh was stopped or failed. The merge applies to existing
+results and future runs for this source.
 It cannot be undone. It leaves existing notes alone. Changing the source
 clears merges and dismissed suggestions. Privacy Check uses fixed categories.
 

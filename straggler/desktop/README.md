@@ -102,7 +102,10 @@ an existing pair between suggested and dismissed lists.
 The existing custom-task fixture uses `request.json.bad-report` to return an
 invalid source index. It checks recovery with the source directory offline,
 hierarchical references and cache reuse through recorded loopback requests.
-The merge fixture checks persistent dismissal across a full run. Unit tests
+The merge fixture checks persistent dismissal across a full run. It also
+advances the saved report deadline after two merges, reopens the bot with
+its folder offline and checks for one synthesis request. The synthetic CSV
+fixture rejects two initial quotations and verifies recovery on line three. Unit tests
 alone cannot verify server request counts, disk state or source navigation.
 The existing WebKit cases exercise navigation and reversible tag review.
 These additions reuse the same jobs and server launches. They add local
