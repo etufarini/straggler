@@ -1,3 +1,4 @@
+import { reportLayout } from './report';
 import { summary, warning, type Bot, type ReportItem, type Row } from './domain';
 import { fileParts } from './fileNames';
 
@@ -68,15 +69,13 @@ export function exportOverview(bot: Bot, markdown: boolean) {
   };
   if (bot.stale) lines.push('Previous results · task changed.');
   else if (bot.kind !== 'privacy') {
-    heading('Summary');
-    if (bot.report?.findings.length) {
-      lines.push('Based on ' + bot.report.eligible + ' of ' + bot.rows.length + ' files.');
-      for (const entry of bot.report.findings)
-        item({
-          ...entry,
-          label: entry.section === 'Summary' ? entry.label : entry.section + ' · ' + entry.label,
-        });
-    } else lines.push('Summary unavailable.');
+    const { groups, coverage } = reportLayout(bot);
+    lines.push(coverage);
+    for (const group of groups) {
+      heading(group.title);
+      group.items.forEach(item);
+    }
+    if (!groups.length) lines.push('Summary unavailable.');
   }
   for (const [title, entries] of [
     [

@@ -83,3 +83,35 @@ test('Markdown contains only supplied results and keeps markup and quotations in
   expect(exportOverview({ ...bot, kind: 'privacy' }, false)).not.toContain(row.quote);
   expect(html).toContain('line one\n```');
 });
+
+test('report groups findings, merges repeated evidence and counts distinct citations', () => {
+  const bot = {
+    name: 'Report',
+    kind: 'brain',
+    rows: ['a', 'b', 'c'].map((id, i) => ({
+      id,
+      name: id,
+      status: i === 2 ? 'Needs review' : 'Done',
+      failure: i === 2 ? 'No quote' : undefined,
+    })),
+    report: {
+      eligible: 2,
+      pending: false,
+      findings: [
+        { section: 'Summary', label: 'Overview text', sources: ['a'] },
+        { section: 'Finding', label: 'One result', sources: ['a'] },
+        { section: 'Conflict', label: 'Check dates', sources: ['a'] },
+        { section: 'Finding', label: 'Another result', sources: ['b'] },
+        { section: 'Finding', label: 'One  result', sources: ['b'] },
+      ],
+    },
+  } as Bot;
+  for (const markdown of [true, false]) {
+    const text = exportOverview(bot, markdown);
+    expect(text).toContain('2 of 3 files with supporting passages · 2 cited files · 1 incomplete');
+    expect(text.match(/Key findings/g)).toHaveLength(1);
+    expect(text).toContain('Key findings (2)');
+    expect(text).toContain('One result · Sources 1, 2');
+    expect(text.indexOf('Possible conflicts (1)')).toBeGreaterThan(text.indexOf('Another result'));
+  }
+});

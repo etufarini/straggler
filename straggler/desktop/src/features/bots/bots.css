@@ -834,8 +834,24 @@
 .report-summary > small {
   margin-top: 16px;
 }
-.report-summary h4 {
-  margin: 0 0 4px;
+.report-coverage {
+  color: var(--ui-list-focus);
+  border-bottom: 1px solid var(--ui-border);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  line-height: 1.6;
+}
+.report-conflicts {
+  border-inline-start: 3px solid var(--ui-warning);
+  padding-inline-start: 14px;
+}
+.report-conflicts h3 {
+  color: var(--ui-warning);
+}
+.report-entry + .report-entry {
+  border-top: 1px solid var(--ui-border);
+  margin-top: 10px;
+  padding-top: 6px;
 }
 .bot-report summary {
   cursor: pointer;

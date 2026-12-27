@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { BookOpen, Network, Sparkles } from 'lucide-react';
+import { reportLayout } from './report';
+import { TriangleAlert, BookOpen, Network, Sparkles } from 'lucide-react';
 import type { Bot, ReportItem, Row } from './domain';
 import { countLabel } from '../../domain/text';
 
@@ -42,6 +43,7 @@ function Sources({
 
 export function Overview({ bot, isolated, canRun, refresh, open, graph }: Props) {
   const { report, overview } = bot;
+  const { groups, coverage } = reportLayout(bot);
   const byId = new Map(bot.rows.map((row) => [row.id, row]));
   const doubts = bot.rows.filter((row) => row.status === 'Needs review' && !row.failure);
   const topics = overview?.topics ?? [];
@@ -86,9 +88,12 @@ export function Overview({ bot, isolated, canRun, refresh, open, graph }: Props)
       <div>
         {bot.kind !== 'privacy' && (
           <section className="report-summary">
-            <h3>
-              <Sparkles size={17} /> Summary
-            </h3>
+            {!bot.stale && <div className="report-coverage">{coverage}</div>}
+            {!groups.length && (
+              <h3>
+                <Sparkles size={17} /> Summary
+              </h3>
+            )}
             {bot.stale ? (
               <p>
                 These results belong to the previous task. Refresh all files to update the report.
@@ -106,23 +111,29 @@ export function Overview({ bot, isolated, canRun, refresh, open, graph }: Props)
                   <small>Start a local model and wait for any active run to finish.</small>
                 )}
               </>
-            ) : !report?.findings.length ? (
+            ) : !groups.length ? (
               <p>No supported passages available for a summary.</p>
             ) : (
               <>
-                {report.findings.map((item, i) => (
-                  <div key={i}>
-                    {item.section !== 'Summary' && (
-                      <h4>{item.section === 'Conflict' ? 'Possible conflict' : item.section}</h4>
-                    )}
-                    <p>{item.label}</p>
-                    {sources(item)}
+                {groups.map(({ section, title, items }) => (
+                  <div
+                    key={section}
+                    className={section === 'Conflict' ? 'report-conflicts' : undefined}
+                  >
+                    <h3>
+                      {section === 'Summary' && <Sparkles size={17} />}
+                      {section === 'Conflict' && <TriangleAlert size={17} />}
+                      {title}
+                    </h3>
+                    {items.map((item) => (
+                      <div key={item.label} className="report-entry">
+                        <p>{item.label}</p>
+                        {sources(item)}
+                      </div>
+                    ))}
                   </div>
                 ))}
-                <small>
-                  Based on {report.eligible} of {bot.rows.length} files · Check the supporting
-                  passages before relying on conclusions.
-                </small>
+                <small>Check the supporting passages before relying on conclusions.</small>
               </>
             )}
           </section>
