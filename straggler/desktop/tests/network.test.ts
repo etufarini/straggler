@@ -32,6 +32,16 @@ test('dense branches keep distinct positions when streaming or reordering files'
   }
 });
 
+test('the first nineteen tags fit five staggered rows without moving the innermost ring', () => {
+  const files = Array.from({ length: 19 }, (_, i) => row(String(i), 'Topic ' + i));
+  const inner = network(files.slice(0, 7));
+  const full = network(files, '', inner);
+  const points = [...full.vertices.values()];
+  expect(new Set(points.map((p) => Math.round(p.y))).size).toBe(5);
+  for (const [key, { x, y }] of inner.vertices)
+    expect(full.vertices.get(key)).toMatchObject({ x, y });
+});
+
 test('298 results use separate buckets without shifting connected nodes or reviving hidden links', () => {
   const connected = [row('a', 'Shared'), row('b', 'shared')];
   const skipped = Array.from({ length: 179 }, (_, i) => ({

@@ -25,7 +25,7 @@ function fit(points: Point[], { width, height }: Size) {
   const horizontal = Math.max(80, width - Math.min(width * 0.48, 164)) / Math.max(1, right - left);
   const vertical = Math.max(100, height - 114) / Math.max(1, bottom - top);
   const scale = Math.min(1.85, horizontal, vertical);
-  const sx = Math.min(horizontal, scale * 2.6, 2.1);
+  const sx = Math.min(horizontal, scale * 4, 2.1);
   const sy = Math.min(vertical, scale * 1.65, 1.85);
   return {
     scale,

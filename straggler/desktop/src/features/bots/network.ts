@@ -72,21 +72,35 @@ const polar = (angle: number, r: number) => ({
   y: r * Math.sin(angle),
 });
 
-// Grow in concentric rings, leaving room for the two-line captions.
-// Existing slots are retained as more results arrive.
-function orbit(slot: number, detail: boolean): Point {
+// A hexagonal ring keeps adjacent rows evenly spaced. New tags occupy
+// unused slots without moving existing nodes as documents arrive.
+function tagPosition(slot: number): Point {
+  if (!slot) return { x: 0, y: 0 };
+  slot--;
   let ring = 1;
-  const capacity = detail ? 8 : 6;
-  while (slot >= capacity * ring) {
-    slot -= capacity * ring;
+  while (slot >= 6 * ring) {
+    slot -= 6 * ring;
+    ring++;
+  }
+  const side = Math.floor(slot / ring);
+  const fraction = (slot % ring) / ring;
+  const start = ((side - 1) * Math.PI) / 3;
+  const a = polar(start, ring * 186);
+  const b = polar(start + Math.PI / 3, ring * 186);
+  return { x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction };
+}
+
+function filePosition(slot: number): Point {
+  let ring = 1;
+  while (slot >= 8 * ring) {
+    slot -= 8 * ring;
     ring++;
   }
   const angle =
-    detail && ring === 1
+    ring === 1
       ? ([-3, -1, 3, 1, -2, 2, -4, 0][slot] * Math.PI) / 4
-      : -Math.PI / 2 + ((slot + (ring % 2 === 0 ? 0.5 : 0)) * 2 * Math.PI) / (capacity * ring);
-  // Reserve room for the tag label at the center of the file rings.
-  return polar(angle, detail ? 80 + ring * 112 : ring * 186);
+      : -Math.PI / 2 + ((slot + (ring % 2 === 0 ? 0.5 : 0)) * 2 * Math.PI) / (8 * ring);
+  return polar(angle, 80 + ring * 112);
 }
 export function network(rows: Row[], active = '', previous?: Scene): Scene {
   const vertices = new Map<string, Vertex>();
@@ -135,9 +149,9 @@ export function network(rows: Row[], active = '', previous?: Scene): Scene {
   }
   const list = [...vertices.values()];
   let satellites = list.filter((v) => v.key !== center && (!center || v.row));
+  const neighbours = new Map<string, string[]>();
   if (!center) {
     // Visit the strongest neighbouring tags first so they occupy adjacent slots.
-    const neighbours = new Map<string, string[]>();
     for (const { from, to } of [...links.values()].sort((a, b) => b.shared - a.shared)) {
       for (const [a, b] of [
         [from, to],
@@ -173,13 +187,32 @@ export function network(rows: Row[], active = '', previous?: Scene): Scene {
   for (const v of satellites) {
     if (v.slot < 0) {
       while (used.has(next)) next++;
-      v.slot = next++;
+      v.slot = next;
+      // Prefer nearby seats for strong links within the current ring.
+      if (!center && next > 0) {
+        const adjacent = (neighbours.get(v.key) ?? [])
+          .slice(0, 6)
+          .map((k) => vertices.get(k)!)
+          .filter((n) => n.slot >= 0);
+        // There are 1 + 3r(r+1) slots through ring r, including the center.
+        const ring = Math.ceil((Math.sqrt(1 + (4 * next) / 3) - 1) / 2);
+        let best = Infinity;
+        for (let i = next; adjacent.length && i <= 3 * ring * (ring + 1); i++) {
+          if (used.has(i)) continue;
+          const p = tagPosition(i);
+          const cost = adjacent.reduce((sum, n, index) => {
+            const q = tagPosition(n.slot);
+            return sum + Math.hypot(p.x - q.x, p.y - q.y) / (index + 1);
+          }, 0);
+          if (cost < best) {
+            best = cost;
+            v.slot = i;
+          }
+        }
+      }
+      used.add(v.slot);
     }
-    if (center) Object.assign(v, orbit(v.slot, true));
-    else if (v.slot > 0) {
-      // Start on a diagonal so that small networks use both axes.
-      Object.assign(v, orbit(v.slot <= 6 ? v.slot % 6 : v.slot - 1, false));
-    }
+    Object.assign(v, center ? filePosition(v.slot) : tagPosition(v.slot));
   }
   if (center) {
     // Place related tags beyond the files that lead to them.

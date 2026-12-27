@@ -133,6 +133,13 @@ export function BotNetwork({
   // Leave the tag in the breadcrumb and keep a focusable marker instead.
   const compact = dense && frame.scale < 0.25;
   const labels = new Set<string>();
+  const captions = new Map<string, { y: number; limit: number; half: number }>();
+  function radiusFor(v: Vertex) {
+    return Math.min(
+      145,
+      (43 + Math.min(26, Math.sqrt(v.members.length) * 5)) * Math.min(2.2, frame.scale),
+    );
+  }
   const taken: { x: number; y: number }[] = [];
   function priority(v: Vertex) {
     if (v.key === center) return compact ? 4 : 0;
@@ -143,13 +150,49 @@ export function BotNetwork({
   }
   for (const v of [...points].sort((a, b) => priority(a) - priority(b))) {
     if (v.x < 0 || v.x > size.width || v.y < 0 || v.y > size.height) continue;
+    if (!center) {
+      // Test estimated caption rectangles against both disks and earlier
+      // captions. Shrink or move the caption before hiding it until zoom.
+      const radius = radiusFor(v);
+      for (const limit of [30, 22, 15]) {
+        const half = Math.max(32, Math.min(limit, v.label.length) * 4.7 + 6);
+        if (v.x - half < 0 || v.x + half > size.width) continue;
+        const y = [radius + 20, -radius - 27].find((offset) => {
+          const middle = v.y + offset + 4;
+          if (middle < 22 || middle > size.height - 22) return false;
+          return !points.some((p) => {
+            const caption = captions.get(p.key);
+            if (
+              caption &&
+              Math.abs(p.y + caption.y + 4 - middle) < 43 &&
+              Math.abs(p.x - v.x) < half + caption.half
+            )
+              return true;
+            return (
+              p !== v &&
+              Math.hypot(
+                Math.max(0, Math.abs(p.x - v.x) - half),
+                Math.max(0, Math.abs(p.y - middle) - 20),
+              ) <
+                radiusFor(p) + 3
+            );
+          });
+        });
+        if (y !== undefined) {
+          captions.set(v.key, { y, limit, half });
+          labels.add(v.key);
+          break;
+        }
+      }
+      continue;
+    }
     if (dense && priority(v) === 5 && v.slot % Math.max(1, Math.floor(1.8 / frame.scale)) !== 0)
       continue;
     if (
       !taken.some(
         (p) =>
-          Math.abs(p.x - v.x) < (dense ? 164 : center ? (v.row ? 116 : 140) : 105) &&
-          Math.abs(p.y - v.y) < (dense ? 57 : center ? 49 : 44),
+          Math.abs(p.x - v.x) < (dense ? 164 : v.row ? 116 : 140) &&
+          Math.abs(p.y - v.y) < (dense ? 57 : 49),
       )
     ) {
       taken.push(v);
@@ -213,7 +256,7 @@ export function BotNetwork({
   return (
     <div className="bot-network">
       <div className="network-bar">
-        <span>
+        <span title={target && title(target)}>
           {target
             ? title(target)
             : center
@@ -242,6 +285,11 @@ export function BotNetwork({
         </button>
         {showDetails && <button onClick={showDetails}>Show details</button>}
       </div>
+      {target && (
+        <div className="network-focus" aria-hidden="true">
+          {title(target)}
+        </div>
+      )}
       <svg {...controls} role="group" aria-label="Bot network">
         <defs>
           <radialGradient id="shared-glow">
@@ -266,10 +314,8 @@ export function BotNetwork({
           const isCenter = v.key === center;
           const current = v.key === file;
           const cluster = !center && !v.row;
-          const radius = Math.min(
-            145,
-            (43 + Math.min(26, Math.sqrt(v.members.length) * 5)) * Math.min(2.2, frame.scale),
-          );
+          const radius = radiusFor(v);
+          const caption = captions.get(v.key);
           const crowdedTag =
             dense &&
             !v.row &&
@@ -281,7 +327,7 @@ export function BotNetwork({
             if (v.row) open(v.row);
             else enter(isCenter ? '' : v.label);
           }
-          const labelY = cluster ? radius + 20 : v.row ? 27 : -3;
+          const labelY = caption?.y ?? (v.row ? 27 : -3);
           const relatedCount =
             center && !isCenter ? v.members.length + ' shared' : count(v.members.length);
           return (
@@ -360,6 +406,18 @@ export function BotNetwork({
               ) : (
                 <circle r={7} className="cluster-disk" />
               )}
+              {caption && (
+                <rect
+                  x={-caption.half}
+                  y={labelY - 15}
+                  width={2 * caption.half}
+                  height={38}
+                  rx={6}
+                  fill="var(--ui-deep)"
+                  opacity={0.88}
+                  pointerEvents="none"
+                />
+              )}
               {visible && (
                 <text
                   textAnchor="middle"
@@ -368,7 +426,7 @@ export function BotNetwork({
                 >
                   {short(
                     v.row ? (names.get(v.row.id) ?? v.label) : v.label,
-                    center && !v.row ? 16 : size.width < 500 ? 15 : 20,
+                    caption?.limit ?? (center && !v.row ? 16 : size.width < 500 ? 15 : 20),
                   )}
                   {!v.row && (
                     <tspan className="group-count" x="0" dy="18">
