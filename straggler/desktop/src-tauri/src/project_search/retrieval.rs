@@ -43,7 +43,31 @@ fn precise(text: &str, query: &str) -> Option<(usize, usize)> {
         .chain(identifiers)
         .take(32)
         .filter(|s| (2..=160).contains(&s.len()))
-        .find_map(|s| text.find(s).map(|i| (i, i + s.len())))
+        .find_map(|s| literal_span(text, s))
+}
+
+// Never promote a version or identifier merely because it prefixes a longer one.
+fn literal_span(text: &str, needle: &str) -> Option<(usize, usize)> {
+    let continuation = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(needle).find_map(|(start, _)| {
+        let end = start + needle.len();
+        let before = &text[..start];
+        let after = &text[end..];
+        if (needle.starts_with(continuation) && before.ends_with(continuation))
+            || (needle.ends_with(continuation) && after.starts_with(continuation))
+            || (needle.contains('.')
+                && (after
+                    .strip_prefix('.')
+                    .is_some_and(|s| s.starts_with(continuation))
+                    || before
+                        .strip_suffix('.')
+                        .is_some_and(|s| s.ends_with(continuation))))
+        {
+            None
+        } else {
+            Some((start, end))
+        }
+    })
 }
 
 fn candidate(
@@ -129,8 +153,8 @@ fn candidate(
         && literal.len() <= 160
         && literal.contains(|c: char| !c.is_alphanumeric())
     {
-        if let Some(start) = passage.text.find(literal) {
-            consider(start, start + literal.len(), 16);
+        if let Some((start, end)) = literal_span(&passage.text, literal) {
+            consider(start, end, 16);
         }
     }
     if let Some((a, b)) = precise(&passage.text, literal) {
@@ -481,6 +505,10 @@ mod tests {
 
     #[test]
     fn protected_literals_and_semantic_children_preserve_source_bytes() {
+        assert_eq!(precise("release 2.4.17", "release 2.4.1?"), None);
+        assert_eq!(precise("release 2.4.1.", "release 2.4.1?"), Some((8, 13)));
+        assert_eq!(precise("my_retry_limit", "retry_limit"), None);
+        assert_eq!(precise("the red door", r#"find "red door""#), Some((4, 12)));
         assert_eq!(
             precise("é release 2.4.0", "what changed in 2.4.0?"),
             Some((11, 16))
