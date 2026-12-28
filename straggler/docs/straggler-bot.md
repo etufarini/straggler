@@ -294,12 +294,12 @@ scrolls independently. Returning to the same graph restores the last manual
 zoom and pan, adjusted if needed to reveal the selected file. Use **Copy
 relative path** beside the folder name to copy the path shown by the bot.
 
-In **Graph**, each sphere represents a tag. Amber dots belong to one tag.
+In **Graph**, each circle represents a tag. Grey-blue dots belong to one tag.
 A larger cyan dot marks a file
-that appears in multiple groups. An arc between two spheres means they
+that appears in multiple groups. An arc between two circles means they
 share at least one file. The overall total includes each file once.
 Thicker arcs indicate more shared files. Select an arc to list those files.
-Zoom in to preview file names. Select a sphere to see its complete membership.
+Zoom in to preview file names. Select a circle to see its complete membership.
 
 The coverage counts reflect active filters. A file stays connected when
 search hides its neighbours. **Unconnected** collects files with tags but

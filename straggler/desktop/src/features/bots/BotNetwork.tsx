@@ -41,7 +41,6 @@ function Cluster({ members, radius, slot }: { members: Row[]; radius: number; sl
             key={row.id}
             transform={`translate(${Math.cos(angle) * distance} ${Math.sin(angle) * distance})`}
           >
-            <circle fill={shared ? 'url(#shared-glow)' : 'url(#file-glow)'} r={size * 3.4} />
             <circle
               className={shared ? 'shared-dot' : 'file-dot'}
               r={shared ? size * 1.35 : size}
@@ -291,37 +290,6 @@ export function BotNetwork({
         </div>
       )}
       <svg {...controls} role="group" aria-label="Bot network">
-        <defs>
-          <radialGradient id="cluster-volume" cx="32%" cy="24%" r="80%">
-            <stop stopColor="#526580" />
-            <stop offset=".48" stopColor="#2b394f" />
-            <stop offset=".89" stopColor="#111b2d" />
-            <stop offset="1" stopColor="#263750" />
-          </radialGradient>
-          <linearGradient id="cluster-rim" x2="65%" y2="100%">
-            <stop stopColor="#ffdeab" />
-            <stop offset=".58" stopColor="#b68b5c" />
-            <stop offset="1" stopColor="#53473e" />
-          </linearGradient>
-          <radialGradient id="file-volume" cx="30%" cy="25%" r="78%">
-            <stop stopColor="#fffaf0" />
-            <stop offset=".55" stopColor="#ffcf85" />
-            <stop offset="1" stopColor="#b8753d" />
-          </radialGradient>
-          <radialGradient id="shared-volume" cx="30%" cy="25%" r="78%">
-            <stop stopColor="#efffff" />
-            <stop offset=".55" stopColor="#61d6ff" />
-            <stop offset="1" stopColor="#2485af" />
-          </radialGradient>
-          <radialGradient id="shared-glow">
-            <stop stopColor="#61d6ff" stopOpacity=".6" />
-            <stop offset="1" stopColor="#61d6ff" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="file-glow">
-            <stop stopColor="var(--ui-focus-outline)" stopOpacity=".55" />
-            <stop offset="1" stopColor="var(--ui-focus-outline)" stopOpacity="0" />
-          </radialGradient>
-        </defs>
         {edges.map((edge) =>
           connection(
             edge.from,
@@ -368,7 +336,7 @@ export function BotNetwork({
                     ? dense
                       ? 0.76
                       : 1
-                    : 0.45
+                    : 0.68
               }
               onMouseEnter={() => inspect(v.key)}
               onMouseLeave={() => inspect('')}
@@ -404,10 +372,7 @@ export function BotNetwork({
                 </>
               ) : v.row ? (
                 <>
-                  <circle
-                    r={16}
-                    fill={v.row.groups.length > 1 ? 'url(#shared-glow)' : 'url(#file-glow)'}
-                  />
+                  <circle r={14} fill="transparent" />
                   <circle
                     r={Math.max(3, Math.min(7, frame.scale * (dense ? 6 : 10)))}
                     className={v.row.groups.length > 1 ? 'shared-dot' : 'file-dot'}

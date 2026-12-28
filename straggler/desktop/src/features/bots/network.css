@@ -3,8 +3,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(ellipse at center, var(--ui-accent-glow), transparent 72%), var(--ui-deep);
+  background: var(--ui-deep);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-lg);
   overflow: hidden;
@@ -18,11 +17,11 @@
 .bot-network > svg > g > path {
   fill: none;
   stroke-linecap: round;
-  stroke: var(--ui-chip-border);
+  stroke: #54677e;
   pointer-events: none;
 }
 .bot-network .file-edge {
-  stroke: var(--ui-ready);
+  stroke: var(--ui-list-focus);
   stroke-dasharray: 5 3;
 }
 .bot-network g[role] {
@@ -30,11 +29,8 @@
   background: none;
 }
 .bot-network .cluster-disk {
-  fill: url(#cluster-volume);
-  stroke: url(#cluster-rim);
-}
-.bot-network .bot-hub > circle.cluster-disk {
-  filter: drop-shadow(0 5px 5px #03081199);
+  fill: #202d40;
+  stroke: #58718e;
 }
 .bot-network g:hover .cluster-disk,
 .bot-network g:focus-visible .cluster-disk {
@@ -45,12 +41,10 @@
   fill: var(--ui-deep);
 }
 .bot-network .file-dot {
-  fill: url(#file-volume);
+  fill: #a6bbd4;
 }
 .bot-network .shared-dot {
-  fill: url(#shared-volume);
-  stroke: #91eaff;
-  stroke-width: 0.7;
+  fill: #64d5e8;
 }
 .bot-network text {
   fill: currentColor;
