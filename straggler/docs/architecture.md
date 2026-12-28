@@ -92,12 +92,21 @@ search, the native layer collects only selected, eligible text, releases
 storage locks and makes bounded local embedding requests. Interactive lookups
 wait up to 650 ms for the vector task. Cold indexing can continue in the
 background. The second pass reads current permissions and checks the corpus
-fingerprint before combining cosine and lexical ranks by reciprocal rank
-fusion. Both use the same excerpt budget and source IDs.
+fingerprint before combining lexical and cosine ranks. Short semantic
+windows respect paragraphs and lines inside the indexed parent. The best
+child anchors a verbatim excerpt. The ranker protects precise identifiers
+and quoted phrases, compares the leading similarity to the median across
+parents and can discard a flat semantic result. This is a heuristic.
+Lookup caps are 3, 4, 6 and 8 excerpts for budgets up to 512, 1,024, 2,048
+and above respectively, with room for explicitly named files. Comparison
+and broad overview use separate coverage rules.
 
 Each saved owner has a separate cache of normalized vectors keyed by
 chunk digest. Model and executable file identities and change times define
-compatibility. An invalidation during indexing prevents late writes. Temporary
+compatibility together with the embedding profile. Recognized E5, English
+BGE, Nomic Embed Text and Qwen3 Embedding models use family-specific
+prefixes based on GGUF name or filename. Unknown models use plain text.
+One small saved chat or project index can stay in RAM. An invalidation during indexing prevents late writes. Temporary
 vectors stay in memory. Treat saved vectors as sensitive derived data even
 though the vector cache contains no document text.
 

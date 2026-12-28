@@ -230,6 +230,13 @@ vision capabilities and are excluded from text search.
    the selection remains saved and the embedding model starts only on request.
 
 **Chat details** with attachments and the project files area provide shortcuts.
+With Enhanced selected and the embedding model running, adding files to a
+saved chat or project starts local preparation in the background. Temporary
+chats prepare on demand in memory. A stopped model stays stopped. The latest
+chat search shows Standard or Enhanced next to the excerpt count for each
+source group. The label describes how Straggler searched, not whether the
+answer is correct.
+
 Complete files still go directly into context when they fit. Enhanced search
 applies to the remaining text. It can miss relevant evidence. Check citations
 before relying on the answer. During initial indexing a chat can use Standard
