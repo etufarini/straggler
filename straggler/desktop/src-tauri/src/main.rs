@@ -1237,17 +1237,23 @@ async fn attachment_search(
     query: String,
     budget: usize,
     selection: Option<straggler_desktop::project_search::SearchSelection>,
+    include_method: Option<bool>,
     state: State<'_, Application>,
-) -> Result<Vec<straggler_desktop::project_search::Passage>> {
+) -> Result<serde_json::Value> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        tauri::async_runtime::block_on(runtime.retrieve(
+        let (passages, enhanced) = tauri::async_runtime::block_on(runtime.lookup_files(
             id,
             Some(temporary),
             &query,
             budget,
             selection,
-        ))
+        ))?;
+        if include_method == Some(true) {
+            Ok(serde_json::json!({"passages":passages,"enhanced":enhanced}))
+        } else {
+            serde_json::to_value(passages).map_err(|e| e.to_string())
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1259,13 +1265,19 @@ async fn project_search(
     query: String,
     budget: usize,
     selection: Option<straggler_desktop::project_search::SearchSelection>,
+    include_method: Option<bool>,
     state: State<'_, Application>,
-) -> Result<Vec<straggler_desktop::project_search::Passage>> {
+) -> Result<serde_json::Value> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        tauri::async_runtime::block_on(
-            runtime.retrieve(project_id, None, &query, budget, selection),
-        )
+        let (passages, enhanced) = tauri::async_runtime::block_on(
+            runtime.lookup_files(project_id, None, &query, budget, selection),
+        )?;
+        if include_method == Some(true) {
+            Ok(serde_json::json!({"passages":passages,"enhanced":enhanced}))
+        } else {
+            serde_json::to_value(passages).map_err(|e| e.to_string())
+        }
     })
     .await
     .map_err(|e| e.to_string())?

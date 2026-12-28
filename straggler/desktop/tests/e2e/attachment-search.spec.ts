@@ -81,7 +81,9 @@ test('large attachments enter search mode, append request-only excerpts and keep
   ).toBeVisible();
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Neutrino evidence');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
-  await expect(page.getByText('Searched attachments · 1 passage from 1 file')).toBeVisible();
+  await expect(
+    page.getByText('Searched attachments · 1 passage from 1 file · Standard'),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy response' })).toBeVisible();
   const request = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('straggler-fixture-request')!),

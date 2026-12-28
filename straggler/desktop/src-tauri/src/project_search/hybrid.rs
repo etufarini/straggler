@@ -9,7 +9,7 @@ pub(super) enum Plan {
     Off,
     Collect(Mutex<Option<(Fingerprint, Vec<Chunk>)>>),
     Immutable(Vec<Hit>),
-    Ready(Fingerprint, Vec<Hit>),
+    Ready(Fingerprint, Vec<Hit>, std::sync::atomic::AtomicBool),
 }
 impl Plan {
     pub(super) fn prepare<'a>(&'a self, docs: &[&SearchDocument<'_>]) -> Result<&'a [Hit]> {
@@ -32,7 +32,10 @@ impl Plan {
                 let chunks = chunks(docs);
                 *slot.lock().map_err(|e| e.to_string())? = Some((hash, chunks));
             }
-            Self::Ready(original, hits) if original == &hash => return Ok(hits),
+            Self::Ready(original, hits, used) if original == &hash => {
+                used.store(true, std::sync::atomic::Ordering::Relaxed);
+                return Ok(hits);
+            }
             _ => {}
         }
         Ok(&[])
@@ -60,8 +63,10 @@ pub(super) async fn search(
                 session.record_fallback(hits.is_none())
             }
             if let Some(hits) = hits {
-                selection.hybrid = Plan::Ready(hash, hits);
-                return Ok((lookup(Some(selection))?, true));
+                selection.hybrid = Plan::Ready(hash, hits, Default::default());
+                let passages = lookup(Some(selection))?;
+                let used = matches!(&selection.hybrid,Plan::Ready(_,_,flag) if flag.load(std::sync::atomic::Ordering::Relaxed));
+                return Ok((passages, used));
             }
         }
     }
@@ -139,13 +144,26 @@ impl crate::Runtime {
         budget: usize,
         selection: Option<SearchSelection>,
     ) -> Result<Vec<Passage>> {
+        Ok(self
+            .lookup_files(id, temporary, query, budget, selection)
+            .await?
+            .0)
+    }
+    pub async fn lookup_files(
+        &self,
+        id: Uuid,
+        temporary: Option<bool>,
+        query: &str,
+        budget: usize,
+        selection: Option<SearchSelection>,
+    ) -> Result<(Vec<Passage>, bool)> {
         let scope = match temporary {
             None => Scope::Project(id),
             Some(true) => Scope::Temporary(id),
             Some(false) => Scope::Chat(id),
         };
         let session = self.embedding.session(None);
-        let (results, _) = search(
+        search(
             session.as_ref(),
             scope,
             query,
@@ -157,8 +175,7 @@ impl crate::Runtime {
                 Some(temp) => self.search_selected_attachments(id, temp, query, budget, s),
             },
         )
-        .await?;
-        Ok(results)
+        .await
     }
 }
 

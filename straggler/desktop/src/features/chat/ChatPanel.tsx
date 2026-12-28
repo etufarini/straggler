@@ -436,6 +436,11 @@ export default function ChatPanel({
                   {message.projectSources && (
                     <ProjectSearchActivity
                       sources={message.projectSources}
+                      method={
+                        controller.fileSearchResult?.id === message.id
+                          ? controller.fileSearchResult.status.methods.project
+                          : undefined
+                      }
                       status={
                         controller.fileSearchResult?.id === message.id
                           ? controller.fileSearchResult.status.project
@@ -446,6 +451,11 @@ export default function ChatPanel({
                   {message.attachmentSources && (
                     <ProjectSearchActivity
                       sources={message.attachmentSources}
+                      method={
+                        controller.fileSearchResult?.id === message.id
+                          ? controller.fileSearchResult.status.methods.attachments
+                          : undefined
+                      }
                       attachments
                       status={
                         controller.fileSearchResult?.id === message.id
@@ -1018,10 +1028,12 @@ export default function ChatPanel({
 }
 
 function ProjectSearchActivity({
+  method,
   sources,
   attachments = false,
   status,
 }: {
+  method?: 'Standard' | 'Enhanced';
   status?: 'empty' | 'space' | 'partial';
   sources: ProjectPassage[];
   attachments?: boolean;
@@ -1033,6 +1045,7 @@ function ProjectSearchActivity({
       {sources.length
         ? `${label} · ${sources.length} ${sources.length === 1 ? 'passage' : 'passages'} from ${files} ${files === 1 ? 'file' : 'files'}`
         : `${label} · ${status === 'space' ? 'Not enough context space for excerpts.' : status === 'empty' ? 'No relevant passages found.' : 'No excerpts included.'}`}
+      {method && ' · ' + method}
       {status === 'partial' && ' Only part of the selected files was included.'}
     </p>
   );

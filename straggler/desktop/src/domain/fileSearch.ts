@@ -15,7 +15,7 @@ export type SearchRequest =
 
 export function searchLabel(status: SearchStatus) {
   if (!status.settings.enhanced) return 'Standard';
-  if (status.indexing) return 'Standard · Indexing…';
+  if (status.indexing) return 'Preparing index… · Standard available';
   if (status.error) return 'Standard · Check File search';
   if (status.lastFallback && status.phase === 'ready')
     return 'Enhanced · Last lookup used Standard';

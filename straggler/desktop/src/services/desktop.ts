@@ -315,6 +315,17 @@ export async function estimatePromptTokens(
   }
 }
 
+async function fileLookup(
+  command: 'attachment_search' | 'project_search',
+  args: Record<string, unknown>,
+) {
+  const result = await invoke<ProjectPassage[] | { passages: ProjectPassage[]; enhanced: boolean }>(
+    command,
+    { ...args, includeMethod: true },
+  );
+  return Array.isArray(result) ? { passages: result, enhanced: false } : result;
+}
+
 export function searchAttachments(
   id: string,
   temporary: boolean,
@@ -322,7 +333,7 @@ export function searchAttachments(
   budget: number,
   selection: SearchSelection,
 ) {
-  return invoke<ProjectPassage[]>('attachment_search', { id, temporary, query, budget, selection });
+  return fileLookup('attachment_search', { id, temporary, query, budget, selection });
 }
 
 export const projectService = {
@@ -338,7 +349,7 @@ export const projectService = {
   },
   list: () => invoke<Project[]>('projects_list'),
   search: (projectId: string, query: string, budget: number, selection?: SearchSelection) =>
-    invoke<ProjectPassage[]>('project_search', { projectId, query, budget, selection }),
+    fileLookup('project_search', { projectId, query, budget, selection }),
   fileText: (projectId: string, fileId: string) =>
     invoke<string>('project_file_text', { projectId, fileId }),
   duplicate: (id: string) =>
