@@ -283,6 +283,8 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
   const graph = page.getByRole('group', { name: 'Bot network' });
   await graph.getByRole('button', { name: 'Research · 48 files' }).click();
   await expect(graph.locator('.bot-leaf')).toHaveCount(48);
+  const related = graph.getByRole('button', { name: 'Inventory Management · 6 shared' });
+  await expect(related.locator('.group-label')).toContainText('Inventory Management');
   const labels = graph.locator('.bot-leaf text');
   const initial = await labels.count();
   expect(initial).toBeLessThan(48);

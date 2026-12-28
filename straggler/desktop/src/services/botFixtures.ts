@@ -160,7 +160,7 @@ export function botFixture() {
             ...rows[0],
             id: String(i),
             name: 'papers/volume-' + (i % 4) + '/research-paper-' + i + '.md',
-            groups: i % 8 === 0 ? ['Research', 'Methods'] : ['Research'],
+            groups: i % 8 === 0 ? ['Research', 'Inventory Management'] : ['Research'],
             values: {},
             answer: 'Study ' + i + ' describes the findings of a synthetic experiment.',
           }));

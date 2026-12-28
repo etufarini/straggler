@@ -20,8 +20,11 @@
   stroke: #54677e;
   pointer-events: none;
 }
+.bot-network .highlighted-edge,
 .bot-network .file-edge {
   stroke: var(--ui-list-focus);
+}
+.bot-network .file-edge {
   stroke-dasharray: 5 3;
 }
 .bot-network g[role] {
@@ -37,8 +40,9 @@
   stroke: var(--ui-focus-outline);
   stroke-width: 2;
 }
-.bot-network .center-label {
-  fill: var(--ui-deep);
+.bot-network .bot-center .cluster-disk {
+  stroke: var(--ui-accent-text);
+  stroke-width: 3;
 }
 .bot-network .file-dot {
   fill: #a6bbd4;
@@ -57,9 +61,7 @@
   font-size: 15px;
   font-weight: 600;
 }
-.bot-network .bot-center text {
-  font-size: 17px;
-}
+
 .bot-network .group-count {
   font-size: 12px;
   fill: var(--ui-muted);
@@ -77,9 +79,7 @@
   flex: 1;
   min-width: 80px;
   color: var(--ui-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .network-bar button {
   padding: 6px 8px;
@@ -128,18 +128,4 @@
 }
 .network-coverage {
   font-variant-numeric: tabular-nums;
-}
-.network-focus {
-  position: absolute;
-  bottom: 10px;
-  inset-inline: 12px;
-  width: fit-content;
-  max-width: calc(100% - 24px);
-  padding: 6px 12px;
-  border-radius: var(--ui-radius);
-  background: var(--ui-deep);
-  border: 1px solid var(--ui-border);
-  color: var(--ui-text);
-  pointer-events: none;
-  overflow-wrap: anywhere;
 }

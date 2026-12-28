@@ -1,3 +1,4 @@
+import { networkLabels } from './networkLabels';
 import { networkArc } from './networkArc';
 import { Plus, Minus, Scan } from 'lucide-react';
 import { useNetworkCamera, type CameraMemory } from './useNetworkCamera';
@@ -128,92 +129,48 @@ export function BotNetwork({
     }
     if (connected.has(hover)) direct.add(hover);
   }
-  // At small scales a full tag rectangle can cover the innermost files.
-  // Leave the tag in the breadcrumb and keep a focusable marker instead.
-  const compact = dense && frame.scale < 0.25;
-  const labels = new Set<string>();
-  const captions = new Map<string, { y: number; limit: number; half: number }>();
   function radiusFor(v: Vertex) {
+    if (v.row) return 9;
+    if (center) return v.key === center ? 20 : 12;
     return Math.min(
       145,
       (43 + Math.min(26, Math.sqrt(v.members.length) * 5)) * Math.min(2.2, frame.scale),
     );
   }
-  const taken: { x: number; y: number }[] = [];
+
   function priority(v: Vertex) {
-    if (v.key === center) return compact ? 4 : 0;
+    if (v.key === center) return 0;
     if (v.key === target?.key) return 1;
     if (v.key === file) return 2;
     if (!v.row) return 3;
     return direct.has(v.key) || v.row.groups.length > 1 ? 4 : 5;
   }
-  for (const v of [...points].sort((a, b) => priority(a) - priority(b))) {
-    if (v.x < 0 || v.x > size.width || v.y < 0 || v.y > size.height) continue;
-    if (!center) {
-      // Test estimated caption rectangles against both disks and earlier
-      // captions. Shrink or move the caption before hiding it until zoom.
-      const radius = radiusFor(v);
-      for (const limit of [30, 22, 15]) {
-        const half = Math.max(32, Math.min(limit, v.label.length) * 4.7 + 6);
-        if (v.x - half < 0 || v.x + half > size.width) continue;
-        const y = [radius + 20, -radius - 27].find((offset) => {
-          const middle = v.y + offset + 4;
-          if (middle < 22 || middle > size.height - 22) return false;
-          return !points.some((p) => {
-            const caption = captions.get(p.key);
-            if (
-              caption &&
-              Math.abs(p.y + caption.y + 4 - middle) < 43 &&
-              Math.abs(p.x - v.x) < half + caption.half
-            )
-              return true;
-            return (
-              p !== v &&
-              Math.hypot(
-                Math.max(0, Math.abs(p.x - v.x) - half),
-                Math.max(0, Math.abs(p.y - middle) - 20),
-              ) <
-                radiusFor(p) + 3
-            );
-          });
-        });
-        if (y !== undefined) {
-          captions.set(v.key, { y, limit, half });
-          labels.add(v.key);
-          break;
-        }
-      }
-      continue;
-    }
-    if (dense && priority(v) === 5 && v.slot % Math.max(1, Math.floor(1.8 / frame.scale)) !== 0)
-      continue;
-    if (
-      !taken.some(
-        (p) =>
-          Math.abs(p.x - v.x) < (dense ? 164 : v.row ? 116 : 140) &&
-          Math.abs(p.y - v.y) < (dense ? 57 : 49),
-      )
-    ) {
-      taken.push(v);
-      labels.add(v.key);
-    }
-  }
+  const measure = useMemo(() => document.createElement('canvas').getContext('2d')!, []);
+  const captions = networkLabels(
+    points,
+    size,
+    radiusFor,
+    (v) => (v.row ? (names.get(v.row.id) ?? v.label) : v.label),
+    priority,
+    measure,
+    dense ? frame.scale : 1,
+  );
   const isolated = (['Unconnected', 'Untagged'] as const).filter((name) => buckets[name].length);
   const obstacles = points
     .filter((v) => !v.row)
-    .map((v) => ({ x: v.x, y: v.y, radius: center ? 16 : radiusFor(v) }));
+    .map((v) => ({ x: v.x, y: v.y, radius: radiusFor(v) }));
   function connection(from: string, to: string, style: string, shared?: number) {
     const a = positions.get(from),
       b = positions.get(to);
     if (!a || !b) return null;
     const { path: arc, focus } = networkArc(a, b, obstacles, dense);
     const bright = target && (target.key === from || target.key === to);
-    const weight = 1.5 + Math.min(4, Math.log2(shared ?? 1));
+    const weight = shared ? 1.5 + Math.min(3, Math.log2(shared)) : 1.25;
     const showShared = () => explore([a.label, b.label]);
     return (
       <g key={JSON.stringify([from, to, style])}>
         <path
-          className={style}
+          className={bright ? style + ' highlighted-edge' : style}
           d={arc}
           opacity={
             target && !bright
@@ -282,11 +239,6 @@ export function BotNetwork({
         </button>
         {showDetails && <button onClick={showDetails}>Show details</button>}
       </div>
-      {target && (
-        <div className="network-focus" aria-hidden="true">
-          {title(target)}
-        </div>
-      )}
       <svg {...controls} role="group" aria-label="Bot network">
         {edges.map((edge) =>
           connection(
@@ -304,18 +256,12 @@ export function BotNetwork({
           const cluster = !center && !v.row;
           const radius = radiusFor(v);
           const caption = captions.get(v.key);
-          const crowdedTag =
-            dense &&
-            !v.row &&
-            points.some((p) => p.row && Math.abs(p.x - v.x) < 78 && Math.abs(p.y - v.y) < 33);
-          const visible = v.row
-            ? labels.has(v.key)
-            : !crowdedTag && (isCenter || labels.has(v.key));
           function activate() {
+            inspect('');
             if (v.row) open(v.row);
             else enter(isCenter ? '' : v.label);
           }
-          const labelY = caption?.y ?? (v.row ? 27 : -3);
+
           const relatedCount =
             center && !isCenter ? v.members.length + ' shared' : count(v.members.length);
           return (
@@ -351,7 +297,6 @@ export function BotNetwork({
                 }
               }}
             >
-              <title>{title(v)}</title>
               {cluster ? (
                 <>
                   <Cluster slot={v.slot} members={v.members} radius={radius} />
@@ -379,42 +324,23 @@ export function BotNetwork({
                     <circle r={12} fill="none" stroke="currentColor" strokeWidth="2" />
                   )}
                 </>
-              ) : visible ? (
-                <rect
-                  x={-69}
-                  width={138}
-                  height={50}
-                  y={-25}
-                  rx={11}
-                  className={isCenter ? 'center-label' : 'cluster-disk'}
-                />
               ) : (
-                <circle r={7} className="cluster-disk" />
+                <circle r={radius} className="cluster-disk" />
               )}
               {caption && (
-                <rect
-                  x={-caption.half}
-                  y={labelY - 15}
-                  width={2 * caption.half}
-                  height={38}
-                  rx={6}
-                  fill="var(--ui-deep)"
-                  opacity={0.88}
-                  pointerEvents="none"
-                />
-              )}
-              {visible && (
                 <text
                   textAnchor="middle"
-                  y={labelY}
+                  x={caption.x}
+                  y={caption.y}
                   className={v.row ? 'file-label' : 'group-label'}
                 >
-                  {short(
-                    v.row ? (names.get(v.row.id) ?? v.label) : v.label,
-                    caption?.limit ?? (center && !v.row ? 16 : size.width < 500 ? 15 : 20),
-                  )}
+                  {caption.lines.map((line, i) => (
+                    <tspan key={i} x={caption.x} dy={i ? 18 : 0}>
+                      {line}
+                    </tspan>
+                  ))}
                   {!v.row && (
-                    <tspan className="group-count" x="0" dy="18">
+                    <tspan className="group-count" x={caption.x} dy="18">
                       {relatedCount}
                     </tspan>
                   )}
