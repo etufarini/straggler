@@ -581,6 +581,10 @@ test('occupying listeners require separate normal and force confirmations @smoke
 test('last launch is opt-in after reopening and restores a saved configuration from chat', async ({
   page,
 }) => {
+  const filename = 'example_2_7b_instruct_q4_k_m.gguf';
+  await page.addInitScript((name) => {
+    localStorage.setItem('straggler-fixture-model', '/fixture/models/' + name);
+  }, filename);
   await page.goto('/?scenario=normal');
   const launch = page.locator('.welcome').getByRole('button', { name: 'Start model' });
   await expect(page.getByRole('button', { name: 'Choose a model', exact: true })).toBeVisible();
@@ -594,8 +598,23 @@ test('last launch is opt-in after reopening and restores a saved configuration f
   await page.reload();
   await expect(launch).toBeEnabled();
   await expect(page.locator('.suggestions')).toHaveCount(0);
-  await expect(page.locator('.launch-card')).toContainText('Writing');
+  const card = page.locator('.launch-card');
+  await expect(card).toContainText('Writing');
+  await expect(card.locator('strong')).toHaveText('Example 2 7B');
+  await expect(card.locator('strong')).toHaveAttribute('title', filename);
   await expect(page.getByRole('combobox', { name: 'Other saved configurations' })).toBeEnabled();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    const layout = await card.evaluate((element) => ({
+      overflow: element.scrollWidth - element.clientWidth,
+      heights: [...element.querySelectorAll('button')].map(
+        (button) => button.getBoundingClientRect().height,
+      ),
+    }));
+    expect(layout.overflow).toBe(0);
+    expect(layout.heights).toHaveLength(2);
+    expect(layout.heights[0]).toBe(layout.heights[1]);
+  }
   await launch.click();
   await expect(page.locator('.local-badge')).toContainText('Ready');
   await expect(page.getByRole('combobox', { name: 'Configuration', exact: true })).toContainText(

@@ -33,14 +33,15 @@ const suggestions = [
 ];
 
 function localName(filename: string) {
-  // Keep the variant and quantization so similar downloads remain distinguishable.
-  return (
-    filename
-      .replace(/\.gguf$/i, '')
-      .replace(/_+/g, ' ')
-      .trim()
-      .replace(/^./, (c) => c.toUpperCase()) || filename
-  );
+  const label = filename
+    .replace(/\.gguf$/i, '')
+    .replace(/_+/g, ' ')
+    .trim();
+  // GGUF variants often append tuning and quantization after the parameter count.
+  // Only shorten labels with an explicit size. The full filename stays in the tooltip.
+  const size = /(?:^|[ -])[a-z]?\d+(?:\.\d+)?[bm](?=[ -]|$)/i.exec(label);
+  const title = size ? label.slice(0, size.index) + size[0].toUpperCase() : label;
+  return title.replace(/^./, (c) => c.toUpperCase()) || filename;
 }
 
 export default function ChatWelcome({
@@ -58,7 +59,7 @@ export default function ChatWelcome({
   const filename = fileName(last?.model || controller.displayModel || '');
   const name = destination?.model.name || localName(filename) || 'Local model';
   const Source = destination ? Cloud : HardDrive;
-  const starting = phase === 'loading' || phase === 'stopping';
+  const transitioning = phase === 'loading' || phase === 'stopping';
   const canLaunch = !!destination || !!last;
   const showCard = canLaunch || active;
   const privacy =
@@ -131,7 +132,7 @@ export default function ChatWelcome({
                   {phase === 'loading' ? 'Starting' : statusLabel[phase]}
                 </span>
               </div>
-              {starting && <progress aria-label={statusLabel[phase]} />}
+              {transitioning && <progress aria-label={statusLabel[phase]} />}
               {canLaunch && (
                 <div className="launch-actions">
                   <button
