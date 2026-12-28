@@ -36,7 +36,10 @@ fn clipped(s: &str, limit: usize) -> &str {
 }
 fn eligible(record: &Record) -> bool {
     let r = &record.row;
-    !record.incomplete && r.failure.is_none() && r.status != "Skipped" && !r.quote.trim().is_empty()
+    !record.incomplete
+        && r.failure.is_none()
+        && !matches!(r.status.as_str(), "Skipped" | "Excluded")
+        && !r.quote.trim().is_empty()
 }
 impl Finding {
     fn supported_by(&self, ids: &BTreeSet<Uuid>) -> bool {

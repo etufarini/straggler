@@ -346,6 +346,10 @@ impl Runtime {
                     return Ok(json!(row));
                 }
                 self.bot_stage(format!("Saving results for {}", row.name))?;
+                row.version = Some(Uuid::new_v4());
+                if let Some(old) = old {
+                    row.compare_with(&old.row);
+                }
                 if bot.notes && !rebuilding && interrupted.is_none() {
                     save_file_note(self, &source, bot, &mut row)?;
                 }

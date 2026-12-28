@@ -384,10 +384,39 @@ async fn bot_runs_are_local_incremental_and_preserve_sources() {
         .join(format!("{}.md", row["id"].as_str().unwrap()));
     assert!(note.exists());
     assert!(folder.join("Straggler notes/Index.md").exists());
+    let target = json!({"id":row["id"],"version":row["version"]});
+    let review = |files: serde_json::Value, change: serde_json::Value| json!({"action":"review","id":id,"files":files,"change":change});
+    let edit = json!({"type":"edit","status":"Reviewed","answer":"Manual result","groups":["Work","work"],"values":{}});
+    let targets = json!([target]);
+    for invalid in [
+        json!({"type":"status","status":"Done"}),
+        json!({"type":"tags","add":["bad\ntag"],"remove":[]}),
+    ] {
+        assert!(call(review(targets.clone(), invalid)).await.is_err());
+    }
+    let skipped = &bot["rows"][1];
+    let both = json!([target,{"id":skipped["id"],"version":skipped["version"]}]);
+    assert!(
+        call(review(both, json!({"type":"status","status":"Excluded"})))
+            .await
+            .is_err()
+    );
+    call(review(targets.clone(), edit.clone())).await.unwrap();
+    assert!(call(review(targets, edit)).await.is_err());
+    let saved = call(list.clone()).await.unwrap();
+    let reviewed = &saved["bots"][0]["rows"][0];
+    assert_eq!(reviewed["status"], "Reviewed");
+    assert_eq!(reviewed["groups"], json!(["Work"]));
+    assert_eq!(reviewed["original"]["answer"], row["answer"]);
+    assert_eq!(reviewed["quote"], row["quote"]);
     fs::write(&note, "My edits").unwrap();
     fs::remove_file(&fixture.record).unwrap();
     call(run.clone()).await.unwrap();
     assert!(!fixture.record.exists());
+    assert_eq!(
+        call(list.clone()).await.unwrap()["bots"][0]["rows"][0]["answer"],
+        "Manual result"
+    );
     fs::write(&file, "Hardware changed").unwrap();
     fs::remove_file(folder.join("image.png")).unwrap();
     fs::write(folder.join("b.txt"), "different").unwrap();
@@ -395,6 +424,8 @@ async fn bot_runs_are_local_incremental_and_preserve_sources() {
     let updated = call(list.clone()).await.unwrap();
     let changed = &updated["bots"][0];
     assert_eq!(changed["changes"], "1 new · 1 updated · 1 removed");
+    assert_eq!(changed["rows"][0]["previous"]["answer"], "Manual result");
+    assert_eq!(changed["rows"][0]["status"], "Needs review");
     assert_eq!(changed["rows"][0]["badge"], "Updated");
     assert_eq!(changed["rows"][1]["badge"], "New");
     assert_eq!(changed["rows"][1]["status"], "Needs review");
@@ -636,7 +667,47 @@ async fn bot_schedule_recovers_one_run_only_when_ready() {
         .unwrap()
         .iter()
         .all(|r| r["reviewSeen"] == true && r["status"] == "Needs review"));
+    let files = updated["bots"][0]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| json!({"id":r["id"],"version":r["version"]}))
+        .collect::<Vec<_>>();
+    call(json!({"action":"review","id":id,"files":files,"change":{"type":"status","status":"Excluded"}})).await.unwrap();
     drop(runtime);
+    let reopened = fixture.runtime();
+    let snapshot = reopened
+        .bot_action(serde_json::from_value(json!({"action":"list"})).unwrap())
+        .await
+        .unwrap();
+    let rows = snapshot["bots"][0]["rows"].as_array().unwrap();
+    assert!(rows
+        .iter()
+        .all(|r| r["status"] == "Excluded" && r["original"]["status"] == "Needs review"));
+    assert_eq!(snapshot["bots"][0]["report"]["eligible"], 0);
+    let files = rows
+        .iter()
+        .map(|r| json!({"id":r["id"],"version":r["version"]}))
+        .collect::<Vec<_>>();
+    reopened
+        .bot_action(
+            serde_json::from_value(
+                json!({"action":"review","id":id,"files":files,"change":{"type":"reset"}}),
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let reset = reopened
+        .bot_action(serde_json::from_value(json!({"action":"list"})).unwrap())
+        .await
+        .unwrap();
+    assert!(reset["bots"][0]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["status"] == "Needs review" && r["original"].is_null()));
+    drop(reopened);
     legacy["rows"].as_array_mut().unwrap().pop();
     fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
     let runtime = fixture.runtime();

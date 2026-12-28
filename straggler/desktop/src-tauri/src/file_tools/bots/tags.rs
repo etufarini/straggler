@@ -8,7 +8,7 @@ fn label(raw: &str) -> String {
         .join(" ")
         .replace(['‐', '‑'], "-")
 }
-fn key(raw: &str) -> String {
+pub(super) fn key(raw: &str) -> String {
     label(raw).to_lowercase()
 }
 
@@ -75,6 +75,7 @@ impl Bot {
         let mut names = BTreeMap::new();
         for record in &mut self.rows {
             let mut seen = BTreeSet::new();
+            let before = record.row.groups.clone();
             record.row.groups.retain_mut(|tag| {
                 let name = self
                     .aliases
@@ -85,6 +86,9 @@ impl Bot {
                 tag.clone_from(canonical);
                 seen.insert(canonical.clone())
             });
+            if before != record.row.groups {
+                record.row.version = Some(Uuid::new_v4());
+            }
         }
     }
 }
@@ -99,7 +103,12 @@ impl Vocabulary {
     pub(super) fn new(bot: &Bot) -> Self {
         let mut vocab = Self::default();
         if bot.kind != Kind::Privacy {
-            for tag in bot.rows.iter().flat_map(|r| &r.row.groups) {
+            for tag in bot
+                .rows
+                .iter()
+                .filter(|r| r.row.status != "Excluded")
+                .flat_map(|r| &r.row.groups)
+            {
                 vocab
                     .entries
                     .entry(key(tag))

@@ -61,6 +61,11 @@ pub enum Action {
     Stop {
         id: Uuid,
     },
+    Review {
+        id: Uuid,
+        files: Vec<review::Target>,
+        change: review::Change,
+    },
     ReadReviews {
         id: Uuid,
         files: Vec<Uuid>,
@@ -343,6 +348,23 @@ impl Runtime {
                     let mut bot = state.find(id)?.clone();
                     bot.review_pair(pair, restore)?;
                     self.bots.save(&mut state, bot)?;
+                    return Ok(Value::Null);
+                }
+                Review { id, files, change } => {
+                    if state
+                        .job
+                        .as_ref()
+                        .is_some_and(|job| job.id == id && !job.report_only)
+                    {
+                        return Err("Wait for this run to finish before reviewing results.".into());
+                    }
+                    let mut bot = state.find(id)?.clone();
+                    bot.review(files, change)?;
+                    self.bots.save(&mut state, bot)?;
+                    if let Some(job) = state.job.as_mut().filter(|job| job.id == id) {
+                        job.stop = true;
+                        job.token.cancel();
+                    }
                     return Ok(Value::Null);
                 }
                 MergeTags { id, from, into } => {

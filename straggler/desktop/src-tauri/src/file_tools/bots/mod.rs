@@ -6,6 +6,7 @@ mod model;
 mod online;
 mod overview;
 mod report;
+mod review;
 mod runner;
 mod sources;
 mod store;
@@ -88,6 +89,12 @@ struct Row {
         skip_serializing_if = "std::ops::Not::not"
     )]
     review_seen: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    version: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    original: Option<review::ResultText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous: Option<review::ResultText>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Record {

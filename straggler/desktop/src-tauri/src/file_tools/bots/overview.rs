@@ -55,12 +55,12 @@ fn invoices(rows: &[Record]) -> Vec<Fact> {
     let mut suppliers = BTreeMap::<String, Vec<Uuid>>::new();
     for record in rows {
         let r = &record.row;
-        if r.status == "Skipped" {
+        if matches!(r.status.as_str(), "Skipped" | "Excluded") {
             continue;
         }
         let fields = &r.values;
         let parsed = fields.get("Total").and_then(|v| amount(v));
-        if let (Some((currency, cents)), Some(supplier), Some(date), "Done") = (
+        if let (Some((currency, cents)), Some(supplier), Some(date), "Done" | "Reviewed") = (
             parsed,
             fields.get("Supplier"),
             fields.get("Date"),
@@ -111,7 +111,7 @@ fn deadlines(rows: &[Record]) -> Vec<Fact> {
     let mut facts = vec![];
     for record in rows {
         let r = &record.row;
-        if r.status == "Skipped" {
+        if matches!(r.status.as_str(), "Skipped" | "Excluded") {
             continue;
         }
         let date = r
@@ -155,7 +155,7 @@ impl Bot {
             .rows
             .iter()
             .map(|record| &record.row)
-            .filter(|r| r.status != "Skipped")
+            .filter(|r| !matches!(r.status.as_str(), "Skipped" | "Excluded"))
         {
             let mut tags: Vec<_> = r.groups.iter().collect();
             tags.sort();
