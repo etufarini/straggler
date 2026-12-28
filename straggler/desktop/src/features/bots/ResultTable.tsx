@@ -283,7 +283,17 @@ export function useTableScroll(
     if (!file) return;
     const observer = new ResizeObserver(() => revealRow(panel, row));
     observer.observe(panel);
-    return () => observer.disconnect();
+    const onResize = () => {
+      // Stacking the detail pane above the list can push the entire list below
+      // the viewport. Keep view switches local to the list, but reveal it on resize.
+      panel.scrollIntoView({ block: 'nearest' });
+      revealRow(panel, row);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      observer.disconnect();
+    };
   }, [mapVisible, listKey, file, reportVisible]);
   return {
     list,

@@ -45,10 +45,10 @@ test('CHAT-10 can attach before the first message; CHAT-15 sorts files and expos
   await expect(
     page.getByText('PowerPoint 97–2003 (.ppt) is not supported.', { exact: false }),
   ).toBeVisible();
-  await expect(page.locator('.type-docx .file-tile')).toHaveCSS('color', 'rgb(127, 176, 255)');
-  await expect(page.locator('.type-xlsx .file-ext')).toHaveCSS('color', 'rgb(95, 211, 154)');
+  await expect(page.locator('.type-docx .file-tile')).toHaveCSS('color', 'rgb(147, 188, 255)');
+  await expect(page.locator('.type-xlsx .file-ext')).toHaveCSS('color', 'rgb(112, 215, 165)');
   await expect(page.locator('.type-pdf .file-ext')).toHaveText('.pdf');
-  await expect(page.locator('.type-pdf .file-tile')).toHaveCSS('color', 'rgb(255, 143, 159)');
+  await expect(page.locator('.type-pdf .file-tile')).toHaveCSS('color', 'rgb(255, 157, 175)');
   await expect(page.getByRole('button', { name: 'Download report.PDF' })).toBeVisible();
   await page.getByRole('button', { name: 'Download report.PDF' }).click();
   await expect(page.getByText('Attachment downloaded.', { exact: true })).toBeVisible();

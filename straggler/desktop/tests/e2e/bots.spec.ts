@@ -309,7 +309,7 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
   await button('List').click();
   const list = page.locator('.bot-list');
   const selected = page.locator('tr[aria-selected=true]');
-  await expect(selected).toBeInViewport();
+  await expect(selected).toBeInViewport({ ratio: 0.9 });
   expect(await workspace.evaluate((el) => el.scrollTop)).toBe(top);
   const listTop = await list.evaluate((el) => el.scrollTop);
   expect(listTop).toBeGreaterThan(0);
@@ -319,9 +319,9 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
   await button('List').click();
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(listTop);
   await page.setViewportSize({ width: 540, height: 750 });
-  await expect(selected).toBeInViewport();
+  await expect(selected).toBeInViewport({ ratio: 0.9 });
   await page.setViewportSize({ width: 1200, height: 820 });
-  await expect(selected).toBeInViewport();
+  await expect(selected).toBeInViewport({ ratio: 0.9 });
   await button('Close file detail').click();
   await page.getByRole('searchbox', { name: 'Search files and results' }).fill('paper-40.md');
   const saved = page.evaluate(
