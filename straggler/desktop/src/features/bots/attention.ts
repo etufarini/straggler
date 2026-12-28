@@ -15,17 +15,23 @@ function resultCounts(rows: Row[]) {
     unread = 0,
     viewed = 0,
     skipped = 0,
+    reviewed = 0,
+    excluded = 0,
     done = 0;
   for (const row of rows) {
     if (row.failure) failures++;
     else if (unreadReview(row)) unread++;
     else if (row.status === 'Needs review') viewed++;
     else if (row.status === 'Skipped') skipped++;
+    else if (row.status === 'Reviewed') reviewed++;
+    else if (row.status === 'Excluded') excluded++;
     else done++;
   }
   const summary = [
     countLabel(rows.length, 'file'),
     done && `${done} done`,
+    reviewed && reviewed + ' reviewed',
+    excluded && excluded + ' excluded',
     failures && `${failures} incomplete`,
     unread && `${unread} to review`,
     viewed && `${viewed} viewed`,

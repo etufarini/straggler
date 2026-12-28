@@ -48,18 +48,35 @@ export type Draft = {
   schedule: Schedule;
   notes: boolean;
 };
-export type Row = {
+export type ReviewStatus = 'Reviewed' | 'Excluded' | 'Needs review';
+export type ReviewText = {
+  status: ReviewStatus | 'Done' | 'Skipped';
+  reason: string;
+  answer: string;
+  groups: string[];
+  values: Record<string, string>;
+};
+export type ReviewChange =
+  | {
+      type: 'edit';
+      status: ReviewStatus;
+      answer: string;
+      groups: string[];
+      values: Record<string, string>;
+    }
+  | { type: 'status'; status: ReviewStatus }
+  | { type: 'tags'; add: string[]; remove: string[] }
+  | { type: 'reset' };
+export type Row = ReviewText & {
+  version?: string;
+  original?: ReviewText;
+  previous?: ReviewText;
   references?: string[];
   id: string;
   name: string;
-  status: 'Done' | 'Needs review' | 'Skipped';
-  reason: string;
   failure?: string;
-  answer: string;
   quote: string;
   location: string;
-  groups: string[];
-  values: Record<string, string>;
   badge: string;
   reviewSeen?: boolean;
 };
@@ -107,6 +124,12 @@ export type Job = {
 };
 export type Snapshot = { due: string[]; revision: number; bots: Bot[] | null; job: Job | null };
 export type Action =
+  | {
+      action: 'review';
+      id: string;
+      files: { id: string; version?: string }[];
+      change: ReviewChange;
+    }
   | { action: 'list'; revision?: number }
   | { action: 'save'; draft: Draft }
   | { action: 'try'; draft: Draft; sample?: string }
@@ -144,7 +167,20 @@ export function resultStatus(row: Row) {
 export function summary(rows: Row[]) {
   const done = rows.filter((r) => r.status === 'Done').length;
   const skipped = rows.filter((r) => r.status === 'Skipped').length;
-  return `${rows.length} ${rows.length === 1 ? 'file' : 'files'} · ${done} done · ${rows.length - done - skipped} need review · ${skipped} skipped`;
+  const reviewed = rows.filter((r) => r.status === 'Reviewed').length;
+  const excluded = rows.filter((r) => r.status === 'Excluded').length;
+  const failed = rows.filter((r) => r.failure).length;
+  return [
+    rows.length + (rows.length === 1 ? ' file' : ' files'),
+    done + ' done',
+    reviewed && reviewed + ' reviewed',
+    rows.length - done - reviewed - excluded - skipped - failed + ' need review',
+    failed && failed + ' failed',
+    skipped + ' skipped',
+    excluded && excluded + ' excluded',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 export function describe(r: Row) {
   return [

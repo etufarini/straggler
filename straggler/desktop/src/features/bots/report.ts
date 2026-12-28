@@ -10,7 +10,7 @@ const titles = {
 
 // Use the same order, evidence and counts in Overview, Copy and Markdown.
 export function reportLayout(bot: Bot) {
-  const valid = new Set(bot.rows.map((row) => row.id));
+  const valid = new Set(bot.rows.filter((r) => r.status !== 'Excluded').map((row) => row.id));
   const cited = new Set<string>();
   const groups = Object.entries(titles).flatMap(([section, title]) => {
     const entries = new Map<string, ReportItem>();
@@ -44,6 +44,8 @@ export function reportLayout(bot: Bot) {
     (bot.report?.eligible ?? 0) + ' of ' + bot.rows.length + ' files with supporting passages',
     groups.length && cited.size + (cited.size === 1 ? ' cited file' : ' cited files'),
     incomplete && incomplete + ' incomplete',
+    bot.rows.some((r) => r.status === 'Excluded') &&
+      bot.rows.filter((r) => r.status === 'Excluded').length + ' excluded',
     skipped && skipped + ' skipped',
   ]
     .filter(Boolean)

@@ -11,6 +11,7 @@ export function rowTags(row: Row) {
 export function clusters(rows: Row[]) {
   const groups = new Map<string, { name: string; files: Row[] }>();
   for (const row of rows) {
+    if (row.status === 'Excluded') continue;
     for (const [key, name] of rowTags(row)) {
       if (!groups.has(key)) groups.set(key, { name, files: [] });
       groups.get(key)!.files.push(row);
@@ -22,10 +23,17 @@ export function clusters(rows: Row[]) {
 export type Connection = { row: Row; shared: string[] };
 
 export function connectionsFor(selected: Row, rows: Row[], hidden: Set<string>) {
+  if (selected.status === 'Excluded') return [];
   const tags = [...rowTags(selected)];
   const connections: Connection[] = [];
   for (const row of rows) {
-    if (row.id === selected.id || hidden.has(row.id) || row.status === 'Skipped') continue;
+    if (
+      row.id === selected.id ||
+      hidden.has(row.id) ||
+      row.status === 'Skipped' ||
+      row.status === 'Excluded'
+    )
+      continue;
     const other = rowTags(row);
     const shared = tags.filter(([key]) => other.has(key)).map(([, label]) => label);
     if (shared.length) connections.push({ row, shared });
@@ -48,7 +56,7 @@ export function coverage(rows: Row[], hidden: [string, string][] = []) {
     }
   }
   for (const row of rows) {
-    if (row.status === 'Skipped') continue;
+    if (row.status === 'Skipped' || row.status === 'Excluded') continue;
     for (const key of rowTags(row).keys()) {
       if (!members.has(key)) members.set(key, new Set());
       members.get(key)!.add(row.id);
@@ -78,7 +86,11 @@ export function partition(rows: Row[], connected: Set<string>) {
     excluded: [] as Row[],
   };
   for (const row of rows) {
-    if (row.status === 'Skipped' || (row.failure && !row.groups.length && !row.answer))
+    if (
+      row.status === 'Skipped' ||
+      row.status === 'Excluded' ||
+      (row.failure && !row.groups.length && !row.answer)
+    )
       buckets.excluded.push(row);
     else if (connected.has(row.id)) buckets.connected.push(row);
     else if (row.groups.length) buckets.Unconnected.push(row);

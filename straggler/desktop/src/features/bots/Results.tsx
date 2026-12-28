@@ -225,9 +225,12 @@ export default function Results({
   const overview = (
     <section>
       <div className="bot-counts" role="group" aria-label="Filter results by status">
-        {(['', 'Done', 'Needs review', 'Failed', 'Skipped'] as const)
+        {(['', 'Done', 'Reviewed', 'Needs review', 'Failed', 'Skipped', 'Excluded'] as const)
           .filter(
-            (value) => value !== 'Failed' || status === value || b.rows.some((r) => r.failure),
+            (value) =>
+              !['Failed', 'Reviewed', 'Excluded'].includes(value) ||
+              status === value ||
+              b.rows.some((r) => resultStatus(r) === value),
           )
           .map((value) => (
             <button
@@ -237,7 +240,8 @@ export default function Results({
                 if (
                   reportVisible ||
                   reviewList ||
-                  (mapVisible && (value === 'Needs review' || value === 'Failed'))
+                  (mapVisible &&
+                    (value === 'Needs review' || value === 'Failed' || value === 'Excluded'))
                 )
                   view(false);
                 filterStatus(value);
@@ -359,7 +363,7 @@ export default function Results({
           ) : mapVisible ? (
             <BotNetwork
               memory={networkMemory}
-              rows={active ? filtered : buckets.connected}
+              rows={active ? filtered.filter((r) => r.status !== 'Excluded') : buckets.connected}
               buckets={buckets}
               explore={(next) => {
                 select('');
@@ -600,7 +604,10 @@ export default function Results({
       {reportVisible ? (
         <Overview
           bot={b}
-          isolated={b.rows.filter((r) => !linked.has(r.id) && r.status !== 'Skipped' && !r.failure)}
+          isolated={b.rows.filter(
+            (r) =>
+              !linked.has(r.id) && r.status !== 'Skipped' && r.status !== 'Excluded' && !r.failure,
+          )}
           canRun={canRetry}
           refreshing={refreshing}
           refresh={() => void perform(() => botService.request({ action: 'summarize', id }))}

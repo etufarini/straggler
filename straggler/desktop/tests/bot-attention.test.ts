@@ -89,3 +89,15 @@ test('progress and chat priority are informational, and a paused job offers Resu
   });
   expect(overview({ paused: true }).attention[0].action).toBe('resume');
 });
+
+test('reviewed and excluded results are separate from unread and automatic results', () => {
+  const overview = botOverview(
+    [{ ...bot, rows: [{ ...row, status: 'Reviewed' }, { ...row, status: 'Excluded' }] }],
+    null,
+    [],
+    true,
+    false,
+  );
+  expect(overview.sidebar.count).toBe(0);
+  expect(overview.others[0].summary).toBe('2 files · 1 reviewed · 1 excluded');
+});

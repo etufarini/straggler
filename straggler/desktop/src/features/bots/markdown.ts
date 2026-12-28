@@ -59,7 +59,8 @@ export function markdownResults(bot: Pick<Bot, 'name' | 'kind'>, rows: Row[]) {
 // Overview always describes the entire run. Keep filtered table exports independent.
 export function exportOverview(bot: Bot, markdown: boolean) {
   const literal = (text: string) => (markdown ? inline(text) : text);
-  const indexes = new Map(bot.rows.map((r, i) => [r.id, i + 1]));
+  const included = bot.rows.filter((row) => row.status !== 'Excluded');
+  const indexes = new Map(included.map((r, i) => [r.id, i + 1]));
   const lines = [(markdown ? '# ' : '') + literal(bot.name), summary(bot.rows), warning(bot.kind)];
   const heading = (label: string) => lines.push('', (markdown ? '## ' : '') + label);
   const item = (entry: ReportItem) => {
@@ -92,7 +93,7 @@ export function exportOverview(bot: Bot, markdown: boolean) {
     }
   }
   heading('Sources');
-  bot.rows.forEach((row, i) => {
+  included.forEach((row, i) => {
     lines.push(
       '',
       (markdown ? '### ' : '') + (i + 1) + ' · ' + literal(row.name),
