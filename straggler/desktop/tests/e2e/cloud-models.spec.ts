@@ -167,7 +167,14 @@ test('temporary cloud chat declares its destination and keeps messages out of sa
   page,
 }) => {
   await page.goto('/?scenario=cloud-ready');
+  await expect(page.locator('body')).toHaveAttribute('data-model', 'cloud');
+  const workspace = page.locator('.workspace');
+  const accent = await workspace.evaluate((node) =>
+    getComputedStyle(node).getPropertyValue('--ui-accent'),
+  );
   await page.getByRole('button', { name: 'Temporary', exact: true }).click();
+  await expect(workspace.locator('.topbar')).toHaveCSS('border-top-style', 'dashed');
+  await expect(workspace).toHaveCSS('--ui-accent', accent);
   await expect(
     page.getByText('Not saved on this computer. Messages are still sent to OpenRouter.'),
   ).toBeVisible();

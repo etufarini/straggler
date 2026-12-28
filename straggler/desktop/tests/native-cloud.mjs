@@ -167,7 +167,7 @@ export async function exerciseNativeCloud({
   assert.equal(chat.messages[1].metrics.cost, 0.01);
   assert.equal(
     await evaluate('getComputedStyle(document.body).getPropertyValue("--ui-background").trim()'),
-    '#121d2c',
+    '#1d172b',
   );
   const localIdentity = (await invokeNative('server_status', {})).runId;
   await evaluate(`document.querySelector('.sidebar-bottom [aria-label="Settings"]').click()`);
