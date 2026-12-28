@@ -5293,6 +5293,24 @@ async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
     .await
     .unwrap();
     for _ in 0..2 {
+        runtime.warm_files(chat.id, false, [first].into_iter().collect());
+    }
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let status =
+                serde_json::to_value(runtime.file_search(Action::Status).await.unwrap()).unwrap();
+            assert!(status["error"].is_null(), "{status}");
+            if status["sizes"]["chats"].as_u64().unwrap_or_default() > 0
+                && status["indexing"] == false
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    for _ in 0..2 {
         let hits = runtime
             .retrieve(chat.id, Some(false), "rail fare", 256, selection())
             .await

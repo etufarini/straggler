@@ -1077,9 +1077,21 @@ async fn attachment_add(
     state: State<'_, Application>,
 ) -> Result<Conversation> {
     let runtime = runtime(&state)?;
-    tauri::async_runtime::spawn_blocking(move || runtime.history.add_attachment(id, &path))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let chat = runtime.history.add_attachment(id, &path)?;
+        runtime.warm_files(
+            id,
+            false,
+            chat.attachments
+                .iter()
+                .filter(|a| a.image.is_none())
+                .map(|a| a.id)
+                .collect(),
+        );
+        Ok(chat)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1315,13 +1327,26 @@ async fn project_file_add(
 ) -> Result<straggler_desktop::projects::ProjectMutation> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime.projects.add_or_replace_file(
+        let saved = runtime.projects.add_or_replace_file(
             &runtime.history,
             project_id,
             &path,
             characters_per_token,
             replace_file_id,
-        )
+        )?;
+        if let Some(view) = &saved.project {
+            runtime.warm_files(
+                project_id,
+                true,
+                view.project
+                    .files
+                    .iter()
+                    .filter(|f| f.included)
+                    .map(|f| f.id)
+                    .collect(),
+            );
+        }
+        Ok(saved)
     })
     .await
     .map_err(|error| error.to_string())?

@@ -36,6 +36,9 @@ struct Index {
 }
 #[derive(Default)]
 struct Memory {
+    warming: HashSet<Scope>,
+    pending: HashMap<Scope, Uuid>,
+    hot: Option<(Scope, Index)>,
     temporary: HashMap<Scope, Index>,
     epoch: u64,
     cleared: HashMap<Group, u64>,
@@ -123,6 +126,9 @@ impl Cache {
         state.epoch += 1;
         let epoch = state.epoch;
         state.cleared.insert(group, epoch);
+        if state.hot.as_ref().is_some_and(|(s, _)| s.group() == group) {
+            state.hot = None;
+        }
         state.removed.retain(|s, _| s.group() != group);
         state.error = None;
         if group == Group::Chats {
@@ -140,6 +146,9 @@ impl Cache {
         state.epoch += 1;
         let epoch = state.epoch;
         state.removed.insert(scope, epoch);
+        if state.hot.as_ref().is_some_and(|(s, _)| *s == scope) {
+            state.hot = None;
+        }
         if matches!(scope, Scope::Temporary(_)) {
             state.temporary.remove(&scope);
         } else if self.directory()? {
@@ -154,6 +163,9 @@ impl Cache {
     fn load(&self, scope: Scope, state: &mut Memory) -> Result<Index> {
         if matches!(scope, Scope::Temporary(_)) {
             return Ok(state.temporary.remove(&scope).unwrap_or_default());
+        }
+        if state.hot.as_ref().is_some_and(|(id, _)| *id == scope) {
+            return Ok(state.hot.take().unwrap().1);
         }
         let path = self.path(scope);
         if self.directory()?
@@ -201,13 +213,58 @@ struct Job {
 }
 impl Drop for Job {
     fn drop(&mut self) {
-        self.cache.lock().busy.remove(&self.scope);
+        let mut state = self.cache.lock();
+        state.busy.remove(&self.scope);
+        state.warming.remove(&self.scope);
     }
 }
 impl Session {
     pub(crate) fn epoch(&self) -> u64 {
         self.cache.lock().epoch
     }
+    pub(crate) fn queue(&self, scope: Scope) -> (Uuid, u64) {
+        let mut state = self.cache.lock();
+        let ticket = Uuid::new_v4();
+        state.pending.insert(scope, ticket);
+        (ticket, state.epoch)
+    }
+    pub(crate) async fn warm(
+        &self,
+        scope: Scope,
+        (ticket, epoch): (Uuid, u64),
+        collect: impl FnOnce() -> Result<Vec<Chunk>> + Send + 'static,
+    ) {
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        {
+            let mut state = self.cache.lock();
+            if state.pending.get(&scope) != Some(&ticket) {
+                return;
+            }
+            state.pending.remove(&scope);
+            if self.cancel.is_cancelled() || !state.valid(scope, epoch) || !state.busy.insert(scope)
+            {
+                return;
+            }
+            state.warming.insert(scope);
+        }
+        let _job = Job {
+            cache: self.cache.clone(),
+            scope,
+        };
+        let result = match tokio::task::spawn_blocking(collect).await {
+            Ok(Ok(chunks)) if chunks.is_empty() => return,
+            Ok(Ok(chunks)) => self.prepare(scope, chunks, epoch, true).await.map(|_| ()),
+            _ => return,
+        };
+        let mut state = self.cache.lock();
+        if state.valid(scope, epoch)
+            && !self.cancel.is_cancelled()
+            && !state.pending.contains_key(&scope)
+        {
+            state.error = result.err();
+        }
+    }
+
     pub(crate) async fn rank(
         &self,
         scope: Scope,
@@ -253,7 +310,7 @@ impl Session {
             cache: self.cache.clone(),
             scope,
         };
-        let result = self.prepare(scope, chunks, epoch).await;
+        let result = self.prepare(scope, chunks, epoch, false).await;
         self.cache.lock().error = result.as_ref().err().cloned();
         result.ok()
     }
@@ -271,10 +328,16 @@ impl Session {
         query: String,
         epoch: u64,
     ) -> Result<Hits> {
-        let prepared = self.prepare(scope, chunks, epoch).await?;
+        let prepared = self.prepare(scope, chunks, epoch, false).await?;
         self.similar(&prepared, &query).await
     }
-    async fn prepare(&self, scope: Scope, chunks: Vec<Chunk>, epoch: u64) -> Result<Prepared> {
+    async fn prepare(
+        &self,
+        scope: Scope,
+        chunks: Vec<Chunk>,
+        epoch: u64,
+        background: bool,
+    ) -> Result<Prepared> {
         if chunks.is_empty() {
             return Err("No passages available for embedding.".into());
         }
@@ -298,6 +361,21 @@ impl Session {
             .collect();
         let mut dirty = temporary || !missing.is_empty();
         for batch in missing.chunks(4) {
+            if background {
+                // Yield between batches to interactive requests in other collections.
+                while {
+                    let state = self.cache.lock();
+                    if state.pending.contains_key(&scope)
+                        || self.cancel.is_cancelled()
+                        || !state.valid(scope, epoch)
+                    {
+                        return Err("Indexing interrupted.".into());
+                    }
+                    state.busy.len() > state.warming.len()
+                } {
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                }
+            }
             if self.cancel.is_cancelled() || !self.cache.lock().valid(scope, epoch) {
                 return Err("Indexing interrupted.".into());
             }
@@ -333,6 +411,17 @@ impl Session {
             .collect();
         if dirty {
             self.cache.save(scope, &index, epoch)?
+        }
+        // One small collection only. Still score exclusively the selected rows.
+        if !temporary
+            && !matches!(scope, Scope::Bot(_))
+            && index.vectors.len() <= 4096
+            && index.vectors.values().map(Vec::len).sum::<usize>() <= 1_000_000
+        {
+            let mut state = self.cache.lock();
+            if state.valid(scope, epoch) {
+                state.hot = Some((scope, index.clone()));
+            }
         }
         Ok(Prepared {
             scope,

@@ -72,6 +72,58 @@ pub(super) async fn search(
 }
 
 impl crate::Runtime {
+    pub fn warm_files(
+        self: &std::sync::Arc<Self>,
+        id: Uuid,
+        project: bool,
+        file_ids: HashSet<Uuid>,
+    ) {
+        let Some(session) = self.embedding.session(None) else {
+            return;
+        };
+        if file_ids.is_empty() {
+            return;
+        }
+        let scope = if project {
+            Scope::Project(id)
+        } else {
+            Scope::Chat(id)
+        };
+        let ticket = session.queue(scope);
+        let runtime = self.clone();
+        tokio::spawn(async move {
+            session
+                .warm(scope, ticket, move || {
+                    // Read only the saved, still included documents, after coalescing uploads.
+                    let selection = SearchSelection {
+                        file_ids,
+                        mode: SearchMode::Lookup,
+                        hybrid: Plan::Collect(Default::default()),
+                    };
+                    if project {
+                        runtime.projects.search_selected(
+                            &runtime.history,
+                            id,
+                            "",
+                            1,
+                            Some(&selection),
+                        )?;
+                    } else {
+                        runtime.search_selected_attachments(id, false, "", 1, Some(&selection))?;
+                    }
+                    let Plan::Collect(slot) = selection.hybrid else {
+                        unreachable!()
+                    };
+                    Ok(slot
+                        .into_inner()
+                        .map_err(|e| e.to_string())?
+                        .map(|(_, chunks)| chunks)
+                        .unwrap_or_default())
+                })
+                .await;
+        });
+    }
+
     pub fn forget_vectors(&self, id: Uuid, project: bool) -> Result<()> {
         self.embedding.forget(if project {
             Scope::Project(id)
@@ -122,15 +174,34 @@ pub(super) fn chunks(docs: &[&SearchDocument<'_>]) -> Vec<Chunk> {
                     .map_or(section.len(), |(n, _)| start + n);
                 let window = &section[start..limit];
                 // Prefer whole paragraphs, then lines (records, code and table rows).
-                let split = ["\n\n", "\n", " "].into_iter().find_map(|sep| {
-                    let at = window.rfind(sep)? + sep.len();
-                    (at >= window.len() / 3).then_some(start + at)
+                let paragraph = window
+                    .match_indices("\n\n")
+                    .map(|(i, _)| i + 2)
+                    .find(|&at| window[..at].trim().len() >= 48);
+                let line = window
+                    .split_inclusive('\n')
+                    .scan(0, |offset, line| {
+                        *offset += line.len();
+                        Some((*offset, line))
+                    })
+                    .find(|(_, line)| line.trim().len() >= 48 && line.ends_with('\n'))
+                    .map(|(i, _)| i);
+                let boundary = paragraph.into_iter().chain(line).min();
+                let split = boundary.or_else(|| {
+                    ["\n", " "].into_iter().find_map(|sep| {
+                        let at = window.rfind(sep)? + sep.len();
+                        (at >= window.len() / 3).then_some(at)
+                    })
                 });
-                let end = if limit == section.len() {
+                let end = if limit == section.len() && boundary.is_none() {
                     limit
                 } else {
-                    split.unwrap_or(limit)
+                    split.map_or(limit, |at| start + at)
                 };
+                if section[start..end].trim().is_empty() {
+                    start = end;
+                    continue;
+                }
                 chunks.push(Chunk {
                     id: doc.id,
                     section: i + 1,
