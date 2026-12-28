@@ -6384,6 +6384,18 @@ body {
   color: var(--ui-accent-text);
   border-color: var(--ui-chip-border);
 }
+/* Keep the five controls on one line even in the narrowest composer. */
+@container (max-width: 200px) {
+  .composer[data-density='wrap'] .message-options .composer-chip {
+    width: 24px;
+  }
+  .composer[data-density='wrap'] .composer-options-toggle {
+    width: 36px;
+    padding: 0;
+    gap: 1px;
+    justify-content: center;
+  }
+}
 .composer[data-density='compact']
   .composer-tools:has(.composer-options-toggle)
   :is(.system-menu:not(.is-project), .web-search-menu:not(.is-on))
