@@ -324,7 +324,7 @@ test('reasoning uses advertised efforts and request-time overrides without a res
     )
     .toBe('minimal');
   await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
-  await page.getByRole('heading', { name: 'Advanced', exact: true }).click();
+  await page.getByRole('heading', { name: 'Reasoning budget', exact: true }).click();
   const budget = page.getByRole('textbox', { name: 'Reasoning budget (tokens)' });
   await expect(budget).toHaveAttribute('placeholder', 'Auto');
   await expect(budget).toHaveValue('');

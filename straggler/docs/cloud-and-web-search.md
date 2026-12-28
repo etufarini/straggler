@@ -6,6 +6,7 @@ activity and sources.
 
 ## Use an optional cloud model
 
+Provider summaries show the number of visible models for saved connections.
 Cloud service status chips distinguish **Not set up**, **Key saved** and **Couldn’t read key**. **Tested with Straggler** is a tooltip for built-in integrations, not verification of your account or its current connectivity.
 
 Local chat works offline. To use a cloud service, open **Settings → Cloud providers**,
@@ -60,6 +61,8 @@ services can receive queries. Once enabled, **Web search On** applies to
 subsequent messages across chats, including temporary chats and projects,
 even after restarting Straggler. Select it again to turn it off everywhere.
 Chats that use linked files suspend search without changing this preference.
+
+Choose **Searches per message** under **Service** to limit the number of searches.
 
 If you haven’t chosen any Direct search engines yet, **Use both** enables
 search with Keenable first and Parallel as a fallback. **Choose search engines**

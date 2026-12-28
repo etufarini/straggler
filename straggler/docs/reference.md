@@ -41,7 +41,7 @@ To switch models, use **Model library**. Search by filename or relative folder.
 The selected model appears first when it matches the filter. Rows show detected
 features and any missing GGUF part. Filtering leaves the selection unchanged.
 
-**Context & GPU** shows context, GPU layers and [SSD offload](#ssd-offload). Default effort appears here
+Under **Context and performance**, **Context & GPU** shows context, GPU layers and [SSD offload](#ssd-offload). Default effort appears here
 and in **Chat** when the running server reports levels for that model.
 Both controls edit the same model value. Expand **Memory & KV cache**,
 **Speculative decoding**, **Engram**, **Prompt processing** or **Chat template**
@@ -105,7 +105,7 @@ environment through unchanged.
 
 ### Reasoning budget
 
-Open **Model settings → Advanced → Reasoning budget (tokens)**. Leave the
+Open **Model settings → Advanced → Reasoning budget**. Leave the
 field empty for **Auto**, or enter a whole number from 0 to 2147483647.
 For example, enter `64` to request up to 64 thinking tokens. Restart the
 server to apply a change. The setting follows the selected GGUF and is
