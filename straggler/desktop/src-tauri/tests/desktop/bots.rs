@@ -603,6 +603,36 @@ async fn bot_schedule_recovers_one_run_only_when_ready() {
     row["reason"] = json!("Check this finding.");
     row["failure"] = json!(null);
     let file = row["id"].clone();
+    let mut second = legacy["rows"][0].clone();
+    let other = Uuid::new_v4();
+    second["row"]["id"] = json!(other);
+    second["path"] = json!("second.md");
+    legacy["rows"].as_array_mut().unwrap().push(second);
+    fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    let runtime = fixture.runtime();
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    for files in [
+        json!([]),
+        json!([file, file]),
+        json!([file, Uuid::new_v4()]),
+    ] {
+        assert!(call(json!({"action":"readReviews","id":id,"files":files}))
+            .await
+            .is_err());
+    }
+    let unchanged = call(json!({"action":"list"})).await.unwrap();
+    assert_ne!(unchanged["bots"][0]["rows"][0]["reviewSeen"], true);
+    call(json!({"action":"readReviews","id":id,"files":[file,other]}))
+        .await
+        .unwrap();
+    let updated = call(json!({"action":"list"})).await.unwrap();
+    assert!(updated["bots"][0]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["reviewSeen"] == true && r["status"] == "Needs review"));
+    drop(runtime);
+    legacy["rows"].as_array_mut().unwrap().pop();
     fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
     let runtime = fixture.runtime();
     runtime

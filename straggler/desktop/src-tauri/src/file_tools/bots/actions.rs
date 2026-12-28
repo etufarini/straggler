@@ -61,6 +61,10 @@ pub enum Action {
     Stop {
         id: Uuid,
     },
+    ReadReviews {
+        id: Uuid,
+        files: Vec<Uuid>,
+    },
     Seen {
         id: Uuid,
         file: Uuid,
@@ -190,7 +194,8 @@ impl Runtime {
                     self.embedding.forget(crate::embedding::Scope::Bot(id))?;
                     return Ok(Value::Null);
                 }
-                Seen { id, .. }
+                ReadReviews { id, .. }
+                | Seen { id, .. }
                 | Hide { id, .. }
                 | Restore { id, .. }
                 | RestoreAll { id }
@@ -198,6 +203,32 @@ impl Runtime {
                 | View { id, .. } => {
                     let mut bot = state.find(id)?.clone();
                     match action {
+                        ReadReviews { files, .. } => {
+                            // Validate against the bot's own records. Only the clone is
+                            // changed until every selected result has been checked.
+                            if files.is_empty() || files.len() > bot.rows.len() {
+                                return Err("Invalid review selection.".into());
+                            }
+                            let count = files.len();
+                            let mut pending: std::collections::HashSet<_> =
+                                files.into_iter().collect();
+                            if pending.len() != count {
+                                return Err("Duplicate result.".into());
+                            }
+                            for record in &mut bot.rows {
+                                let row = &mut record.row;
+                                if pending.remove(&row.id) {
+                                    if row.status != "Needs review" || row.failure.is_some() {
+                                        return Err("Result is not available for review.".into());
+                                    }
+                                    row.badge.clear();
+                                    row.review_seen = true;
+                                }
+                            }
+                            if !pending.is_empty() {
+                                return Err("File missing.".into());
+                            }
+                        }
                         Seen { file, .. } => {
                             let row = &mut bot
                                 .rows
