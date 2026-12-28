@@ -287,16 +287,19 @@ Use **List** to compare values, or **Graph** to explore shared groups.
 Select a status count or a tag to filter results. **List** always shows **Files**,
 **Status**, **Tags** and **Results**. Invoice and contract values appear in a
 consistent order inside **Results**. Open a file to see all saved values.
+A dash in **Select all** or **Select all unread** means that some of the
+eligible files in the current list are selected.
 Switching between views keeps the current filters and selection. The table
 scrolls independently. Returning to the same graph restores the last manual
 zoom and pan, adjusted if needed to reveal the selected file. Use **Copy
 relative path** beside the folder name to copy the path shown by the bot.
 
-In **Graph**, each circle represents a tag. A larger cyan dot marks a file
-that appears in multiple circles. A line between two circles means they
+In **Graph**, each sphere represents a tag. Amber dots belong to one tag.
+A larger cyan dot marks a file
+that appears in multiple groups. An arc between two spheres means they
 share at least one file. The overall total includes each file once.
-Thicker lines indicate more shared files. Select a line to list those files.
-Zoom in to preview file names. Select a circle to see its complete membership.
+Thicker arcs indicate more shared files. Select an arc to list those files.
+Zoom in to preview file names. Select a sphere to see its complete membership.
 
 The coverage counts reflect active filters. A file stays connected when
 search hides its neighbours. **Unconnected** collects files with tags but

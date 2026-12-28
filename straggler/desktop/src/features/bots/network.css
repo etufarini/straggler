@@ -15,7 +15,9 @@
   flex: 1;
   min-height: 0;
 }
-.bot-network line {
+.bot-network > svg > g > path {
+  fill: none;
+  stroke-linecap: round;
   stroke: var(--ui-chip-border);
   pointer-events: none;
 }
@@ -28,8 +30,11 @@
   background: none;
 }
 .bot-network .cluster-disk {
-  fill: var(--ui-elev-1);
-  stroke: var(--ui-chip-border);
+  fill: url(#cluster-volume);
+  stroke: url(#cluster-rim);
+}
+.bot-network .bot-hub > circle.cluster-disk {
+  filter: drop-shadow(0 5px 5px #03081199);
 }
 .bot-network g:hover .cluster-disk,
 .bot-network g:focus-visible .cluster-disk {
@@ -40,11 +45,11 @@
   fill: var(--ui-deep);
 }
 .bot-network .file-dot {
-  fill: var(--ui-text-2);
+  fill: url(#file-volume);
 }
 .bot-network .shared-dot {
-  fill: #61d6ff;
-  stroke: var(--ui-list-focus);
+  fill: url(#shared-volume);
+  stroke: #91eaff;
   stroke-width: 0.7;
 }
 .bot-network text {
@@ -94,7 +99,7 @@
 .bot-network > svg:active {
   cursor: grabbing;
 }
-.bot-network line.network-hit {
+.bot-network .network-hit {
   stroke: transparent;
   stroke-width: 16;
   pointer-events: stroke;

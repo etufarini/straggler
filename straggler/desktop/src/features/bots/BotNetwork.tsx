@@ -199,21 +199,25 @@ export function BotNetwork({
     }
   }
   const isolated = (['Unconnected', 'Untagged'] as const).filter((name) => buckets[name].length);
-  function line(from: string, to: string, style: string, shared?: number) {
+  function connection(from: string, to: string, style: string, shared?: number) {
     const a = positions.get(from),
       b = positions.get(to);
     if (!a || !b) return null;
+    // Bend perpendicular to the chord. Keep the hit area and keyboard focus on the same arc.
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const bend = Math.min(dense ? 0.08 : 0.18, 72 / Math.max(1, Math.hypot(dx, dy)));
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const arc = `M${a.x} ${a.y} Q${mx - dy * bend} ${my + dx * bend} ${b.x} ${b.y}`;
     const bright = target && (target.key === from || target.key === to);
     const weight = 1.5 + Math.min(4, Math.log2(shared ?? 1));
     const showShared = () => explore([a.label, b.label]);
     return (
       <g key={JSON.stringify([from, to, style])}>
-        <line
+        <path
           className={style}
-          x1={a.x}
-          y1={a.y}
-          x2={b.x}
-          y2={b.y}
+          d={arc}
           opacity={
             target && !bright
               ? 0.22
@@ -224,18 +228,15 @@ export function BotNetwork({
           strokeWidth={bright ? weight + 1 : weight}
         >
           {shared && <title>{shared} shared</title>}
-        </line>
+        </path>
         {shared && (
-          <line
+          <path
             className="network-hit"
             role="link"
             tabIndex={0}
             aria-label={a.label + ' and ' + b.label + ' · ' + shared + ' shared'}
-            x1={a.x}
-            y1={a.y}
-            x2={b.x}
-            y2={b.y}
-            onFocus={() => reveal({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })}
+            d={arc}
+            onFocus={() => reveal({ x: mx - (dy * bend) / 2, y: my + (dx * bend) / 2 })}
             onClick={showShared}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -247,7 +248,7 @@ export function BotNetwork({
             <title>
               {a.label} · {b.label} · {shared} shared
             </title>
-          </line>
+          </path>
         )}
       </g>
     );
@@ -291,6 +292,27 @@ export function BotNetwork({
       )}
       <svg {...controls} role="group" aria-label="Bot network">
         <defs>
+          <radialGradient id="cluster-volume" cx="32%" cy="24%" r="80%">
+            <stop stopColor="#526580" />
+            <stop offset=".48" stopColor="#2b394f" />
+            <stop offset=".89" stopColor="#111b2d" />
+            <stop offset="1" stopColor="#263750" />
+          </radialGradient>
+          <linearGradient id="cluster-rim" x2="65%" y2="100%">
+            <stop stopColor="#ffdeab" />
+            <stop offset=".58" stopColor="#b68b5c" />
+            <stop offset="1" stopColor="#53473e" />
+          </linearGradient>
+          <radialGradient id="file-volume" cx="30%" cy="25%" r="78%">
+            <stop stopColor="#fffaf0" />
+            <stop offset=".55" stopColor="#ffcf85" />
+            <stop offset="1" stopColor="#b8753d" />
+          </radialGradient>
+          <radialGradient id="shared-volume" cx="30%" cy="25%" r="78%">
+            <stop stopColor="#efffff" />
+            <stop offset=".55" stopColor="#61d6ff" />
+            <stop offset="1" stopColor="#2485af" />
+          </radialGradient>
           <radialGradient id="shared-glow">
             <stop stopColor="#61d6ff" stopOpacity=".6" />
             <stop offset="1" stopColor="#61d6ff" stopOpacity="0" />
@@ -301,14 +323,15 @@ export function BotNetwork({
           </radialGradient>
         </defs>
         {edges.map((edge) =>
-          line(
+          connection(
             edge.from,
             edge.to,
             center ? 'tag-edge' : 'group-edge',
             center ? undefined : edge.shared,
           ),
         )}
-        {selected && [...(dense ? direct : connected)].map((key) => line(file, key, 'file-edge'))}
+        {selected &&
+          [...(dense ? direct : connected)].map((key) => connection(file, key, 'file-edge'))}
         {points.map((v) => {
           const isCenter = v.key === center;
           const current = v.key === file;
