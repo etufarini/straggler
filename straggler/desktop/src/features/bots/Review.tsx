@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, useLayoutEffect, useRef } from 'react';
 import { Pencil, Check, X } from 'lucide-react';
 import {
   resultFields,
@@ -82,6 +82,14 @@ export function Review({
 }) {
   const [draft, setDraft] = useState<ReturnType<typeof edit>>();
   const [tag, setTag] = useState('');
+  const form = useRef<HTMLFormElement>(null);
+  const editing = !!draft && !!save;
+  useLayoutEffect(() => {
+    if (editing) {
+      form.current?.scrollIntoView({ block: 'nearest' });
+      form.current?.querySelector('textarea')?.focus({ preventScroll: true });
+    }
+  }, [editing]);
   const privacy = bot.kind === 'privacy';
   const fields = [
     ...new Set([
@@ -151,6 +159,7 @@ export function Review({
   }
   return (
     <form
+      ref={form}
       className="review-form"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -164,75 +173,86 @@ export function Review({
         save([row], { type: 'edit', ...draft, groups }, () => setDraft(undefined));
       }}
     >
-      <label>
-        Status
-        <select
-          value={draft.status}
-          onChange={(e) => setDraft({ ...draft, status: e.target.value as ReviewStatus })}
-        >
-          <option>Reviewed</option>
-          <option>Needs review</option>
-          <option>Excluded</option>
-        </select>
-      </label>
-      <label>
-        Result
-        <textarea
-          rows={4}
-          value={draft.answer}
-          onChange={(e) => setDraft({ ...draft, answer: e.target.value })}
-        />
-      </label>
-      <strong>Tags</strong>
-      <div className="bot-tags">
-        {draft.groups.map((group) => (
-          <button
-            type="button"
-            key={group}
-            aria-label={'Remove tag ' + group}
-            onClick={() => setDraft({ ...draft, groups: draft.groups.filter((g) => g !== group) })}
+      <div className="review-fields">
+        <label>
+          Status
+          <select
+            value={draft.status}
+            onChange={(e) => setDraft({ ...draft, status: e.target.value as ReviewStatus })}
           >
-            {group} <X size={12} />
-          </button>
-        ))}
-      </div>
-      <div
-        className="review-add"
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            add();
-          }
-        }}
-      >
-        <TagInput options={options} label="Add tag" value={tag} set={setTag} />
-        <button type="button" disabled={!pending} onClick={add}>
-          Add
-        </button>
-      </div>
-      {fields.map((k) => (
-        <label key={k}>
-          {k}
-          <input
-            value={draft.values[k] ?? ''}
-            onChange={(e) =>
-              setDraft({ ...draft, values: { ...draft.values, [k]: e.target.value } })
-            }
+            <option>Reviewed</option>
+            <option>Needs review</option>
+            <option>Excluded</option>
+          </select>
+        </label>
+        <label>
+          Result
+          <textarea
+            rows={4}
+            value={draft.answer}
+            onChange={(e) => setDraft({ ...draft, answer: e.target.value })}
           />
         </label>
-      ))}
-      {snapshots}
-      {row.previous && (
-        <button
-          type="button"
-          onClick={() => {
-            setTag('');
-            setDraft(edit(row.previous!));
+        <strong>Tags</strong>
+        <div className="bot-tags">
+          {draft.groups.map((group) => (
+            <button
+              type="button"
+              key={group}
+              aria-label={'Remove tag ' + group}
+              onClick={() =>
+                setDraft({ ...draft, groups: draft.groups.filter((g) => g !== group) })
+              }
+            >
+              {group} <X size={12} />
+            </button>
+          ))}
+        </div>
+        <div
+          className="review-add"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              add();
+            }
           }}
         >
-          Use previous review
-        </button>
-      )}
+          <TagInput options={options} label="Add tag" value={tag} set={setTag} />
+          <button type="button" disabled={!pending} onClick={add}>
+            Add
+          </button>
+        </div>
+        {fields.map((k) => (
+          <label key={k}>
+            {k}
+            <input
+              value={draft.values[k] ?? ''}
+              onChange={(e) =>
+                setDraft({ ...draft, values: { ...draft.values, [k]: e.target.value } })
+              }
+            />
+          </label>
+        ))}
+        {snapshots}
+        {row.previous && (
+          <button
+            type="button"
+            onClick={() => {
+              setTag('');
+              setDraft(edit(row.previous!));
+            }}
+          >
+            Use previous review
+          </button>
+        )}
+        {row.quote && (
+          <details className="review-snapshot">
+            <summary>Original passage</summary>
+            <blockquote>{row.quote}</blockquote>
+            <small>{row.location}</small>
+          </details>
+        )}
+      </div>
       <div className="review-controls">
         <button type="button" onClick={() => setDraft(undefined)}>
           Cancel

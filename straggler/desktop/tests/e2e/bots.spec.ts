@@ -495,7 +495,7 @@ test('Review edits results, fields and tags while preserving evidence and the or
   await button('Review results').click();
   await button('Driver.md').click();
   await button('Edit result').click();
-  await page.getByLabel('Result', { exact: true }).fill('Checked amount.');
+  await page.getByRole('textbox', { name: 'Result', exact: true }).fill('Checked amount.');
   await button('Remove tag Software').click();
   await page.getByLabel('Add tag', { exact: true }).fill('Accounting');
   await page.getByLabel('Total', { exact: true }).fill('EUR 19.20');
@@ -512,7 +512,7 @@ test('Review edits results, fields and tags while preserving evidence and the or
   await page.getByText('Original model result', { exact: true }).click();
   await expect(page.locator('.review-snapshot')).toContainText('Fixture result for Driver');
   await button('Restore original').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Restore original' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Restore original' }).click();
   await expect(button('Needs review 1')).toBeVisible();
   await button('Needs review 1').click();
   await expect(table).toContainText('Fixture result for Driver');

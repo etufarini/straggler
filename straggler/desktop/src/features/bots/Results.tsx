@@ -114,9 +114,9 @@ export default function Results({
             c.setConfirmation({
               title: 'Restore original results?',
               text:
-                'Discard manual changes to ' +
-                files.length +
-                ' selected result(s) and restore the latest model output.',
+                files.length === 1
+                  ? 'Discard manual changes to this result and restore the latest model output.'
+                  : `Discard manual changes to all ${files.length} selected results and restore the latest model output.`,
               destructive: true,
               actionLabel: 'Restore original',
               action: apply,

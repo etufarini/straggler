@@ -53,7 +53,9 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await expect(choice('Search method')).toHaveText('Enhanced');
   await button('Embedding · Stopped').click();
   await expect(panel).toBeVisible();
-  expect(await panel.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(
-    await button('Embedding · Stopped').evaluate((node) => getComputedStyle(node).backgroundColor),
+  const chatBadge = page.locator('.header-controls button.local-badge:not(.embedding-badge)');
+  await expect(panel).toHaveCSS(
+    'background-color',
+    await chatBadge.evaluate((node) => getComputedStyle(node).backgroundColor),
   );
 });
