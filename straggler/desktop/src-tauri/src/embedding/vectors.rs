@@ -541,7 +541,10 @@ fn relevant(mut scores: Hits, terse: bool) -> Hits {
         let uncertain = if terse {
             // A distinct top pair can carry a short paraphrase, while a
             // broad cluster above boilerplate may just share the same topic.
-            (spread < room * 0.28 || separation < room * 0.15) && lead < room * 0.18
+            // Several parents can all have strong children well above background.
+            spread < room * 0.45
+                && (spread < room * 0.28 || separation < room * 0.15)
+                && lead < room * 0.18
         } else {
             spread < room * 0.09 && best - scores[1].0 < room * 0.035
         };
