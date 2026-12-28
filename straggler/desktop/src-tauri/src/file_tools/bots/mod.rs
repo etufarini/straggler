@@ -1,6 +1,7 @@
 //! Bot inputs are grants from a native picker. The renderer never supplies a path.
 mod actions;
 mod inference;
+mod knowledge;
 mod model;
 mod overview;
 mod report;
@@ -55,6 +56,7 @@ pub struct Draft {
     task: String,
     kind: Kind,
     source: Option<Uuid>,
+    references: Option<Vec<knowledge::Selection>>,
     schedule: Schedule,
     notes: bool,
     reasoning: Option<String>,
@@ -75,6 +77,8 @@ struct Row {
     groups: Vec<String>,
     values: BTreeMap<String, String>,
     badge: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    references: Vec<String>,
     #[serde(
         default,
         rename = "reviewSeen",
@@ -97,6 +101,10 @@ struct Bot {
     task: String,
     kind: Kind,
     source: Option<Source>,
+    #[serde(default)]
+    references: Vec<knowledge::Reference>,
+    #[serde(default)]
+    skipped_references: usize,
     schedule: Schedule,
     notes: bool,
     reasoning: Option<String>,
@@ -139,6 +147,7 @@ impl Bot {
         json!({
             "comparisonPending":self.comparison_pending, "overview":self.overview(), "report":self.public_report(), "next":self.next, "issueKind":issue_kind,
             "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
+            "references":self.references.iter().map(knowledge::Reference::public).collect::<Vec<_>>(), "skippedReferences":self.skipped_references,
             "source":self.source.as_ref().map(Source::label),
             "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,
             "rows":self.rows.iter().map(|r|&r.row).collect::<Vec<_>>(),
@@ -202,6 +211,8 @@ impl State {
                 task: String::new(),
                 kind: d.kind.clone(),
                 source: None,
+                references: vec![],
+                skipped_references: 0,
                 schedule: Schedule::Manual,
                 notes: false,
                 reasoning: None,
@@ -248,6 +259,9 @@ impl State {
             }
             bot.source = Some(source);
             bot.issue.clear();
+        }
+        if let Some(selected) = d.references {
+            bot.references = self.references(&bot, selected)?;
         }
         let folder = bot.source.as_ref().is_some_and(Source::folder);
         if !folder && d.schedule != Schedule::Manual {

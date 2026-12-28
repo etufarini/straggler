@@ -855,3 +855,56 @@ async fn bot_preview_selects_readable_code_and_persists_comparison_choices() {
     assert_eq!(restored["bots"][0]["hidden"], json!([]));
     assert_eq!(restored["bots"][0]["rows"], *files);
 }
+
+#[tokio::test]
+async fn bot_private_knowledge_refreshes_only_changed_context() {
+    use serde_json::json;
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("TEST_CONTEXT".into(), "65536".into());
+    let runtime = fixture.runtime();
+    let folder = fixture._directory.path().join("inputs");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("a.md"), "Hardware").unwrap();
+    let manuals = fixture._directory.path().join("manuals");
+    fs::create_dir(&manuals).unwrap();
+    let manual = manuals.join("manual.md");
+    fs::write(&manual, "Hardware reference amber").unwrap();
+    let input = runtime.bot_pick(vec![folder], true).unwrap();
+    let reference = runtime.bot_pick(vec![manual.clone()], false).unwrap();
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    let mut draft = json!({"name":"Test","task":"Describe hardware","kind":"custom","source":input["key"],"references":[{"key":reference["key"],"source":reference["source"]}],"notes":false,"schedule":{"mode":"manual"}});
+    let id = call(json!({"action":"save","draft":draft})).await.unwrap();
+    draft["source"] = json!(null);
+    assert!(call(json!({"action":"save","draft":draft})).await.is_err());
+    fixture.ready(&runtime).await;
+    let run = json!({"action":"run","id":id,"all":false});
+    call(run.clone()).await.unwrap();
+    let requests = || fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
+    let first = requests();
+    assert!(first.contains("reference amber"));
+    let list = call(json!({"action":"list"})).await.unwrap();
+    assert!(!list.to_string().contains("reference amber"));
+    let rows = list["bots"][0]["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["quote"], "Hardware");
+    assert_eq!(rows[0]["references"][0], "manual.md · section 1");
+    call(run.clone()).await.unwrap();
+    assert_eq!(requests(), first);
+    fs::write(&manual, "Hardware reference indigo").unwrap();
+    call(run.clone()).await.unwrap();
+    assert!(requests().contains("reference indigo"));
+    draft["id"] = id.clone();
+    draft["references"] = json!([]);
+    call(json!({"action":"save","draft":draft})).await.unwrap();
+    let previous = requests();
+    call(run).await.unwrap();
+    let after = requests();
+    assert!(after.len() > previous.len());
+    assert!(!after[previous.len()..].contains("indigo"));
+    call(json!({"action":"delete","id":id})).await.unwrap();
+    assert!(manual.exists());
+    runtime.stop().unwrap();
+}

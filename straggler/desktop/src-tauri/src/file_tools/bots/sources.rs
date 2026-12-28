@@ -36,6 +36,14 @@ impl Source {
     pub fn folder(&self) -> bool {
         self.0.len() == 1 && self.0[0].file.is_none()
     }
+    pub fn reference_label(&self) -> Value {
+        if self.0.len() == 1 {
+            if let Some(name) = &self.0[0].file {
+                return json!({"folder":false,"name":name});
+            }
+        }
+        self.label()
+    }
     pub fn label(&self) -> Value {
         let name = if self.folder() {
             self.0[0]
@@ -267,8 +275,11 @@ impl Runtime {
         let source = Source(grants);
         let key = Uuid::new_v4();
         let mut state = self.bots.lock()?;
-        let result = json!({"key":key,"source":source.label()});
-        state.picks.clear();
+        let result =
+            json!({"key":key,"source":source.label(),"reference":source.reference_label()});
+        if state.picks.len() >= 128 {
+            return Err("Too many pending selections. Save a bot or restart Straggler.".into());
+        }
         state.picks.insert(key, source);
         Ok(result)
     }

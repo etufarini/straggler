@@ -52,6 +52,9 @@ impl Store {
                     if let Some(source) = &bot.source {
                         source.validate()?;
                     }
+                    for reference in &bot.references {
+                        reference.validate()?;
+                    }
                     if bot.notes
                         && (bot.kind != Kind::Brain
                             || !bot.source.as_ref().is_some_and(Source::folder))

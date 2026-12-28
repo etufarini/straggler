@@ -190,6 +190,7 @@ impl Runtime {
                 );
             }
         }
+        let knowledge = bot.prepare_references(self).await?;
         let count = inputs.len();
         self.bots.lock()?.job.as_mut().unwrap().total = count;
         bot.issue.clear();
@@ -235,6 +236,18 @@ impl Runtime {
                 Ok(data) => digest(data),
                 Err(message) => format!("unreadable-{}", digest(message.as_bytes())),
             };
+            let mut extracted = None;
+            let mut context = knowledge::Context::default();
+            if let Some(index) = &knowledge {
+                if let Ok(data) = &bytes {
+                    let result = extract(&input.name, data);
+                    if let Ok(text) = &result {
+                        context = bot.context(index, text)?;
+                    }
+                    extracted = Some(result);
+                }
+            }
+            let hash = context.fingerprint(hash);
             let changed = old.is_none_or(|r| r.hash != hash);
             if retry || all || changed || old.is_some_and(|r| r.incomplete) {
                 let badge = if !changed || first {
@@ -248,14 +261,16 @@ impl Runtime {
                     id,
                     name,
                     badge,
+                    references: context.labels,
                     status: "Done".into(),
                     ..Default::default()
                 };
                 let mut interrupted = None;
-                match bytes.and_then(|b| extract(&input.name, &b)) {
+                match extracted.unwrap_or_else(|| bytes.and_then(|b| extract(&input.name, &b))) {
                     Ok(text) => {
-                        if let Err(reason) =
-                            self.analyze(bot, run, &text, &mut row, &input.name).await
+                        if let Err(reason) = self
+                            .analyze(bot, run, &text, &mut row, &input.name, &context.prompt)
+                            .await
                         {
                             if trial || row.quote.is_empty() {
                                 return Err(reason);

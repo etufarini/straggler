@@ -382,6 +382,51 @@ enum SourceScope {
     Attachment(Uuid),
 }
 
+/// A run-scoped index, independent of chat and project storage.
+pub(crate) struct ReferenceIndex {
+    index: PassageIndex,
+    files: Vec<(Uuid, String, String)>,
+}
+impl ReferenceIndex {
+    pub(crate) fn new(documents: Vec<(String, String)>) -> Result<Option<Self>> {
+        if documents.is_empty() {
+            return Ok(None);
+        }
+        let files: Vec<_> = documents
+            .into_iter()
+            .enumerate()
+            .map(|(i, (name, text))| (Uuid::from_u128(i as u128 + 1), name, text))
+            .collect();
+        let docs = Self::documents(&files);
+        let index = PassageIndex::open(None, &docs, true)?;
+        Ok(Some(Self { index, files }))
+    }
+
+    fn documents(files: &[(Uuid, String, String)]) -> Vec<SearchDocument<'_>> {
+        files
+            .iter()
+            .map(|(id, _, text)| SearchDocument { id: *id, text })
+            .collect()
+    }
+
+    pub(crate) fn search(&self, id: Uuid, query: &str) -> Result<Vec<Passage>> {
+        let names = self
+            .files
+            .iter()
+            .map(|(id, name, _)| (*id, name.as_str()))
+            .collect();
+        ranked_passages(
+            &self.index,
+            SourceScope::Attachment(id),
+            &names,
+            &Self::documents(&self.files),
+            None,
+            query,
+            1536,
+        )
+    }
+}
+
 #[derive(Default)]
 struct MemoryPassageIndex {
     index: Option<(Fingerprint, PassageIndex)>,
