@@ -7,7 +7,13 @@
 [Starter behavior and sharing](#starter-behavior-and-sharing) ·
 [Troubleshooting](troubleshooting.md#resolve-bot-issues)
 
-Choose **New bot** or one of the six starters. Edit the title directly to name
+Filter saved bots by **Scheduled** or expand **Templates** to see six starters.
+Choose **New bot** or a starter. In **Overview**, select the files and preview a
+sample. Use **Knowledge** for references and **Schedule** for folder runs.
+Switching tabs keeps your draft. **Save bot** applies all tabs together.
+The bot detail shows the last run and the next planned run when available.
+
+Edit the title directly to name
 the bot and describe what you want to learn. For example, ask it to identify
 each paper’s main finding and compare the conclusions. The supervised local
 model analyzes each document independently. Straggler then prepares a report
@@ -17,7 +23,7 @@ both finish without asking you to approve individual results.
 
 Previews and runs use the local chat defaults for sampling, supported reasoning
 controls and **Longest reply (tokens)**. **Auto** leaves the reply limit to the
-server. Use **Reasoning** in the editor to override the mode or effort for
+server. Use **Advanced → Reasoning** in the editor to override the mode or effort for
 this bot's previews and future runs, including scheduled runs. **Reset** restores
 inheritance from local chat defaults. Available controls depend on the loaded model.
 A positive value sets a limit, `-1` requests no explicit limit and `0`

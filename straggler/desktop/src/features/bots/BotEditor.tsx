@@ -1,3 +1,4 @@
+import { SectionTabs } from '../../components/SectionTabs';
 import { Knowledge } from './Knowledge';
 import { ReasoningControl } from '../chat/ReasoningMenu';
 import { resolveChatOptions } from '../../domain/chat';
@@ -227,144 +228,192 @@ export function BotEditor({
           </button>
         </div>
       </div>
-      <section className="bot-task">
-        <label htmlFor="bot-task">What should the bot find?</label>
-        <textarea
-          id="bot-task"
-          rows={4}
-          placeholder="Example: Identify the main findings of each paper and compare their conclusions."
-          value={d.task}
-          onChange={(e) => change({ task: e.target.value })}
-        />
-        {warning(d.kind) && (
-          <p className="bot-hint">
-            <Info size={16} />
-            {warning(d.kind)}
-          </p>
-        )}
-        <h2>Files</h2>
-        {source && !changing ? (
-          <div className="bot-source">
-            {source.folder ? <Folder size={18} /> : <Paperclip size={18} />}
-            <strong>{source.name}</strong>
-            <button onClick={() => setChanging(true)}>Change</button>
-          </div>
-        ) : (
-          <div className="bot-tools">
-            <button onClick={() => pick(true)}>
-              <Folder size={16} /> Choose folder
-            </button>
-            <button onClick={() => pick(false)}>
-              <Paperclip size={16} /> Attach files
-            </button>
-            {source && <button onClick={() => setChanging(false)}>Cancel</button>}
-          </div>
-        )}
-        <p>
-          Text, code, PDF, Office, OpenDocument, RTF and EPUB up to 10 MiB per work item. Images,
-          scans without text and unsupported formats are skipped. Folder scans exclude protected
-          paths, links, Straggler notes and .local-delegation.json.
-        </p>
-        {d.kind === 'brain' && source?.folder && (
-          <label>
-            <input
-              type="checkbox"
-              checked={d.notes}
-              onChange={(e) => change({ notes: e.target.checked })}
-            />{' '}
-            Allow one note per file and an index in “Straggler notes”. Your edits are preserved.
-          </label>
-        )}
-        <div className="bot-tools">
-          <ReasoningControl
-            saved={resolveChatOptions(
-              { systemPrompt: null, reasoning: d.reasoning ?? null, effort: d.effort ?? null },
-              c.config?.settings,
-            )}
-            serverDetails={c.localServerDetails}
-            disabled={trying}
-            inherited={d.reasoning == null && d.effort == null}
-            update={({ reasoning = d.reasoning, effort = d.effort }) =>
-              change({ reasoning, effort })
-            }
-          />
-          <small>
-            {d.reasoning == null && d.effort == null ? 'Using chat defaults' : 'Only for this bot'}
-          </small>
+      {trying && job && (
+        <div role="status">
+          Reading sample…{' '}
+          <button
+            onClick={() => void perform(() => botService.request({ action: 'stop', id: job.id }))}
+          >
+            Stop
+          </button>
         </div>
-        <Knowledge
-          search={c.webSearch}
-          draft={d}
-          change={change}
-          pick={(folder) => pick(folder, true)}
-          picking={picking}
-        />
-        <div className="bot-preview">
-          {source && (
-            <>
-              <h2>Preview</h2>
-              {sampleError ? (
-                <p role="status">{sampleError}</p>
-              ) : samples.length ? (
-                <label>
-                  Sample file
-                  <select
+      )}
+      {d.online?.scheduled && <p>Online updates are allowed on scheduled runs.</p>}
+      <SectionTabs
+        label="Bot settings"
+        sections={[
+          {
+            name: 'Overview',
+            content: (
+              <section className="bot-task">
+                <label htmlFor="bot-task">What should the bot find?</label>
+                <textarea
+                  id="bot-task"
+                  rows={4}
+                  placeholder="Example: Identify the main findings of each paper and compare their conclusions."
+                  value={d.task}
+                  onChange={(e) => change({ task: e.target.value })}
+                />
+                {warning(d.kind) && (
+                  <p className="bot-hint">
+                    <Info size={16} />
+                    {warning(d.kind)}
+                  </p>
+                )}
+                <h2>Files</h2>
+                {source && !changing ? (
+                  <div className="bot-source">
+                    {source.folder ? <Folder size={18} /> : <Paperclip size={18} />}
+                    <strong>{source.name}</strong>
+                    <button onClick={() => setChanging(true)}>Change</button>
+                  </div>
+                ) : (
+                  <div className="bot-tools">
+                    <button onClick={() => pick(true)}>
+                      <Folder size={16} /> Choose folder
+                    </button>
+                    <button onClick={() => pick(false)}>
+                      <Paperclip size={16} /> Attach files
+                    </button>
+                    {source && <button onClick={() => setChanging(false)}>Cancel</button>}
+                  </div>
+                )}
+                <details>
+                  <summary>Supported files and exclusions · 10 MiB per item</summary>
+                  <p>
+                    Text, code, PDF, Office, OpenDocument, RTF and EPUB up to 10 MiB per work item.
+                    Images, scans without text and unsupported formats are skipped. Folder scans
+                    exclude protected paths, links, Straggler notes and .local-delegation.json.
+                  </p>
+                </details>
+                {d.kind === 'brain' && source?.folder && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={d.notes}
+                      onChange={(e) => change({ notes: e.target.checked })}
+                    />{' '}
+                    Allow one note per file and an index in “Straggler notes”. Your edits are
+                    preserved.
+                  </label>
+                )}
+                <div className="bot-preview">
+                  {source && (
+                    <>
+                      <h2>Preview</h2>
+                      {sampleError ? (
+                        <p role="status">{sampleError}</p>
+                      ) : samples.length ? (
+                        <label>
+                          Sample file
+                          <select
+                            disabled={trying}
+                            value={sampleKey}
+                            onChange={(event) => {
+                              chooseSample(event.target.value);
+                              edit({ draft: d, source });
+                            }}
+                          >
+                            {samples.map((item) => (
+                              <option key={item.key} value={item.key}>
+                                {item.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : (
+                        <p>Looking for a readable file…</p>
+                      )}
+                    </>
+                  )}
+                  {gate || (
+                    <button
+                      disabled={trying || !!job || !sampleKey || !d.task.trim()}
+                      onClick={test}
+                    >
+                      {trying ? 'Reading…' : attempted ? 'Try again' : 'Try on one file'}
+                    </button>
+                  )}
+                  {sample && (
+                    <article>
+                      <strong>
+                        {sample.name} · {sample.status}
+                      </strong>
+                      <p>
+                        {sample.answer} {sample.reason}
+                      </p>
+                      {sample.groups.length > 0 && <p>Tags · {sample.groups.join(' · ')}</p>}
+                      {!!sample.references?.length && (
+                        <p>References · {sample.references.join(', ')}</p>
+                      )}
+                      <blockquote>{sample.quote}</blockquote>
+                      {sample.location}
+                    </article>
+                  )}
+                </div>
+              </section>
+            ),
+          },
+          {
+            name: 'Knowledge',
+            content: (
+              <Knowledge
+                search={c.webSearch}
+                draft={d}
+                change={change}
+                pick={(folder) => pick(folder, true)}
+                picking={picking}
+              />
+            ),
+          },
+          {
+            name: 'Schedule',
+            content: (
+              <section>
+                <h2>Run</h2>
+                {source && !source.folder ? (
+                  <p>Only when I choose. Attached files can only be run manually.</p>
+                ) : source ? (
+                  <Timing value={d.schedule} change={(schedule) => change({ schedule })} />
+                ) : (
+                  <p>Only when I choose. Choose a folder to schedule runs.</p>
+                )}
+              </section>
+            ),
+          },
+          {
+            name: 'Advanced',
+            content: (
+              <section>
+                <h2>Reasoning</h2>
+                <div className="bot-tools">
+                  <ReasoningControl
+                    saved={resolveChatOptions(
+                      {
+                        systemPrompt: null,
+                        reasoning: d.reasoning ?? null,
+                        effort: d.effort ?? null,
+                      },
+                      c.config?.settings,
+                    )}
+                    serverDetails={c.localServerDetails}
                     disabled={trying}
-                    value={sampleKey}
-                    onChange={(event) => {
-                      chooseSample(event.target.value);
-                      edit({ draft: d, source });
-                    }}
-                  >
-                    {samples.map((item) => (
-                      <option key={item.key} value={item.key}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <p>Looking for a readable file…</p>
-              )}
-            </>
-          )}
-          {gate || (
-            <button disabled={trying || !!job || !sampleKey || !d.task.trim()} onClick={test}>
-              {trying ? 'Reading…' : attempted ? 'Try again' : 'Try on one file'}
-            </button>
-          )}
-          {sample && (
-            <article>
-              <strong>
-                {sample.name} · {sample.status}
-              </strong>
-              <p>
-                {sample.answer} {sample.reason}
-              </p>
-              {sample.groups.length > 0 && <p>Tags · {sample.groups.join(' · ')}</p>}
-              {!!sample.references?.length && <p>References · {sample.references.join(', ')}</p>}
-              <blockquote>{sample.quote}</blockquote>
-              {sample.location}
-            </article>
-          )}
-          {trying && job && (
-            <button
-              onClick={() => void perform(() => botService.request({ action: 'stop', id: job.id }))}
-            >
-              Stop
-            </button>
-          )}
-        </div>
-
-        <h2>Run</h2>
-        {source && !source.folder ? (
-          <p>Only when I choose. Attached files can only be run manually.</p>
-        ) : source ? (
-          <Timing value={d.schedule} change={(schedule) => change({ schedule })} />
-        ) : (
-          <p>Only when I choose. Choose a folder to schedule runs.</p>
-        )}
-      </section>
+                    inherited={d.reasoning == null && d.effort == null}
+                    update={({ reasoning = d.reasoning, effort = d.effort }) =>
+                      change({ reasoning, effort })
+                    }
+                  />
+                  <small>
+                    {d.reasoning == null && d.effort == null
+                      ? 'Using chat defaults'
+                      : 'Only for this bot'}
+                  </small>
+                </div>
+              </section>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

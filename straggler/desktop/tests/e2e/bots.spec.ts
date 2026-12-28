@@ -10,10 +10,14 @@ test('Bot authoring, local context gate, source navigation and full rebuild', as
   await title.fill('Library');
   await button('Choose folder').click();
   await button('Launch model').click();
+  await page.getByRole('tab', { name: 'Overview' }).press('End');
+  await expect(page.getByRole('tab', { name: 'Advanced' })).toBeFocused();
   await button('Reasoning').click();
   await page.locator('.reasoning-menu .segmented label').filter({ hasText: 'High' }).click();
   await button('Close reasoning').click();
   await expect(button('Reasoning')).toContainText('High');
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(title).toHaveValue('Library');
   const sample = page.getByLabel('Sample file');
   await expect(sample).toHaveValue('Board');
   await sample.selectOption('Driver');
@@ -395,6 +399,10 @@ test('Bot actions group overdue runs, show the next run and open only results ne
   const upcoming = page.locator('article').filter({ hasText: 'Upcoming run' });
   await expect(upcoming).toContainText('Next run');
   await expect(upcoming).not.toContainText('Waiting for model');
+  await page.getByRole('button', { name: /^Scheduled ·/ }).click();
+  await expect(upcoming).toBeVisible();
+  await expect(button('Review results')).toHaveCount(0);
+  await page.getByRole('button', { name: /^All bots ·/ }).click();
   await button('Review results').click();
   await expect(button('Needs review 1')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('tbody tr')).toHaveCount(1);
@@ -438,6 +446,7 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   await page.locator('#bot-name').fill('Editorial review');
   await page.locator('#bot-task').fill('Compare terminology');
   await button('Choose folder').click();
+  await page.getByRole('tab', { name: 'Knowledge' }).click();
   const knowledge = page.getByRole('region', { name: 'Knowledge' });
   await expect(knowledge.getByRole('checkbox', { name: 'Web search' })).not.toBeChecked();
   await knowledge.getByRole('checkbox', { name: 'Web search' }).check();
@@ -455,6 +464,7 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   await button('Save bot').click();
   await expect(button('Refresh knowledge')).toBeVisible();
   await button('Edit').click();
+  await page.getByRole('tab', { name: 'Knowledge' }).click();
   await expect(page.getByLabel('Reference URL 1')).toHaveValue('https://example.org/guide');
   await expect(topics).toHaveValue('Plain language guidelines');
   await knowledge.getByText('Update options').click();
@@ -463,6 +473,7 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   await knowledge.getByRole('checkbox', { name: 'Web search' }).uncheck();
   await button('Remove URL 1').click();
   await button('Remove Test documents').click();
+  await page.getByRole('tab', { name: 'Schedule' }).click();
   await expect(page.getByLabel('Run frequency')).toBeVisible();
   await button('Save bot').click();
   await expect(page.getByRole('heading', { name: 'Editorial review' })).toBeVisible();

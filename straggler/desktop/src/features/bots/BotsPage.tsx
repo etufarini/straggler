@@ -1,5 +1,5 @@
 import { KnowledgeSummary } from './Knowledge';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Plus,
   Import,
@@ -39,6 +39,9 @@ export default function BotsPage({
 }) {
   const { bots, job, editor, edit, select, perform, ready, context } = s;
   const bot = bots.find((b) => b.id === s.id);
+  const [scheduledOnly, setScheduledOnly] = useState(false);
+  const scheduled = bots.filter((item) => item.schedule.mode !== 'manual');
+  const filtering = scheduledOnly && scheduled.length > 0;
   const top = useRef<HTMLDivElement>(null);
   const editing = !!editor;
   useEffect(() => {
@@ -373,6 +376,9 @@ export default function BotsPage({
                 </span>
                 <span>
                   {bot.last ? 'Last run ' + new Date(bot.last).toLocaleString() : 'Not run yet'}
+                  {bot.next > Date.now() &&
+                    bot.schedule.mode !== 'manual' &&
+                    ' · Next run ' + new Date(bot.next).toLocaleString()}
                 </span>
               </div>
               {controls(bot)}
@@ -462,49 +468,65 @@ export default function BotsPage({
                 {gate}
               </div>
             )}
-            {[s.overview.attention, s.overview.others].map(
-              (cards, index) =>
-                cards.length > 0 && (
-                  <section key={index}>
-                    <h2>
-                      {index === 0
-                        ? 'Needs attention'
-                        : s.overview.attention.length
-                          ? 'Your other bots'
-                          : 'Your bots'}
-                    </h2>
-                    <div className="saved-bots">
-                      {cards.map((card) => (
-                        <SavedBot
-                          key={card.bot.id}
-                          card={card}
-                          state={s}
-                          controls={controls}
-                          management={management}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ),
+            {scheduled.length > 0 && (
+              <div className="bot-tools" role="group" aria-label="Show bots">
+                <button aria-pressed={!filtering} onClick={() => setScheduledOnly(false)}>
+                  All bots · {bots.length}
+                </button>
+                <button aria-pressed={filtering} onClick={() => setScheduledOnly(true)}>
+                  Scheduled · {scheduled.length}
+                </button>
+              </div>
             )}
-            <h2>Ready to use</h2>
-            <div className="bot-grid">
-              {columns.map(([label, ...keys]) => (
-                <section key={label}>
-                  <h3>{label}</h3>
-                  {keys.map((k) => {
-                    const Icon = icons[k];
-                    return (
-                      <button key={k} className="bot-card" onClick={() => start(k)}>
-                        <Icon size={24} />
-                        <strong>{templates[k][0]}</strong>
-                        <span>{templates[k][1]}</span>
-                      </button>
-                    );
-                  })}
-                </section>
-              ))}
-            </div>
+            {[s.overview.attention, s.overview.others]
+              .map((cards) =>
+                filtering ? cards.filter((card) => card.bot.schedule.mode !== 'manual') : cards,
+              )
+              .map(
+                (cards, index) =>
+                  cards.length > 0 && (
+                    <section key={index}>
+                      <h2>
+                        {index === 0
+                          ? 'Needs attention'
+                          : s.overview.attention.length
+                            ? 'Your other bots'
+                            : 'Your bots'}
+                      </h2>
+                      <div className="saved-bots">
+                        {cards.map((card) => (
+                          <SavedBot
+                            key={card.bot.id}
+                            card={card}
+                            state={s}
+                            controls={controls}
+                            management={management}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ),
+              )}
+            <details className="bot-templates" open={!bots.length}>
+              <summary>Templates</summary>
+              <div className="bot-grid">
+                {columns.map(([label, ...keys]) => (
+                  <section key={label}>
+                    <h3>{label}</h3>
+                    {keys.map((k) => {
+                      const Icon = icons[k];
+                      return (
+                        <button key={k} className="bot-card" onClick={() => start(k)}>
+                          <Icon size={24} />
+                          <strong>{templates[k][0]}</strong>
+                          <span>{templates[k][1]}</span>
+                        </button>
+                      );
+                    })}
+                  </section>
+                ))}
+              </div>
+            </details>
           </>
         )}
       </div>

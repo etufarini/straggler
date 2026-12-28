@@ -908,3 +908,19 @@
   cursor: pointer;
   color: var(--ui-accent-text);
 }
+
+.bot-editor {
+  max-width: 980px;
+  margin-inline: auto;
+}
+.bot-editor summary {
+  cursor: pointer;
+  color: var(--ui-muted);
+  margin-block: 10px;
+}
+.bot-templates > summary {
+  margin-block: 24px 12px;
+  font-size: 1.22em;
+  font-weight: 600;
+  cursor: pointer;
+}
