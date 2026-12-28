@@ -194,6 +194,32 @@ Retry checks only affected files still present and leaves the schedule alone.
 Use **Review** for uncertain findings. The selected queue stays visible as
 you read it. Choose the **Needs review** count to include previously viewed findings.
 
+### Correct a result
+
+Open a file in **List** or **Graph**. Choose **Mark as reviewed** to accept
+the result, or **Edit result** to correct the answer, tags and available
+fields. A saved edit defaults to **Reviewed**. Choose **Needs review** to
+keep it open. The source passage and location stay read-only. **Original
+model result** shows the saved analysis. **Restore original** asks for
+confirmation before discarding your changes.
+
+**Exclude** keeps the row in List, including filtered table exports, and
+omits it from the graph and report. **Reinclude** sends it back to review.
+Privacy Check keeps masked text and fixed categories read-only. Failed and
+skipped results keep their technical state.
+
+In List, check files and open the selection menu to change their status,
+add or remove a tag, or restore originals. Changes apply together. Tags
+are limited to 12 per result and 100 UTF-8 bytes each. A report refresh
+can run when a local model is available. Editing does not rewrite files
+or previously generated notes.
+
+Unchanged files keep their corrections on an incremental run. When a file
+is analyzed again, compare **Previous review** with the new result. Choose
+**Edit result** and **Use previous review** to bring the earlier values
+into the editor, then check them against the new passage before saving.
+Changing the source or removing files still removes the affected results.
+
 ### Update results
 
 Unchanged files keep their results when their selected reference passages also

@@ -262,6 +262,7 @@ impl Runtime {
                     "answer": clipped(&r.answer, 950),
                     "passage": clipped(&r.quote, 800),
                     "uncertainty": clipped(&r.reason, 300),
+                    "fields": r.values.iter().take(6).map(|(key,value)|(clipped(key,80),clipped(value,160))).collect::<BTreeMap<_,_>>(),
                     "topics": r.groups
                 });
                 Input {

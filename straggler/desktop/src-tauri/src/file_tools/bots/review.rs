@@ -205,3 +205,48 @@ impl Bot {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn protected_results_and_evidence_cannot_be_edited() {
+        let edit = Change::Edit {
+            answer: "Corrected".into(),
+            status: "Reviewed".into(),
+            groups: vec!["Bills".into()],
+            values: BTreeMap::from([("Total".into(), "EUR 19.20".into())]),
+        };
+        let row = Row {
+            status: "Done".into(),
+            quote: "Evidence".into(),
+            ..Default::default()
+        };
+        assert!(row.clone().apply_review(&edit, &Kind::Privacy).is_err());
+        assert!(row.clone().apply_review(&edit, &Kind::Paper).is_err());
+        let mut failed = row.clone();
+        failed.failure = Some("Failed".into());
+        assert!(failed.apply_review(&edit, &Kind::Invoice).is_err());
+        assert!(serde_json::from_value::<Change>(
+            json!({"type":"status","status":"Reviewed","quote":"Replacement"})
+        )
+        .is_err());
+        let mut result = row.clone();
+        result.apply_review(&edit, &Kind::Invoice).unwrap();
+        assert_eq!(result.values["Total"], "EUR 19.20");
+        assert_eq!(result.quote, row.quote);
+        result
+            .apply_review(
+                &Change::Tags {
+                    add: vec!["Tax".into()],
+                    remove: vec!["bills".into()],
+                },
+                &Kind::Invoice,
+            )
+            .unwrap();
+        assert_eq!(result.groups, ["Tax"]);
+        result.apply_review(&Change::Reset, &Kind::Invoice).unwrap();
+        assert!(result.groups.is_empty() && result.values.is_empty());
+        assert_eq!(result.status, "Done");
+    }
+}
