@@ -184,6 +184,10 @@ describe('attachment retrieval request boundaries', () => {
     for (const q of [
       'E ora parlami di viaggi',
       'And now explain photosynthesis',
+      'And tell me about cloud storage',
+      'E adesso cambiamo argomento',
+      'E il token? Quanto costa il piano?',
+      'What about a new question?',
       'And in notes.md?',
       'E cambiando argomento?',
       'Quanto dura il volo?',

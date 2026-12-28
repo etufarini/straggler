@@ -18,17 +18,17 @@ export interface FilePlan {
 
 function continuation(text: string) {
   const q = text.trim();
-  if (q.length > 160 || q.includes('\n')) return false;
+  if (q.length > 160 || /\n|\?\s*\p{L}/u.test(q)) return false;
   // A new topic or an explicit file target overrides a leading "and".
   if (
-    /\b(?:new topic|unrelated|switch topics|cambiando argomento|altra domanda|altro argomento)\b|\S+\.\p{L}{2,8}\b/iu.test(
+    /\b(?:new topic|new question|unrelated|switch topics|moving on to|cambiando argomento|cambiamo argomento|altra domanda|altro argomento|passiamo a)\b|\S+\.\p{L}{2,8}\b/iu.test(
       q,
     )
   )
     return false;
   const normalized = q.replace(/\s+/gu, ' ');
   if (/^(?:e|and|invece) /iu.test(normalized)) {
-    return !/^(?:e|and|invece) (?:ora |now )?(?:explain|describe|parlami|spiega|descrivi|riassumi|summari[sz]e)\b/iu.test(
+    return !/^(?:e|and|invece) (?:ora |now )?(?:explain|describe|tell me about|parlami|spiega|descrivi|riassumi|summari[sz]e)\b/iu.test(
       normalized,
     );
   }
