@@ -220,12 +220,16 @@ Either group can use space left by the other. Straggler can shorten excerpts
 around matches to fit the request. If messages and instructions alone exceed
 the context window, it reports an error.
 
-Responses show how many files and passages supplied excerpts. The latest search
-in this session distinguishes no matching passages from insufficient context
-space. After reopening the chat, an empty source list shows “No excerpts
-included.” Open an attachment citation such as `[A1]` or a project citation such as `[P1]` to see the saved
-excerpt. Expand **Sources** to see documents and websites grouped together,
-with cited results first. A citation marks a reference the model supplied.
+During lookup, the chat shows a temporary search indicator. If nothing fits,
+the latest search in this session distinguishes no matching passages from
+insufficient context space. After reopening the chat, an empty source list
+shows “No excerpts included.”
+
+Open a superscript number to inspect a saved file excerpt or visit a website.
+Numbers follow first use within each answer. The saved message keeps the original
+markers such as `[A1]` and `[P1]`. Expand **Sources** to see documents and
+websites grouped together, with cited results first and passage counts by file.
+**Consulted** means the model did not cite any of the results.
 Check that the excerpt supports the answer. Newly imported multi-page PDFs
 show physical page numbers, which may differ from printed labels. Older
 imports keep their original section numbers until imported again. Expand
@@ -252,8 +256,9 @@ vision capabilities and are excluded from text search.
    the selection remains saved. Optional **Start embedding model with chat server**
    also requests startup when you launch local chat with Enhanced enabled.
    This option is off by default. Allow memory for both models.
-   Open the **Embedding** indicator in the chat header to start or stop it
-   separately. The chat status opens the server log.
+   The **Embedding** indicator appears beside **Chat** after you save a model.
+   Open it to check the model, device and search mode, start or stop embeddings
+   separately, or return to **Settings**. The chat status opens the server log.
 
 **Chat details** with attachments and the project files area provide shortcuts.
 For selections over 2 MiB of extracted text, Enhanced first searches the
@@ -264,9 +269,9 @@ previews use approximate counts to avoid transferring every token ID.
 
 For smaller selections with Enhanced selected and the embedding model running, adding files to a
 saved chat or project starts local preparation in the background. Temporary
-chats prepare on demand in memory. Adding files alone never launches the embedding server. The latest
-chat search shows Standard or Enhanced next to the excerpt count for each
-source group. The label describes how Straggler searched, not whether the
+chats prepare on demand in memory. Adding files alone never launches the embedding server. For the latest
+search in this session, **Chat details** shows Standard or Enhanced separately
+for project files and attachments. The label describes how Straggler searched, not whether the
 answer is correct.
 
 Complete files still go directly into context when they fit. Enhanced search

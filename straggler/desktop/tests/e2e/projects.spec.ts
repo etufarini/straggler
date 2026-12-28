@@ -501,7 +501,8 @@ test('D011 sends only selected passages, preserves drafts on search failure and 
   await expect(page.getByRole('region', { name: 'Latest response sources' })).toContainText(
     'notes.md · section 1',
   );
-  const source = page.getByRole('button', { name: 'Project source 1: notes.md · section 1' });
+  await expect(page.locator('.message.assistant .web-citation')).toHaveText(['1', '2', '3']);
+  const source = page.getByRole('button', { name: 'Project source 3: notes.md · section 1' });
   await source.click();
   const viewer = page.getByRole('dialog', { name: 'notes.md · section 1' });
   await expect(viewer.getByLabel('Cited passage')).toContainText('Included research notes.');

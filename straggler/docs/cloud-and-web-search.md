@@ -104,8 +104,9 @@ available excerpts and page text to the model. A failed search displays a
 notice and the response can continue.
 
 Straggler executes a model-requested web tool only after it finishes generating
-the call. An interrupted tool call keeps the partial answer. The chat
-summarizes search activity, sources found, and pages read. Expand it to see each
+the call. An interrupted tool call keeps the partial answer. While a lookup is active, the chat shows its progress.
+After a successful search, expand **Sources** (or **Consulted** for uncited
+results) and then the search summary to see each
 query, the outcome of each Direct search engine, and which pages were read.
 When a search finds no sources, the outcome of each engine in the last lookup
 appears below the activity. A blocked engine remains visible in the details
