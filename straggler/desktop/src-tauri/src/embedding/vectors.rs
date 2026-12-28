@@ -474,10 +474,45 @@ impl Session {
             }
         }
         scores.sort_by(|a, b| b.0.total_cmp(&a.0));
-        Ok(relevant(
-            scores,
-            query.split_whitespace().take(4).count() < 4,
-        ))
+        let mut hits = relevant(scores, query.split_whitespace().take(4).count() < 4);
+        if hits.len() > 1 {
+            let selected: HashSet<_> = hits.iter().map(|h| h.1).collect();
+            let vectors = prepared
+                .rows
+                .iter()
+                .filter(|(span, _)| selected.contains(span))
+                .map(|(span, key)| (*span, prepared.vectors[key].as_slice()))
+                .collect();
+            diversify(&mut hits, &vectors);
+        }
+        Ok(hits)
+    }
+}
+
+// Greedy maximal marginal relevance. Keep the first hit and penalize only
+// close neighbors. Related records with different values must remain eligible.
+// Bound the pairwise work to the maximum lookup size and 24 candidates.
+fn diversify(hits: &mut [Hit], vectors: &HashMap<Span, &[f32]>) {
+    let mut redundancy = vec![0.0_f32; hits.len()];
+    for next in 1..hits.len().min(8) {
+        let last = vectors[&hits[next - 1].1];
+        let mut best = next;
+        let mut score = f32::NEG_INFINITY;
+        for i in next..hits.len() {
+            let similarity = last
+                .iter()
+                .zip(vectors[&hits[i].1])
+                .map(|(a, b)| a * b)
+                .sum::<f32>();
+            redundancy[i] = redundancy[i].max((similarity - 0.90).max(0.0));
+            let value = hits[i].0 - 0.5 * redundancy[i];
+            if value > score {
+                best = i;
+                score = value;
+            }
+        }
+        hits.swap(next, best);
+        redundancy.swap(next, best);
     }
 }
 
@@ -519,6 +554,19 @@ fn relevant(mut scores: Hits, terse: bool) -> Hits {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn diverse_evidence_precedes_a_near_duplicate() {
+        let span = |n| (Uuid::nil(), n, 0, 1);
+        let mut hits = [(0.92, span(1)), (0.91, span(2)), (0.89, span(3))];
+        let vectors = HashMap::from([
+            (span(1), [1., 0.].as_slice()),
+            (span(2), [1., 0.].as_slice()),
+            (span(3), [0., 1.].as_slice()),
+        ]);
+        diversify(&mut hits, &vectors);
+        assert_eq!(hits.map(|h| h.1), [span(1), span(3), span(2)]);
+    }
+
     #[test]
     fn flat_neighborhood_abstains_and_isolated_hits_survive() {
         let hits = |scores: [f32; 5]| {

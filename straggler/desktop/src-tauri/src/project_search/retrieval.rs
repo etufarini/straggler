@@ -362,7 +362,14 @@ fn pack(
     let mut groups: HashMap<Uuid, usize> = HashMap::new();
     let mut rounds = Vec::new();
     let mut seen = HashSet::new();
+    // A precise lookup can finish after a dominant hit. Explicit comparisons,
+    // requested files and overview samples retain their coverage guarantees.
+    let focused = mode == SearchMode::Lookup && named.is_empty();
+    let floor = candidates.first().map_or(0.0, |c| c.score * 0.20);
     for c in candidates {
+        if focused && c.score < floor {
+            continue;
+        }
         let id = c.passage.id;
         // Overlapping sections can contain the very same match and surrounding text.
         let key = c
@@ -381,7 +388,9 @@ fn pack(
             .map(str::to_lowercase)
             .collect::<Vec<_>>()
             .join(" ");
-        if !seen.insert((id, normalized)) {
+        // Do not collapse short shared phrases from otherwise distinct files.
+        let source = (!focused || normalized.len() < 80).then_some(id);
+        if !seen.insert((source, normalized)) {
             continue;
         }
         let round = groups.entry(id).or_default();
@@ -488,7 +497,12 @@ impl hybrid::Plan {
         }
         let best = hits[0].0;
         for (rank, &(similarity, (id, section, start, end))) in hits.iter().enumerate() {
-            let score = similarity / best + if rank < 2 { 1.0 } else { 0.0 };
+            let score = similarity / best
+                + match rank {
+                    0 => 1.0,
+                    1 => 0.85,
+                    _ => 0.0,
+                };
             if let Some(c) = candidates
                 .iter_mut()
                 .find(|c| c.passage.id == id && c.passage.section == section)
@@ -716,6 +730,24 @@ mod tests {
             .search(Uuid::nil(), &files, "code-356", 512)
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn lookup_deduplicates_long_copies_but_comparisons_keep_both_sources() {
+        let body = "specific evidence ".repeat(9);
+        let files = [file(1, "one.md", body.clone()), file(2, "two.md", body)];
+        let mut index = AttachmentIndex::default();
+        for (mode, count) in [(SearchMode::Lookup, 1), (SearchMode::Compare, 2)] {
+            let selection = SearchSelection {
+                mode,
+                hybrid: Default::default(),
+                file_ids: files.iter().map(|f| f.id).collect(),
+            };
+            let hits = index
+                .search_selected(Uuid::nil(), &files, "specific", 512, Some(&selection))
+                .unwrap();
+            assert_eq!(hits.len(), count);
+        }
     }
 
     #[test]
