@@ -538,8 +538,12 @@ test('Batch review applies tags and excludes or reopens only selected results', 
   await page.locator('[data-control-id="button-bots"]').click();
   await button('Review results').click();
   await button('All files 2').click();
+  const all = page.getByLabel('Select all editable results in this list');
+  await page.locator('tbody').getByRole('checkbox').first().check();
+  await expect(all).toBeChecked({ indeterminate: true });
   async function apply(value: string) {
-    await page.getByLabel('Select all editable results in this list').check();
+    await all.check();
+    await expect(all).toBeChecked();
     await page.getByLabel('Selected results', { exact: true }).selectOption(value);
   }
   await apply('add');

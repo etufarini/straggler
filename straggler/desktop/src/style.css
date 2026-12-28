@@ -1437,6 +1437,58 @@ input[type='radio'],
 input[type='checkbox'] {
   accent-color: var(--ui-control-accent);
 }
+input[type='checkbox'] {
+  vertical-align: middle;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+@media (forced-colors: none) {
+  input[type='checkbox'] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    background: var(--ui-deep);
+    border: 1.5px solid var(--ui-subtle);
+    border-radius: var(--ui-radius-xs);
+  }
+  input[type='checkbox']:enabled {
+    cursor: pointer;
+  }
+  input[type='checkbox']:enabled:hover {
+    border-color: var(--ui-accent-text);
+    box-shadow: 0 0 0 3px var(--ui-soft-ring);
+  }
+  input[type='checkbox']:disabled {
+    opacity: 0.55;
+  }
+  input[type='checkbox']:focus-visible {
+    outline: 2px solid var(--ui-focus-outline);
+    outline-offset: 3px;
+  }
+  input[type='checkbox']:is(:checked, :indeterminate) {
+    background: var(--ui-accent-text);
+    border-color: var(--ui-accent-text);
+  }
+  input[type='checkbox']:checked::before {
+    content: '';
+    width: 8px;
+    height: 4px;
+    border: solid var(--ui-deep);
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+  }
+  input[type='checkbox']:indeterminate::before {
+    content: '';
+    width: 8px;
+    height: 2px;
+    background: var(--ui-deep);
+    transform: none;
+    border: 0;
+  }
+}
 .topbar.has-page-primary .header-controls .primary-button {
   background: var(--ui-action-tonal, var(--ui-selected));
   border: 1px solid var(--ui-action-tonal-border);
@@ -5729,45 +5781,6 @@ body {
 .selection-header label,
 .selection-row {
   cursor: pointer;
-}
-.selection-header input,
-.selection-row input {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  padding: 0;
-}
-@media (forced-colors: none) {
-  :is(.selection-row, .selection-header, .batch-field) input[type='checkbox'] {
-    appearance: none;
-    display: grid;
-    place-content: center;
-    background: transparent;
-    border: 1.5px solid var(--ui-subtle);
-    border-radius: var(--ui-radius-xs);
-    cursor: pointer;
-  }
-  :is(.selection-row, .selection-header, .batch-field) input:is(:checked, :indeterminate) {
-    background: var(--ui-accent-text);
-    border-color: var(--ui-accent-text);
-  }
-  :is(.selection-row, .selection-header, .batch-field) input:checked::before {
-    content: '';
-    width: 8px;
-    height: 4px;
-    border: solid var(--ui-deep);
-    border-width: 0 0 2px 2px;
-    transform: translateY(-1px) rotate(-45deg);
-  }
-  .selection-header input:indeterminate::before {
-    content: '';
-    width: 8px;
-    height: 2px;
-    background: var(--ui-deep);
-    transform: none;
-    border: 0;
-  }
 }
 .selection-row {
   width: 100%;

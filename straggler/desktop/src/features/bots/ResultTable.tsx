@@ -43,6 +43,7 @@ export function ResultTable({
   const selectUnread = unread.length > 0;
   const ids = selectUnread ? unread : available.map((r) => r.id);
   const unreadSelected = selected.filter(unreadReview).map((r) => r.id);
+  const allChecked = ids.every((id) => checked.has(id));
   const selectable = available.length > 0;
   function clear() {
     check(new Set());
@@ -84,7 +85,10 @@ export function ResultTable({
                   ? 'Select all unread results in this list'
                   : 'Select all editable results in this list'
               }
-              checked={ids.every((id) => checked.has(id))}
+              checked={allChecked}
+              ref={(node) => {
+                if (node) node.indeterminate = !allChecked && ids.some((id) => checked.has(id));
+              }}
               onChange={(e) => {
                 clear();
                 if (e.target.checked) check(new Set(ids));

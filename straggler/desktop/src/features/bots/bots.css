@@ -71,7 +71,7 @@
   display: block;
 }
 .bots button,
-.bots input:where(:not([type='radio'])),
+.bots input:where(:not([type='radio'], [type='checkbox'])),
 .bots select,
 .bots textarea {
   font: inherit;
@@ -351,8 +351,13 @@
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
-.bot-file-label input {
-  flex-shrink: 0;
+.bot-table-layout:has(.bot-review-tools) .bot-file-label {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+}
+.bot-file-label .bot-filename {
+  grid-column: 2;
+  justify-self: start;
 }
 .bot-list {
   min-height: 0;
@@ -525,12 +530,6 @@
 }
 .bots .bot-warning {
   white-space: pre-wrap;
-}
-.bots input[type='checkbox'] {
-  accent-color: var(--ui-accent);
-  vertical-align: middle;
-  width: 16px;
-  height: 16px;
 }
 .bots dialog::backdrop {
   background: var(--ui-scrim-shadow);
