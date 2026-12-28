@@ -465,13 +465,16 @@ impl Session {
             }
         }
         scores.sort_by(|a, b| b.0.total_cmp(&a.0));
-        Ok(relevant(scores))
+        Ok(relevant(
+            scores,
+            query.split_whitespace().take(4).count() < 4,
+        ))
     }
 }
 
 // Estimate background similarity before taking each parent's maximum. On long
 // documents those maxima alone can make a relevant child look ordinary.
-fn relevant(mut scores: Hits) -> Hits {
+fn relevant(mut scores: Hits, terse: bool) -> Hits {
     let Some(&(best, _)) = scores.first() else {
         return scores;
     };
@@ -479,15 +482,23 @@ fn relevant(mut scores: Hits) -> Hits {
     let mut sections = HashSet::new();
     scores.retain(|(_, hit)| sections.insert((hit.0, hit.1)));
     let spread = best - median;
-    // A clear first-place gap can still be useful in a tight cluster.
-    if scores.len() >= 5
-        && spread < (1.0 - median) * 0.09
-        && best - scores[1].0 < (1.0 - median) * 0.035
-    {
-        return vec![];
-    }
+    // Scale by the remaining distance to a perfect match. A repeated
+    // boilerplate paragraph can lower the median even for an unrelated query.
+    // Require separation from competing sections as well as that background.
     let floor = if scores.len() >= 5 {
-        median + spread * 0.25
+        let room = (1.0 - median).max(0.001);
+        let separation = best - scores[4].0;
+        // Terse queries give the encoder little context. For longer questions
+        // keep isolated cross-language matches even with low absolute scores.
+        let uncertain = if terse {
+            spread < room * 0.30 && separation < room * 0.25
+        } else {
+            spread < room * 0.09 && best - scores[1].0 < room * 0.035
+        };
+        if uncertain {
+            return vec![];
+        }
+        median + spread * 0.30
     } else {
         best * 0.85
     };
@@ -508,8 +519,23 @@ mod tests {
                 .map(|(i, s)| (s, (Uuid::nil(), i, 0, 1)))
                 .collect()
         };
-        assert!(relevant(hits([0.89, 0.889, 0.888, 0.887, 0.886])).is_empty());
-        assert_eq!(relevant(hits([0.91, 0.89, 0.78, 0.77, 0.74])).len(), 2);
+        assert!(relevant(hits([0.89, 0.889, 0.888, 0.887, 0.886]), false).is_empty());
+        assert_eq!(
+            relevant(hits([0.91, 0.89, 0.78, 0.77, 0.74]), true).len(),
+            2
+        );
+    }
+    #[test]
+    fn clustered_neighbors_above_repeated_padding_are_not_outliers() {
+        let scores = [
+            0.81, 0.808, 0.806, 0.804, 0.803, 0.76, 0.76, 0.76, 0.76, 0.76, 0.76,
+        ];
+        let hits = scores
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| (s, (Uuid::nil(), i, 0, 1)))
+            .collect();
+        assert!(relevant(hits, true).is_empty());
     }
     #[test]
     fn background_uses_children_but_each_parent_has_one_vote() {
@@ -520,7 +546,7 @@ mod tests {
             }
         }
         scores.sort_by(|a: &Hit, b| b.0.total_cmp(&a.0));
-        let hits = relevant(scores);
+        let hits = relevant(scores, true);
         assert_eq!(hits.len(), 5);
         assert!(hits.iter().all(|(value, _)| *value == 0.88));
     }

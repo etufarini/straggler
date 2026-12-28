@@ -30,11 +30,11 @@ fn keywords(query: &str) -> Vec<String> {
     }
 }
 
-fn precise(text: &str, query: &str) -> Option<(usize, usize)> {
+fn literals(query: &str) -> impl Iterator<Item = &str> {
     let quoted = query.split('"').skip(1).step_by(2);
     let identifiers = query
         .split_whitespace()
-        .map(|s| s.trim_matches(['?', ',', '.', '(', ')']))
+        .map(|s| s.trim_matches(['?', ',', '.', '(', ')', ':', ';', '!', '`', '"']))
         .filter(|s| {
             s.contains(['_', '/'])
                 || (s.contains(['.', '-']) && s.contains(|c: char| c.is_ascii_digit()))
@@ -43,7 +43,9 @@ fn precise(text: &str, query: &str) -> Option<(usize, usize)> {
         .chain(identifiers)
         .take(32)
         .filter(|s| (2..=160).contains(&s.len()))
-        .find_map(|s| literal_span(text, s))
+}
+fn precise(text: &str, query: &str) -> Option<(usize, usize)> {
+    literals(query).find_map(|s| literal_span(text, s))
 }
 
 // Never promote a version or identifier merely because it prefixes a longer one.
@@ -315,6 +317,22 @@ pub(super) fn ranked_passages(
     if let Some(selection) = selection {
         if mode != SearchMode::Overview || !words.is_empty() {
             selection.hybrid.fuse(&selected, &mut candidates, query)?;
+        }
+    }
+    // A short identifier lookup should not silently substitute a different
+    // release or symbol. Keep free-form requests and multi-source searches broad.
+    if mode == SearchMode::Lookup && words.len() <= 6 && named.is_empty() {
+        let mut terms = literals(query);
+        if let (Some(term), None) = (terms.next(), terms.next()) {
+            if term
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
+                && (term.contains('_') || term.contains('-') || term.matches('.').count() >= 2)
+            {
+                let needle = term.to_lowercase();
+                candidates
+                    .retain(|c| literal_span(&c.passage.text.to_lowercase(), &needle).is_some());
+            }
         }
     }
     let mode = if mode == SearchMode::Overview && !candidates.is_empty() {
@@ -678,6 +696,26 @@ mod tests {
             index.search(Uuid::nil(), &versions, "2.4.17", 96).unwrap()[0].file_id,
             versions[1].id
         );
+    }
+
+    #[test]
+    fn missing_specific_identifier_does_not_return_a_similar_one() {
+        let files = [file(
+            1,
+            "notes.txt",
+            "Version 4.7.12 enables extra_logging at CODE-356.".into(),
+        )];
+        let mut index = AttachmentIndex::default();
+        for query in ["version 4.7.1", "extra_logging_v2", "CODE-35"] {
+            assert!(index
+                .search(Uuid::nil(), &files, query, 512)
+                .unwrap()
+                .is_empty());
+        }
+        assert!(!index
+            .search(Uuid::nil(), &files, "code-356", 512)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
