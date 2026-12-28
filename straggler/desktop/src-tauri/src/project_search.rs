@@ -121,13 +121,34 @@ fn sections(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
         // Prefer a paragraph, then a line (code, rows and lists), then a sentence.
         let boundary = structured
             .then(|| {
-                ["\n\n", "\n", ". ", "! ", "? ", " "]
-                    .into_iter()
-                    .find_map(|separator| {
-                        window[tail..]
-                            .rfind(separator)
-                            .map(|pos| tail + pos + separator.len())
+                // Keep the next heading, declaration or record with its body.
+                [
+                    "\n#",
+                    "\nfn ",
+                    "\npub fn ",
+                    "\ndef ",
+                    "\nclass ",
+                    "\nfunction ",
+                    "\n{",
+                    "\n  {",
+                    "\n\n",
+                    "\n",
+                    ". ",
+                    "! ",
+                    "? ",
+                    " ",
+                ]
+                .into_iter()
+                .find_map(|separator| {
+                    window[tail..].rfind(separator).map(|pos| {
+                        tail + pos
+                            + if separator.starts_with('\n') && separator != "\n\n" {
+                                1
+                            } else {
+                                separator.len()
+                            }
                     })
+                })
             })
             .flatten();
         let end = boundary.unwrap_or(limit);
@@ -193,7 +214,7 @@ impl PassageIndex {
     ) -> Result<Self> {
         let (schema, file, stored, fields) = schema();
         let (index, marker) = if let Some(directory) = directory {
-            let fingerprint = format!("v3:{:x}", fingerprint(documents)?);
+            let fingerprint = format!("v4:{:x}", fingerprint(documents)?);
             let path = directory.join("fingerprint");
             if let Ok(index) = Index::open_in_dir(directory) {
                 if index.schema() == schema {

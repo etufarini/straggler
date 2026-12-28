@@ -19,7 +19,12 @@ export interface FilePlan {
 export function retrievalQuery(question: string, history: Message[]) {
   // A continuation may refer to the preceding question. Never use assistant output,
   // hidden reasoning, or a previous chat to expand a file or web search.
-  if (!/^(?:e |invece\b|and |what about\b|how about\b)/iu.test(question.trim())) return question;
+  if (
+    !/^(?:e |invece\b|and |what about\b|how about\b|quanto (?:costa|dovrei|devo)\b|how much (?:is it|would i|do i)\b|in quel caso\b|in that case\b)/iu.test(
+      question.trim(),
+    )
+  )
+    return question;
   const previous = history
     .slice(0, -1)
     .reverse()

@@ -162,6 +162,9 @@ describe('attachment retrieval request boundaries', () => {
   });
   it('uses the preceding user question only for continuations', () => {
     expect(retrievalQuery('E le esclusioni?', messages)).toBe('E le esclusioni?\nOld question');
+    expect(retrievalQuery('Quanto dovrei pagare?', messages)).toBe(
+      'Quanto dovrei pagare?\nOld question',
+    );
     expect(retrievalQuery('New topic', messages)).toBe('New topic');
     expect(retrievalQuery('And now?', messages.slice(-1))).toBe('And now?');
   });

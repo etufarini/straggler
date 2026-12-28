@@ -35,6 +35,7 @@ fn candidate(
     passage: IndexedPassage,
     words: &[String],
     score: f32,
+    literal: &str,
 ) -> Result<Candidate> {
     let field = index
         .fields
@@ -68,11 +69,24 @@ fn candidate(
             anchor = Some((start, end));
         }
     };
+    let mut previous: Option<(String, usize, usize)> = None;
     analyzer.token_stream(&passage.text).process(&mut |token| {
         if stems.contains(&token.text) {
             matched.insert(token.text.clone());
             let raw = &passage.text[token.offset_from..token.offset_to];
-            let exact = words.contains(&raw.to_lowercase());
+            let normalized = raw.to_lowercase();
+            let exact = words.contains(&normalized);
+            if let Some((last, start, end)) = &previous {
+                let gap = token.offset_from.saturating_sub(*end);
+                if gap <= 40
+                    && words
+                        .windows(2)
+                        .any(|pair| pair[0] == *last && pair[1] == normalized)
+                {
+                    consider(*start, token.offset_to, if gap <= 2 { 9 } else { 5 });
+                }
+            }
+            previous = Some((normalized, token.offset_from, token.offset_to));
             consider(
                 token.offset_from,
                 token.offset_to,
@@ -92,6 +106,15 @@ fn candidate(
                 consider(start, start + raw.len(), 12);
             }
             start += chunk.len();
+        }
+    }
+    // Distinguish literal versions, paths and quoted text from scattered tokens.
+    if !literal.is_empty()
+        && literal.len() <= 160
+        && literal.contains(|c: char| !c.is_alphanumeric())
+    {
+        if let Some(start) = passage.text.find(literal) {
+            consider(start, start + literal.len(), 16);
         }
     }
     Ok(Candidate {
@@ -190,7 +213,27 @@ pub(super) fn ranked_passages(
         }
     }
     let mut candidates = Vec::new();
-    if mode != SearchMode::Overview && !words.is_empty() {
+    if mode == SearchMode::Overview {
+        words.retain(|w| {
+            !matches!(
+                w.as_str(),
+                "riassumi"
+                    | "riassunto"
+                    | "sintesi"
+                    | "riepilogo"
+                    | "summary"
+                    | "summarise"
+                    | "summarize"
+                    | "overview"
+                    | "documents"
+                    | "documenti"
+                    | "files"
+            )
+        });
+    }
+    // A topical summary retrieves evidence first. Unqualified summaries keep
+    // sampling the whole document, including the final section.
+    if !words.is_empty() {
         if let Some(terms) = index.query(&words.join(" "), false)? {
             let allowed = TermSetQuery::new(
                 selected
@@ -213,7 +256,13 @@ pub(super) fn ranked_passages(
                     {
                         return Err("The file search index is out of date.".into());
                     }
-                    candidates.push(candidate(index, passage, &words, score)?);
+                    candidates.push(candidate(
+                        index,
+                        passage,
+                        &words,
+                        score,
+                        query.trim().trim_matches('"'),
+                    )?);
                 }
             }
         }
@@ -223,6 +272,11 @@ pub(super) fn ranked_passages(
             .total_cmp(&a.score)
             .then(a.passage.section.cmp(&b.passage.section))
     });
+    let mode = if mode == SearchMode::Overview && !candidates.is_empty() {
+        SearchMode::Lookup
+    } else {
+        mode
+    };
     let covered: HashSet<_> = candidates.iter().map(|c| c.passage.id).collect();
     // Leave room for roughly a paragraph per sample and bound the number of sources.
     let per_file = (budget / selected.len() / 120).clamp(1, 16);
@@ -259,7 +313,12 @@ fn pack(
                 &c.passage.text[left..right]
             })
             .unwrap_or(&c.passage.text);
-        if !seen.insert((id, key.to_owned())) {
+        let normalized = key
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !seen.insert((id, normalized)) {
             continue;
         }
         let round = groups.entry(id).or_default();
@@ -434,6 +493,37 @@ mod tests {
         assert_eq!(hits.len(), 2);
         assert_ne!(hits[0].file_id, hits[1].file_id);
         assert_eq!(hits[1].n, 2);
+    }
+
+    #[test]
+    fn topical_summary_prefers_adjacent_terms_and_preserves_a_literal_version() {
+        let files = [
+            file(1, "notes.md", "late fees and unrelated payment".into()),
+            file(2, "guide.md", "A late payment costs 15 EUR.".into()),
+        ];
+        let selection = SearchSelection {
+            file_ids: files.iter().map(|f| f.id).collect(),
+            mode: SearchMode::Overview,
+        };
+        let mut index = AttachmentIndex::default();
+        let hits = index
+            .search_selected(
+                Uuid::nil(),
+                &files,
+                "Summarize late payment",
+                128,
+                Some(&selection),
+            )
+            .unwrap();
+        assert_eq!(hits[0].file_id, files[1].id);
+        let versions = [
+            file(1, "a", "2, 4 and 17".into()),
+            file(2, "b", "Release notes for 2.4.17".into()),
+        ];
+        assert_eq!(
+            index.search(Uuid::nil(), &versions, "2.4.17", 96).unwrap()[0].file_id,
+            versions[1].id
+        );
     }
 
     #[test]
