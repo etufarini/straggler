@@ -1,3 +1,4 @@
+import { KnowledgeSummary } from './Knowledge';
 import { useEffect, useRef } from 'react';
 import {
   Plus,
@@ -63,6 +64,7 @@ export default function BotsPage({
         name: old?.name ?? name,
         reasoning: old?.reasoning,
         effort: old?.effort,
+        references: old?.references,
         task: old?.task ?? task,
         kind,
         source: picked?.key ?? null,
@@ -411,6 +413,7 @@ export default function BotsPage({
                 Some similar tags may remain separate. Straggler will check again on the next run.
               </p>
             )}
+            <KnowledgeSummary bot={bot} />
             <Results
               rebuilding={job?.id === bot.id && job.all}
               review={s.review}

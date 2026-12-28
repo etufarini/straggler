@@ -524,7 +524,11 @@ export const botService = {
   request: <T = void>(action: import('../features/bots/domain').Action) =>
     invoke<T>('bot_action', { action }),
   pick: (directory: boolean) =>
-    invoke<{ key: string; source: import('../features/bots/domain').Source } | null>('bot_pick', {
+    invoke<{
+      key: string;
+      reference?: import('../features/bots/domain').Source;
+      source: import('../features/bots/domain').Source;
+    } | null>('bot_pick', {
       directory,
     }),
   read: () => invoke<string | null>('bot_import'),

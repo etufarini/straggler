@@ -1,3 +1,4 @@
+import { Knowledge } from './Knowledge';
 import { ReasoningControl } from '../chat/ReasoningMenu';
 import { resolveChatOptions } from '../../domain/chat';
 import { useState, useEffect, type ReactNode } from 'react';
@@ -135,7 +136,9 @@ export function BotEditor({
       source,
       attempted,
       sample:
-        patch.task === undefined && !('reasoning' in patch || 'effort' in patch)
+        patch.references === undefined &&
+        patch.task === undefined &&
+        !('reasoning' in patch || 'effort' in patch)
           ? sample
           : undefined,
     });
@@ -274,6 +277,7 @@ export function BotEditor({
             {d.reasoning == null && d.effort == null ? 'Using chat defaults' : 'Only for this bot'}
           </small>
         </div>
+        <Knowledge draft={d} change={change} perform={perform} />
         <div className="bot-preview">
           {source && (
             <>

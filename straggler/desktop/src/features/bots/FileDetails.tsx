@@ -48,6 +48,16 @@ export function FileDetails({
           {k} · {v}
         </p>
       ))}
+      {!!selected.references?.length && (
+        <details className="bot-knowledge">
+          <summary>Reference passages</summary>
+          <ul>
+            {selected.references.map((label, i) => (
+              <li key={label + i}>{label}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {selected.quote && (
         <>
           <strong>Original passage</strong>

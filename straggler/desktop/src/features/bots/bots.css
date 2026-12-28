@@ -796,3 +796,15 @@
   background: var(--ui-surface);
   padding: 8px 12px;
 }
+
+.bot-knowledge {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin-block: 16px;
+}
+.bot-knowledge .bot-source {
+  margin-bottom: 8px;
+}
+.bot-knowledge summary {
+  cursor: pointer;
+}

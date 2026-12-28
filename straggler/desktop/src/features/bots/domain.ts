@@ -25,6 +25,7 @@ export type Schedule =
   | { mode: 'days'; days: number[]; time: string };
 export type Source = { folder: boolean; name: string };
 export type Draft = {
+  references?: { key: string; source: Source }[];
   reasoning?: 'auto' | 'on' | 'off' | null;
   effort?: string | null;
   id: string | null;
@@ -36,6 +37,7 @@ export type Draft = {
   notes: boolean;
 };
 export type Row = {
+  references?: string[];
   id: string;
   name: string;
   status: 'Done' | 'Needs review' | 'Skipped';
@@ -55,6 +57,7 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   id: string;
   source: Source | null;
   rows: Row[];
+  skippedReferences?: number;
   model: string;
   overview?: Overview;
   report?: {
