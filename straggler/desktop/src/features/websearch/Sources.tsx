@@ -4,6 +4,8 @@ import { passageLocation, type ProjectPassage } from '../../domain/types';
 import type { WebSource } from '../../domain/webSearch';
 import WebLink from './WebLink';
 
+const noFiles: ProjectPassage[] = [];
+const noWeb: WebSource[] = [];
 type Source = WebSource | ProjectPassage;
 function marker(source: Source) {
   return ('fileId' in source ? (source.projectId ? 'P' : 'A') : '') + source.n;
@@ -15,9 +17,9 @@ function amount(n: number, label: string) {
 export default function Sources({
   children,
   content = '',
-  sources = [],
-  projectSources = [],
-  attachmentSources = [],
+  sources = noWeb,
+  projectSources = noFiles,
+  attachmentSources = noFiles,
   onProjectSource,
   compact = false,
 }: {

@@ -178,6 +178,7 @@ export function useConversation(
       ? fileDecision.context
       : inferredResourceContext;
   const [input, updateInput] = useState('');
+  const [searchActivity, setSearchActivity] = useState('');
   const [fileSearchResult, setFileSearchResult] = useState<{
     id: string;
     status: FileRetrieval['status'];
@@ -566,6 +567,9 @@ export function useConversation(
       }
       if (capacity.search) {
         try {
+          setSearchActivity(
+            useWebSearch ? 'Searching documents and the web…' : 'Searching documents…',
+          );
           retrieved = await retrieveFiles({
             current,
             history,
@@ -591,6 +595,8 @@ export function useConversation(
           requestRef.current = null;
           setGenerating(false);
           return;
+        } finally {
+          setSearchActivity('');
         }
       }
     }
@@ -1408,6 +1414,7 @@ export function useConversation(
     },
     resourceContext,
     filePlan,
+    searchActivity,
     fileSearchResult,
     reasoningProviderId,
     webSearchOn,

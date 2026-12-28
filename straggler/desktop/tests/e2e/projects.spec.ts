@@ -480,7 +480,10 @@ test('D011 sends only selected passages, preserves drafts on search failure and 
   await expect(webSearch).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => localStorage.removeItem('straggler-fixture-project-search-error'));
   await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(page.getByText('Searched project files · 1 passage from 1 file')).toBeVisible();
+  await expect(page.locator('.message-sources summary').first()).toContainText('1 document');
+  await expect(
+    page.locator('.message-sources .source-group').filter({ hasText: 'notes.md' }),
+  ).toContainText('1 passage');
   await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible();
   const request = await lastRequest(page);
   expect(

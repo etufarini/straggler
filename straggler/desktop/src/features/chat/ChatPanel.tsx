@@ -34,7 +34,7 @@ import {
   LoaderCircle,
 } from 'lucide-react';
 import { fileName } from '../../domain/types';
-import type { ProjectPassage } from '../../domain/types';
+import type { Message, ProjectPassage } from '../../domain/types';
 import { messageStatusLabel } from '../../components/statusLabels';
 import Feedback from '../../components/Feedback';
 import StorageFeedback from './StorageFeedback';
@@ -239,6 +239,45 @@ export default function ChatPanel({
     hasDraft && controller.canCompactDraft && !controller.summaryError
       ? [{ label: 'Summarize and send', run: () => void controller.compact(chat, true) }]
       : recoveryActions;
+  function webActivity(message: Message, index: number, insideSources: boolean) {
+    const turn = message.webSearch;
+    if (!turn || message.role !== 'assistant') return null;
+    // Keep recovery actions and warnings visible even when sources are collapsed.
+    const success =
+      !!message.sources?.length &&
+      !turn.activeQuery &&
+      !turn.activeUrl &&
+      !turn.errors.length &&
+      !turn.unreadSources?.length &&
+      !(turn.engines?.length === 1 && turn.engines[0] === 'wikipedia');
+    if (success !== insideSources) return null;
+    return (
+      <WebSearchActivity
+        message={message}
+        search={controller.webSearch}
+        onSettings={(field) => reviewSettings('websearch', field)}
+        onRetry={
+          index === chat.messages.length - 1 &&
+          chat.messages[index - 1]?.role === 'user' &&
+          canSend &&
+          !controller.webSearch.busy &&
+          !controller.webSearch.engineError &&
+          !chat.localFiles &&
+          !controller.fileTools.folder?.read
+            ? (provider) =>
+                controller.setConfirmation({
+                  title: `Retry with ${provider.name}?`,
+                  text: `${webSearchDisclosure(provider, controller.webSearch.preferences, controller.webSearch.status?.directEngines)} This replaces the last response.`,
+                  actionLabel: `Retry with ${provider.name}`,
+                  action: async () => {
+                    await regenerate(chat.messages[index - 1].id, undefined, provider);
+                  },
+                })
+            : undefined
+        }
+      />
+    );
+  }
   return (
     <>
       {project && (
@@ -403,44 +442,10 @@ export default function ChatPanel({
                       </span>
                     )}
                   </div>
-                  {message.role === 'assistant' && (
-                    <WebSearchActivity
-                      message={message}
-                      search={controller.webSearch}
-                      onSettings={(field) => reviewSettings('websearch', field)}
-                      onRetry={
-                        index === chat.messages.length - 1 &&
-                        chat.messages[index - 1]?.role === 'user' &&
-                        canSend &&
-                        !controller.webSearch.busy &&
-                        !controller.webSearch.engineError &&
-                        !chat.localFiles &&
-                        !controller.fileTools.folder?.read
-                          ? (provider) =>
-                              controller.setConfirmation({
-                                title: `Retry with ${provider.name}?`,
-                                text: `${webSearchDisclosure(provider, controller.webSearch.preferences, controller.webSearch.status?.directEngines)} This replaces the last response.`,
-                                actionLabel: `Retry with ${provider.name}`,
-                                action: async () => {
-                                  await regenerate(
-                                    chat.messages[index - 1].id,
-                                    undefined,
-                                    provider,
-                                  );
-                                },
-                              })
-                          : undefined
-                      }
-                    />
-                  )}
+                  {webActivity(message, index, false)}
                   {message.projectSources && (
                     <ProjectSearchActivity
                       sources={message.projectSources}
-                      method={
-                        controller.fileSearchResult?.id === message.id
-                          ? controller.fileSearchResult.status.methods.project
-                          : undefined
-                      }
                       status={
                         controller.fileSearchResult?.id === message.id
                           ? controller.fileSearchResult.status.project
@@ -451,11 +456,6 @@ export default function ChatPanel({
                   {message.attachmentSources && (
                     <ProjectSearchActivity
                       sources={message.attachmentSources}
-                      method={
-                        controller.fileSearchResult?.id === message.id
-                          ? controller.fileSearchResult.status.methods.attachments
-                          : undefined
-                      }
                       attachments
                       status={
                         controller.fileSearchResult?.id === message.id
@@ -590,7 +590,9 @@ export default function ChatPanel({
                       projectSources={message.projectSources}
                       attachmentSources={message.attachmentSources}
                       onProjectSource={onProjectSource}
-                    />
+                    >
+                      {webActivity(message, index, true)}
+                    </Sources>
                   )}
                   {message.status === 'streaming' &&
                     (activeFileOperation && fileTurn?.messageId === message.id ? (
@@ -763,6 +765,12 @@ export default function ChatPanel({
       </div>
 
       <div className="composer-wrap">
+        {controller.searchActivity && (
+          <div role="status" className="search-progress">
+            <LoaderCircle size={14} className="web-spinner" aria-hidden />
+            {controller.searchActivity}
+          </div>
+        )}
         {hasMessages && canJump && (
           <button
             type="button"
@@ -1029,25 +1037,27 @@ export default function ChatPanel({
 }
 
 function ProjectSearchActivity({
-  method,
   sources,
   attachments = false,
   status,
 }: {
-  method?: 'Standard' | 'Enhanced';
   status?: 'empty' | 'space' | 'partial';
   sources: ProjectPassage[];
   attachments?: boolean;
 }) {
-  const files = new Set(sources.map((source) => source.fileId)).size;
-  const label = attachments ? 'Searched attachments' : 'Searched project files';
+  if (sources.length && status !== 'partial') return null;
+  const label = attachments ? 'Attachments' : 'Project files';
+  const notice =
+    status === 'partial'
+      ? 'Only part of the selected files was included.'
+      : status === 'space'
+        ? 'Not enough context space for excerpts.'
+        : status === 'empty'
+          ? 'No relevant passages found.'
+          : 'No excerpts included.';
   return (
-    <p className="web-search-activity reasoning" role="status">
-      {sources.length
-        ? `${label} · ${sources.length} ${sources.length === 1 ? 'passage' : 'passages'} from ${files} ${files === 1 ? 'file' : 'files'}`
-        : `${label} · ${status === 'space' ? 'Not enough context space for excerpts.' : status === 'empty' ? 'No relevant passages found.' : 'No excerpts included.'}`}
-      {method && ' · ' + method}
-      {status === 'partial' && ' Only part of the selected files was included.'}
+    <p className="reasoning" role="status">
+      {label} · {notice}
     </p>
   );
 }

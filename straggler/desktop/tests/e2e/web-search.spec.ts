@@ -170,6 +170,7 @@ test('fallback and quota settings remain explicit and persist only preferences',
   await ready(page, 'web-no-tools');
   await enable(page);
   await send(page, 'Fallback query');
+  await page.locator('.message.assistant').last().locator('.source-groups > summary').click();
   await page.locator('.web-search-activity summary').click();
   await expect(page.locator('.web-search-activity')).toContainText('This model can’t call tools');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -302,9 +303,10 @@ test('Direct search works without a key and identifies the engine and pages read
   const activity = page.locator('.web-search-activity');
   await expect(activity.locator('summary')).toContainText('Direct search');
   await expect(activity.locator('summary')).not.toContainText('credit');
+  await page.locator('.message.assistant').last().locator('.source-groups > summary').click();
   await activity.locator('summary').click();
   await expect(activity.locator('.web-search-engines li')).toHaveText(['Keenable2 results']);
-  await expect(activity).toContainText('Pages read: [1]');
+  await expect(activity).toContainText('Pages read: Simulated source: overview');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsSection(page, 'Web search');
   const service = page.getByRole('combobox', { name: 'Search service' });
@@ -387,6 +389,7 @@ test('Direct search reports each engine and recovers after explicit Parallel opt
   await send(page, 'meteo Viterbo domani previsioni');
   await expect(activity.locator('summary')).toContainText('2 sources');
   await expect(response.locator('.feedback')).toHaveCount(0);
+  await page.locator('.message.assistant').last().locator('.source-groups > summary').click();
   await activity.locator('summary').click();
   await expect(activity.getByText('Access blocked')).toBeVisible();
   const result = activity.locator('.web-search-engines li').filter({ hasText: 'Parallel' });
@@ -415,6 +418,7 @@ test('keyless engines use saved order and report a rate-limited fallback', async
   await send(page, 'Biblioteca consorziale Viterbo orari');
   const activity = page.locator('.message.assistant').last().locator('.web-search-activity');
   await expect(activity.locator('summary')).toContainText('2 sources · 1 read');
+  await page.locator('.message.assistant').last().locator('.source-groups > summary').click();
   await activity.locator('summary').click();
   const attempts = activity.locator('.web-search-engines li');
   await expect(attempts).toHaveText(['KeenableRate limited', 'Parallel2 results']);
@@ -467,6 +471,7 @@ test('legacy settings keep Parallel consent and require the updated disclosure',
   await notice.getByRole('button', { name: 'Got it' }).click();
   await send(page, 'Question after moving to the updated search engines');
   const activity = page.locator('.web-search-activity');
+  await page.locator('.message.assistant').last().locator('.source-groups > summary').click();
   await activity.locator('summary').click();
   await expect(activity.locator('.web-search-engines li')).toHaveText(['Parallel2 results']);
 });
@@ -554,6 +559,7 @@ test('Use both saves the disclosed order and restores search after restart', asy
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await send(page, 'Question after a restart');
   const activity = page.locator('.web-search-activity');
+  await page.locator('.message.assistant').last().locator('.source-groups > summary').click();
   await activity.locator('summary').click();
   await expect(activity.locator('.web-search-engines li')).toHaveText([
     'KeenableRate limited',

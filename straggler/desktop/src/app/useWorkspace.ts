@@ -852,6 +852,7 @@ export function useWorkspace() {
     startProjectChat,
     ...ui,
     chatOptionsDisabled,
+    searchActivity: conversation.searchActivity,
     fileSearchResult: conversation.fileSearchResult,
     attachments: { ...attachments, confirm: setConfirmation },
     contextEstimate,

@@ -6308,3 +6308,12 @@ body {
   gap: 4px;
   margin-top: 4px;
 }
+
+.search-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ui-fs-meta);
+  color: var(--ui-subtle);
+  padding-block: 6px;
+}

@@ -10,6 +10,7 @@ import type { GenerationMetrics, ProjectPassage } from '../../domain/types';
 export default function PresencePanel({
   search,
   openSearch,
+  methods,
   state,
   content,
   sources = [],
@@ -24,6 +25,7 @@ export default function PresencePanel({
   cloudProvider,
 }: {
   search: import('../settings/useFileSearch').SearchController;
+  methods?: Partial<Record<'attachments' | 'project', 'Standard' | 'Enhanced'>>;
   openSearch: () => void;
   state: PresenceState;
   cloudProvider?: string;
@@ -60,6 +62,8 @@ export default function PresencePanel({
       <AssistantPresence state={state} metrics={metrics} provider={cloudProvider} />
       {!!attachments.rows.length && <SearchShortcut search={search} open={openSearch} />}
       <AttachmentSection key={attachments.chatId} controller={attachments} />
+      {methods?.project && <small>Project search · {methods.project}</small>}
+      {methods?.attachments && <small>Attachment search · {methods.attachments}</small>}
       <Sources
         content={content}
         sources={sources}
