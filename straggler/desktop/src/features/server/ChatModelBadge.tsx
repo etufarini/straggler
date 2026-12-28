@@ -78,7 +78,7 @@ export default function ChatModelBadge({
           </span>
         </div>
         <span className="embedding-name">{name}</span>
-        <span>{destination ? 'Cloud' : 'Local'}</span>
+        <span>{destination ? destination.providerName + ' · Cloud' : 'Local'}</span>
         {destination && cloud.error && <p role="alert">{cloud.error}</p>}
         <div className="embedding-row">
           <button

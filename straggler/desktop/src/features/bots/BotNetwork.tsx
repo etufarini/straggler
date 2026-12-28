@@ -336,7 +336,7 @@ export function BotNetwork({
                 >
                   {caption.lines.map((line, i) => (
                     <tspan key={i} x={caption.x} dy={i ? 18 : 0}>
-                      {line}
+                      {i ? ` ${line}` : line}
                     </tspan>
                   ))}
                   {!v.row && (
