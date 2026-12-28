@@ -220,6 +220,9 @@ impl Drop for Job {
     }
 }
 impl Session {
+    pub(crate) fn query_generation(&self) -> (Uuid, u64) {
+        (self.run, self.epoch())
+    }
     pub(crate) fn epoch(&self) -> u64 {
         self.cache.lock().epoch
     }

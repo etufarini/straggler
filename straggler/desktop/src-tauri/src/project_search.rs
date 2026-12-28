@@ -399,8 +399,17 @@ enum SourceScope {
     Attachment(Uuid),
 }
 
+#[derive(PartialEq, Eq)]
+struct ReferenceQuery {
+    bot: Uuid,
+    scope: crate::embedding::Scope,
+    generation: Option<(Uuid, u64)>,
+    digest: Fingerprint,
+}
+
 /// A run-scoped index, independent of chat and project storage.
 pub(crate) struct ReferenceIndex {
+    recent: std::sync::Mutex<std::collections::VecDeque<(ReferenceQuery, Vec<Passage>)>>,
     pub(crate) task: tokio::sync::OnceCell<(Vec<Passage>, bool)>,
     vectors: tokio::sync::OnceCell<Option<crate::embedding::Prepared>>,
     index: std::sync::OnceLock<Result<PassageIndex>>,
@@ -428,6 +437,7 @@ impl ReferenceIndex {
             }
         }
         Some(Self {
+            recent: Default::default(),
             task: Default::default(),
             vectors: Default::default(),
             index: Default::default(),
@@ -450,6 +460,18 @@ impl ReferenceIndex {
         session: Option<&crate::embedding::Session>,
         scope: crate::embedding::Scope,
     ) -> Result<(Vec<Passage>, bool)> {
+        // A sample may recur across files or match the whole document query.
+        // Cache only successful lookups, scoped to this immutable run snapshot.
+        let key = ReferenceQuery {
+            bot: id,
+            scope,
+            generation: session.map(crate::embedding::Session::query_generation),
+            digest: Sha256::digest(query.as_bytes()),
+        };
+        let recent = || self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, hits)) = recent().iter().find(|(k, _)| k == &key) {
+            return Ok((hits.clone(), session.is_some()));
+        }
         // This private corpus is immutable for one run. Prepare it once, even for many files.
         let mut hits = None;
         if let Some(engine) = session {
@@ -471,7 +493,17 @@ impl ReferenceIndex {
             mode: SearchMode::Lookup,
             hybrid: hybrid::Plan::Immutable(hits),
         });
-        Ok((self.lookup(id, query, selection.as_ref())?, used))
+        let passages = self.lookup(id, query, selection.as_ref())?;
+        if session.is_none()
+            || used && key.generation == session.map(crate::embedding::Session::query_generation)
+        {
+            let mut entries = recent();
+            if entries.len() >= 32 {
+                entries.pop_front();
+            }
+            entries.push_back((key, passages.clone()));
+        }
+        Ok((passages, used))
     }
     fn lookup(
         &self,
@@ -697,6 +729,40 @@ pub fn validate(sources: &[Passage]) -> Result<()> {
 mod tests {
     use super::*;
     use crate::projects::ProjectFile;
+
+    #[tokio::test]
+    async fn repeated_bot_samples_are_bounded_and_isolated() {
+        let id = Uuid::new_v4();
+        let scope = crate::embedding::Scope::Bot(id);
+        let index = ReferenceIndex::new(vec![("a.txt".into(), "mango".into())]).unwrap();
+        for _ in 0..2 {
+            let (hits, used) = index.search(id, "mango", None, scope).await.unwrap();
+            assert!(!used);
+            assert_eq!(hits[0].conversation_id, Some(id));
+        }
+        assert_eq!(index.recent.lock().unwrap().len(), 1);
+        let other = Uuid::new_v4();
+        let (hits, _) = index
+            .search(other, "mango", None, crate::embedding::Scope::Bot(other))
+            .await
+            .unwrap();
+        assert_eq!(hits[0].conversation_id, Some(other));
+        let changed = ReferenceIndex::new(vec![("a.txt".into(), "peach".into())]).unwrap();
+        assert_ne!(changed.fingerprint, index.fingerprint);
+        assert!(changed
+            .search(id, "mango", None, scope)
+            .await
+            .unwrap()
+            .0
+            .is_empty());
+        for i in 0..35 {
+            index
+                .search(id, &format!("missing{i}"), None, scope)
+                .await
+                .unwrap();
+        }
+        assert_eq!(index.recent.lock().unwrap().len(), 32);
+    }
 
     #[test]
     fn attachment_index_is_memory_only_refreshes_content_and_preserves_scope() {
