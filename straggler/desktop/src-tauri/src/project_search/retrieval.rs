@@ -279,6 +279,36 @@ fn samples(document: &SearchDocument<'_>, count: usize) -> Vec<Candidate> {
         .collect()
 }
 
+// Only infer a narrower subject when the user explicitly names one.
+// A language or a framing verb can otherwise outrank the entry itself.
+fn lookup_subject(query: &str) -> Option<&str> {
+    if query.len() > 512 || query.contains('\n') || query.matches('?').count() > 1 {
+        return None;
+    }
+    if let Some((_, tail)) = query.split_once('"') {
+        return tail
+            .split_once('"')
+            .map(|(subject, _)| subject.trim())
+            .filter(|s| !s.is_empty());
+    }
+    for (prefix, separator) in [
+        ("si traduce ", " in "),
+        ("traduci ", " in "),
+        ("translate ", " into "),
+        ("translate ", " to "),
+    ] {
+        if let Some((_, tail)) = query.split_once(prefix) {
+            if let Some((subject, _)) = tail.rsplit_once(separator) {
+                let subject = subject.trim();
+                if !subject.is_empty() && subject.split_whitespace().count() <= 6 {
+                    return Some(subject);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub(super) fn ranked_passages(
     index: &PassageIndex,
     scope: SourceScope,
@@ -376,12 +406,14 @@ pub(super) fn ranked_passages(
                 }
             }
             let terms = BooleanQuery::union(searches);
-            let allowed = TermSetQuery::new(
-                selected
-                    .iter()
-                    .map(|file| Term::from_field_text(index.file, &file.id.to_string())),
-            );
-            let restricted = BooleanQuery::intersection(vec![Box::new(terms), Box::new(allowed)]);
+            let allowed = || {
+                TermSetQuery::new(
+                    selected
+                        .iter()
+                        .map(|file| Term::from_field_text(index.file, &file.id.to_string())),
+                )
+            };
+            let restricted = BooleanQuery::intersection(vec![Box::new(terms), Box::new(allowed())]);
             let reader = index.index.reader().map_err(|e| e.to_string())?;
             let searcher = reader.searcher();
             // Bound the reranking pool even on long repeated documents.
@@ -410,6 +442,45 @@ pub(super) fn ranked_passages(
                         hit.score *= 0.75;
                     }
                     candidates.push(hit);
+                }
+                // Retry a weak lexical lookup at most once, using the exact same
+                // selection. Never request another embedding or web search.
+                if let Some(subject) = lookup_subject(&lower).filter(|_| mode == SearchMode::Lookup)
+                {
+                    let matches = |c: &Candidate| {
+                        literal_span(&c.passage.text.to_lowercase(), subject).is_some()
+                    };
+                    if !candidates.iter().any(matches) {
+                        if let Some(terms) = index.query(subject, true)? {
+                            let restricted = BooleanQuery::intersection(vec![
+                                Box::new(terms),
+                                Box::new(allowed()),
+                            ]);
+                            for (score, address) in searcher
+                                .search(&restricted, &TopDocs::with_limit(8).order_by_score())
+                                .map_err(|e| e.to_string())?
+                            {
+                                let passage = index.read(&searcher, address)?;
+                                if !selected.iter().any(|doc| doc.id == passage.id) {
+                                    return Err("The file search index is out of date.".into());
+                                }
+                                let hit = candidate(index, passage, &words, score, subject)?;
+                                if matches(&hit) {
+                                    candidates.push(hit);
+                                }
+                            }
+                        }
+                    }
+                    if candidates.iter().any(matches) {
+                        candidates.retain(matches);
+                        for hit in &mut candidates {
+                            if let Some(span) =
+                                literal_span(&hit.passage.text.to_ascii_lowercase(), subject)
+                            {
+                                hit.anchor = Some(span);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -771,6 +842,34 @@ mod tests {
             text,
             image: None,
         }
+    }
+
+    #[test]
+    fn translation_lookup_targets_entry_and_respects_selection() {
+        let files = [
+            file(
+                1,
+                "words.txt",
+                "Interlingua ".repeat(200) + "\x0crosso {ag} rubie",
+            ),
+            file(2, "excluded.txt", "rosso private".into()),
+        ];
+        let selection = SearchSelection {
+            mode: SearchMode::Lookup,
+            hybrid: Default::default(),
+            file_ids: HashSet::from([files[0].id]),
+        };
+        let hits = AttachmentIndex::default()
+            .search_selected(
+                Uuid::new_v4(),
+                &files,
+                "Come si traduce rosso in interlingua?",
+                512,
+                Some(&selection),
+            )
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].text.contains("rubie"));
     }
 
     #[test]

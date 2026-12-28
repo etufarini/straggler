@@ -72,7 +72,9 @@ impl<'a> Pages<'a> {
     fn page(&mut self, n: u32) -> Result<()> {
         progress::update(n, 0)?;
         if n > 1 {
-            self.text.push('\x0c');
+            // Keep a visible blank line and put the page break on its own
+            // line for linked tools that address extracted text by line.
+            self.text.push_str("\n\n\x0c\n");
         }
         self.last = None;
         self.check()
