@@ -841,3 +841,49 @@
 .bot-knowledge .bot-tools {
   margin-block: 8px;
 }
+
+.bot-status[data-status='Reviewed'] {
+  color: var(--ui-accent-text);
+}
+.bot-status[data-status='Excluded'] {
+  color: var(--ui-muted);
+}
+.review-controls,
+.review-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.review-add input {
+  min-width: 0;
+  flex: 1;
+}
+.review-form,
+.review-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.review-form {
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.review-form :is(textarea, input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.review-form .review-controls {
+  position: sticky;
+  bottom: 0;
+  background: var(--ui-panel);
+  padding-block: 8px;
+}
+.review-snapshot {
+  margin-block: 10px;
+  overflow-wrap: anywhere;
+}
+.review-snapshot summary {
+  cursor: pointer;
+  color: var(--ui-accent-text);
+}

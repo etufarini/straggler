@@ -9,6 +9,7 @@ import { unreadReview } from './attention';
 import { ResultActions } from './ResultActions';
 import { Overview } from './Overview';
 import { exportOverview, markdownResults } from './markdown';
+import { Review, type SaveReview } from './Review';
 import { FileDetails } from './FileDetails';
 import { fileLabels, fileParts } from './fileNames';
 import { ResultTable, useTableScroll } from './ResultTable';
@@ -98,6 +99,30 @@ export default function Results({
       : undefined);
   const rows = subset ?? active?.files ?? filtered;
   const id = b.id;
+  const saveReview: SaveReview | undefined =
+    running || b.stale
+      ? undefined
+      : (targets, change, saved) => {
+          const files = targets.map(({ id, version }) => ({ id, version }));
+          const apply = () =>
+            perform(async () => {
+              await botService.request({ action: 'review', id, files, change });
+              saved?.();
+              notify(change.type === 'reset' ? 'Original restored' : 'Changes saved');
+            });
+          if (change.type === 'reset') {
+            c.setConfirmation({
+              title: 'Restore original results?',
+              text:
+                'Discard manual changes to ' +
+                files.length +
+                ' selected result(s) and restore the latest model output.',
+              destructive: true,
+              actionLabel: 'Restore original',
+              action: apply,
+            });
+          } else void apply();
+        };
   const selectedTags = selected && rowTags(selected);
   const hiddenIds = new Set(b.hidden.filter((pair) => pair.includes(file)).flat());
   hiddenIds.delete(file);
@@ -183,6 +208,7 @@ export default function Results({
       action: () =>
         perform(async () => {
           await botService.request({ action: 'mergeTags', id, from, into });
+          notify('Tags saved');
           if (!reportVisible) enter(into);
         }),
     });
@@ -268,7 +294,7 @@ export default function Results({
       {!running && (refreshing || b.report?.queued) && (
         <p role="status">
           {b.report?.queued
-            ? 'Tags saved. The report will update automatically when a local model is available.'
+            ? 'The report will update automatically when a local model is available.'
             : 'Updating the report from saved results…'}
         </p>
       )}
@@ -418,7 +444,15 @@ export default function Results({
                     notify('Path copied');
                   })
                 }
-              />
+              >
+                <Review
+                  key={selected.version}
+                  row={selected}
+                  bot={b}
+                  save={saveReview}
+                  options={allGroups.map((g) => g.name)}
+                />
+              </FileDetails>
               {hidden.length > 0 && (
                 <details className="bot-hidden">
                   <summary>Hidden connections · {hidden.length}</summary>

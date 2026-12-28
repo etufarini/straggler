@@ -227,6 +227,32 @@ export function botFixture() {
             });
           }
       }
+      if (request.action === 'review') {
+        const { change, files } = request;
+        for (const row of b.rows.filter((r) => files.some((f) => f.id === r.id))) {
+          const { status, reason, answer, groups, values } = row;
+          row.original ??= { status, reason, answer, groups, values };
+          if (change.type === 'reset') {
+            Object.assign(row, row.original);
+            delete row.original;
+          } else if (change.type === 'tags') {
+            row.groups = [
+              ...new Set([...groups.filter((g) => !change.remove.includes(g)), ...change.add]),
+            ];
+          } else {
+            row.status = change.status;
+            row.reason = '';
+            if (change.type === 'edit') {
+              row.answer = change.answer;
+              row.groups = change.groups;
+              row.values = change.values;
+            }
+          }
+          row.reviewSeen = false;
+          row.badge = '';
+          row.version = crypto.randomUUID();
+        }
+      }
       if (request.action === 'readReviews') {
         for (const row of b.rows) {
           if (request.files.includes(row.id) && row.status === 'Needs review' && !row.failure) {

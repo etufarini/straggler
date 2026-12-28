@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { X, FileText, Copy } from 'lucide-react';
 import { resultStatus, type Row } from './domain';
 import { fileParts } from './fileNames';
@@ -5,10 +6,12 @@ import { rowTags } from './network';
 
 export function FileDetails({
   selected,
+  children,
   close,
   copyPath,
 }: {
   selected: Row;
+  children?: ReactNode;
   close: () => void;
   copyPath: () => void;
 }) {
@@ -36,6 +39,7 @@ export function FileDetails({
           {resultStatus(selected)}
         </span>
       </p>
+      {children}
       {selected.reason && <p className="bot-reason">{selected.reason}</p>}
       {selected.answer && (
         <>

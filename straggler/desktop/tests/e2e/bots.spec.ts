@@ -484,3 +484,36 @@ test('Marking selected results as read preserves review status and evidence', as
   await expect(button('Needs review 1')).toBeVisible();
   await expect(button('Mark 1 as read')).toHaveCount(0);
 });
+
+test('Review edits results, fields and tags while preserving evidence and the original', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-bot-actions', 'true'));
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.locator('[data-control-id="button-bots"]').click();
+  await button('Review results').click();
+  await button('Driver.md').click();
+  await button('Edit result').click();
+  await page.getByLabel('Result', { exact: true }).fill('Checked amount.');
+  await button('Remove tag Software').click();
+  await page.getByLabel('Add tag', { exact: true }).fill('Accounting');
+  await page.getByLabel('Total', { exact: true }).fill('EUR 19.20');
+  await button('Save changes').click();
+  await expect(button('Reviewed 1')).toBeVisible();
+  await button('Reviewed 1').click();
+  const table = page.locator('tbody');
+  await expect(table).toContainText('Checked amount.');
+  await expect(table).toContainText('EUR 19.20');
+  await expect(table).toContainText('Accounting');
+  await expect(table).not.toContainText('Software');
+  await button('Driver.md').click();
+  await expect(page.locator('.bot-detail blockquote')).toHaveText('Hardware');
+  await page.getByText('Original model result', { exact: true }).click();
+  await expect(page.locator('.review-snapshot')).toContainText('Fixture result for Driver');
+  await button('Restore original').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Restore original' }).click();
+  await expect(button('Needs review 1')).toBeVisible();
+  await button('Needs review 1').click();
+  await expect(table).toContainText('Fixture result for Driver');
+});
