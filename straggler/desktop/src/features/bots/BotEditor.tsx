@@ -90,6 +90,7 @@ export function BotEditor({
 }) {
   const { bots, edit, select, perform, job } = s;
   const { draft: d, source, sample, attempted } = editor;
+  const [picking, setPicking] = useState(false);
   const [trying, setTrying] = useState(false);
   const [changing, setChanging] = useState(false);
   const [samples, setSamples] = useState<{ key: string; name: string }[]>([]);
@@ -136,6 +137,7 @@ export function BotEditor({
       source,
       attempted,
       sample:
+        patch.online === undefined &&
         patch.references === undefined &&
         patch.task === undefined &&
         !('reasoning' in patch || 'effort' in patch)
@@ -143,20 +145,33 @@ export function BotEditor({
           : undefined,
     });
   }
-  function pick(directory: boolean) {
+  function pick(directory: boolean, reference = false) {
+    if (picking) return;
+    setPicking(true);
     void perform(async () => {
       const picked = await botService.pick(directory);
       if (!picked) return;
-      edit({
-        source: picked.source,
-        draft: {
-          ...d,
-          source: picked.key,
-          notes: false,
-          schedule: directory ? d.schedule : { mode: 'manual' },
-        },
+      edit((current) => {
+        if (!current || current.draft.id !== editingId) return current;
+        const draft = current.draft;
+        if (reference) {
+          const references = [
+            ...(draft.references ?? []),
+            { key: picked.key, source: picked.reference ?? picked.source },
+          ];
+          return { ...current, sample: undefined, draft: { ...draft, references } };
+        }
+        return {
+          source: picked.source,
+          draft: {
+            ...draft,
+            source: picked.key,
+            notes: false,
+            schedule: directory ? draft.schedule : { mode: 'manual' },
+          },
+        };
       });
-    });
+    }).finally(() => setPicking(false));
   }
   function test() {
     setTrying(true);
@@ -195,7 +210,7 @@ export function BotEditor({
         <div className="bot-tools">
           <button
             className="primary-button"
-            disabled={!d.name.trim() || !d.task.trim() || trying}
+            disabled={!d.name.trim() || !d.task.trim() || picking || trying}
             onClick={() =>
               old?.rows.length && d.source
                 ? c.setConfirmation({
@@ -277,7 +292,13 @@ export function BotEditor({
             {d.reasoning == null && d.effort == null ? 'Using chat defaults' : 'Only for this bot'}
           </small>
         </div>
-        <Knowledge draft={d} change={change} perform={perform} />
+        <Knowledge
+          search={c.webSearch}
+          draft={d}
+          change={change}
+          pick={(folder) => pick(folder, true)}
+          picking={picking}
+        />
         <div className="bot-preview">
           {source && (
             <>
@@ -321,6 +342,7 @@ export function BotEditor({
                 {sample.answer} {sample.reason}
               </p>
               {sample.groups.length > 0 && <p>Tags · {sample.groups.join(' · ')}</p>}
+              {!!sample.references?.length && <p>References · {sample.references.join(', ')}</p>}
               <blockquote>{sample.quote}</blockquote>
               {sample.location}
             </article>

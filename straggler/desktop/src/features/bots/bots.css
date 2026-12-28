@@ -808,3 +808,14 @@
 .bot-knowledge summary {
   cursor: pointer;
 }
+.bot-knowledge label {
+  display: block;
+  margin-block: 12px;
+}
+.bot-knowledge input[type='url'] {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.bot-knowledge .bot-tools {
+  margin-block: 8px;
+}

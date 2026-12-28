@@ -59,11 +59,13 @@ export function botFixture() {
   }
   let revision = 0;
   let job: Job | null = null;
-  let picked = source;
+  const picks = new Map<string, typeof source>();
   return (command: string, args: Record<string, unknown>) => {
     if (command === 'bot_pick') {
-      picked = { ...source, folder: !!args.directory };
-      return { key: 'fixture', source: picked };
+      const picked = { ...source, folder: !!args.directory };
+      const key = crypto.randomUUID();
+      picks.set(key, picked);
+      return { key, source: picked };
     }
     if (command === 'bot_import')
       return JSON.stringify({
@@ -106,6 +108,7 @@ export function botFixture() {
     if (request.action === 'try') return rows.find((r) => r.id === request.sample) ?? rows[0];
     revision++;
     if (request.action === 'save') {
+      const picked = picks.get(request.draft.source ?? '') ?? source;
       const next = request.draft.schedule.mode === 'manual' ? 0 : Date.now() + 3600000;
       const old = bots.find((b) => b.id === request.draft.id);
       if (old) {

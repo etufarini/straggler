@@ -24,7 +24,16 @@ export type Schedule =
   | { mode: 'hours'; hours: number }
   | { mode: 'days'; days: number[]; time: string };
 export type Source = { folder: boolean; name: string };
+export type Online = {
+  urls: string[];
+  queries: string[];
+  provider: string | null;
+  engines: string[];
+  scheduled: boolean;
+  manual: boolean;
+};
 export type Draft = {
+  online?: Online;
   references?: { key: string; source: Source }[];
   reasoning?: 'auto' | 'on' | 'off' | null;
   effort?: string | null;
@@ -58,6 +67,7 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   source: Source | null;
   rows: Row[];
   skippedReferences?: number;
+  knowledgeStatus?: { updated: number | null; notice: string };
   model: string;
   overview?: Overview;
   report?: {
@@ -104,7 +114,10 @@ export type Action =
       privacy: boolean;
     }
   | { action: 'run'; id: string; all: boolean }
-  | { action: 'delete' | 'stop' | 'retry' | 'restoreAll' | 'summarize'; id: string }
+  | {
+      action: 'refreshKnowledge' | 'delete' | 'stop' | 'retry' | 'restoreAll' | 'summarize';
+      id: string;
+    }
   | { action: 'pause'; id: string; paused: boolean }
   | { action: 'open' | 'chat' | 'seen'; id: string; file: string }
   | { action: 'mergeTags'; id: string; from: string; into: string }

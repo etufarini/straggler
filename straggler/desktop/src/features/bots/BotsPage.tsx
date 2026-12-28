@@ -65,6 +65,7 @@ export default function BotsPage({
         reasoning: old?.reasoning,
         effort: old?.effort,
         references: old?.references,
+        online: old?.online,
         task: old?.task ?? task,
         kind,
         source: picked?.key ?? null,
@@ -413,7 +414,7 @@ export default function BotsPage({
                 Some similar tags may remain separate. Straggler will check again on the next run.
               </p>
             )}
-            <KnowledgeSummary bot={bot} />
+            <KnowledgeSummary bot={bot} state={s} />
             <Results
               rebuilding={job?.id === bot.id && job.all}
               review={s.review}

@@ -427,3 +427,31 @@ test('Retry from a bot card targets only failed files', async ({ page }) => {
   await expect(button('Needs review 0')).toBeVisible();
   await expect(nav.locator('.bot-caption')).toHaveCount(0);
 });
+
+test('Knowledge stays separate from analysis inputs and can be removed', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Straggler Bot').click();
+  await button('New bot').click();
+  await page.locator('#bot-name').fill('Editorial review');
+  await page.locator('#bot-task').fill('Compare terminology');
+  await button('Choose folder').click();
+  const knowledge = page.getByRole('region', { name: 'Knowledge' });
+  await expect(knowledge.getByRole('checkbox', { name: 'Web search' })).not.toBeChecked();
+  await button('Add files').click();
+  await expect(knowledge.getByText('Test documents')).toBeVisible();
+  await button('Add URL').click();
+  await page.getByLabel('Reference URL 1').fill('https://example.org/guide');
+  await knowledge.getByText('Update options').click();
+  await expect(knowledge.getByLabel('Allow online updates on scheduled runs')).not.toBeChecked();
+  await button('Save bot').click();
+  await expect(button('Refresh knowledge')).toBeVisible();
+  await button('Edit').click();
+  await expect(page.getByLabel('Reference URL 1')).toHaveValue('https://example.org/guide');
+  await button('Remove URL 1').click();
+  await button('Remove Test documents').click();
+  await expect(page.getByLabel('Run frequency')).toBeVisible();
+  await button('Save bot').click();
+  await expect(page.getByRole('heading', { name: 'Editorial review' })).toBeVisible();
+  await expect(button('Refresh knowledge')).toHaveCount(0);
+});

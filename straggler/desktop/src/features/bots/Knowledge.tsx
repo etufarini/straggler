@@ -1,28 +1,49 @@
-import { Folder, Paperclip, X } from 'lucide-react';
+import type { WebSearchController } from '../websearch/useWebSearch';
+import { searchEngineName } from '../../domain/webSearch';
+import { Folder, Paperclip, X, Link } from 'lucide-react';
 import { botService } from '../../services/desktop';
-import type { Bot, Draft } from './domain';
+import type { Bot, Draft, Online } from './domain';
 import type { BotsState } from './useBots';
 
 export function Knowledge({
   draft,
+  search,
   change,
-  perform,
+  pick,
+  picking,
 }: {
   draft: Draft;
+  search: WebSearchController;
   change: (patch: Partial<Draft>) => void;
-  perform: BotsState['perform'];
+  pick: (folder: boolean) => void;
+  picking: boolean;
 }) {
   const references = draft.references ?? [];
-  function pick(folder: boolean) {
-    void perform(async () => {
-      const picked = await botService.pick(folder);
-      if (picked)
-        change({
-          references: [
-            ...references,
-            { key: picked.key, source: picked.reference ?? picked.source },
-          ],
-        });
+  const online = draft.online ?? {
+    urls: [],
+    queries: [],
+    provider: null,
+    engines: [],
+    manual: false,
+    scheduled: false,
+  };
+  const { urls, queries } = online;
+  const enabled = !!queries.length;
+  const available = search.available && !!search.provider;
+  const provider = search.provider?.id ?? null;
+  const engines = provider === 'direct' ? search.engines : [];
+  const recipients = engines.length
+    ? engines.map((id) => searchEngineName(id, search.status?.directEngines)).join(', ')
+    : search.provider?.name;
+  const changed =
+    enabled && (online.provider !== provider || engines.join() !== online.engines.join());
+  function update(patch: Partial<Online>) {
+    const value = { ...online, ...patch };
+    change({
+      online:
+        !value.urls.length && !value.queries.length
+          ? { ...value, scheduled: false, manual: false }
+          : value,
     });
   }
   return (
@@ -42,24 +63,147 @@ export function Knowledge({
         </div>
       ))}
       <div className="bot-tools">
-        <button onClick={() => pick(false)}>
+        <button disabled={picking} onClick={() => pick(false)}>
           <Paperclip size={16} />
           Add files
         </button>
-        <button onClick={() => pick(true)}>
+        <button disabled={picking} onClick={() => pick(true)}>
           <Folder size={16} />
           Add folder
         </button>
+        <button disabled={urls.length >= 10} onClick={() => update({ urls: [...urls, ''] })}>
+          <Link size={16} />
+          Add URL
+        </button>
       </div>
+      {urls.map((url, i) => (
+        <div className="bot-tools" key={i}>
+          <input
+            type="url"
+            aria-label={'Reference URL ' + (i + 1)}
+            placeholder="https://example.org/guide"
+            maxLength={1024}
+            value={url}
+            onChange={(event) =>
+              update({ urls: urls.map((item, j) => (i === j ? event.target.value : item)) })
+            }
+          />
+          <button
+            aria-label={'Remove URL ' + (i + 1)}
+            onClick={() => update({ urls: urls.filter((_, j) => i !== j) })}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      ))}
+      {!!urls.length && (
+        <p>
+          Straggler opens these public HTTPS pages directly. Leave out credentials, query parameters
+          and fragments.
+        </p>
+      )}
+      <label>
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={!available && !enabled}
+          onChange={(e) =>
+            update(
+              e.target.checked
+                ? { queries: [''], provider, engines }
+                : { queries: [], provider: null, engines: [] },
+            )
+          }
+        />{' '}
+        Web search
+      </label>
+      {!available && <p>Choose a service in Settings → Web search to search by topic.</p>}
+      {enabled && (
+        <>
+          {changed && available ? (
+            <p role="status">
+              Search settings changed.{' '}
+              <button onClick={() => update({ provider, engines })}>Allow {recipients}</button>
+            </p>
+          ) : (
+            available && (
+              <p>
+                Only these topics go to {recipients}. Providers may store searches or charge
+                credits. Keep private details out.
+              </p>
+            )
+          )}
+          <label>
+            Public search topics · up to five, one per line
+            <textarea
+              rows={2}
+              placeholder="Example: plain language guidelines"
+              value={queries.join('\n')}
+              onChange={(event) => update({ queries: event.target.value.split('\n') })}
+            />
+          </label>
+        </>
+      )}
+      {(enabled || !!urls.length) && (
+        <>
+          <p>
+            Online sources refresh before a run if older than a day. Previews and retries use saved
+            knowledge only.
+          </p>
+          <details>
+            <summary>Update options</summary>
+            <label>
+              <input
+                type="checkbox"
+                checked={online.manual}
+                onChange={(e) => update({ manual: e.target.checked, scheduled: false })}
+              />{' '}
+              Refresh online sources manually only
+            </label>
+            {!online.manual && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={online.scheduled}
+                  onChange={(e) => update({ scheduled: e.target.checked })}
+                />{' '}
+                Allow online updates on scheduled runs
+              </label>
+            )}
+          </details>
+        </>
+      )}
     </section>
   );
 }
 
-export function KnowledgeSummary({ bot }: { bot: Bot }) {
+export function KnowledgeSummary({ bot, state }: { bot: Bot; state: BotsState }) {
+  const online = !!bot.online?.urls.length || !!bot.online?.queries.length;
+  const status = bot.knowledgeStatus;
   const labels = [...new Set(bot.rows.flatMap((row) => row.references ?? []))];
-  if (!labels.length && !bot.references?.length) return null;
+  if (!online && !labels.length && !bot.references?.length) return null;
   return (
     <section className="bot-knowledge">
+      {online && (
+        <div className="bot-tools">
+          <span>
+            {status?.updated
+              ? 'Oldest web update · ' + new Date(status.updated).toLocaleString()
+              : 'No saved web updates'}
+          </span>
+          <button
+            disabled={!!state.job}
+            onClick={() =>
+              void state.perform(() =>
+                botService.request({ action: 'refreshKnowledge', id: bot.id }),
+              )
+            }
+          >
+            Refresh knowledge
+          </button>
+        </div>
+      )}
+      {status?.notice && <p role="status">{status.notice}</p>}
       {!!bot.skippedReferences && (
         <p role="status">Skipped unreadable or unsupported references · {bot.skippedReferences}</p>
       )}
