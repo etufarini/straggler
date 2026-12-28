@@ -186,12 +186,13 @@ impl Cache {
         write_atomic(&self.path(scope), &bytes)
     }
 }
-pub(crate) type Hit = (Uuid, usize, usize, usize);
+type Span = (Uuid, usize, usize, usize);
+pub(crate) type Hit = (f32, Span);
 pub(crate) type Hits = Vec<Hit>;
 pub(crate) struct Prepared {
     scope: Scope,
     epoch: u64,
-    rows: Vec<(Hit, String)>,
+    rows: Vec<(Span, String)>,
     vectors: Map,
 }
 struct Job {
@@ -356,25 +357,52 @@ impl Session {
                 return Err("Embedding dimensions changed. Retry to rebuild.".into());
             }
             let score = q.iter().zip(v).map(|(a, b)| a * b).sum::<f32>();
-            if score.is_finite() && (0.25..=1.001).contains(&score) {
+            if score.is_finite() && (0.0..=1.001).contains(&score) {
                 scores.push((score, *hit))
             }
         }
         scores.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut sections = HashSet::new();
-        let hits = scores
-            .into_iter()
-            .map(|(_, hit)| hit)
-            .filter(|hit| sections.insert((hit.0, hit.1)))
-            .take(24)
-            .collect();
-        Ok(hits)
+        scores.retain(|(_, hit)| sections.insert((hit.0, hit.1)));
+        Ok(relevant(scores))
     }
+}
+
+// Compare distinct parents. Overlapping children must not vote repeatedly.
+fn relevant(mut scores: Hits) -> Hits {
+    let Some(&(best, _)) = scores.first() else {
+        return scores;
+    };
+    let median = scores[scores.len() / 2].0;
+    let spread = best - median;
+    if scores.len() >= 5 && spread < (1.0 - median) * 0.12 {
+        return vec![];
+    }
+    let floor = if scores.len() >= 5 {
+        median + spread * 0.25
+    } else {
+        best * 0.85
+    };
+    scores.truncate(24);
+    scores.retain(|(score, _)| *score >= floor && *score > 0.);
+    scores
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn flat_neighborhood_abstains_and_isolated_hits_survive() {
+        let hits = |scores: [f32; 5]| {
+            scores
+                .into_iter()
+                .enumerate()
+                .map(|(i, s)| (s, (Uuid::nil(), i, 0, 1)))
+                .collect()
+        };
+        assert!(relevant(hits([0.89, 0.889, 0.888, 0.887, 0.886])).is_empty());
+        assert_eq!(relevant(hits([0.91, 0.89, 0.78, 0.77, 0.74])).len(), 2);
+    }
     #[test]
     fn invalidation_rejects_late_writes_and_never_persists_temporary_data() {
         let dir = tempfile::tempdir().unwrap();

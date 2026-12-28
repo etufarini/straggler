@@ -30,6 +30,22 @@ fn keywords(query: &str) -> Vec<String> {
     }
 }
 
+fn precise(text: &str, query: &str) -> Option<(usize, usize)> {
+    let quoted = query.split('"').skip(1).step_by(2);
+    let identifiers = query
+        .split_whitespace()
+        .map(|s| s.trim_matches(['?', ',', '.', '(', ')']))
+        .filter(|s| {
+            s.contains(['_', '/'])
+                || (s.contains(['.', '-']) && s.contains(|c: char| c.is_ascii_digit()))
+        });
+    quoted
+        .chain(identifiers)
+        .take(32)
+        .filter(|s| (2..=160).contains(&s.len()))
+        .find_map(|s| text.find(s).map(|i| (i, i + s.len())))
+}
+
 fn candidate(
     index: &PassageIndex,
     passage: IndexedPassage,
@@ -117,6 +133,9 @@ fn candidate(
             consider(start, start + literal.len(), 16);
         }
     }
+    if let Some((a, b)) = precise(&passage.text, literal) {
+        consider(a, b, 20);
+    }
     Ok(Candidate {
         passage,
         anchor,
@@ -138,9 +157,12 @@ fn excerpt(text: &str, anchor: Option<(usize, usize)>, limit: usize) -> &str {
     let (a, b) = anchor.unwrap_or((0, 0));
     let left = offsets.partition_point(|offset| *offset < a);
     let right = offsets.partition_point(|offset| *offset < b);
-    if right - left > limit {
-        return "";
-    }
+    let (left, right) = if right - left > limit {
+        let middle = (left + right) / 2;
+        (middle, middle)
+    } else {
+        (left, right)
+    };
     let mut start = left
         .saturating_sub((limit - (right - left)) / 2)
         .min(len - limit);
@@ -256,13 +278,7 @@ pub(super) fn ranked_passages(
                     {
                         return Err("The file search index is out of date.".into());
                     }
-                    candidates.push(candidate(
-                        index,
-                        passage,
-                        &words,
-                        score,
-                        query.trim().trim_matches('"'),
-                    )?);
+                    candidates.push(candidate(index, passage, &words, score, query.trim())?);
                 }
             }
         }
@@ -332,13 +348,22 @@ fn pack(
     }
     // Visit each matching file before its second passage. Preserve relevance within a round.
     rounds.sort_by_key(|(unnamed, round, _)| (*round, *unnamed));
+    if mode == SearchMode::Lookup {
+        let cap = match budget {
+            ..=512 => 3,
+            513..=1024 => 4,
+            1025..=2048 => 6,
+            _ => 8,
+        };
+        rounds.truncate(cap.max(named.len()));
+    }
     let (project_id, conversation_id, marker) = match scope {
         SourceScope::Project(id) => (Some(id), None, 'P'),
         SourceScope::Attachment(id) => (None, Some(id), 'A'),
     };
     let mut result = Vec::new();
     let mut remaining = budget.saturating_mul(4);
-    let mut reserve = if mode == SearchMode::Overview {
+    let mut reserve = if mode != SearchMode::Compare {
         rounds.len()
     } else {
         groups.len()
@@ -357,7 +382,11 @@ fn pack(
         if remaining == 0 {
             break;
         }
-        let share = remaining / reserve.max(1);
+        let share = if mode == SearchMode::Lookup && n == 1 && named.len() <= 1 {
+            remaining * 2 / (reserve + 1)
+        } else {
+            remaining / reserve.max(1)
+        };
         reserve = reserve.saturating_sub(1);
         if remaining <= overhead {
             continue;
@@ -396,20 +425,26 @@ impl hybrid::Plan {
         if hits.is_empty() {
             return Ok(());
         }
-        // Reciprocal rank fusion keeps scores from unrelated scales comparable.
-        let literal = query.trim().trim_matches('"').to_lowercase();
+        // A precise literal outranks similarity. For natural language protect the
+        // strongest semantic matches even without any shared vocabulary.
         for (i, c) in candidates.iter_mut().enumerate() {
-            c.score = 1.0 / (12 + i) as f32;
-            if !literal.is_empty() && c.passage.text.to_lowercase().contains(&literal) {
-                c.score += 1.0
-            }
+            c.score = if let Some(span) = precise(&c.passage.text, query) {
+                c.anchor = Some(span);
+                4.0
+            } else {
+                1.0 / (1 + i) as f32
+            };
         }
-        for (rank, &(id, section, start, end)) in hits.iter().enumerate() {
-            let score = 1.0 / (13 + rank) as f32;
+        let best = hits[0].0;
+        for (rank, &(similarity, (id, section, start, end))) in hits.iter().enumerate() {
+            let score = similarity / best + if rank < 2 { 1.0 } else { 0.0 };
             if let Some(c) = candidates
                 .iter_mut()
                 .find(|c| c.passage.id == id && c.passage.section == section)
             {
+                if c.score < 4.0 && c.passage.text.get(start..end).is_some() {
+                    c.anchor = Some((start, end));
+                }
                 c.score += score;
                 continue;
             }
@@ -419,10 +454,9 @@ impl hybrid::Plan {
                 .and_then(|d| sections(d.text, true).nth(section - 1))
             {
                 if text.get(start..end).is_some() {
-                    let middle = text.floor_char_boundary(start + (end - start) / 2);
                     candidates.push(Candidate {
                         score,
-                        anchor: Some((middle, middle)),
+                        anchor: Some((start, end)),
                         passage: IndexedPassage {
                             id,
                             section,
@@ -442,6 +476,27 @@ impl hybrid::Plan {
 mod tests {
     use super::*;
     use crate::attachments::Attachment;
+
+    #[test]
+    fn protected_literals_and_semantic_children_preserve_source_bytes() {
+        assert_eq!(
+            precise("é release 2.4.0", "what changed in 2.4.0?"),
+            Some((11, 16))
+        );
+        assert_eq!(precise("α beta", r#"find "βeta""#), None);
+        let text = "📝 line with accents é.\n\n".repeat(90);
+        let doc = SearchDocument {
+            id: Uuid::nil(),
+            text: &text,
+        };
+        let children = hybrid::chunks(&[&doc]);
+        assert!(children.len() > 1);
+        for c in children {
+            let parent = sections(&text, true).nth(c.section - 1).unwrap();
+            assert!(parent[c.start..].starts_with(&c.text));
+            assert!(c.text.chars().count() <= 400);
+        }
+    }
 
     fn file(id: u128, name: &str, text: String) -> Attachment {
         Attachment {

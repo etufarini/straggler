@@ -116,10 +116,21 @@ pub(super) fn chunks(docs: &[&SearchDocument<'_>]) -> Vec<Chunk> {
         for (i, section) in sections(doc.text, true).enumerate() {
             let mut start = 0;
             while start < section.len() {
-                let end = section[start..]
+                let limit = section[start..]
                     .char_indices()
                     .nth(400)
                     .map_or(section.len(), |(n, _)| start + n);
+                let window = &section[start..limit];
+                // Prefer whole paragraphs, then lines (records, code and table rows).
+                let split = ["\n\n", "\n", " "].into_iter().find_map(|sep| {
+                    let at = window.rfind(sep)? + sep.len();
+                    (at >= window.len() / 3).then_some(start + at)
+                });
+                let end = if limit == section.len() {
+                    limit
+                } else {
+                    split.unwrap_or(limit)
+                };
                 chunks.push(Chunk {
                     id: doc.id,
                     section: i + 1,
@@ -132,7 +143,15 @@ pub(super) fn chunks(docs: &[&SearchDocument<'_>]) -> Vec<Chunk> {
                 if end == section.len() {
                     break;
                 }
-                start = section[..end].char_indices().rev().nth(47).unwrap().0;
+                start = if split.is_some() && window[..end - start].ends_with('\n') {
+                    end
+                } else {
+                    section[start..end]
+                        .char_indices()
+                        .rev()
+                        .nth(47)
+                        .map_or(end, |(n, _)| start + n)
+                };
             }
         }
     }
