@@ -30,6 +30,7 @@ export default function AppearanceSelect({ controller }: { controller: Workspace
 
   return (
     <Select
+      iconOnly
       className="appearance-select"
       aria-label="Appearance"
       title={'Appearance · ' + label}

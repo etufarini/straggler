@@ -402,3 +402,39 @@ test('library search and manual files work without metadata matches', async ({ p
   await expect(select('Speculative decoding')).toHaveText("Use model's MTP");
   await expect(page.getByText(/Embedded MTP was not detected/)).toBeVisible();
 });
+
+test('model cards share row height and title alignment across different metadata lengths', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1550, height: 820 });
+  await page.addInitScript(() => {
+    localStorage.setItem('straggler-fixture-second-model', 'true');
+    localStorage.setItem(
+      'straggler-fixture-model',
+      '/fixture/models/' + 'long-name-'.repeat(10) + 'model.gguf',
+    );
+  });
+  await page.goto('/?scenario=normal');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Model library');
+  const cards = page.locator('.overview-card');
+  await expect(cards).toHaveCount(2);
+  const [first, second] = await cards.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const rect = node.getBoundingClientRect();
+      const title = node.querySelector('strong')!.getBoundingClientRect();
+      return {
+        top: rect.top,
+        left: rect.left,
+        height: rect.height,
+        title: title.top,
+        lines: title.height,
+      };
+    }),
+  );
+  expect(first.left).toBeLessThan(second.left);
+  expect(first.lines).toBeGreaterThan(second.lines);
+  expect(first.top).toBe(second.top);
+  expect(first.height).toBe(second.height);
+  expect(first.title).toBe(second.title);
+});

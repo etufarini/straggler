@@ -8,9 +8,6 @@
   display: flex;
   justify-content: center;
 }
-.appearance-select .ss-chev {
-  display: none;
-}
 
 :root[data-theme='light'] {
   color-scheme: light;

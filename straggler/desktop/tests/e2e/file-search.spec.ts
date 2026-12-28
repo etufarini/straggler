@@ -49,6 +49,19 @@ test('File search keeps downloads explicit and embedding controls independent', 
       nodes.map((node) => [node.clientWidth, node.getBoundingClientRect().height]),
     );
   expect(sizes).toEqual([[expect.any(Number), 34], sizes[0]]);
+  const dots = await page
+    .locator('.header-controls button.local-badge .status-dot')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const rect = node.getBoundingClientRect();
+        return [
+          rect.width,
+          rect.height,
+          rect.left - node.parentElement!.getBoundingClientRect().left,
+        ];
+      }),
+    );
+  expect(dots).toEqual([[7, 7, expect.any(Number)], dots[0]]);
   await badge.click();
   const panel = page.locator('#embedding-control');
   await expect(panel).toBeVisible();
