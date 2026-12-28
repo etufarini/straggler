@@ -472,7 +472,7 @@ impl Session {
                 return Err("Embedding dimensions changed. Retry to rebuild.".into());
             }
             let score = q.iter().zip(v).map(|(a, b)| a * b).sum::<f32>();
-            if score.is_finite() && (0.0..=1.001).contains(&score) {
+            if score.is_finite() && (-1.001..=1.001).contains(&score) {
                 scores.push((score, *hit))
             }
         }
@@ -535,10 +535,13 @@ fn relevant(mut scores: Hits, terse: bool) -> Hits {
     let floor = if scores.len() >= 5 {
         let room = (1.0 - median).max(0.001);
         let separation = best - scores[4].0;
+        let lead = best - scores[2].0;
         // Terse queries give the encoder little context. For longer questions
         // keep isolated cross-language matches even with low absolute scores.
         let uncertain = if terse {
-            spread < room * 0.30 && separation < room * 0.25
+            // A distinct top pair can carry a short paraphrase, while a
+            // broad cluster above boilerplate may just share the same topic.
+            (spread < room * 0.28 || separation < room * 0.15) && lead < room * 0.18
         } else {
             spread < room * 0.09 && best - scores[1].0 < room * 0.035
         };
@@ -585,6 +588,26 @@ mod tests {
             2
         );
     }
+    #[test]
+    fn short_queries_require_a_distinct_neighborhood() {
+        let rank = |values: [f32; 7]| {
+            relevant(
+                values
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, s)| (s, (Uuid::nil(), i, 0, 1)))
+                    .collect(),
+                true,
+            )
+        };
+        assert!(rank([0.85, 0.84, 0.84, 0.83, 0.83, 0.74, 0.74]).is_empty());
+        assert_eq!(rank([0.8, 0.79, 0.75, 0.75, 0.75, 0.75, 0.75]).len(), 2);
+        assert_eq!(
+            rank([0.64, 0.04, 0.02, -0.05, -0.11, -0.12, -0.13]).len(),
+            1
+        );
+    }
+
     #[test]
     fn clustered_neighbors_above_repeated_padding_are_not_outliers() {
         let scores = [

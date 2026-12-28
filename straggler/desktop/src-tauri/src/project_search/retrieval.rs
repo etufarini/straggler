@@ -632,14 +632,23 @@ impl hybrid::Plan {
             let score = similarity / best
                 + match rank {
                     0 => 1.0,
-                    1 => 0.85,
+                    1 => 0.75,
                     _ => 0.0,
                 };
             if let Some(c) = candidates
                 .iter_mut()
                 .find(|c| c.passage.id == id && c.passage.section == section)
             {
-                if c.score < 4.0 && c.passage.text.get(start..end).is_some() {
+                // A related child in a long section can be far from the
+                // exact lexical phrase that earned its rank. Keep that phrase.
+                let exact = c
+                    .anchor
+                    .and_then(|(a, b)| c.passage.text.get(a..b))
+                    .is_some_and(|phrase| {
+                        phrase.split_whitespace().count() > 1
+                            && query.to_lowercase().contains(&phrase.to_lowercase())
+                    });
+                if c.score < 4.0 && !exact && c.passage.text.get(start..end).is_some() {
                     c.anchor = Some((start, end));
                 }
                 c.score += score;

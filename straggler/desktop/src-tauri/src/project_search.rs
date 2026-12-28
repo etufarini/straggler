@@ -429,7 +429,7 @@ impl ReferenceIndex {
         // Hash length-delimited fields without copying the corpus. Change the
         // version when selection rules change so old rankings are reconsidered.
         let mut hash = Sha256::new();
-        hash.update(b"bot-lookup-v4");
+        hash.update(b"bot-lookup-v5");
         for (_, name, text) in &files {
             for field in [name, text] {
                 hash.update((field.len() as u64).to_le_bytes());
