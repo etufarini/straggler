@@ -335,6 +335,83 @@ impl NativeConfiguration {
         })
     }
 
+    pub(crate) fn embedding_launch(
+        &self,
+        paths: &Paths,
+        model: &str,
+        device: &str,
+        port: u16,
+    ) -> Result<(PathBuf, Vec<String>)> {
+        let server = self
+            .server(paths)
+            .filter(|p| executable(p))
+            .ok_or("Select a working llama-server first.")?;
+        if !readable_model(model)
+            || !self
+                .model_access
+                .permits(&Path::new(model).canonicalize().map_err(|e| e.to_string())?)
+        {
+            return Err("Select an accessible local GGUF.".into());
+        }
+        let discovery = self.discovery.lock().map_err(|e| e.to_string())?;
+        if !discovery.valid {
+            return Err(discovery.warning.clone());
+        }
+        let supported = |flag: &str| capabilities::supports(&discovery.help, flag);
+        let embedding = if supported("--embeddings") {
+            "--embeddings"
+        } else {
+            "--embedding"
+        };
+        let headless = if supported("--no-webui") {
+            "--no-webui"
+        } else {
+            "--no-ui"
+        };
+        for flag in [
+            embedding,
+            headless,
+            "--api-key",
+            "--host",
+            "--port",
+            "--model",
+            "--device",
+            "--gpu-layers",
+            "--log-disable",
+        ] {
+            if !supported(flag) {
+                return Err(format!(
+                    "This backend does not advertise {flag} for private embedding search."
+                ));
+            }
+        }
+        let cpu = device == "CPU";
+        if !cpu && !discovery.devices.iter().any(|d| d.name == device) {
+            return Err("Select an available embedding device.".into());
+        }
+        let port = port.to_string();
+        Ok((
+            server,
+            [
+                embedding,
+                headless,
+                "--host",
+                "127.0.0.1",
+                "--port",
+                &port,
+                "--model",
+                model,
+                "--device",
+                if cpu { "none" } else { device },
+                "--gpu-layers",
+                if cpu { "0" } else { "999" },
+                "--log-disable",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        ))
+    }
+
     pub fn launch(&self, paths: &Paths, settings: &Settings) -> Result<(PathBuf, Vec<String>)> {
         let model = Path::new(&settings.model)
             .canonicalize()

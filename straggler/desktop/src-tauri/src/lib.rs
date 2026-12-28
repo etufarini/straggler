@@ -7,6 +7,7 @@ pub mod configuration;
 pub mod conversation_import;
 pub mod credentials;
 pub mod diagnostics;
+pub mod embedding;
 pub mod external_links;
 pub mod file_tools;
 pub mod files;
@@ -89,6 +90,7 @@ pub struct Runtime {
     pub cloud: cloud::CloudService,
     pub hugging_face: huggingface::HuggingFace,
     native: configuration::native::NativeConfiguration,
+    embedding: embedding::Service,
     server: Arc<Mutex<Server>>,
     client: reqwest::Client,
     backend_releases: backend_release::ReleaseLookup,
@@ -227,25 +229,8 @@ impl Runtime {
             _instance: instance,
             workspace: Mutex::new(workspace::Workspace::default()),
             temporary: Mutex::new(None),
-            server: Arc::new(Mutex::new(Server {
-                last,
-                child: None,
-                #[cfg(target_os = "linux")]
-                memory_scope: None,
-                #[cfg(target_os = "linux")]
-                memory_protection: None,
-                settings: None,
-                run: Uuid::new_v4(),
-                phase: "stopped".into(),
-                model: None,
-                url: None,
-                logs: VecDeque::new(),
-                error: None,
-                diagnostics: diagnostics::Diagnostics::default(),
-                temporary: false,
-                jinja: false,
-                prompt_count: None,
-            })),
+            embedding: embedding::Service::new(data.clone()),
+            server: Arc::new(Mutex::new(Server::idle(last))),
             active: Mutex::new(Generation::default()),
             model_details: Mutex::new(None),
             client: reqwest::Client::builder()
@@ -262,14 +247,40 @@ impl Runtime {
     pub fn shutdown(&self) -> Result<()> {
         // Paused .part files and their pinned identities survive the process exit.
         let downloads = self.hugging_face.downloads.pause_all();
+        self.embedding.cancel();
         self.native.cancel_discovery()?;
-        self.stop()?;
-        downloads
+        self.stop()
+            .and(Self::stop_owned(&self.embedding.server))
+            .and(downloads)
     }
 }
 
 impl Drop for Runtime {
     fn drop(&mut self) {
         let _ = self.shutdown();
+    }
+}
+
+impl Server {
+    fn idle(last: configuration::last_launch::LastLaunch) -> Self {
+        Server {
+            last,
+            child: None,
+            #[cfg(target_os = "linux")]
+            memory_scope: None,
+            #[cfg(target_os = "linux")]
+            memory_protection: None,
+            settings: None,
+            run: Uuid::new_v4(),
+            phase: "stopped".into(),
+            model: None,
+            url: None,
+            logs: VecDeque::new(),
+            error: None,
+            diagnostics: diagnostics::Diagnostics::default(),
+            temporary: false,
+            jinja: false,
+            prompt_count: None,
+        }
     }
 }

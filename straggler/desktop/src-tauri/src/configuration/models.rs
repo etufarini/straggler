@@ -83,6 +83,7 @@ struct Metadata {
     projector: bool,
     has_ple: bool,
     mtp: bool,
+    pooling: Option<u32>,
     architecture: String,
 }
 
@@ -157,6 +158,9 @@ impl Metadata {
             } else {
                 None
             };
+            if key.ends_with(".pooling_type") {
+                self.pooling = dimension;
+            }
             self.dimensions.record(key, dimension);
             self.has_ple |=
                 positive_integer && kind != 7 && key.ends_with(".embedding_length_per_layer_input");
@@ -229,6 +233,7 @@ struct Gguf {
     projector: bool,
     has_ple: bool,
     mtp: bool,
+    pooling: Option<u32>,
     architecture: String,
     ple_only: bool,
     no_tensors: bool,
@@ -246,6 +251,7 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
         projector: false,
         has_ple: false,
         mtp: false,
+        pooling: None,
         architecture: String::new(),
     };
     let mut magic = [0; 4];
@@ -277,6 +283,7 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
         projector: metadata.projector,
         has_ple: metadata.has_ple,
         mtp: metadata.mtp,
+        pooling: metadata.pooling,
         architecture: metadata.architecture,
         ple_only,
         no_tensors: tensors == 0,
@@ -290,7 +297,7 @@ pub(super) fn is_engram(file: File) -> bool {
 pub(crate) fn default_model_path(models: &[Model]) -> String {
     models
         .iter()
-        .find(|model| !model.missing_shard)
+        .find(|model| !model.missing_shard && !model.embedding)
         .map(|model| model.path.clone())
         .unwrap_or_default()
 }
@@ -423,6 +430,12 @@ fn scan_with_limits(
                 }
             }
             models.push(Model {
+                embedding: matches!(metadata.pooling, Some(1..=3))
+                    || (metadata.pooling.is_none()
+                        && matches!(
+                            metadata.architecture.as_str(),
+                            "bert" | "nomic-bert" | "jina-bert-v2" | "modern-bert"
+                        )),
                 kv: metadata.kv,
                 size_bytes,
                 path: value.into(),

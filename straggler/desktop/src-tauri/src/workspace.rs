@@ -120,6 +120,8 @@ pub struct KvDimensions {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Model {
+    #[serde(default)]
+    pub embedding: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kv: Option<KvDimensions>,
     #[serde(default, rename = "sizeBytes")]

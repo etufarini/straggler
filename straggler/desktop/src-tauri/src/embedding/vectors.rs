@@ -1,0 +1,322 @@
+use super::*;
+use std::collections::{HashMap, HashSet};
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Chat(Uuid),
+    Project(Uuid),
+    Bot(Uuid),
+    Temporary(Uuid),
+}
+impl Scope {
+    fn group(self) -> Group {
+        match self {
+            Self::Chat(_) | Self::Temporary(_) => Group::Chats,
+            Self::Project(_) => Group::Projects,
+            Self::Bot(_) => Group::Bots,
+        }
+    }
+    fn id(self) -> Uuid {
+        match self {
+            Self::Chat(id) | Self::Temporary(id) | Self::Project(id) | Self::Bot(id) => id,
+        }
+    }
+}
+pub(crate) struct Chunk {
+    pub id: Uuid,
+    pub section: usize,
+    pub text: String,
+    pub start: usize,
+}
+type Map = HashMap<String, Vec<f32>>;
+#[derive(Default, Serialize, Deserialize)]
+struct Index {
+    profile: String,
+    vectors: Map,
+}
+#[derive(Default)]
+struct Memory {
+    temporary: HashMap<Scope, Index>,
+    epoch: u64,
+    busy: HashSet<Scope>,
+    error: Option<String>,
+}
+pub(super) struct Cache {
+    root: PathBuf,
+    state: Mutex<Memory>,
+}
+impl Cache {
+    pub fn new(data: PathBuf) -> Self {
+        Self {
+            root: data.join("search-vectors"),
+            state: Default::default(),
+        }
+    }
+    fn lock(&self) -> std::sync::MutexGuard<'_, Memory> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn error(&self) -> Option<String> {
+        self.lock().error.clone()
+    }
+    pub fn busy(&self) -> bool {
+        !self.lock().busy.is_empty()
+    }
+    fn directory(&self) -> Result<bool> {
+        match fs::symlink_metadata(&self.root) {
+            Ok(m) if m.is_dir() => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            _ => Err("Invalid vector cache directory.".into()),
+        }
+    }
+    fn path(&self, scope: Scope) -> PathBuf {
+        self.root
+            .join(format!("{:?}-{}.json", scope.group(), scope.id()))
+    }
+    fn entries(&self) -> Result<Vec<(Group, PathBuf, u64)>> {
+        let mut files = vec![];
+        if self.directory()? {
+            for entry in fs::read_dir(&self.root).map_err(|e| e.to_string())? {
+                let entry = entry.map_err(|e| e.to_string())?;
+                let name = entry.file_name();
+                let Some((group, id)) = name
+                    .to_str()
+                    .and_then(|s| s.strip_suffix(".json"))
+                    .and_then(|s| s.split_once('-'))
+                else {
+                    continue;
+                };
+                if Uuid::parse_str(id).is_err() {
+                    continue;
+                }
+                let group = match group {
+                    "Chats" => Group::Chats,
+                    "Projects" => Group::Projects,
+                    "Bots" => Group::Bots,
+                    _ => continue,
+                };
+                let m = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
+                if m.is_file() {
+                    files.push((group, entry.path(), m.len()))
+                }
+            }
+        }
+        Ok(files)
+    }
+    pub fn sizes(&self) -> Result<HashMap<Group, u64>> {
+        let _state = self.lock();
+        let mut sizes = HashMap::new();
+        for (g, _, size) in self.entries()? {
+            *sizes.entry(g).or_default() += size;
+        }
+        Ok(sizes)
+    }
+    pub fn clear(&self, group: Group) -> Result<()> {
+        let mut state = self.lock();
+        state.epoch += 1;
+        state.error = None;
+        if group == Group::Chats {
+            state.temporary.clear()
+        }
+        for (g, path, _) in self.entries()? {
+            if group == g {
+                fs::remove_file(path).map_err(|e| e.to_string())?
+            }
+        }
+        Ok(())
+    }
+    pub fn forget(&self, scope: Scope) -> Result<()> {
+        let mut state = self.lock();
+        state.epoch += 1;
+        if matches!(scope, Scope::Temporary(_)) {
+            state.temporary.remove(&scope);
+        } else if self.directory()? {
+            match fs::remove_file(self.path(scope)) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        Ok(())
+    }
+    fn load(&self, scope: Scope, state: &mut Memory) -> Result<Index> {
+        if matches!(scope, Scope::Temporary(_)) {
+            return Ok(state.temporary.remove(&scope).unwrap_or_default());
+        }
+        let path = self.path(scope);
+        if self.directory()?
+            && fs::symlink_metadata(&path)
+                .is_ok_and(|m| m.is_file() && m.len() <= 128 * 1024 * 1024)
+        {
+            return Ok(
+                serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
+                    .unwrap_or_default(),
+            );
+        }
+        Ok(Index::default())
+    }
+    fn save(&self, scope: Scope, index: Index, epoch: u64) -> Result<()> {
+        let mut state = self.lock();
+        if state.epoch != epoch {
+            return Ok(());
+        }
+        if matches!(scope, Scope::Temporary(_)) {
+            state.temporary.insert(scope, index);
+            return Ok(());
+        }
+        if !self.directory()? {
+            fs::create_dir(&self.root).map_err(|e| e.to_string())?
+        }
+        let bytes = serde_json::to_vec(&index).map_err(|e| e.to_string())?;
+        if bytes.len() > 128 * 1024 * 1024 {
+            return Err("Vector cache limit reached for this collection.".into());
+        }
+        write_atomic(&self.path(scope), &bytes)
+    }
+}
+pub(crate) type Hits = Vec<(Uuid, usize, usize, usize)>;
+struct Job {
+    cache: Arc<Cache>,
+    scope: Scope,
+}
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.cache.lock().busy.remove(&self.scope);
+    }
+}
+impl Session {
+    pub(crate) fn epoch(&self) -> u64 {
+        self.cache.lock().epoch
+    }
+    pub(crate) async fn rank(
+        &self,
+        scope: Scope,
+        chunks: Vec<Chunk>,
+        query: &str,
+        epoch: u64,
+    ) -> Option<Hits> {
+        if chunks.is_empty() || query.trim().is_empty() {
+            return None;
+        }
+        {
+            let mut state = self.cache.lock();
+            if state.epoch != epoch || !state.busy.insert(scope) {
+                return None;
+            }
+        }
+        let job = Job {
+            cache: self.cache.clone(),
+            scope,
+        };
+        let session = self.clone();
+        let query = query.chars().take(400).collect::<String>();
+        let task = tokio::spawn(async move {
+            let result = session.compute(scope, chunks, query, epoch).await;
+            if !session.cancel.is_cancelled() {
+                job.cache.lock().error = result.as_ref().err().cloned();
+            }
+            drop(job);
+            result.ok()
+        });
+        if matches!(scope, Scope::Bot(_)) {
+            task.await.ok().flatten()
+        } else {
+            // Cold indexing continues in the background. Keep interactive searches responsive.
+            tokio::time::timeout(Duration::from_millis(650), task)
+                .await
+                .ok()?
+                .ok()?
+        }
+    }
+    async fn compute(
+        &self,
+        scope: Scope,
+        chunks: Vec<Chunk>,
+        query: String,
+        epoch: u64,
+    ) -> Result<Hits> {
+        let mut index = self.cache.load(scope, &mut self.cache.lock())?;
+        let temporary = matches!(scope, Scope::Temporary(_));
+        if index.profile != self.profile {
+            index = Index {
+                profile: self.profile.clone(),
+                ..Default::default()
+            }
+        }
+        let mut seen = HashSet::new();
+        let keys: Vec<_> = chunks
+            .iter()
+            .map(|c| format!("{:x}", Sha256::digest(c.text.as_bytes())))
+            .collect();
+        let missing: Vec<_> = keys
+            .iter()
+            .zip(&chunks)
+            .filter(|(k, _)| !index.vectors.contains_key(*k) && seen.insert(*k))
+            .collect();
+        let dirty = temporary || !missing.is_empty();
+        for batch in missing.chunks(4) {
+            if self.cancel.is_cancelled() || self.epoch() != epoch {
+                return Err("Indexing interrupted.".into());
+            }
+            let inputs = batch
+                .iter()
+                .map(|(_, c)| c.text.as_str())
+                .collect::<Vec<_>>();
+            for ((key, _), v) in batch.iter().zip(self.embed(&inputs).await?) {
+                if index.vectors.len().saturating_mul(v.len()) >= 8_000_000 {
+                    return Err("Vector limit reached. Select fewer files.".into());
+                }
+                index.vectors.insert((*key).clone(), v);
+            }
+        }
+        let q = self.embed(&[&query]).await?.remove(0);
+        let mut scores = Vec::new();
+        for (c, k) in chunks.iter().zip(keys) {
+            let v = &index.vectors[&k];
+            if v.len() != q.len() {
+                self.cache.forget(scope)?;
+                return Err("Embedding dimensions changed. Retry to rebuild.".into());
+            }
+            let score = q.iter().zip(v).map(|(a, b)| a * b).sum::<f32>();
+            if score.is_finite() && (0.25..=1.001).contains(&score) {
+                scores.push((score, c))
+            }
+        }
+        scores.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut sections = HashSet::new();
+        let hits = scores
+            .into_iter()
+            .filter(|(_, c)| sections.insert((c.id, c.section)))
+            .take(24)
+            .map(|(_, c)| (c.id, c.section, c.start, c.start + c.text.len()))
+            .collect();
+        if dirty && !self.cancel.is_cancelled() {
+            self.cache.save(scope, index, epoch)?
+        }
+        Ok(hits)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn invalidation_rejects_late_writes_and_never_persists_temporary_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Cache::new(dir.path().into());
+        let id = Uuid::new_v4();
+        cache
+            .save(Scope::Temporary(id), Index::default(), 0)
+            .unwrap();
+        assert!(!cache.root.exists());
+        for scope in [Scope::Chat(id), Scope::Project(id), Scope::Bot(id)] {
+            cache.save(scope, Index::default(), 0).unwrap();
+        }
+        cache.clear(Group::Chats).unwrap();
+        cache.save(Scope::Chat(id), Index::default(), 0).unwrap();
+        assert!(!cache.path(Scope::Chat(id)).exists());
+        assert!(cache.lock().temporary.is_empty());
+        assert_eq!(cache.entries().unwrap().len(), 2);
+        cache.forget(Scope::Project(id)).unwrap();
+        assert!(cache.path(Scope::Bot(id)).exists());
+    }
+}
