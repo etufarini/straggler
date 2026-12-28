@@ -1,6 +1,5 @@
-import { Settings, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
-import useModelPopover from '../../components/useModelPopover';
+import ModelPopover from '../../components/ModelPopover';
 import Select from '../../components/Select';
 import { formatBytes } from '../../domain/huggingFace';
 import { searchLabel } from '../../domain/fileSearch';
@@ -281,69 +280,36 @@ export default function FileSearchSettings({
 
 export function EmbeddingBadge({ search, open }: { search: SearchController; open: () => void }) {
   const { status, busy, run, error } = search;
-  const { trigger, panel, positionPanel, close } = useModelPopover();
   if (!status?.settings.model) return null;
   const running = ['loading', 'ready'].includes(status.phase);
   const phase = !running && (error || status.error) ? 'error' : status.phase;
   const mode = status.settings.enhanced && phase === 'ready' ? 'Enhanced' : 'Standard';
   const label = phase === 'loading' ? 'Starting' : phase.charAt(0).toUpperCase() + phase.slice(1);
   return (
-    <>
-      <button
-        ref={trigger}
-        className="local-badge embedding-badge"
-        popoverTarget="embedding-control"
-        title={'Embedding model · ' + label + ' · ' + searchLabel(status)}
-      >
-        <span className={'status-dot ' + phase} />
-        File search ·{' '}
-        {phase === 'error' || phase === 'loading' || phase === 'stopping' ? label : mode}
-      </button>
-      <div
-        popover="auto"
-        id="embedding-control"
-        className="embedding-control"
-        ref={panel}
-        onBeforeToggle={positionPanel}
-      >
-        <div className="embedding-row">
-          <strong>Embedding model</strong>
-          <span role="status">
-            {phase === 'loading' ? (
-              <LoaderCircle aria-hidden size={14} className="embedding-spinner" />
-            ) : (
-              <span className={'status-dot ' + phase} />
-            )}
-            {label}
-          </span>
-        </div>
-        <span className="embedding-name">{status.settings.model.split(/[\\/]/).pop()}</span>
-        <dl>
-          <dt>Device</dt>
-          <dd>{status.settings.device}</dd>
-          <dt>File search</dt>
-          <dd>{phase === 'loading' ? 'Standard' : searchLabel(status)}</dd>
-        </dl>
-        {(error || status.error) && <p role="alert">{error || status.error}</p>}
-        <div className="embedding-row">
-          <button
-            className="text-button"
-            onClick={() => {
-              close();
-              open();
-            }}
-          >
-            <Settings size={14} aria-hidden /> Settings
-          </button>
-          <button
-            className="secondary-button"
-            disabled={busy || phase === 'stopping' || !status.settings.model}
-            onClick={() => void run({ action: running ? 'stop' : 'start' })}
-          >
-            {running ? 'Stop' : phase === 'error' ? 'Retry' : 'Start'} model
-          </button>
-        </div>
-      </div>
-    </>
+    <ModelPopover
+      id="embedding-control"
+      className="embedding-badge"
+      heading="Embedding model"
+      title={'Embedding model · ' + label + ' · ' + searchLabel(status)}
+      badge={
+        'File search · ' +
+        (phase === 'error' || phase === 'loading' || phase === 'stopping' ? label : mode)
+      }
+      phase={phase}
+      status={label}
+      name={status.settings.model.split(/[\\/]/).pop()!}
+      error={error || status.error}
+      settings={open}
+      action={running ? 'Stop' : phase === 'error' ? 'Retry' : 'Start'}
+      disabled={busy || phase === 'stopping'}
+      onAction={() => void run({ action: running ? 'stop' : 'start' })}
+    >
+      <dl>
+        <dt>Device</dt>
+        <dd>{status.settings.device}</dd>
+        <dt>File search</dt>
+        <dd>{phase === 'loading' ? 'Standard' : searchLabel(status)}</dd>
+      </dl>
+    </ModelPopover>
   );
 }

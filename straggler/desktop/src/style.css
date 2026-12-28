@@ -6186,7 +6186,8 @@ body {
     font-size: var(--ui-fs-badge);
   }
 }
-.embedding-control:popover-open {
+.model-control:popover-open {
+  --panel-width: min(320px, 100vw - 16px);
   display: grid;
   gap: 12px;
   inset: auto;
@@ -6197,7 +6198,8 @@ body {
   align-content: start;
   white-space: normal;
   margin: 0;
-  width: min(320px, 100vw - 16px);
+  width: var(--panel-width);
+  left: clamp(8px, var(--trigger-left), 100vw - var(--panel-width) - 8px);
   padding: 16px;
   border: 1px solid var(--ui-edge);
   border-radius: 12px;
@@ -6205,39 +6207,39 @@ body {
   color: var(--ui-option-text);
   overflow-wrap: anywhere;
 }
-.embedding-row,
-.embedding-row span[role='status'] {
+.model-control-row,
+.model-control-row span[role='status'] {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 7px;
 }
-.embedding-control dl {
+.model-control dl {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 6px 12px;
   margin: 0;
   font-size: var(--ui-fs-meta);
 }
-.embedding-control dd {
+.model-control dd {
   text-align: right;
   margin: 0;
 }
-.embedding-name,
-.embedding-control dt {
+.model-control-name,
+.model-control dt {
   color: var(--ui-subtle);
   font-size: var(--ui-fs-meta);
 }
-.embedding-control .embedding-row:last-child {
+.model-control .model-control-row:last-child {
   border-top: 1px solid var(--ui-edge);
   padding-top: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .embedding-spinner {
-    animation: embedding-spin 1s linear infinite;
+  .model-spinner {
+    animation: model-spin 1s linear infinite;
   }
 }
-@keyframes embedding-spin {
+@keyframes model-spin {
   to {
     transform: rotate(360deg);
   }
