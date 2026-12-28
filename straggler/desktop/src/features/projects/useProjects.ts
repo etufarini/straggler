@@ -39,7 +39,7 @@ export function useProjects(
     batch?: boolean;
   } | null>(null);
   const [measured, setMeasured] = useState<{
-    key: string;
+    key: { texts: string[]; phase: string; run?: string };
     values: Record<string, TokenEstimate>;
   } | null>(null);
   const mounted = useRef(true);
@@ -182,26 +182,24 @@ export function useProjects(
   );
   const texts = useMemo(
     () =>
-      JSON.stringify(
-        projects.flatMap((project) => [
-          prompts[project.id].prefix,
-          prompts[project.id].instructions,
-          ...project.files.map((file) => file.text),
-        ]),
-      ),
+      projects.flatMap((project) => [
+        prompts[project.id].prefix,
+        prompts[project.id].instructions,
+        ...project.files.map((file) => file.text),
+      ]),
     [projects, prompts],
   );
   const measurementKey = useMemo(
-    () => JSON.stringify([texts, server.phase, server.runId]),
+    () => ({ texts, phase: server.phase, run: server.runId }),
     [texts, server.phase, server.runId],
   );
   useEffect(() => {
     let disposed = false;
-    const content: string[] = JSON.parse(texts);
+
     if (server.phase !== 'ready') return;
     const timer = setTimeout(() => {
       void Promise.all(
-        [...new Set(content)].map(async (text) => [text, await estimateTextTokens(text)] as const),
+        [...new Set(texts)].map(async (text) => [text, await estimateTextTokens(text)] as const),
       ).then((values) => {
         if (!disposed) setMeasured({ key: measurementKey, values: Object.fromEntries(values) });
       });

@@ -298,6 +298,10 @@ export interface TokenEstimate {
   templated?: boolean;
 }
 export async function estimateTextTokens(content: string): Promise<TokenEstimate> {
+  // Avoid materializing millions of token IDs for an import preview. Actual
+  // requests still go through prompt measurement and the server context gate.
+  if (content.length > 1024 * 1024)
+    return { tokens: approximateTokens(content), source: 'approximate' };
   try {
     return { tokens: await invoke<number>('tokenize_text', { content }), source: 'server' };
   } catch {
