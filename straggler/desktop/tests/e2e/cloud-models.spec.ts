@@ -46,7 +46,7 @@ test('first send requires Continue, Cancel keeps the draft, cloud works without 
   page,
 }) => {
   await page.goto('/?scenario=cloud-ready');
-  await expect(page.getByText('Choose a model to get started', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Choose a model', { exact: true })).toHaveCount(0);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
   await composer.fill('Keep this draft');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
@@ -255,6 +255,9 @@ test('stopping a cloud model keeps the selected destination without sending requ
   await expect(popup.getByRole('status')).toHaveText('Running');
   await popup.getByRole('button', { name: 'Stop model' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Stop model' }).click();
+  const welcome = page.locator('.welcome');
+  await expect(welcome.locator('.launch-card')).toContainText('OpenRouter');
+  await expect(welcome.locator('.suggestions')).toHaveCount(0);
   await badge.click();
   await expect(popup.getByRole('status')).toHaveText('Stopped');
   await expect(popup).toContainText('Example cloud model');
@@ -268,5 +271,22 @@ test('stopping a cloud model keeps the selected destination without sending requ
     'contenteditable',
     'true',
   );
+  expect(await requests(page)).toEqual([]);
+});
+
+test('cloud welcome starts the selected model and suggestions only prepare a draft', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=cloud-ready');
+  await page.locator('.chat-model-badge').click();
+  await page.locator('#chat-model-control').getByRole('button', { name: 'Stop model' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop model' }).click();
+  const welcome = page.locator('.welcome');
+  await welcome.getByRole('button', { name: 'Start model' }).click();
+  await expect(welcome).toContainText('Messages are sent to OpenRouter.');
+  await welcome.getByRole('button', { name: 'Explore an idea' }).click();
+  const draft = page.getByRole('textbox', { name: 'Message', exact: true });
+  await expect(draft).toBeFocused();
+  await expect(draft).toContainText('Help me explore an idea');
   expect(await requests(page)).toEqual([]);
 });

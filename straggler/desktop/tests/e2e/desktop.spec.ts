@@ -582,8 +582,8 @@ test('last launch is opt-in after reopening and restores a saved configuration f
   page,
 }) => {
   await page.goto('/?scenario=normal');
-  const launch = page.getByRole('button', { name: 'Launch last configuration' });
-  await expect(page.getByRole('button', { name: 'Choose a model to get started' })).toBeVisible();
+  const launch = page.locator('.welcome').getByRole('button', { name: 'Start model' });
+  await expect(page.getByRole('button', { name: 'Choose a model', exact: true })).toBeVisible();
   await expect(launch).toHaveCount(0);
   await openSave(page);
   await page.getByRole('textbox', { name: 'New configuration name', exact: true }).fill('Writing');
@@ -593,7 +593,8 @@ test('last launch is opt-in after reopening and restores a saved configuration f
   await expect(page.locator('.local-badge')).toContainText('Ready');
   await page.reload();
   await expect(launch).toBeEnabled();
-  await expect(page.locator('.last-launch')).toContainText('Writing');
+  await expect(page.locator('.suggestions')).toHaveCount(0);
+  await expect(page.locator('.launch-card')).toContainText('Writing');
   await expect(page.getByRole('combobox', { name: 'Other saved configurations' })).toBeEnabled();
   await launch.click();
   await expect(page.locator('.local-badge')).toContainText('Ready');

@@ -24,22 +24,19 @@ export default function ChatModelBadge({
     config &&
     server.runningSettings &&
     !sameServerConfiguration(config.settings, server.runningSettings);
-  const disabled =
-    busy ||
-    cloud.busy ||
-    (destination
-      ? controller.generating || controller.editingBusy || !!cloud.notice
-      : phase === 'stopping' || (!active && (!native || !selected || !config?.serverAvailable)));
+  const disabled = destination
+    ? controller.cloudControlDisabled
+    : busy ||
+      cloud.busy ||
+      phase === 'stopping' ||
+      (!active && (!native || !selected || !config?.serverAvailable));
   function toggleLocal() {
     if (active) requestStop();
     else void start();
   }
   function toggleCloud() {
     if (cloud.active) controller.requestCloudStop();
-    else if (destination) {
-      // Activation errors are displayed in the open popover.
-      void controller.useCloudModel(destination.selection).catch(() => {});
-    }
+    else controller.startSelectedCloudModel();
   }
   return (
     <>

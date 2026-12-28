@@ -57,6 +57,8 @@ async function holdFirstModelLoad(page: Page) {
 async function finishFirstModelLoad(page: Page) {
   await expect(page.getByRole('button', { name: 'Server log · Loading' })).toBeVisible();
   await expect(message(page)).not.toBeEditable();
+  await expect(page.locator('.welcome progress')).toBeVisible();
+  await expect(page.locator('.suggestions')).toHaveCount(0);
   await page.evaluate(() => localStorage.removeItem('straggler-fixture-model-loading'));
   await expect(page.getByRole('button', { name: 'Server log · Ready' })).toBeVisible();
   await expect(message(page)).toBeEditable();
@@ -65,7 +67,7 @@ async function finishFirstModelLoad(page: Page) {
 for (const [entry, buttonName] of [
   ['launch button', /^Launch server$/],
   ['model selector', /^Choose model · /],
-  ['welcome button', /^Choose a model to get started/],
+  ['welcome button', /^Choose a model$/],
 ] as const) {
   test(`the first local model focuses the message field from the ${entry}`, async ({ page }) => {
     await holdFirstModelLoad(page);

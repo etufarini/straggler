@@ -770,6 +770,13 @@ export function useWorkspace() {
     summaryError: conversation.summaryError,
     setSummaryError: conversation.setSummaryError,
     useCloudModel,
+    cloudControlDisabled: busy || cloud.busy || generating || editingBusy || !!cloud.notice,
+    startSelectedCloudModel() {
+      if (!cloud.selected || cloud.active) return;
+      void useCloudModel(cloud.selected.selection).catch((failure) =>
+        setError(errorDetail(failure).message),
+      );
+    },
     modelReady,
     visionSupported,
     localServerDetails,

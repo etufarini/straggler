@@ -5,7 +5,7 @@ import CloudNotice from '../cloud/CloudNotice';
 import { Paperclip } from 'lucide-react';
 import { approximateTokens, attachmentTypesLabel } from '../../domain/attachments';
 import RichComposer, { FormattingToggle, composerHint } from './composer/RichComposer';
-import Select from '../../components/Select';
+import ChatWelcome from './ChatWelcome';
 import type { ConfigurationController } from '../settings/useConfigurations';
 import FileToolMenu from './fileTools/FileToolMenu';
 import FileToolReview from './fileTools/FileToolReview';
@@ -25,7 +25,6 @@ import {
   ArrowDown,
   ArrowUp,
   HardDrive,
-  Play,
   Check,
   Copy,
   Square,
@@ -77,7 +76,6 @@ export default function ChatPanel({
     listEvents,
     toggleLiveReasoning,
   } = controller.messageScroll;
-  const last = library.lastLaunch;
   const hasMessages = controller.chat.messages.length > 0;
   useLayoutEffect(() => {
     if (hasMessages) return observeLayout();
@@ -127,8 +125,6 @@ export default function ChatPanel({
     chat,
     setInput,
     composerInput,
-    active,
-    setPanel,
     setError,
     canSend,
     send,
@@ -306,107 +302,7 @@ export default function ChatPanel({
         {...listEvents}
       >
         {!hasMessages ? (
-          <div className="welcome">
-            <h1>{controller.temporary ? 'Temporary chat' : 'What’s on your mind?'}</h1>
-            {controller.cloud.selected && !controller.cloud.active ? (
-              <p>
-                {controller.temporary && 'Not saved. '}
-                {controller.cloud.selected.providerName} is stopped. Open the cloud badge to start
-                the model.
-              </p>
-            ) : controller.temporary ? (
-              <p>
-                {controller.cloud.active
-                  ? `Not saved on this computer. Messages are still sent to ${controller.cloud.active.providerName}.`
-                  : 'Not saved. Leaving erases this chat unless you save it.'}
-              </p>
-            ) : (
-              <p>
-                {controller.cloud.active
-                  ? `Messages are sent to ${controller.cloud.active.providerName}.`
-                  : 'Powered by a model on this computer.'}
-              </p>
-            )}
-            <div className="suggestions">
-              {[
-                [
-                  'Explore an idea',
-                  'Help me explore an idea by asking me a few thoughtful questions.',
-                ],
-                [
-                  'Make something clear',
-                  'Help me understand a topic. Ask me what I would like to learn.',
-                ],
-                [
-                  'Start writing',
-                  'Help me get started on a piece of writing. Ask me about its purpose and audience.',
-                ],
-              ].map(([label, prompt]) => (
-                <button
-                  key={label}
-                  onClick={() => {
-                    setInput(prompt);
-                    composerInput.current?.focus();
-                  }}
-                >
-                  <span>{label}</span>
-                  <ArrowUp size={15} />
-                </button>
-              ))}
-            </div>
-            {last && (
-              <div className="last-launch">
-                <strong>
-                  {last.profile ? last.profile + ' · ' : ''}
-                  {fileName(last.model)}
-                </strong>
-                <span>
-                  Context{' '}
-                  {last.context === 'auto'
-                    ? 'auto'
-                    : last.context === '0'
-                      ? 'full'
-                      : Number(last.context).toLocaleString('en-US')}{' '}
-                  · Device {last.device}
-                </span>
-                <div>
-                  <button
-                    className="primary-button"
-                    disabled={library.launchDisabled}
-                    onClick={(event) => {
-                      event.currentTarget.focus({ preventScroll: true });
-                      void controller.start(last.revision);
-                    }}
-                  >
-                    <Play size={14} /> Launch last configuration
-                  </button>
-                  {!!library.options.length && (
-                    <Select
-                      aria-label="Other saved configurations"
-                      displayValue="Other configurations"
-                      searchPlaceholder="Search configurations"
-                      disabled={controller.busy || library.busy}
-                      value=""
-                      options={library.options}
-                      onChange={library.load}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
-            {!active && !controller.modelReady && (
-              <button
-                className="welcome-load"
-                onClick={(event) => {
-                  event.currentTarget.focus({ preventScroll: true });
-                  setPanel('models');
-                }}
-              >
-                <HardDrive size={15} />
-                {last ? 'Choose another model' : 'Choose a model to get started'} <span>→</span>
-              </button>
-            )}
-          </div>
+          <ChatWelcome controller={controller} library={library} />
         ) : (
           <div className="message-column" ref={columnRef}>
             {!hasBranchPoint && divider}
