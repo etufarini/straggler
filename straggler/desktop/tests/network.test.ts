@@ -1,11 +1,27 @@
 import { fileLabels, fileParts } from '../src/features/bots/fileNames';
 import { test, expect } from 'vitest';
 import type { Row } from '../src/features/bots/domain';
-import { coverage, partition, network, fileKey, tagKey } from '../src/features/bots/network';
+import {
+  connectionsFor,
+  clusters,
+  coverage,
+  partition,
+  network,
+  fileKey,
+  tagKey,
+} from '../src/features/bots/network';
 const row = (id: string, ...groups: string[]) => ({ id, name: id, groups }) as Row;
 test('shared memberships count once and untagged files have no invented connections', () => {
   const rows = [row('a', 'One', 'two', 'ONE'), row('b', 'one'), row('c'), row('d', 'two', 'One')];
   const { vertices, edges } = network(rows);
+  expect(clusters(rows)[0]).toEqual({ name: 'One', files: [rows[0], rows[1], rows[3]] });
+  expect(connectionsFor(rows[0], rows, new Set())).toEqual([
+    { row: rows[3], shared: ['One', 'two'] },
+    { row: rows[1], shared: ['One'] },
+  ]);
+  expect(connectionsFor(rows[0], rows, new Set(['d']))).toEqual([
+    { row: rows[1], shared: ['One'] },
+  ]);
   expect(vertices.size).toBe(2);
   expect(vertices.get(tagKey('One'))?.members).toEqual([rows[0], rows[1], rows[3]]);
   expect(vertices.has(fileKey('c'))).toBe(false);

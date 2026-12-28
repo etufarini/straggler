@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, Network, List, X, FileText, Copy, Unlink, Undo2 } from 'lucide-react';
+import { BookOpen, Network, List, Unlink, Undo2 } from 'lucide-react';
 import { botService } from '../../services/desktop';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
@@ -9,31 +9,12 @@ import { unreadReview } from './attention';
 import { ResultActions } from './ResultActions';
 import { Overview } from './Overview';
 import { exportOverview, markdownResults } from './markdown';
-import { fileParts, fileLabels } from './fileNames';
-import { coverage, partition } from './network';
+import { FileDetails } from './FileDetails';
+import { fileLabels, fileParts } from './fileNames';
+import { ResultTable, useTableScroll } from './ResultTable';
+import { clusters, connectionsFor, rowTags, tagKey, coverage, partition } from './network';
 import { BotNetwork, type NetworkMemory } from './BotNetwork';
 
-type Group = { name: string; files: Row[] };
-function topics(r: Row) {
-  return r.groups.map((g) => g.toLowerCase());
-}
-export function connection(bot: Bot, a: Row, b: Row) {
-  if (a.id === b.id || bot.hidden.some((pair) => pair.includes(a.id) && pair.includes(b.id)))
-    return '';
-  return a.groups.find((g) => topics(b).includes(g.toLowerCase())) || '';
-}
-function clusters(rows: Row[]) {
-  const groups = new Map<string, Group>();
-  for (const row of rows) {
-    for (const name of row.groups) {
-      if (!name) continue;
-      const key = name.toLowerCase();
-      if (!groups.has(key)) groups.set(key, { name, files: [] });
-      groups.get(key)!.files.push(row);
-    }
-  }
-  return [...groups.values()];
-}
 type Props = {
   running: boolean;
   refreshing: boolean;
@@ -93,7 +74,10 @@ export default function Results({
     typeof scope === 'string'
       ? buckets[scope]
       : scope
-        ? filtered.filter((r) => scope.every((name) => topics(r).includes(name.toLowerCase())))
+        ? filtered.filter((r) => {
+            const tags = rowTags(r);
+            return scope.every((name) => tags.has(tagKey(name)));
+          })
         : undefined;
   const scopeName = typeof scope === 'string' ? scope : scope?.join(' ∩ ');
   const graph =
@@ -112,19 +96,14 @@ export default function Results({
       : undefined);
   const rows = subset ?? active?.files ?? filtered;
   const id = b.id;
-  const connections = selected ? b.rows.filter((r) => connection(b, selected, r)) : [];
-  if (selected) {
-    const tags = new Set(topics(selected));
-    const score = (r: Row) => topics(r).filter((tag) => tags.has(tag)).length;
-    connections.sort((a, b) => score(b) - score(a));
-  }
-  const selectedPath = selected && fileParts(selected.name);
+  const selectedTags = selected && rowTags(selected);
   const hiddenIds = new Set(b.hidden.filter((pair) => pair.includes(file)).flat());
   hiddenIds.delete(file);
+  const connections = selected ? connectionsFor(selected, b.rows, hiddenIds) : [];
   const hidden = b.rows.filter((r) => hiddenIds.has(r.id));
   const undoTarget =
     lastHidden?.[0] === file ? hidden.find((r) => r.id === lastHidden[1]) : undefined;
-  const names = fileLabels([...connections, ...hidden]);
+  const names = fileLabels([...connections.map(({ row }) => row), ...hidden]);
   function restore(other: string) {
     void perform(async () => {
       await botService.request({ action: 'restore', id, pair: [file, other] });
@@ -182,36 +161,12 @@ export default function Results({
     if (undoTarget) undoButton.current?.focus({ preventScroll: true });
   }, [undoTarget?.id]);
   const networkMemory = useRef<NetworkMemory>({});
-  const list = useRef<HTMLDivElement>(null);
-  const previousFile = useRef('');
-  const position = useRef({ key: '', top: 0 });
-  const listKey = JSON.stringify([status, query, group, scope]);
-  useLayoutEffect(() => {
-    const previous = previousFile.current;
-    previousFile.current = file;
-    const panel = list.current;
-    if (!panel) return;
-    const saved = position.current;
-    panel.scrollTop = saved.key === listKey ? saved.top : 0;
-    const anchor = file || (saved.key === listKey ? previous : '');
-    if (!anchor) return;
-    const row = panel.querySelector<HTMLElement>('tr[data-file="' + CSS.escape(anchor) + '"]');
-    if (!row) return;
-    function revealRow(panel: HTMLElement, row: HTMLElement) {
-      // Scroll only the data panel. scrollIntoView can move the enclosing workspace.
-      const bounds = panel.getBoundingClientRect();
-      const rect = row.getBoundingClientRect();
-      const bottom = Math.min(bounds.bottom, window.innerHeight);
-      const top = bounds.top + (panel.querySelector('thead')?.getBoundingClientRect().height ?? 0);
-      if (rect.top < top || rect.height > bottom - top) panel.scrollTop += rect.top - top;
-      else if (rect.bottom > bottom) panel.scrollTop += rect.bottom - bottom;
-    }
-    revealRow(panel, row);
-    if (!file) return;
-    const observer = new ResizeObserver(() => revealRow(panel, row));
-    observer.observe(panel);
-    return () => observer.disconnect();
-  }, [mapVisible, listKey, file, reportVisible]);
+  const tableScroll = useTableScroll(
+    JSON.stringify([status, query, group, scope]),
+    file,
+    mapVisible,
+    reportVisible,
+  );
   if (!b.rows.length && rebuilding)
     return <p role="status">Rebuilding results. Waiting for the first file…</p>;
   if (!b.rows.length && running) return null;
@@ -366,7 +321,7 @@ export default function Results({
           {selected && (
             <>
               {' '}
-              / <span title={selected.name}>{selectedPath?.name}</span>
+              / <span title={selected.name}>{fileParts(selected.name).name}</span>
             </>
           )}
           {b.hidden.length > 0 && (
@@ -408,151 +363,37 @@ export default function Results({
               }}
             />
           ) : (
-            <div
-              className="bot-list"
-              ref={list}
-              onScroll={(e) => {
-                position.current = { key: listKey, top: e.currentTarget.scrollTop };
+            <ResultTable
+              rows={rows}
+              file={file}
+              fields={fields}
+              open={open}
+              active={active?.name}
+              {...tableScroll}
+              onTag={(tag) => {
+                const name = groups.find((g) => tagKey(g.name) === tagKey(tag))?.name;
+                enter(name && name !== active?.name ? name : '');
+                select('');
               }}
-            >
-              <table>
-                <colgroup>
-                  <col style={{ width: '20%' }} />
-                  <col className="bot-status-column" />
-                  <col style={{ width: '22%' }} />
-                  <col />
-                </colgroup>
-                <thead>
-                  <tr>
-                    {['Files', 'Status', 'Tags', 'Results'].map((k, i) => (
-                      <th scope="col" key={i}>
-                        {k}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id} data-file={r.id} aria-selected={file === r.id}>
-                      <td>
-                        <button
-                          className="bot-filename"
-                          title={r.name}
-                          aria-label={[r.name, r.badge].filter(Boolean).join(' ')}
-                          onClick={() => open(r)}
-                        >
-                          {fileParts(r.name).name} {r.badge}
-                          {fileParts(r.name).folder && <small>{fileParts(r.name).folder}</small>}
-                        </button>
-                      </td>
-                      <td>
-                        <span className="bot-status" data-status={r.status}>
-                          {r.status}
-                        </span>
-                        {r.reviewSeen && r.status === 'Needs review' && <small>Viewed</small>}
-                      </td>
-                      <td>
-                        <div className="bot-tags">
-                          {r.groups.length
-                            ? r.groups.map((tag) => (
-                                <button
-                                  key={tag}
-                                  aria-pressed={active?.name.toLowerCase() === tag.toLowerCase()}
-                                  onClick={() => {
-                                    const name = groups.find(
-                                      (g) => g.name.toLowerCase() === tag.toLowerCase(),
-                                    )?.name;
-                                    enter(name && name !== active?.name ? name : '');
-                                    select('');
-                                  }}
-                                >
-                                  {tag}
-                                </button>
-                              ))
-                            : '—'}
-                        </div>
-                      </td>
-                      <td>
-                        {r.status !== 'Skipped' &&
-                          fields.map((key) => (
-                            <div key={key}>
-                              <strong>{key}</strong> {r.values[key] || '—'}
-                            </div>
-                          ))}
-                        {r.reason && <div className="bot-reason">{r.reason}</div>}
-                        <span className="bot-text">{r.answer}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            />
           )}
         </div>
-        {selected && selectedPath && !(mapVisible && detailsHidden) && (
+        {selected && selectedTags && !(mapVisible && detailsHidden) && (
           <aside key={file} className="bot-file-panel" aria-label="File details">
             <div className="bot-detail">
-              <div className="bot-detail-heading">
-                <FileText size={18} aria-hidden="true" />
-                <h3>{selectedPath.name}</h3>
-                <button
-                  aria-label="Close file detail"
-                  onClick={() => {
-                    if (mapVisible) setDetailsHidden(true);
-                    else select('');
-                  }}
-                >
-                  <X size={15} />
-                </button>
-              </div>
-              {selectedPath.folder && (
-                <div className="bot-folder">
-                  <span title={selected.name}>{selectedPath.folder}</span>
-                  <button
-                    title="Copy relative path"
-                    aria-label="Copy relative path"
-                    onClick={() =>
-                      void perform(async () => {
-                        await navigator.clipboard.writeText(selected.name);
-                        notify('Path copied');
-                      })
-                    }
-                  >
-                    <Copy size={14} />
-                  </button>
-                </div>
-              )}
-              <p>
-                <span className="bot-status" data-status={selected.status}>
-                  {selected.status}
-                </span>
-              </p>
-              {selected.reason && <p className="bot-reason">{selected.reason}</p>}
-              {selected.answer && (
-                <>
-                  <strong>Result</strong>
-                  <p>{selected.answer}</p>
-                </>
-              )}
-              {Object.entries(selected.values).map(([k, v]) => (
-                <p key={k}>
-                  {k} · {v}
-                </p>
-              ))}
-              {selected.quote && (
-                <>
-                  <strong>Original passage</strong>
-                  <blockquote>{selected.quote}</blockquote>
-                  <small>{selected.location}</small>
-                </>
-              )}
-              {selected.groups.length > 0 && (
-                <div className="bot-tags detail-tags">
-                  {selected.groups.map((tag) => (
-                    <span key={tag}>{tag}</span>
-                  ))}
-                </div>
-              )}
+              <FileDetails
+                selected={selected}
+                close={() => {
+                  if (mapVisible) setDetailsHidden(true);
+                  else select('');
+                }}
+                copyPath={() =>
+                  void perform(async () => {
+                    await navigator.clipboard.writeText(selected.name);
+                    notify('Path copied');
+                  })
+                }
+              />
               {hidden.length > 0 && (
                 <details className="bot-hidden">
                   <summary>Hidden connections · {hidden.length}</summary>
@@ -560,7 +401,7 @@ export default function Results({
                     <div key={r.id}>
                       <span title={r.name}>
                         {names.get(r.id)}
-                        {!r.groups.some((tag) => topics(selected).includes(tag.toLowerCase())) && (
+                        {!r.groups.some((tag) => selectedTags.has(tagKey(tag))) && (
                           <small>No shared tag right now</small>
                         )}
                       </span>
@@ -578,20 +419,15 @@ export default function Results({
                 Connected to <span>{connections.length}</span>
               </h3>
               {!connections.length && <p>No connections</p>}
-              {(expanded ? connections : connections.slice(0, 5)).map((r) => (
+              {(expanded ? connections : connections.slice(0, 5)).map(({ row: r, shared }) => (
                 <div key={r.id} className="bot-connection">
                   <button
                     title={r.name}
-                    aria-label={r.name + ' · Both in ' + connection(b, selected, r)}
+                    aria-label={r.name + ' · Both in ' + shared[0]}
                     onClick={() => open(r)}
                   >
                     <span>{names.get(r.id)}</span>
-                    <small>
-                      Both in{' '}
-                      {selected.groups
-                        .filter((tag) => topics(r).includes(tag.toLowerCase()))
-                        .join(' · ')}
-                    </small>
+                    <small>Both in {shared.join(' · ')}</small>
                   </button>
                   <button
                     title="Hide connection"

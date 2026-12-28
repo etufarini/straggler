@@ -22,6 +22,7 @@ import Results from './Results';
 import type { BotsState, BotCard as Card } from './useBots';
 import { SavedBot, icons } from './SavedBot';
 import './bots.css';
+import './report.css';
 
 const columns = [
   ['Knowledge', 'brain', 'paper'],

@@ -1,7 +1,7 @@
 import { Plus, Minus, Scan } from 'lucide-react';
 import { useNetworkCamera, type CameraMemory } from './useNetworkCamera';
 import { useLayoutEffect, useMemo, type RefObject, useState } from 'react';
-import { fileKey, network, type Scene, type Vertex } from './network';
+import { type Connection, tagKey, fileKey, network, type Scene, type Vertex } from './network';
 import type { Row } from './domain';
 import { fileLabels } from './fileNames';
 import './network.css';
@@ -16,7 +16,7 @@ type Props = {
   active?: string;
   selected?: Row;
   showDetails?: () => void;
-  connections: Row[];
+  connections: Connection[];
   open: (row: Row) => void;
   enter: (tag: string) => void;
 };
@@ -75,7 +75,7 @@ export function BotNetwork({
   const [hover, inspect] = useState('');
   const file = selected ? fileKey(selected.id) : '';
   const target = vertices.get(hover) ?? vertices.get(file);
-  const connected = new Set(connections.map((r) => fileKey(r.id)));
+  const connected = new Set(connections.map(({ row }) => fileKey(row.id)));
   const branch = new Set([target?.key]);
   for (const { from, to } of edges) {
     if (from === target?.key) branch.add(to);
@@ -120,11 +120,10 @@ export function BotNetwork({
   // direct links for an additional shared tag or the file being inspected.
   const direct = new Set<string>();
   if (selected && dense) {
-    const extra = new Set(selected.groups.map((g) => g.toLowerCase()));
-    if (active) extra.delete(active.toLowerCase());
-    for (const row of connections) {
+    for (const { row, shared } of connections) {
       const key = fileKey(row.id);
-      if (positions.has(key) && row.groups.some((g) => extra.has(g.toLowerCase()))) direct.add(key);
+      if (positions.has(key) && shared.some((tag) => !active || tagKey(tag) !== tagKey(active)))
+        direct.add(key);
       if (direct.size === 6) break;
     }
     if (connected.has(hover)) direct.add(hover);
