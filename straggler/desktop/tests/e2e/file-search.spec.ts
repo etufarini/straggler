@@ -32,4 +32,11 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await expect(page.getByText('In use · Enhanced')).toBeVisible();
   await button('Stop embedding model').click();
   await expect(page.getByText('In use · Standard · Embedding stopped')).toBeVisible();
+  await button('Back to chat').click();
+  await expect(button('Embedding · Stopped')).toBeVisible();
+  await button('Launch server').click();
+  await button('Embedding · Online').click();
+  await button('Stop embedding model').click();
+  await expect(button('Embedding · Stopped')).toBeVisible();
+  await expect(button('Stop server')).toBeVisible();
 });

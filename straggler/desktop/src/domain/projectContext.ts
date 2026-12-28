@@ -20,7 +20,8 @@ export function projectConversationReserve(nCtx: number): number {
 export function estimateProjectTokens(text: string): number {
   // Count code points without allocating one array entry per character.
   let length = text.length;
-  for (const _pair of text.matchAll(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g)) length--;
+  const pairs = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
+  while (pairs.test(text)) length--;
   return Math.ceil(length / projectTokenEstimateCharacters);
 }
 
