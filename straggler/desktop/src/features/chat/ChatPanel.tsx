@@ -585,6 +585,7 @@ export default function ChatPanel({
                     message.attachmentSources?.length
                   ) && (
                     <Sources
+                      content={message.content}
                       sources={message.sources}
                       projectSources={message.projectSources}
                       attachmentSources={message.attachmentSources}

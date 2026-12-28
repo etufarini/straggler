@@ -1,3 +1,4 @@
+import { passageLocation } from '../../domain/types';
 import { useEffect, useId, useRef, useState } from 'react';
 import Feedback from '../../components/Feedback';
 import { errorDetail } from '../../domain/errors';
@@ -51,7 +52,7 @@ export default function ProjectSourceDialog({
     >
       <form method="dialog">
         <h2 id={title}>
-          {source.name} · section {source.section}
+          {source.name} · {passageLocation(source)}
         </h2>
         <button className="text-button" type="submit" autoFocus>
           Close

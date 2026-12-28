@@ -507,6 +507,11 @@ test('D011 sends only selected passages, preserves drafts on search failure and 
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);
   await expect(source).toBeFocused();
+  await page
+    .getByRole('region', { name: 'Latest response sources' })
+    .locator('summary')
+    .first()
+    .click();
   const sourceEntry = page
     .getByRole('region', { name: 'Latest response sources' })
     .getByRole('button', { name: 'notes.md · section 1', exact: true });

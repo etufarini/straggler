@@ -521,6 +521,7 @@ export default function App() {
               />
             </div>
             <PresencePanel
+              content={lastResponse?.content}
               search={controller.fileSearch}
               openSearch={() => controller.reviewSettings('file-search')}
               sources={lastResponse?.sources}

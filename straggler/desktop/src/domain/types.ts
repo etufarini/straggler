@@ -188,7 +188,11 @@ export interface ProjectPassage {
   fileId: string;
   name: string;
   section: number;
+  page?: number;
   text: string;
+}
+export function passageLocation(passage: ProjectPassage) {
+  return passage.page ? 'page ' + passage.page : 'section ' + passage.section;
 }
 export interface Attachment {
   id: string;

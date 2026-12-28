@@ -1,3 +1,4 @@
+import { passageLocation } from '../../domain/types';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import {
@@ -108,7 +109,7 @@ export default memo(function Markdown({
                   <button
                     type="button"
                     className="web-citation"
-                    aria-label={`${passage.projectId ? 'Project' : 'Attachment'} source ${passage.n}: ${passage.name} · section ${passage.section}`}
+                    aria-label={`${passage.projectId ? 'Project' : 'Attachment'} source ${passage.n}: ${passage.name} · ${passageLocation(passage)}`}
                     onClick={(event) => {
                       event.currentTarget.focus({ preventScroll: true });
                       onProjectSource(passage);

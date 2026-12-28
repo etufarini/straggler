@@ -11,6 +11,7 @@ export default function PresencePanel({
   search,
   openSearch,
   state,
+  content,
   sources = [],
   projectSources,
   attachmentSources,
@@ -26,6 +27,7 @@ export default function PresencePanel({
   openSearch: () => void;
   state: PresenceState;
   cloudProvider?: string;
+  content?: string;
   sources?: WebSource[];
   projectSources?: ProjectPassage[];
   attachmentSources?: ProjectPassage[];
@@ -59,6 +61,7 @@ export default function PresencePanel({
       {!!attachments.rows.length && <SearchShortcut search={search} open={openSearch} />}
       <AttachmentSection key={attachments.chatId} controller={attachments} />
       <Sources
+        content={content}
         sources={sources}
         projectSources={projectSources}
         attachmentSources={attachmentSources}

@@ -6229,3 +6229,18 @@ body {
   color: var(--ui-option-text);
   overflow-wrap: anywhere;
 }
+.source-groups summary {
+  cursor: pointer;
+  font-size: var(--ui-fs-meta);
+  color: var(--ui-accent-text);
+  padding-block: 5px;
+}
+.source-group {
+  font-size: var(--ui-fs-meta);
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+}
+.source-group .web-source-list {
+  gap: 4px;
+  margin-top: 4px;
+}
