@@ -1,5 +1,5 @@
 import { Settings, LoaderCircle } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Select from '../../components/Select';
 import { formatBytes } from '../../domain/huggingFace';
 import { searchLabel } from '../../domain/fileSearch';
@@ -260,6 +260,20 @@ export default function FileSearchSettings({
 export function EmbeddingBadge({ search, open }: { search: SearchController; open: () => void }) {
   const { status, busy, run, error } = search;
   const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  function positionPanel() {
+    const rect = trigger.current?.getBoundingClientRect();
+    if (!rect || !panel.current) return;
+    panel.current.style.top = rect.bottom + 8 + 'px';
+    panel.current.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 328)) + 'px';
+  }
+  useEffect(() => {
+    function reposition() {
+      if (panel.current?.matches(':popover-open')) positionPanel();
+    }
+    window.addEventListener('resize', reposition);
+    return () => window.removeEventListener('resize', reposition);
+  }, []);
   if (!status?.settings.model) return null;
   const running = ['loading', 'ready'].includes(status.phase);
   const phase = !running && (error || status.error) ? 'error' : status.phase;
@@ -279,13 +293,8 @@ export function EmbeddingBadge({ search, open }: { search: SearchController; ope
         popover="auto"
         id="embedding-control"
         className="embedding-control"
-        onBeforeToggle={(event) => {
-          const rect = trigger.current?.getBoundingClientRect();
-          if (!rect) return;
-          const panel = event.currentTarget;
-          panel.style.top = rect.bottom + 8 + 'px';
-          panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 328)) + 'px';
-        }}
+        ref={panel}
+        onBeforeToggle={positionPanel}
       >
         <div className="embedding-row">
           <strong>Embedding model</strong>
@@ -309,8 +318,8 @@ export function EmbeddingBadge({ search, open }: { search: SearchController; ope
         <div className="embedding-row">
           <button
             className="text-button"
-            onClick={(event) => {
-              event.currentTarget.parentElement?.hidePopover();
+            onClick={() => {
+              panel.current?.hidePopover();
               open();
             }}
           >
