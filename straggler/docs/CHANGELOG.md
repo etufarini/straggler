@@ -121,7 +121,7 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 ### Models and server startup
 
 - Linux checks available memory before local server startup. See
-  [memory protection](architecture.md#linux-memory-protection) for details.
+  [memory protection](development/architecture.md#linux-memory-protection) for details.
 
 - Updated the bundled llama.cpp build to `b12977` (upstream v1.1.1), which adds
   support for Qwen4-35B-A3B.
@@ -183,7 +183,7 @@ Download the packages and `SHA256SUMS` from
 The macOS package is ad hoc signed, without Developer ID signing or notarization.
 The release tag is `straggler-v1.0.0` at commit
 `58329a1f0ce35d388c76e8a87208ba481f27fe4f`. The historical Mir.cpp `v1.0.0` tag
-remains at its original commit. See [Mir.cpp compatibility](reference.md#earlier-mircpp-installations)
+remains at its original commit. See [Mir.cpp compatibility](reference/storage.md#earlier-mircpp-installations)
 for existing settings and data.
 
 ### Chat, files and projects

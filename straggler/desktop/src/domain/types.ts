@@ -2,6 +2,7 @@ import { samplingKeys, chatDefaultKeys, scopeKeys } from './settingsRegistry';
 import type { WebSource, WebSearchTurn } from './webSearch';
 import type { FileOperation, FileToolActivity } from './fileTools';
 export interface Model {
+  embedding?: boolean;
   path: string;
   label: string;
   template?: string | null;
@@ -25,6 +26,7 @@ export interface Settings {
   chat_reasoning: 'auto' | 'on' | 'off';
   chat_reasoning_effort: string;
   reasoning_budget: string;
+  chat_history: string;
   chat_auto_compact: 'on' | 'off';
   model: string;
   engram_file: string;
@@ -186,7 +188,11 @@ export interface ProjectPassage {
   fileId: string;
   name: string;
   section: number;
+  page?: number;
   text: string;
+}
+export function passageLocation(passage: ProjectPassage) {
+  return passage.page ? 'page ' + passage.page : 'section ' + passage.section;
 }
 export interface Attachment {
   id: string;
@@ -280,8 +286,11 @@ export function samplingPreset(settings: Settings, presets: Record<string, strin
     ) || 'custom'
   );
 }
-export function newConversation(): Conversation {
+export function newConversation(history = 'full'): Conversation {
   return {
+    ...(history === 'full'
+      ? {}
+      : { options: { history, systemPrompt: null, reasoning: null, effort: null } }),
     id: crypto.randomUUID(),
     title: 'New chat',
     createdAt: Date.now(),
@@ -320,6 +329,7 @@ export function requestMessages(messages: Message[], reasoningProviderId?: strin
 }
 
 export interface UiPreferences {
+  appearance?: 'dark' | 'light' | 'system';
   formattingToolbarVisible?: boolean;
   sidebarCollapsed: boolean;
   presenceExpanded: boolean | null;
@@ -365,6 +375,7 @@ export interface GenerationMetrics {
   runId?: string;
 }
 export interface ChatOptions {
+  history?: string;
   systemPrompt: string | null;
   reasoning: 'auto' | 'on' | 'off' | null;
   effort: string | null;

@@ -38,6 +38,14 @@
         }
       ]
     },
+    "chat_history": {
+      "visibility": "essential",
+      "flags": [],
+      "control": "select",
+      "label": "Default chat history",
+      "term": "",
+      "hint": "Applies to new conversations."
+    },
     "chat_auto_compact": {
       "visibility": "advanced",
       "flags": [],

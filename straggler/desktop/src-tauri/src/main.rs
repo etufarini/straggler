@@ -5,6 +5,7 @@ compile_error!("Desktop automation must never be included in a release build.");
 mod packaging_probe;
 
 use std::{path::PathBuf, sync::Arc};
+use straggler_desktop::attachments::progress::{self, Import};
 use straggler_desktop::{
     history::Conversation, ChatRequest, Configuration, Listener, Result, Runtime, Settings, Status,
 };
@@ -328,6 +329,14 @@ async fn cloud_models_refresh(
 }
 
 #[tauri::command]
+fn cloud_stop_model(
+    selection: straggler_desktop::cloud::Selection,
+    state: State<'_, Application>,
+) -> Result<()> {
+    runtime(&state)?.stop_cloud_model(selection)
+}
+
+#[tauri::command]
 async fn cloud_use_model(
     selection: straggler_desktop::cloud::Selection,
     state: State<'_, Application>,
@@ -515,15 +524,24 @@ async fn temporary_finish(
 }
 
 #[tauri::command]
+fn import_status(id: Uuid, stop: bool) -> Result<Option<progress::Progress>> {
+    progress::status(id, stop)
+}
+
+#[tauri::command]
 async fn temporary_attachment_add(
+    import_id: Option<Uuid>,
     id: Uuid,
     path: PathBuf,
     state: State<'_, Application>,
 ) -> Result<straggler_desktop::attachments::Attachment> {
     let runtime = runtime(&state)?;
-    tauri::async_runtime::spawn_blocking(move || runtime.temporary_attachment(id, &path))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let _job = Import::begin(import_id)?;
+        runtime.temporary_attachment(id, &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1072,14 +1090,28 @@ async fn prompt_tokens(
 
 #[tauri::command]
 async fn attachment_add(
+    import_id: Option<Uuid>,
     id: Uuid,
     path: PathBuf,
     state: State<'_, Application>,
 ) -> Result<Conversation> {
     let runtime = runtime(&state)?;
-    tauri::async_runtime::spawn_blocking(move || runtime.history.add_attachment(id, &path))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let _job = Import::begin(import_id)?;
+        let chat = runtime.history.add_attachment(id, &path)?;
+        runtime.warm_files(
+            id,
+            false,
+            chat.attachments
+                .iter()
+                .filter(|a| a.image.is_none())
+                .map(|a| a.id)
+                .collect(),
+        );
+        Ok(chat)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1090,7 +1122,9 @@ async fn attachment_remove(
 ) -> Result<Conversation> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime.history.remove_attachment(id, attachment_id)
+        let result = runtime.history.remove_attachment(id, attachment_id)?;
+        runtime.forget_vectors(id, false)?;
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1204,17 +1238,42 @@ async fn projects_list(
 }
 
 #[tauri::command]
+async fn file_search(
+    request: straggler_desktop::embedding::Action,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::embedding::Status> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(runtime.file_search(request))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn attachment_search(
     id: Uuid,
     temporary: bool,
     query: String,
     budget: usize,
     selection: Option<straggler_desktop::project_search::SearchSelection>,
+    include_method: Option<bool>,
     state: State<'_, Application>,
-) -> Result<Vec<straggler_desktop::project_search::Passage>> {
+) -> Result<serde_json::Value> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime.search_selected_attachments(id, temporary, &query, budget, selection.as_ref())
+        let (passages, enhanced) = tauri::async_runtime::block_on(runtime.lookup_files(
+            id,
+            Some(temporary),
+            &query,
+            budget,
+            selection,
+        ))?;
+        if include_method == Some(true) {
+            Ok(serde_json::json!({"passages":passages,"enhanced":enhanced}))
+        } else {
+            serde_json::to_value(passages).map_err(|e| e.to_string())
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1226,17 +1285,19 @@ async fn project_search(
     query: String,
     budget: usize,
     selection: Option<straggler_desktop::project_search::SearchSelection>,
+    include_method: Option<bool>,
     state: State<'_, Application>,
-) -> Result<Vec<straggler_desktop::project_search::Passage>> {
+) -> Result<serde_json::Value> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime.projects.search_selected(
-            &runtime.history,
-            project_id,
-            &query,
-            budget,
-            selection.as_ref(),
-        )
+        let (passages, enhanced) = tauri::async_runtime::block_on(
+            runtime.lookup_files(project_id, None, &query, budget, selection),
+        )?;
+        if include_method == Some(true) {
+            Ok(serde_json::json!({"passages":passages,"enhanced":enhanced}))
+        } else {
+            serde_json::to_value(passages).map_err(|e| e.to_string())
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1290,6 +1351,7 @@ async fn project_save(
 
 #[tauri::command]
 async fn project_file_add(
+    import_id: Option<Uuid>,
     project_id: Uuid,
     replace_file_id: Option<Uuid>,
     path: PathBuf,
@@ -1298,13 +1360,27 @@ async fn project_file_add(
 ) -> Result<straggler_desktop::projects::ProjectMutation> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime.projects.add_or_replace_file(
+        let _job = Import::begin(import_id)?;
+        let saved = runtime.projects.add_or_replace_file(
             &runtime.history,
             project_id,
             &path,
             characters_per_token,
             replace_file_id,
-        )
+        )?;
+        if let Some(view) = &saved.project {
+            runtime.warm_files(
+                project_id,
+                true,
+                view.project
+                    .files
+                    .iter()
+                    .filter(|f| f.included)
+                    .map(|f| f.id)
+                    .collect(),
+            );
+        }
+        Ok(saved)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1322,9 +1398,11 @@ async fn project_files_remove(
     }
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime
+        let result = runtime
             .projects
-            .remove_files(&runtime.history, project_id, ids)
+            .remove_files(&runtime.history, project_id, ids)?;
+        runtime.forget_vectors(project_id, true)?;
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1346,7 +1424,9 @@ async fn attachments_remove(
             runtime.remove_temporary_attachments(id, ids)?;
             Ok(None)
         } else {
-            runtime.history.remove_attachments(id, ids).map(Some)
+            let result = runtime.history.remove_attachments(id, ids)?;
+            runtime.forget_vectors(id, false)?;
+            Ok(Some(result))
         }
     })
     .await
@@ -1360,9 +1440,11 @@ async fn project_file_remove(
 ) -> Result<straggler_desktop::projects::ProjectMutation> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime
+        let result = runtime
             .projects
-            .remove_file(&runtime.history, project_id, file_id)
+            .remove_file(&runtime.history, project_id, file_id)?;
+        runtime.forget_vectors(project_id, true)?;
+        Ok(result)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1482,6 +1564,21 @@ fn shutdown_on_signals(handle: tauri::AppHandle, runtime: Arc<Runtime>) {
     });
 }
 
+fn schedule_bots(runtime: &Arc<Runtime>) {
+    let weak = Arc::downgrade(runtime);
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+            let Some(runtime) = weak.upgrade() else { break };
+            // Errors are recorded on the bot, or surfaced by the next storage read.
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                tauri::async_runtime::block_on(runtime.scheduled_bot())
+            })
+            .await;
+        }
+    });
+}
+
 fn main() {
     let context = tauri::generate_context!();
     if std::env::args().nth(1).as_deref() == Some("--straggler-check") {
@@ -1539,12 +1636,17 @@ fn main() {
                         });
                     receive
                 }));
+                schedule_bots(runtime);
                 shutdown_on_signals(app.handle().clone(), runtime.clone());
             }
             app.manage(Application(runtime));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            bot_action,
+            bot_pick,
+            bot_import,
+            bot_save,
             #[cfg(feature = "native-tests")]
             test_window_visibility,
             #[cfg(feature = "native-tests")]
@@ -1567,6 +1669,7 @@ fn main() {
             cloud_key_save,
             cloud_models_refresh,
             cloud_use_model,
+            cloud_stop_model,
             web_search_status,
             web_search_key_save,
             open_web_url,
@@ -1607,6 +1710,7 @@ fn main() {
             cancel_generation,
             temporary_begin,
             temporary_finish,
+            import_status,
             temporary_attachment_add,
             temporary_attachment_remove,
             write_export,
@@ -1638,6 +1742,7 @@ fn main() {
             project_duplicate,
             project_export,
             project_search,
+            file_search,
             attachment_search,
             project_file_text,
             project_file_add,
@@ -1660,4 +1765,114 @@ fn main() {
             }
         }
     });
+}
+
+#[tauri::command]
+async fn bot_action(
+    action: straggler_desktop::file_tools::bots::Action,
+    state: State<'_, Application>,
+) -> Result<serde_json::Value> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(runtime.bot_action(action))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn bot_pick(
+    app: tauri::AppHandle,
+    directory: bool,
+    state: State<'_, Application>,
+) -> Result<serde_json::Value> {
+    use tauri_plugin_dialog::DialogExt;
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let picker = app.dialog().file();
+        let paths = if directory {
+            picker.blocking_pick_folder().map(|p| vec![p])
+        } else {
+            picker.blocking_pick_files()
+        };
+        let Some(paths) = paths else {
+            return Ok(serde_json::Value::Null);
+        };
+        runtime.bot_pick(
+            paths
+                .into_iter()
+                .map(|p| p.into_path().map_err(|e| e.to_string()))
+                .collect::<Result<_>>()?,
+            directory,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn bot_import(app: tauri::AppHandle) -> Result<Option<String>> {
+    use std::io::Read;
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("Straggler Bot", &["json"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        if !path.is_file() {
+            return Err("Choose a bot file.".into());
+        }
+        let mut text = String::new();
+        std::fs::File::open(path)
+            .and_then(|f| f.take(65537).read_to_string(&mut text))
+            .map_err(|_| "Cannot read bot file.")?;
+        if text.len() > 65536 {
+            return Err("Bot file too large.".into());
+        }
+        Ok(Some(text))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn bot_save(
+    app: tauri::AppHandle,
+    contents: String,
+    definition: bool,
+    markdown: Option<bool>,
+) -> Result<bool> {
+    use std::io::Write;
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = if definition {
+            "Straggler Bot.json"
+        } else if markdown == Some(true) {
+            "Bot results.md"
+        } else {
+            "Bot results.txt"
+        };
+        let Some(file) = app.dialog().file().set_file_name(name).blocking_save_file() else {
+            return Ok(false);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        let mut temp =
+            tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing destination.")?)
+                .map_err(|e| e.to_string())?;
+        temp.write_all(contents.as_bytes())
+            .and_then(|_| temp.as_file().sync_all())
+            .map_err(|e| e.to_string())?;
+        temp.persist_noclobber(path).map_err(|e| {
+            format!(
+                "Choose a new file name. Existing files are protected. {}",
+                e.error
+            )
+        })?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

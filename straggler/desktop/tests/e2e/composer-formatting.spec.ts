@@ -57,6 +57,8 @@ async function holdFirstModelLoad(page: Page) {
 async function finishFirstModelLoad(page: Page) {
   await expect(page.getByRole('button', { name: 'Server log · Loading' })).toBeVisible();
   await expect(message(page)).not.toBeEditable();
+  await expect(page.locator('.welcome progress')).toBeVisible();
+  await expect(page.locator('.suggestions')).toHaveCount(0);
   await page.evaluate(() => localStorage.removeItem('straggler-fixture-model-loading'));
   await expect(page.getByRole('button', { name: 'Server log · Ready' })).toBeVisible();
   await expect(message(page)).toBeEditable();
@@ -65,7 +67,7 @@ async function finishFirstModelLoad(page: Page) {
 for (const [entry, buttonName] of [
   ['launch button', /^Launch server$/],
   ['model selector', /^Choose model · /],
-  ['welcome button', /^Choose a model to get started/],
+  ['welcome button', /^Choose a model$/],
 ] as const) {
   test(`the first local model focuses the message field from the ${entry}`, async ({ page }) => {
     await holdFirstModelLoad(page);
@@ -367,8 +369,10 @@ test(
     await expect(bold).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(message(page)).toBeFocused();
-    await tabToNextControl(page, browserName);
-    await expect(page.getByRole('button', { name: 'Hide formatting' })).toBeFocused();
+    for (const name of ['Attach files', 'Reasoning', 'More message options', 'Hide formatting']) {
+      await tabToNextControl(page, browserName);
+      await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+    }
   },
 );
 
@@ -589,12 +593,12 @@ test.describe('Safari focus restoration', { tag: '@platform' }, () => {
     await page.keyboard.press('Escape');
     await expect(message(page)).toBeFocused();
     await tabToNextControl(page, browserName);
-    await expect(page.getByRole('button', { name: 'Hide formatting' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeFocused();
     await page.evaluate(() => {
       const state = window as Window & { focusFrames?: FrameRequestCallback[] };
       for (const callback of state.focusFrames!.splice(0)) callback(performance.now());
     });
-    await expect(page.getByRole('button', { name: 'Hide formatting' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeFocused();
   });
 });
 

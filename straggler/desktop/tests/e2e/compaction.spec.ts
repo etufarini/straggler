@@ -994,3 +994,127 @@ test('automatic compaction waits for cloud consent before sending history', asyn
     'Goals and decisions retained.',
   );
 });
+
+test('limits the next request while keeping the full chat and its history preference', async ({
+  page,
+}) => {
+  await seed(page);
+  const original = await saved(page);
+  const counter = page.getByRole('button', { name: 'Context', exact: true });
+  const panel = page.getByRole('dialog', { name: 'Context' });
+  const selector = panel.getByRole('combobox', { name: 'Chat history' });
+  await counter.click();
+  await expect(panel).toContainText('Estimated with llama-server tokenization');
+  const before = Number(await panel.getByRole('meter').getAttribute('value'));
+  await selector.click();
+  await page.getByRole('option', { name: 'Last 2 messages' }).click();
+  await expect(panel).toContainText('2 of 8 previous messages included');
+  await expect
+    .poll(async () => Number(await panel.getByRole('meter').getAttribute('value')))
+    .toBeLessThan(before);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Earlier messages not sent' }).click();
+  await expect(selector).toHaveText('Last 2 messages');
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Follow up');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect.poll(async () => (await saved(page)).messages.length).toBe(10);
+  await expect(page.getByRole('button', { name: 'Stop response' })).toHaveCount(0);
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('straggler-fixture-request')!),
+  );
+  expect(
+    request.messages
+      .filter((m: { role: string }) => m.role !== 'system')
+      .map((m: { content: string }) => m.content),
+  ).toEqual([original.messages[6].content, original.messages[7].content, 'Follow up']);
+  expect((await saved(page)).messages.slice(0, 8)).toEqual(original.messages);
+  await page.reload();
+  await page.getByRole('button', { name: 'Compact me', exact: true }).click();
+  await counter.click();
+  await expect(selector).toHaveText('Last 2 messages');
+  await selector.click();
+  await page.getByRole('option', { name: 'Custom…' }).click();
+  await panel.getByLabel('Maximum previous messages').fill('5');
+  await expect(panel).toContainText('4 of 10 previous messages included');
+  await selector.click();
+  await page.getByRole('option', { name: 'Current message only' }).click();
+  await expect(panel).toContainText('0 of 10 previous messages included');
+  await selector.click();
+  await page.getByRole('option', { name: 'Full history' }).click();
+  await expect(page.locator('.history-divider')).toHaveCount(0);
+});
+
+test('Auto reserves reply space and a new default leaves saved chats alone', async ({ page }) => {
+  await seed(page, 'normal', 'long');
+  const counter = page.getByRole('button', { name: 'Context', exact: true });
+  const panel = page.getByRole('dialog', { name: 'Context' });
+  const selector = panel.getByRole('combobox', { name: 'Chat history' });
+  await counter.click();
+  await selector.click();
+  await page.getByRole('option', { name: 'Auto', exact: true }).click();
+  await expect(panel).toContainText('4 of 8 previous messages included');
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Follow up');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(page.locator('.assistant .markdown').last()).toContainText('local answer');
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('straggler-fixture-request')!),
+  );
+  expect(request.messages.filter((m: { role: string }) => m.role !== 'system')).toHaveLength(5);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settingsSection(page, 'Chat');
+  await page.getByRole('combobox', { name: 'Default chat history' }).click();
+  await page.getByRole('option', { name: 'Current message only' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('straggler-fixture-chat-defaults-normal') || '{}')
+            .chat_history,
+      ),
+    )
+    .toBe('0');
+  await page.reload();
+  await page.getByRole('button', { name: 'New chat', exact: true }).click();
+  await counter.click();
+  await expect(selector).toHaveText('Current message only');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Compact me', exact: true }).click();
+  await counter.click();
+  await expect(selector).toHaveText('Auto');
+});
+
+test('current message only pauses an existing summary on cloud requests and restores it on demand', async ({
+  page,
+}) => {
+  await seed(page, 'cloud-ready');
+  await menuCompact(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.locator('.chat-summary')).toBeVisible();
+  const original = await saved(page, 'cloud-ready');
+  const counter = page.getByRole('button', { name: 'Context', exact: true });
+  const selector = page.getByRole('combobox', { name: 'Chat history' });
+  await counter.click();
+  await selector.click();
+  await page.getByRole('option', { name: 'Current message only' }).click();
+  await expect(page.getByRole('dialog', { name: 'Context' })).toContainText(
+    'The saved summary is paused.',
+  );
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Independent question');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(page.locator('.assistant .markdown').last()).toContainText('selected cloud fixture');
+  await expect(page.getByRole('button', { name: 'Stop response' })).toHaveCount(0);
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('straggler-fixture-request')!),
+  );
+  expect(request.messages.filter((m: { role: string }) => m.role !== 'system')).toEqual([
+    { role: 'user', content: 'Independent question' },
+  ]);
+  expect((await saved(page, 'cloud-ready')).summary).toEqual(original.summary);
+  await counter.click();
+  await selector.click();
+  await page.getByRole('option', { name: 'Full history' }).click();
+  await expect(page.locator('.chat-summary')).toBeVisible();
+});

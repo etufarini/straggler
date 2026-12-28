@@ -16,17 +16,53 @@ export interface FilePlan {
   search: Record<FileScope, SearchSelection>;
 }
 
+function continuation(text: string) {
+  const q = text.trim();
+  if (q.length > 160 || /\n|\?\s*\p{L}/u.test(q)) return false;
+  // A new topic or an explicit file target overrides a leading "and".
+  if (
+    /\b(?:new topic|new question|unrelated|switch topics|moving on to|cambiando argomento|cambiamo argomento|altra domanda|altro argomento|passiamo a)\b|\S+\.\p{L}{2,8}\b/iu.test(
+      q,
+    )
+  )
+    return false;
+  const normalized = q.replace(/\s+/gu, ' ');
+  if (/^(?:e|and|invece) /iu.test(normalized)) {
+    return !/^(?:e|and|invece) (?:ora |now )?(?:explain|describe|tell me about|parlami|spiega|descrivi|riassumi|summari[sz]e)\b/iu.test(
+      normalized,
+    );
+  }
+  return (
+    /^(?:what about|how about|in that case|how much (?:is it|would i|do i)|how (?:long does it|does that|can i do that)|what (?:does it|is its|are its))\b/iu.test(
+      normalized,
+    ) ||
+    /^(?:in quel caso|quanto (?:costa|dovrei|devo)|come (?:lo|la|li|le|si fa))\b|^quanto dura[ ?!.]*$/iu.test(
+      normalized,
+    )
+  );
+}
+
 export function retrievalQuery(question: string, history: Message[]) {
-  // A continuation may refer to the preceding question. Never use assistant output,
-  // hidden reasoning, or a previous chat to expand a file or web search.
-  if (!/^(?:e |invece\b|and |what about\b|how about\b)/iu.test(question.trim())) return question;
-  const previous = history
-    .slice(0, -1)
-    .reverse()
-    .find((turn) => turn.role === 'user');
-  return previous
-    ? question + '\n' + Array.from(previous.content).slice(0, 256).join('')
-    : question;
+  // Only inspect retained user turns before the current draft. Follow at most
+  // one additional link when the previous question also depends on context.
+  if (!continuation(question)) return question;
+  const context: string[] = [];
+  for (let i = history.length - 2; i >= 0 && context.length < 2; i--) {
+    const turn = history[i];
+    if (turn.role !== 'user') continue;
+    if (!turn.content.trim() || turn.status !== 'complete') break;
+    context.push(turn.content);
+    if (!continuation(turn.content)) break;
+  }
+  const cap = Math.min(256, 400 - context.length - Array.from(question).length);
+  return [
+    question,
+    ...context.map((text) =>
+      Array.from(text.slice(0, 512))
+        .slice(0, Math.floor(cap / context.length))
+        .join(''),
+    ),
+  ].join('\n');
 }
 
 const costs = new WeakMap<Attachment, number>();

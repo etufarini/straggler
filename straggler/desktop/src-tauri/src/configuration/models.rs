@@ -83,6 +83,9 @@ struct Metadata {
     projector: bool,
     has_ple: bool,
     mtp: bool,
+    pooling: Option<u32>,
+    name: String,
+    bert_context: Option<u32>,
     architecture: String,
 }
 
@@ -157,6 +160,12 @@ impl Metadata {
             } else {
                 None
             };
+            if key == "bert.context_length" {
+                self.bert_context = dimension;
+            }
+            if key.ends_with(".pooling_type") {
+                self.pooling = dimension;
+            }
             self.dimensions.record(key, dimension);
             self.has_ple |=
                 positive_integer && kind != 7 && key.ends_with(".embedding_length_per_layer_input");
@@ -166,9 +175,16 @@ impl Metadata {
         // Per-layer arrays and other non-scalar dimensions need a different estimate.
         self.dimensions.record(key, None);
         if kind == 8 {
-            let value = self.string(matches!(key, "general.type" | "general.architecture"))?;
+            let value = self.string(matches!(
+                key,
+                "general.name" | "general.type" | "general.architecture"
+            ))?;
             // Only dedicated draft architectures are conclusive. A main model
             // can include its own MTP layers or have "draft" in its filename.
+            if key == "general.name" {
+                self.name = value;
+                return Some(false);
+            }
             if key == "general.architecture" {
                 self.architecture = value;
                 return Some(matches!(
@@ -229,9 +245,24 @@ struct Gguf {
     projector: bool,
     has_ple: bool,
     mtp: bool,
+    pooling: Option<u32>,
+    name: String,
+    bert_context: Option<u32>,
     architecture: String,
     ple_only: bool,
     no_tensors: bool,
+}
+
+pub(crate) fn embedding_name(path: &Path) -> Result<String> {
+    let Some(info) = File::open(path).ok().and_then(inspect_gguf) else {
+        return Ok(String::new());
+    };
+    if info.architecture == "bert" && info.bert_context.is_none() {
+        return Err(
+            "Missing or invalid bert.context_length. Choose a complete embedding GGUF.".into(),
+        );
+    }
+    Ok(info.name)
 }
 
 fn inspect_gguf(file: File) -> Option<Gguf> {
@@ -246,6 +277,9 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
         projector: false,
         has_ple: false,
         mtp: false,
+        pooling: None,
+        name: String::new(),
+        bert_context: None,
         architecture: String::new(),
     };
     let mut magic = [0; 4];
@@ -277,6 +311,9 @@ fn inspect_gguf(file: File) -> Option<Gguf> {
         projector: metadata.projector,
         has_ple: metadata.has_ple,
         mtp: metadata.mtp,
+        pooling: metadata.pooling,
+        name: metadata.name,
+        bert_context: metadata.bert_context,
         architecture: metadata.architecture,
         ple_only,
         no_tensors: tensors == 0,
@@ -290,7 +327,7 @@ pub(super) fn is_engram(file: File) -> bool {
 pub(crate) fn default_model_path(models: &[Model]) -> String {
     models
         .iter()
-        .find(|model| !model.missing_shard)
+        .find(|model| !model.missing_shard && !model.embedding)
         .map(|model| model.path.clone())
         .unwrap_or_default()
 }
@@ -423,6 +460,12 @@ fn scan_with_limits(
                 }
             }
             models.push(Model {
+                embedding: matches!(metadata.pooling, Some(1..=3))
+                    || (metadata.pooling.is_none()
+                        && matches!(
+                            metadata.architecture.as_str(),
+                            "bert" | "nomic-bert" | "jina-bert-v2" | "modern-bert"
+                        )),
                 kv: metadata.kv,
                 size_bytes,
                 path: value.into(),

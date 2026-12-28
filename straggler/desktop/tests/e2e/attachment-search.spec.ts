@@ -81,7 +81,11 @@ test('large attachments enter search mode, append request-only excerpts and keep
   ).toBeVisible();
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Neutrino evidence');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
-  await expect(page.getByText('Searched attachments · 1 passage from 1 file')).toBeVisible();
+  await expect(page.getByText('Attachment search · Standard')).toBeVisible();
+  await expect(page.locator('.message-sources summary').first()).toHaveText('Sources · 1 document');
+  await expect(page.locator('.message-sources .source-group')).toBeHidden();
+  await expect(page.locator('.message.assistant .web-citation')).toHaveText('1');
+  await expect(page.locator('.search-progress')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Copy response' })).toBeVisible();
   const request = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('straggler-fixture-request')!),
@@ -111,7 +115,7 @@ test('large attachments enter search mode, append request-only excerpts and keep
   const draft = page.getByRole('textbox', { name: 'Message', exact: true });
   await draft.fill('quasar');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
-  await expect(page.getByText('Searched attachments · No relevant passages found.')).toBeVisible();
+  await expect(page.getByText('Attachments · No relevant passages found.')).toBeVisible();
   await draft.fill('Riassumi archive.txt');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await expect(page.getByText(/Only part of the selected files was included/)).toBeVisible();

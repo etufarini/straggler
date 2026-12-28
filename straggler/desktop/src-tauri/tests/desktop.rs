@@ -1,3 +1,7 @@
+#[path = "desktop/bots.rs"]
+mod bots;
+#[path = "desktop/retrieval.rs"]
+mod retrieval;
 mod support;
 
 use socket2::{Domain, Protocol, Socket, Type};
@@ -5227,4 +5231,188 @@ async fn temporary_server_does_not_create_last_launch() {
         .join("last-launch-v1.json")
         .exists());
     runtime.stop().unwrap();
+}
+
+#[tokio::test]
+async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
+    use serde_json::json;
+    use straggler_desktop::embedding::Action;
+    let mut f = Fixture::new();
+    f.environment
+        .variables
+        .insert("TEST_CONTEXT".into(), "65536".into());
+    let runtime = f.runtime();
+    let chat = stored_chat(&runtime);
+    let manuals = f._directory.path().join("manuals");
+    fs::create_dir(&manuals).unwrap();
+    let path = manuals.join("notes.txt");
+    fs::write(&path, "train tickets").unwrap();
+    let first = runtime
+        .history
+        .add_attachment(chat.id, &path)
+        .unwrap()
+        .attachments[0]
+        .id;
+    let other = f._directory.path().join("other.txt");
+    fs::write(&other, "private excluded note").unwrap();
+    runtime.history.add_attachment(chat.id, &other).unwrap();
+    let selection =
+        || Some(serde_json::from_value(json!({"fileIds":[first],"mode":"lookup"})).unwrap());
+    f.ready(&runtime).await;
+    let run = runtime.status().await.unwrap().run_id;
+    for settings in [
+        json!({"enhanced":true,"model":path,"device":"CPU"}),
+        json!({"enhanced":true,"model":f.model,"device":"unknown"}),
+    ] {
+        runtime
+            .file_search(
+                serde_json::from_value(json!({"action":"configure","settings":settings})).unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(runtime.file_search(Action::Start).await.is_err());
+    }
+    assert_eq!(runtime.status().await.unwrap().run_id, run);
+    let configure = || {
+        serde_json::from_value(json!({"action":"configure","settings":{"enhanced":true,"model":f.model,"device":"CPU"}})).unwrap()
+    };
+    runtime.file_search(configure()).await.unwrap();
+    runtime.file_search(Action::Start).await.unwrap();
+    assert!(runtime.file_search(configure()).await.is_err());
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let status =
+                serde_json::to_value(runtime.file_search(Action::Status).await.unwrap()).unwrap();
+            if status["phase"] == "ready" {
+                break;
+            }
+            assert_eq!(status["phase"], "loading", "{status}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        runtime.warm_files(chat.id, false, [first].into_iter().collect());
+    }
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let status =
+                serde_json::to_value(runtime.file_search(Action::Status).await.unwrap()).unwrap();
+            assert!(status["error"].is_null(), "{status}");
+            if status["sizes"]["chats"].as_u64().unwrap_or_default() > 0
+                && status["indexing"] == false
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        let hits = runtime
+            .retrieve(chat.id, Some(false), "rail fare", 256, selection())
+            .await
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].file_id, first);
+        assert_eq!(hits[0].text, "train tickets");
+    }
+    let calls = fs::read_to_string(f.record.with_extension("json.vectors")).unwrap();
+    assert_eq!(calls, "1\n1\n1\n1\n");
+    // A bot with the same reference must build its own cache. Its second
+    // input only needs a query vector. One task query is shared. There is no lexical overlap.
+    let folder = f._directory.path().join("inputs");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("a.md"), "Rail fare").unwrap();
+    fs::write(folder.join("b.md"), "Rail network").unwrap();
+    let input = runtime.bot_pick(vec![folder], true).unwrap();
+    let reference = runtime.bot_pick(vec![path], false).unwrap();
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    let draft = json!({"name":"Rail","task":"Describe rail","kind":"custom","source":input["key"],"enhanced":true,"references":[{"key":reference["key"],"source":reference["source"]}],"notes":false,"schedule":{"mode":"manual"}});
+    let id = call(json!({"action":"save","draft":draft})).await.unwrap();
+    let analyze = json!({"action":"run","id":id,"all":false});
+    call(analyze.clone()).await.unwrap();
+    let list = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(list["bots"][0]["searchUsed"], "Enhanced");
+    assert_eq!(list["bots"][0]["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        list["bots"][0]["rows"][0]["references"][0],
+        "notes.txt · section 1"
+    );
+    assert_eq!(
+        fs::read_to_string(f.record.with_extension("json.vectors")).unwrap(),
+        format!("{calls}1\n1\n1\n1\n")
+    );
+    runtime.file_search(Action::Stop).await.unwrap();
+    call(analyze).await.unwrap();
+    let list = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(
+        list["bots"][0]["searchUsed"],
+        "Standard (embedding unavailable)"
+    );
+    assert!(list["bots"][0]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row.get("references").is_none()));
+    let status = runtime.status().await.unwrap();
+    assert_eq!(status.run_id, run);
+    assert_eq!(status.phase, "ready");
+    assert!(runtime
+        .retrieve(chat.id, Some(false), "rail fare", 256, selection())
+        .await
+        .unwrap()
+        .is_empty());
+    runtime.shutdown().unwrap();
+    drop(runtime);
+    let reopened = f.runtime();
+    let status = serde_json::to_value(reopened.file_search(Action::Status).await.unwrap()).unwrap();
+    assert_eq!(status["phase"], "stopped");
+    assert_eq!(status["settings"]["enhanced"], true);
+    assert!(status["sizes"]["chats"].as_u64().unwrap() > 0);
+    let cleared = serde_json::to_value(
+        reopened
+            .file_search(Action::Clear {
+                group: straggler_desktop::embedding::Group::Chats,
+            })
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(cleared["sizes"]["chats"].is_null());
+    assert!(cleared["sizes"]["bots"].as_u64().unwrap() > 0);
+    assert_eq!(
+        reopened
+            .retrieve(chat.id, Some(false), "tickets", 256, selection())
+            .await
+            .unwrap()[0]
+            .text,
+        "train tickets"
+    );
+}
+
+#[test]
+fn pooled_gguf_is_distinct_from_engram_and_skipped_for_automatic_chat_selection() {
+    let f = Fixture::new();
+    let path = Path::new(&f.model).with_file_name("aaa.gguf");
+    let mut header = b"GGUF".to_vec();
+    header.extend(3u32.to_le_bytes());
+    header.extend(2u64.to_le_bytes());
+    header.extend(1u64.to_le_bytes());
+    let key = b"bert.pooling_type";
+    header.extend((key.len() as u64).to_le_bytes());
+    header.extend(key);
+    header.extend(4u32.to_le_bytes());
+    header.extend(1u32.to_le_bytes());
+    fs::write(&path, header).unwrap();
+    let config = f.runtime().inspect().unwrap();
+    let pooled = config
+        .models
+        .iter()
+        .find(|m| Path::new(&m.path) == path)
+        .unwrap();
+    assert!(pooled.embedding && !pooled.engram);
+    assert_eq!(config.settings.model, f.model);
 }

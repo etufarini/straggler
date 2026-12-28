@@ -18,7 +18,9 @@ async function inspectControls(page: Page) {
     .poll(() =>
       page.locator('.topbar').evaluate((bar) => {
         const bounds = bar.getBoundingClientRect();
-        const buttons = [...bar.querySelectorAll('.model-switch, .header-controls > button')];
+        const buttons = [
+          ...bar.querySelectorAll('.model-switch, .header-controls > button, .appearance-select'),
+        ];
         const boxes = buttons.map((node) => node.getBoundingClientRect());
         const inside = (box: DOMRect, container: DOMRect) =>
           box.left >= container.left &&
@@ -143,6 +145,7 @@ test(
     ).toBeGreaterThan(0);
     await page.keyboard.press('Enter');
     await expect(temporary).toHaveAttribute('aria-pressed', 'true');
+    await expect(temporary.locator('.temporary-label')).toBeVisible();
     await expect(temporary).toHaveAttribute('aria-disabled', 'true');
     await expect(temporary).toHaveAttribute('data-density', 'icon');
     await expect(temporary).toHaveAttribute('title', 'Temporary · not saved (Ctrl/⌘ + Shift + N)');

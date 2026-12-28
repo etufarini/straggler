@@ -27,6 +27,7 @@ pub const PROFILE_FIELDS: &[&str] = &[
     "chat_reasoning_effort",
     "reasoning_budget",
     "chat_auto_compact",
+    "chat_history",
     "temperature",
     "top_p",
     "top_k",
@@ -78,6 +79,10 @@ pub fn count(value: &str, maximum: u64) -> bool {
         && value.bytes().all(|byte| byte.is_ascii_digit())
         && (value == "0" || !value.starts_with('0'))
         && value.parse::<u64>().is_ok_and(|number| number <= maximum)
+}
+
+pub fn valid_history(value: &str) -> bool {
+    matches!(value, "auto" | "full") || count(value, u32::MAX.into())
 }
 
 fn decimal(value: &str) -> bool {
@@ -199,6 +204,7 @@ impl Settings {
                     | "chat_reasoning_effort"
                     | "reasoning_budget"
                     | "chat_auto_compact"
+                    | "chat_history"
                     | "model"
                     | "engram_file"
                     | "engram_loading"
@@ -263,6 +269,7 @@ impl Settings {
             ("chat_system_prompt", crate::system_prompts::valid_prompt(&self.chat_system_prompt), "System prompt must be valid text of at most 65536 UTF-8 bytes."),
             ("chat_reasoning", matches!(self.chat_reasoning.as_str(), "auto" | "on" | "off"), "Reasoning must use the model default, on or off."),
             ("chat_reasoning_effort", valid_effort(&self.chat_reasoning_effort), "Use a reasoning effort advertised by the loaded chat template or the model default."),
+            ("chat_history", valid_history(&self.chat_history), "Choose full, auto or a non-negative message count."),
             ("chat_auto_compact", matches!(self.chat_auto_compact.as_str(), "on" | "off"), "Choose On or Off for automatic chat compaction."),
         ];
         for (name, valid, message) in checks {

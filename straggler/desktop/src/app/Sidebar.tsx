@@ -15,6 +15,7 @@ import {
   Plus,
   Search,
   X,
+  Bot,
   Settings2,
   Import,
   Folder,
@@ -29,12 +30,16 @@ import type { WorkspaceController } from './useWorkspace';
 import brandMark from '../assets/brand-mark.svg';
 
 export default function Sidebar({
+  botAttention,
+  openBots,
   controller,
   drawer,
   visible,
   onClose,
   inert,
 }: {
+  botAttention: { count: number; label: string; description: string };
+  openBots: () => void;
   controller: WorkspaceController;
   drawer: boolean;
   visible: boolean;
@@ -200,7 +205,7 @@ export default function Sidebar({
         title="New chat"
         data-control-id="button-new-chat"
         disabled={conversationNavigationDisabled}
-        onClick={() => openChat(newConversation())}
+        onClick={() => openChat(newConversation(controller.config?.settings.chat_history))}
       >
         <Plus size={17} /> <span className="sidebar-label">New chat</span>
       </button>
@@ -288,11 +293,15 @@ export default function Sidebar({
         {(projectsOpen || compact) && (
           <div className="sidebar-project-list">
             <div
-              className={`sidebar-project-row is-all-projects ${view === 'projects' && panel !== 'settings' ? 'selected' : ''}`}
+              className={`sidebar-project-row is-all-projects ${view === 'projects' && panel !== 'settings' && panel !== 'bots' ? 'selected' : ''}`}
             >
               <button
                 type="button"
-                aria-current={view === 'projects' && panel !== 'settings' ? 'page' : undefined}
+                aria-current={
+                  view === 'projects' && panel !== 'settings' && panel !== 'bots'
+                    ? 'page'
+                    : undefined
+                }
                 data-control-id="button-all-projects"
                 title="All projects"
                 aria-label="All projects"
@@ -305,7 +314,10 @@ export default function Sidebar({
             {!compact &&
               starred.map((project) => {
                 const selected =
-                  view === 'project' && projectId === project.id && panel !== 'settings';
+                  view === 'project' &&
+                  projectId === project.id &&
+                  panel !== 'settings' &&
+                  panel !== 'bots';
                 return (
                   <div
                     key={project.id}
@@ -424,6 +436,29 @@ export default function Sidebar({
       )}
       {selection.active && <SelectionActions controller={controller} selection={selection} />}
       <div className="sidebar-bottom">
+        <button
+          className={`nav-item ${panel === 'bots' ? 'selected' : ''}`}
+          aria-current={panel === 'bots' ? 'page' : undefined}
+          aria-label="Straggler Bot"
+          aria-description={botAttention.description || undefined}
+          title={botAttention.description || 'Straggler Bot'}
+          data-control-id="button-bots"
+          onClick={() => {
+            onClose();
+            openBots();
+          }}
+        >
+          <Bot size={17} />
+          <span className="sidebar-label">
+            Straggler Bot
+            {botAttention.label && <small className="bot-caption">{botAttention.label}</small>}
+          </span>
+          {compact && botAttention.count > 0 && (
+            <span aria-hidden="true" className="bot-attention">
+              {botAttention.count}
+            </span>
+          )}
+        </button>
         <button
           className={`nav-item ${panel === 'settings' ? 'selected' : ''}`}
           aria-label="Settings"

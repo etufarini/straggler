@@ -93,6 +93,16 @@ impl Runtime {
         {
             return Err("Temporary attachments exceed the 100 MB memory limit.".into());
         }
+        if chat
+            .originals
+            .values()
+            .map(|file| file.attachment.text.len())
+            .sum::<usize>()
+            + file.attachment.text.len()
+            > 128 * 1024 * 1024
+        {
+            return Err("Temporary attachments exceed 128 MiB of extracted text.".into());
+        }
         let attachment = file.attachment.clone();
         chat.originals.insert(attachment.id, file);
         Ok(attachment)
@@ -115,6 +125,8 @@ impl Runtime {
         {
             return Err("This attachment is no longer available.".into());
         }
+        self.embedding
+            .forget(crate::embedding::Scope::Temporary(id))?;
         chat.originals.retain(|key, _| !selected.contains(key));
         Ok(())
     }
@@ -251,6 +263,8 @@ impl Runtime {
             .filter(|chat| chat.id == id)
             .ok_or("The temporary chat is no longer available.")?;
         self.web_search.clear_cache()?;
+        self.embedding
+            .forget(crate::embedding::Scope::Temporary(id))?;
         *self.attachment_index.lock().map_err(|e| e.to_string())? = Default::default();
         if let Some(conversation) = save {
             if conversation.id != id || conversation.project_id.is_some() {

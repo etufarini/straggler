@@ -7,7 +7,7 @@ import Feedback from '../../components/Feedback';
 import { openWebUrl } from '../../services/desktop';
 import { errorDetail } from '../../domain/errors';
 import { searchEngineName, webSearchError } from '../../domain/webSearch';
-import type { WebSearchController } from './useWebSearch';
+import { defaultSearchLimit, type WebSearchController } from './useWebSearch';
 
 export default function WebSearchSettings({
   controller,
@@ -87,6 +87,31 @@ export default function WebSearchSettings({
           )}
           {provider?.planDescription && <small>{provider.planDescription}</small>}
         </div>
+        <fieldset className="choice-group" aria-describedby="search-limit-help">
+          <legend>
+            Searches per message <small>Default: {defaultSearchLimit}</small>
+          </legend>
+          <div className="segmented">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <label key={n}>
+                <input
+                  type="radio"
+                  name="web-search-limit"
+                  value={n}
+                  checked={maxSearches === n}
+                  onChange={() => onPreferences({ webSearchMaxSearches: n })}
+                />
+                <span>{n}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="field-help" id="search-limit-help">
+          Maximum searches per message.
+          {status?.selected === 'direct' &&
+            ' Direct search counts a query and its fallback engines as one search.'}
+          {status?.selected === 'tavily' && ' Tavily uses credits for uncached searches.'}
+        </p>
       </section>
       {catalog.length > 0 && (
         <section className="web-search-settings-group" aria-labelledby="direct-search-engines">
@@ -275,32 +300,6 @@ export default function WebSearchSettings({
           </p>
         </section>
       )}
-      <fieldset className="choice-group" aria-describedby="search-limit-help">
-        <legend>Searches per message</legend>
-        <div className="segmented">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <label key={n}>
-              <input
-                type="radio"
-                name="web-search-limit"
-                value={n}
-                checked={maxSearches === n}
-                onChange={() => onPreferences({ webSearchMaxSearches: n })}
-              />
-              <span>
-                {n}
-                {n === 3 && <small>Default</small>}
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <p className="field-help" id="search-limit-help">
-        Maximum searches per message.
-        {status?.selected === 'direct' &&
-          ' Direct search counts a query and its fallback engines as one search.'}
-        {status?.selected === 'tavily' && ' Tavily uses credits for uncached searches.'}
-      </p>
     </>
   );
 }

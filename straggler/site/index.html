@@ -7,6 +7,8 @@
       name="description"
       content="Chat with local AI models on macOS and Ubuntu. Straggler manages llama.cpp from a native desktop app."
     />
+    <meta name="color-scheme" content="light dark" />
+    <script src="appearance.js"></script>
     <script defer src="downloads.js"></script>
     <title>Straggler — Local AI chat</title>
     <link rel="icon" href="assets/icon.png" type="image/png" />
@@ -61,6 +63,36 @@
               />
             </svg>
           </a>
+          <label class="appearance" hidden>
+            <select id="appearance" aria-label="Appearance" title="Appearance">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="system" selected>System</option>
+            </select>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <g class="light-icon">
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
+                />
+              </g>
+              <path
+                class="dark-icon"
+                d="M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z"
+              />
+              <path class="system-icon" d="M3 4h18v13H3zM12 17v4m-4 0h8" />
+            </svg>
+          </label>
         </nav>
       </div>
     </header>
@@ -88,15 +120,22 @@
           Free and open source · <a href="#download">System requirements</a>
         </p>
         <figure>
-          <img
-            class="app-window"
-            src="assets/desktop-chat.png"
-            width="2400"
-            height="1640"
-            alt="Straggler with projects and chats on the left, a new chat in the center and the Chat details button at the top right."
-          />
+          <picture class="chat-preview">
+            <source
+              media="(prefers-color-scheme: light)"
+              srcset="assets/desktop-chat-light.png"
+            />
+            <img
+              class="app-window"
+              src="assets/desktop-chat.png"
+              width="2400"
+              height="1640"
+              alt="New chat with the local test backend ready and three draft suggestions to explore an idea, understand a topic or write something."
+            />
+          </picture>
           <figcaption class="hero-note">
-            The local test backend reported Ready. No inference was run.
+            Development build. The local test backend reported Ready. No
+            inference was run.
           </figcaption>
         </figure>
       </section>
@@ -105,6 +144,11 @@
         <h2 id="features-title">
           A desktop app for the models you already have.
         </h2>
+        <p class="section-intro">
+          In development builds, <strong>Straggler Bot</strong> lets you try a
+          task on one file before running it on a whole folder. You can also
+          schedule scans and review the results in the app.
+        </p>
         <div class="features">
           <div class="feature">
             <h3>Chats stay on your device</h3>
@@ -221,7 +265,7 @@
       >
         <a
           href="https://github.com/etufarini/straggler/blob/main/straggler/docs/guide.md"
-          >User guide</a
+          >Documentation</a
         >
         <a href="https://github.com/etufarini/straggler/blob/main/LICENSE"
           >Apache 2.0 license</a

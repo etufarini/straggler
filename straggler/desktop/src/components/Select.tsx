@@ -22,6 +22,7 @@ interface SelectProps extends Omit<
   allowReselect?: boolean;
   searchPlaceholder?: string;
   displayValue?: ReactNode;
+  iconOnly?: boolean;
   alwaysSearch?: boolean;
 }
 
@@ -38,6 +39,7 @@ export default function Select({
   options: allOptions,
   searchPlaceholder,
   displayValue,
+  iconOnly = false,
   alwaysSearch = false,
   onChange,
   allowReselect = false,
@@ -279,7 +281,7 @@ export default function Select({
         }}
       >
         <span className="ss-value">{displayValue ?? allOptions[selected]?.label ?? ''}</span>
-        <ChevronDown className="ss-chev" aria-hidden="true" />
+        {!iconOnly && <ChevronDown className="ss-chev" aria-hidden="true" />}
       </button>
       {position &&
         createPortal(

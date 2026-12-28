@@ -1,3 +1,4 @@
+import { searchLabel } from '../../domain/fileSearch';
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SettingsController } from './useSettings';
@@ -11,12 +12,14 @@ import { usePromptPresets } from '../prompts/PromptPresets';
 import { availableSectionGroups } from './settingsNavigation';
 
 export default function SettingsOverview({
+  search,
   controller,
   cloud,
   webSearch,
   configurationCount,
   tokenStatus,
 }: {
+  search: import('./useFileSearch').SearchController;
   controller: SettingsController;
   cloud: CloudController;
   webSearch: WebSearchController;
@@ -30,6 +33,7 @@ export default function SettingsOverview({
   const missingModel = !config.models.some((model) => model.path === settings.model);
   const setup = overviewSummary({ ...config, currentProfile: null }, 'model');
   const data: Record<string, { value: string; detail?: string; status?: ReactNode }> = {
+    'file-search': { value: search.status ? searchLabel(search.status) : 'Search settings' },
     'chat-defaults': overviewSummary(config, 'chat'),
     profiles: {
       value: config.currentProfile || 'No configuration',
@@ -46,6 +50,7 @@ export default function SettingsOverview({
       value: config.models.length === 1 ? '1 local model' : `${config.models.length} local models`,
     },
     model: { value: 'Context, GPU, KV cache, MTP, DSpark and Engram' },
+    server: { value: 'Port ' + settings.port, detail: statusLabel[server.phase] },
     llama: {
       value: config.serverAvailable
         ? config.llamaDir

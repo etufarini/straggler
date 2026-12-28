@@ -1,0 +1,99 @@
+The coastal ferry departs pier LIME-31 at 08:15.|LIME-31
+The island ferry departs pier ROSE-46 at 10:45.|ROSE-46
+coastal ferry|island ferry|coastal ferry departs
+Where can I board the boat along the coast?|What time does the boat to the island leave?|When does the seaside crossing start?
+A che ora salpa il traghetto costiero?|Molo del traghetto per l'isola|Da dove parte la nave lungo la costa?
+LIME-31|ROSE-46
+And the time?~Tell me about the coastal ferry|And the pier?~Which ferry goes to the island?
+Compare coastal and island ferries|Orari dei traghetti costiero e per l'isola
+city tram route|ticket refund|prezzo del traghetto|northbound train|lost luggage
+
+Il piano base offre 12 GB di spazio cloud con quota_base.|12 GB
+Il piano premium offre 89 GB di spazio cloud con quota_plus.|89 GB
+piano base|piano premium|quota_base
+Capacità del livello economico?|Quanto posso archiviare col pacchetto completo?|Quanti gigabyte include la tariffa minima?
+Basic cloud storage allowance|Premium plan disk capacity|How much space does the basic subscription include?
+quota_base|quota_plus
+E quanto spazio?~Descrivi il piano base|E la quota?~Attivare il piano premium
+Confronta piano base e premium|Basic versus premium storage
+login attempts|recupero password|tassa di iscrizione|quota_enterprise|browser privacy
+
+The greenhouse orchid requires watering every 6 days under rule PLANT-88.|6 days
+The greenhouse cactus requires watering every 23 days under rule PLANT-19.|23 days
+greenhouse orchid|greenhouse cactus|orchid requires watering
+How often should I hydrate orchids?|When do I irrigate the cactus?|Interval between drinks for orchids
+Ogni quanto bagno le orchidee?|Quando annaffiare il cactus?|Irrigazione delle orchidee
+PLANT-88|PLANT-19
+And how often?~Watering the orchid|What about its schedule?~Cactus care
+Compare orchid and cactus watering|Frequenza irrigazione cactus e orchidee
+garden soil pH|fertilizer price|riscaldamento serra|cotton harvest|PLANT-93
+
+Il rimborso taxi richiede il modulo spese_taxi entro 9 giorni.|9 giorni
+Il rimborso treno richiede il modulo spese_treno entro 18 giorni.|18 giorni
+rimborso taxi|rimborso treno|modulo spese_taxi
+Quando devo presentare la ricevuta del taxi?|Termine per recuperare i soldi del viaggio ferroviario?|Scadenza per chiedere indietro il costo della corsa in taxi
+Cab reimbursement deadline|Rail expense claim form|When should I file my taxi receipt?
+spese_taxi|spese_treno
+E la scadenza?~Come ottenere il rimborso taxi?|E quale modulo?~Rimborso treno
+Confronta rimborso treno e taxi|Compare train and cab claim deadlines
+prezzo benzina|rimborso aereo|hotel receipts|sales tax|spese_bici
+
+Release 2.8.11 enables audio mixing with a buffer of 320 frames.|320 frames
+Release 2.9.14 enables audio mixing with a buffer of 640 frames.|640 frames
+Release 2.8.11|Release 2.9.14|320 frames
+Sound queue length in 2.8.11|How many samples fit in 2.9.14?|Earlier mixer using 320 units
+Dimensione buffer versione 2.8.11|Quanti fotogrammi nella 2.9.14?|Quale versione usa 320 campioni?
+2.8.11|2.9.14
+And its buffer?~Explain release 2.8.11|And its buffer?~Explain release 2.9.14
+Compare 2.8.11 and 2.9.14|Differenza buffer tra 2.8.11 e 2.9.14
+release 2.8.110|codec licensing|USB microphone|aggiornamento stampante|video resolution
+
+La mensa nord serve il pranzo alle 12:20 nella sala CIBO-11.|12:20
+La mensa sud serve il pranzo alle 13:15 nella sala CIBO-22.|13:15
+mensa nord|mensa sud|sala CIBO-11
+Quando si mangia a nord?|Orario del pasto nella sede meridionale|Dove pranzare nella sede settentrionale?
+North canteen lunch hours|When is lunch at the south cafeteria?|Dining room at the northern site
+CIBO-11|CIBO-22
+E a che ora?~Mensa nord|E la sala?~Mensa sud
+Confronta mensa nord e sud|Compare north and south lunch times
+menu vegetariano|orario di cena|cafeteria prices|allergy advice|CIBO-45
+
+Online returns need authorization via return_web within 28 days.|28 days
+In-store returns need authorization via return_shop within 10 days.|10 days
+Online returns|In-store returns|return_web
+How long can I send back an internet purchase?|Can I bring goods back to the store after a week?|Deadline for mailing back e-commerce goods
+Reso per acquisti online|Scadenza reso in negozio|Entro quando restituire un ordine via internet?
+return_web|return_shop
+And how long?~Online returns|And the deadline?~In-store returns
+Compare online and in-store returns|Confronta reso in negozio e online
+store address|shipping charge|garanzia televisore|return_partner|coupon codes
+
+Il corso di violino si tiene il martedì in aula NOTA-12.|martedì
+Il corso di flauto si tiene il venerdì in aula NOTA-34.|venerdì
+corso di violino|corso di flauto|aula NOTA-12
+Quando studio violino?|Dove si impara a suonare il flauto?|Lezioni di violino in quale giorno?
+When is violin class?|Flute lesson classroom|Where do violin students meet?
+NOTA-12|NOTA-34
+E il giorno?~Corso di violino|E in quale aula?~Corso di flauto
+Confronta corso di violino e flauto|Compare flute and violin lessons
+concert tickets|corso di pianoforte|music exam fee|spartiti gratuiti|NOTA-13
+
+Archive backups use cold_copy and retain snapshots for 71 days.|71 days
+Live backups use hot_copy and retain snapshots for 8 days.|8 days
+Archive backups|Live backups|cold_copy
+How long are archival copies kept?|Retention period for live data copies|Expiration of cold storage images
+Quanto durano le copie di archivio?|Conservazione dei backup live|Scadenza copie a freddo
+cold_copy|hot_copy
+And retention?~Archive backups|And retention?~Live backups
+Compare live and archive backups|Durata dei backup live e di archivio
+backup encryption|disaster recovery contacts|cold_copy_v2|database schema|chiave di accesso
+
+Il parcheggio coperto costa 7 euro al giorno con codice AUTO-78.|7 euro
+Il parcheggio scoperto costa 3 euro al giorno con codice AUTO-35.|3 euro
+parcheggio coperto|parcheggio scoperto|codice AUTO-78
+Quanto pago per lasciare la macchina al chiuso?|Tariffa per la sosta all'aperto|Costo giornaliero garage coperto
+Covered parking rate|Outdoor parking fee|Price to park inside
+AUTO-78|AUTO-35
+E il costo?~Parcheggio coperto|E il prezzo?~Parcheggio scoperto
+Confronta parcheggio coperto e scoperto|Compare indoor and outdoor parking rates
+bicycle rental|multa per sosta|electric charging|AUTO-356|car insurance

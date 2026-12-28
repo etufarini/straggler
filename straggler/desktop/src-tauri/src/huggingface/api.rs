@@ -31,6 +31,7 @@ pub struct Repository {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepositorySummary {
+    pub embedding: bool,
     pub id: String,
     pub downloads: u64,
     pub gated: bool,
@@ -156,6 +157,21 @@ impl HubClient {
                 let id = row["id"].as_str()?;
                 validate_repository(id).ok()?;
                 Some(RepositorySummary {
+                    embedding: matches!(
+                        row["pipeline_tag"].as_str(),
+                        Some("feature-extraction" | "sentence-similarity")
+                    ) || row["tags"].as_array().is_some_and(|tags| {
+                        tags.iter().any(|t| {
+                            matches!(
+                                t.as_str(),
+                                Some(
+                                    "sentence-transformers"
+                                        | "feature-extraction"
+                                        | "sentence-similarity"
+                                )
+                            )
+                        })
+                    }),
                     id: id.into(),
                     downloads: row["downloads"].as_u64().unwrap_or(0),
                     gated: is_gated(&row["gated"]),

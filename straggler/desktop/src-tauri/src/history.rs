@@ -128,6 +128,8 @@ fn read_own_prompt<'de, D: serde::Deserializer<'de>>(
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<String>,
     pub system_prompt: Option<String>,
     pub reasoning: Option<String>,
     pub effort: Option<String>,
@@ -477,6 +479,16 @@ impl History {
         self.recover()?;
         let mut conversation = self.read_one(id)?;
         self.ensure_writable(&conversation)?;
+        if conversation
+            .attachments
+            .iter()
+            .map(|file| file.text.len())
+            .sum::<usize>()
+            + extracted.attachment.text.len()
+            > 128 * 1024 * 1024
+        {
+            return Err("Chat attachments exceed 128 MiB of extracted text. Remove files or use another chat.".into());
+        }
         let original_path = self.original_path(id, &extracted.attachment);
         let parent = original_path
             .parent()
@@ -710,7 +722,11 @@ pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
         }
     }
     if let Some(options) = &conversation.options {
-        if options.reasoning_budget.is_some_and(|budget| budget < 0)
+        if options
+            .history
+            .as_deref()
+            .is_some_and(|value| !crate::configuration::settings::valid_history(value))
+            || options.reasoning_budget.is_some_and(|budget| budget < 0)
             || options
                 .system_prompt
                 .as_ref()
@@ -742,7 +758,7 @@ pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
             }
         }
         if !attachments::supported(&attachment.extension)
-            || attachment.size > attachments::MAX_FILE_BYTES
+            || attachment.size > attachments::import_limit(&attachment.extension)
             || attachment.name.is_empty()
             || !identifiers.insert(attachment.id)
         {
@@ -804,6 +820,38 @@ pub(crate) fn validate_file_providers(providers: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_limits_are_validated_and_round_trip() {
+        let mut chat = conversation();
+        for value in [
+            "full",
+            "auto",
+            "0",
+            "7",
+            "-1",
+            "1.5",
+            "00",
+            "4294967296",
+            "",
+        ] {
+            chat.options = Some(ConversationOptions {
+                history: Some(value.into()),
+                ..Default::default()
+            });
+            let saved = serde_json::to_value(&chat).unwrap();
+            let loaded: Conversation = serde_json::from_value(saved).unwrap();
+            assert_eq!(
+                loaded.options.as_ref().unwrap().history.as_deref(),
+                Some(value)
+            );
+            assert_eq!(
+                validate(&loaded).is_ok(),
+                matches!(value, "full" | "auto" | "0" | "7"),
+                "{value}"
+            );
+        }
+    }
 
     fn conversation() -> Conversation {
         Conversation {
@@ -964,6 +1012,7 @@ mod tests {
             file_id: Uuid::new_v4(),
             name: "notes.txt".into(),
             section: 1,
+            page: None,
             text: "Saved excerpt".into(),
         }]);
         history.save(&chat).unwrap();

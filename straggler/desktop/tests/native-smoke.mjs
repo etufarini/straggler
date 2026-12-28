@@ -288,11 +288,11 @@ try {
     );
     await until(() => evaluate('!!document.querySelector(".settings-nav")'), 'settings page');
     await evaluate(
-      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Local models").click()',
+      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Model library").click()',
     );
     await until(
       () =>
-        evaluate('document.querySelector(".settings-content h2")?.textContent === "Local models"'),
+        evaluate('document.querySelector(".settings-content h2")?.textContent === "Model library"'),
       'model settings',
     );
     await capture('desktop-settings.png');
@@ -383,6 +383,23 @@ try {
       'corrected settings',
     );
     await evaluate('document.querySelector(".settings-heading button").click()');
+    // Check the real Tauri command envelope before a model is available.
+    const botId = await invokeNative('bot_action', {
+      action: {
+        action: 'save',
+        draft: {
+          name: 'Native test bot',
+          task: 'Summarize each file.',
+          kind: 'custom',
+          source: null,
+          schedule: { mode: 'manual' },
+          notes: false,
+        },
+      },
+    });
+    const library = await invokeNative('bot_action', { action: { action: 'list' } });
+    assert.equal(library.bots.find((bot) => bot.id === botId)?.source, null);
+    await invokeNative('bot_action', { action: { action: 'delete', id: botId } });
     await evaluate('document.querySelector(".model-picker-trigger").click()');
     await until(
       () => evaluate('!!document.querySelector(".panel .primary-button:not(:disabled)")'),
@@ -483,7 +500,9 @@ try {
       initialSearch.directEngines.map((engine) => engine.id),
       ['keenable', 'parallel'],
     );
-    await evaluate('document.querySelector(".sidebar-bottom .nav-item").click()');
+    await evaluate(
+      'document.querySelector(".sidebar-bottom [data-control-id=button-settings]").click()',
+    );
     await evaluate(
       'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Web search").click()',
     );
@@ -568,7 +587,9 @@ try {
       path.join(desktop, 'test-results/native-web-search.png'),
       Buffer.from(await screenshot(), 'base64'),
     );
-    await evaluate('document.querySelector(".sidebar-bottom .nav-item").click()');
+    await evaluate(
+      'document.querySelector(".sidebar-bottom [data-control-id=button-settings]").click()',
+    );
     await evaluate(
       'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Web search").click()',
     );
@@ -613,7 +634,7 @@ try {
     assert.equal(credential.saved, true);
     await evaluate('document.querySelector(".model-picker-trigger").click()');
     await evaluate(
-      'Array.from(document.querySelectorAll(".model-group-actions button")).find(button => button.textContent === "Download models…").click()',
+      'Array.from(document.querySelectorAll(".model-destinations button")).find(button => button.textContent === "Download models…").click()',
     );
     await fillField('[aria-label="Search Hugging Face"]', 'publisher/repository');
     await evaluate('document.querySelector(".hf-search").requestSubmit()');
@@ -923,7 +944,7 @@ try {
       return failed.messages[3]?.status === 'error' && failed.messages[3]?.content === 'caffè ☕';
     }, 'saved partial response after OOM');
     assert.equal(await evaluate('document.querySelector(".send-button").disabled'), true);
-    await evaluate('document.querySelector(".local-badge").click()');
+    await evaluate('document.querySelector(".server-log").click()');
     await evaluate('document.querySelector(".danger-button").click()');
     await evaluate('document.querySelector(".confirmation .danger-button").click()');
     await until(

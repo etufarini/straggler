@@ -80,7 +80,7 @@ describe('attachment retrieval request boundaries', () => {
     expect(passageBudgets(-1, true, true)).toEqual({ project: 0, attachments: 0 });
   });
 
-  it('puts project and attachment excerpts only after the current user message and never mutates history', () => {
+  it('keeps project and attachment excerpts only in the current turn before the question and never mutates history', () => {
     const chat = {
       ...newConversation(),
       projectId: project.id,
@@ -98,7 +98,10 @@ describe('attachment retrieval request boundaries', () => {
     expect(request[0]).toEqual({ role: 'system', content: project.instructions });
     expect(request[1].content).toBe('Old question');
     expect(request[2].content).toBe('Old answer');
-    expect(request[3].content).toContain('Current question\n\n');
+    expect(request[3].content.endsWith('End of excerpts. User question:\nCurrent question')).toBe(
+      true,
+    );
+    expect(request[3].content.split('Current question')).toHaveLength(2);
     expect(request[3].content).toContain('[P1] notes.txt · section 2');
     expect(request[3].content).toContain('[A1] notes.txt · section 2');
     expect(JSON.stringify(request)).not.toContain('Full attachment text');
@@ -162,8 +165,40 @@ describe('attachment retrieval request boundaries', () => {
   });
   it('uses the preceding user question only for continuations', () => {
     expect(retrievalQuery('E le esclusioni?', messages)).toBe('E le esclusioni?\nOld question');
+    expect(retrievalQuery('Quanto dovrei pagare?', messages)).toBe(
+      'Quanto dovrei pagare?\nOld question',
+    );
     expect(retrievalQuery('New topic', messages)).toBe('New topic');
     expect(retrievalQuery('And now?', messages.slice(-1))).toBe('And now?');
+  });
+  it('resolves a bounded chain of follow-ups and stops at topic switches', () => {
+    const history = [
+      { ...messages[0], content: 'Older topic' },
+      { ...messages[0], content: 'Come funziona OAuth2?', reasoning: 'hidden' },
+      messages[1],
+      { ...messages[0], content: 'E il token?' },
+      messages[1],
+      messages[2],
+    ];
+    expect(retrievalQuery('Quanto dura?', history)).toBe(
+      'Quanto dura?\nE il token?\nCome funziona OAuth2?',
+    );
+    expect(retrievalQuery('How long does it last?', history)).toContain('OAuth2');
+    for (const q of [
+      'E ora parlami di viaggi',
+      'And now explain photosynthesis',
+      'And tell me about cloud storage',
+      'E adesso cambiamo argomento',
+      'E il token? Quanto costa il piano?',
+      'What about a new question?',
+      'And in notes.md?',
+      'E cambiando argomento?',
+      'Quanto dura il volo?',
+    ]) {
+      expect(retrievalQuery(q, history)).toBe(q);
+    }
+    const long = { ...messages[0], content: '🌍'.repeat(500) };
+    expect(retrievalQuery('And now?', [long, messages[2]])).toBe('And now?\n' + '🌍'.repeat(256));
   });
   it('reuses unused space and requests a tighter native crop in ranked order, preserving Unicode', async () => {
     const plan = planFiles(

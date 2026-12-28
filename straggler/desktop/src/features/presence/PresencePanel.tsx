@@ -1,3 +1,4 @@
+import { SearchShortcut } from '../settings/FileSearchSettings';
 import Sources from '../websearch/Sources';
 import type { WebSource } from '../../domain/webSearch';
 import AttachmentSection from '../attachments/AttachmentSection';
@@ -7,7 +8,11 @@ import AssistantPresence from './AssistantPresence';
 import type { PresenceState } from '../../domain/presence';
 import type { GenerationMetrics, ProjectPassage } from '../../domain/types';
 export default function PresencePanel({
+  search,
+  openSearch,
+  methods,
   state,
+  content,
   sources = [],
   projectSources,
   attachmentSources,
@@ -19,8 +24,12 @@ export default function PresencePanel({
   attachments,
   cloudProvider,
 }: {
+  search: import('../settings/useFileSearch').SearchController;
+  methods?: Partial<Record<'attachments' | 'project', 'Standard' | 'Enhanced'>>;
+  openSearch: () => void;
   state: PresenceState;
   cloudProvider?: string;
+  content?: string;
   sources?: WebSource[];
   projectSources?: ProjectPassage[];
   attachmentSources?: ProjectPassage[];
@@ -51,8 +60,12 @@ export default function PresencePanel({
         </button>
       )}
       <AssistantPresence state={state} metrics={metrics} provider={cloudProvider} />
+      {!!attachments.rows.length && <SearchShortcut search={search} open={openSearch} />}
       <AttachmentSection key={attachments.chatId} controller={attachments} />
+      {methods?.project && <small>Project search · {methods.project}</small>}
+      {methods?.attachments && <small>Attachment search · {methods.attachments}</small>}
       <Sources
+        content={content}
         sources={sources}
         projectSources={projectSources}
         attachmentSources={attachmentSources}

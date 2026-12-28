@@ -1,3 +1,4 @@
+import { formatBytes } from '../../domain/huggingFace';
 import { textFilter } from '../../domain/filter';
 import { useState } from 'react';
 import StatusChip from '../../components/StatusChip';
@@ -12,6 +13,7 @@ import { Folder, Cpu, ChevronRight } from 'lucide-react';
 import { fileName, modelFolder } from '../../domain/types';
 export default function ModelSettings({ controller }: { controller: SettingsController }) {
   const { config, draft, setSection, change, fieldError } = controller;
+  const [showOthers, setShowOthers] = useState(false);
   const model = config.models.find((model) => model.path === draft.model);
   const { engramFile, engramOverride } = config.capabilities;
   return (
@@ -33,13 +35,30 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
             ...(draft.model && !model
               ? [{ value: draft.model, label: fileName(draft.model) }]
               : []),
-            ...config.models.map((model) => ({
-              value: model.path,
-              label: fileName(model.path) + (model.missingShard ? ' · missing GGUF part' : ''),
-              description: modelFolder(model),
-            })),
+            ...config.models
+              .filter((m) => showOthers || !m.embedding || m.path === draft.model)
+              .map((model) => ({
+                value: model.path,
+                label: fileName(model.path) + (model.missingShard ? ' · missing GGUF part' : ''),
+                description: [
+                  modelFolder(model),
+                  model.embedding && 'Embedding',
+                  model.sizeBytes != null && formatBytes(model.sizeBytes),
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+              })),
           ]}
         />
+        {config.models.some((m) => m.embedding) && (
+          <button
+            className="text-button"
+            aria-pressed={showOthers}
+            onClick={() => setShowOthers(!showOthers)}
+          >
+            {showOthers ? 'Hide other models' : 'Show other models'}
+          </button>
+        )}
         <ChangedSetting field="model" />
         <FieldError id="model-error" message={fieldError('model')} />
         {model?.missingShard && engramFile && !engramOverride && (
@@ -56,7 +75,7 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           <Folder size={18} />
           <div>
             <strong>No GGUF models found</strong>
-            <p>Choose a folder in Model files. Subfolders are included.</p>
+            <p>Choose a folder in Folders &amp; downloads. Subfolders are included.</p>
             <button onClick={() => setSection('folders')}>Choose models folder</button>
           </div>
         </div>
@@ -68,13 +87,23 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
 export function LocalModels({ controller }: { controller: SettingsController }) {
   const { config, draft, change, setSection } = controller;
   const [query, setQuery] = useState('');
+  const [kind, setKind] = useState('All');
   if (!config.models.length) return <ModelSettings controller={controller} />;
   const filter = textFilter(query);
-  const matches = config.models.filter((model) => filter(model.label));
+  const matches = config.models.filter(
+    (model) =>
+      filter(model.label) && (kind === 'All' || !!model.embedding === (kind === 'Embedding')),
+  );
   const selected = matches.find((model) => model.path === draft.model);
   const rows = selected ? [selected, ...matches.filter((model) => model !== selected)] : matches;
   return (
     <>
+      <Select
+        aria-label="Local model type"
+        value={kind}
+        onChange={setKind}
+        options={['All', 'Chat', 'Embedding'].map((value) => ({ value, label: value }))}
+      />
       <input
         type="search"
         aria-label="Search local models"
@@ -90,6 +119,10 @@ export function LocalModels({ controller }: { controller: SettingsController }) 
             key={model.path}
             aria-current={model === selected ? 'true' : undefined}
             onClick={() => {
+              if (model.embedding) {
+                setSection('file-search');
+                return;
+              }
               if (model !== selected) change('model', model.path);
               setSection('model');
             }}
@@ -100,6 +133,7 @@ export function LocalModels({ controller }: { controller: SettingsController }) 
               {modelFolder(model) && <small>{modelFolder(model)}</small>}
               <small>
                 {[
+                  model.embedding ? 'Embedding · File search' : 'Chat model',
                   model.missingShard && 'Missing GGUF part',
                   model.mtp && 'MTP',
                   model.dspark && 'DSpark draft',

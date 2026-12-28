@@ -5,6 +5,8 @@ import type { UiPreferences } from '../../domain/types';
 import { DIRECT_SEARCH_NOTICE_VERSION, enabledDirectEngines } from '../../domain/webSearch';
 import type { WebQuota, WebSearchStatus } from '../../domain/webSearch';
 
+export const defaultSearchLimit = 3;
+
 function directEnginePreferences(engines: string[]) {
   return { directSearchEngines: engines, directSearchParallel: engines.includes('parallel') };
 }
@@ -74,6 +76,7 @@ export function useWebSearch(
     void refresh();
   }, [refresh]);
   useEffect(() => {
+    if (!isTauri()) return;
     const pending = listen<{ provider: string; quota: WebQuota }>(
       'web_search:quota',
       ({ payload }) => {
@@ -157,7 +160,7 @@ export function useWebSearch(
     preferences,
     onPreferences,
     provider,
-    maxSearches: preferences.webSearchMaxSearches ?? 3,
+    maxSearches: preferences.webSearchMaxSearches ?? defaultSearchLimit,
   };
 }
 export type WebSearchController = ReturnType<typeof useWebSearch>;

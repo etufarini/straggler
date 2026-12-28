@@ -19,6 +19,8 @@ export default function WebSearchActivity({
   const turn = message.webSearch;
   if (!turn) return null;
   const busy = message.status === 'streaming';
+  const pageName = (n: number) =>
+    message.sources?.find((source) => source.n === n)?.title ?? String(n);
   const sourceCount = message.sources?.length ?? 0;
   const includesWikipedia = turn.engines?.includes('wikipedia');
   const wikipediaOnly = includesWikipedia && turn.engines?.length === 1;
@@ -109,13 +111,11 @@ export default function WebSearchActivity({
           )}
           {active && turn.activeUrl && <p className="field-help">Reading {turn.activeUrl}</p>}
           {!!turn.readSources?.length && (
-            <p className="field-help">
-              Pages read: {turn.readSources.map((source) => `[${source}]`).join(', ')}
-            </p>
+            <p className="field-help">Pages read: {turn.readSources.map(pageName).join(', ')}</p>
           )}
           {!!turn.unreadSources?.length && (
             <p className="field-help">
-              Pages unavailable: {turn.unreadSources.map((source) => `[${source}]`).join(', ')}
+              Pages unavailable: {turn.unreadSources.map(pageName).join(', ')}
             </p>
           )}
           {includesWikipedia && (

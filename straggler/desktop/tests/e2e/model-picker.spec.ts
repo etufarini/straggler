@@ -21,6 +21,12 @@ test('one picker filters local and cloud models without network and restores dow
   ).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Use model', exact: true })).toBeDisabled();
   await expect(dialog.locator('.model-consequence')).toHaveText('Already in use.');
+  const source = dialog.getByRole('group', { name: 'Model source' });
+  await source.getByRole('button', { name: 'Local' }).click();
+  await expect(dialog.locator('.model-group.is-cloud')).toHaveCount(0);
+  await source.getByRole('button', { name: 'Cloud' }).click();
+  await expect(dialog.getByRole('group', { name: 'On this computer' })).toHaveCount(0);
+  await source.getByRole('button', { name: 'All' }).click();
   await search.fill('OPENROUTER');
   await expect(dialog.getByRole('group', { name: 'On this computer', exact: true })).toHaveCount(0);
   await expect(dialog.locator('.model-option')).toHaveCount(1);
@@ -99,14 +105,14 @@ test('settings destination groups retain accessible names and the approved order
     await nav
       .getByRole('group')
       .evaluateAll((groups) => groups.map((group) => group.getAttribute('aria-label'))),
-  ).toEqual(['General', 'Models', 'This computer', 'Cloud and web']);
+  ).toEqual(['Conversations', 'Models', 'Search', 'Connections', 'System']);
   await expect(
-    nav.getByRole('group', { name: 'General', exact: true }).getByRole('button'),
-  ).toHaveText(['Chat', 'System prompts', 'Configurations']);
+    nav.getByRole('group', { name: 'Conversations', exact: true }).getByRole('button'),
+  ).toHaveText(['Chat', 'System prompts']);
   await expect(
     nav.getByRole('group', { name: 'Models', exact: true }).getByRole('button'),
-  ).toHaveText(['Model settings', 'Local models', 'Model files']);
+  ).toHaveText(['Model library', 'Model settings', 'Configurations', 'Folders & downloads']);
   await expect(
-    nav.getByRole('group', { name: 'This computer', exact: true }).getByRole('button'),
-  ).toHaveText(['llama.cpp and hardware']);
+    nav.getByRole('group', { name: 'System', exact: true }).getByRole('button'),
+  ).toHaveText(['llama.cpp and hardware', 'Server']);
 });

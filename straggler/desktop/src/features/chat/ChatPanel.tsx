@@ -1,10 +1,11 @@
+import { ownSystemPrompt } from '../../domain/projects';
 import { webSearchDisclosure } from '../../domain/webSearch';
 import ChatSummary from './ChatSummary';
 import CloudNotice from '../cloud/CloudNotice';
 import { Paperclip } from 'lucide-react';
 import { approximateTokens, attachmentTypesLabel } from '../../domain/attachments';
 import RichComposer, { FormattingToggle, composerHint } from './composer/RichComposer';
-import Select from '../../components/Select';
+import ChatWelcome from './ChatWelcome';
 import type { ConfigurationController } from '../settings/useConfigurations';
 import FileToolMenu from './fileTools/FileToolMenu';
 import FileToolReview from './fileTools/FileToolReview';
@@ -19,10 +20,11 @@ import ContextCounter, { compactionResultLabel } from './ContextCounter';
 import useComposerDensity from './useComposerDensity';
 import Markdown from './Markdown';
 import {
+  SlidersHorizontal,
+  ChevronRight,
   ArrowDown,
   ArrowUp,
   HardDrive,
-  Play,
   Check,
   Copy,
   Square,
@@ -34,12 +36,12 @@ import {
   LoaderCircle,
 } from 'lucide-react';
 import { fileName } from '../../domain/types';
-import type { ProjectPassage } from '../../domain/types';
+import type { Message, ProjectPassage } from '../../domain/types';
 import { messageStatusLabel } from '../../components/statusLabels';
 import Feedback from '../../components/Feedback';
 import StorageFeedback from './StorageFeedback';
 import type { WorkspaceController } from '../../app/useWorkspace';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import { errorDetail } from '../../domain/errors';
 import { isContextRejection } from '../../domain/errors';
 import { ProjectLimitFeedback } from '../projects/ProjectCapacity';
@@ -55,12 +57,14 @@ export default function ChatPanel({
   library: ConfigurationController;
   onProjectSource: (source: ProjectPassage) => void;
 }) {
+  const [showOptions, setShowOptions] = useState(true);
   const [copied, setCopied] = useState('');
   const [composerMode, setComposerMode] = useState<ComposerContext>('text');
   const fileTurn = controller.fileTools.folder?.turn;
   const lastFileOperation = fileTurn?.operations.at(-1);
   const activeFileOperation =
     lastFileOperation?.status === 'running' ? lastFileOperation : undefined;
+  const contextTrigger = useId();
   const summaryDetails = useRef<HTMLDetailsElement>(null);
   const {
     listRef,
@@ -72,7 +76,6 @@ export default function ChatPanel({
     listEvents,
     toggleLiveReasoning,
   } = controller.messageScroll;
-  const last = library.lastLaunch;
   const hasMessages = controller.chat.messages.length > 0;
   useLayoutEffect(() => {
     if (hasMessages) return observeLayout();
@@ -122,8 +125,6 @@ export default function ChatPanel({
     chat,
     setInput,
     composerInput,
-    active,
-    setPanel,
     setError,
     canSend,
     send,
@@ -238,6 +239,45 @@ export default function ChatPanel({
     hasDraft && controller.canCompactDraft && !controller.summaryError
       ? [{ label: 'Summarize and send', run: () => void controller.compact(chat, true) }]
       : recoveryActions;
+  function webActivity(message: Message, index: number, insideSources: boolean) {
+    const turn = message.webSearch;
+    if (!turn || message.role !== 'assistant') return null;
+    // Keep recovery actions and warnings visible even when sources are collapsed.
+    const success =
+      !!message.sources?.length &&
+      !turn.activeQuery &&
+      !turn.activeUrl &&
+      !turn.errors.length &&
+      !turn.unreadSources?.length &&
+      !(turn.engines?.length === 1 && turn.engines[0] === 'wikipedia');
+    if (success !== insideSources) return null;
+    return (
+      <WebSearchActivity
+        message={message}
+        search={controller.webSearch}
+        onSettings={(field) => reviewSettings('websearch', field)}
+        onRetry={
+          index === chat.messages.length - 1 &&
+          chat.messages[index - 1]?.role === 'user' &&
+          canSend &&
+          !controller.webSearch.busy &&
+          !controller.webSearch.engineError &&
+          !chat.localFiles &&
+          !controller.fileTools.folder?.read
+            ? (provider) =>
+                controller.setConfirmation({
+                  title: `Retry with ${provider.name}?`,
+                  text: `${webSearchDisclosure(provider, controller.webSearch.preferences, controller.webSearch.status?.directEngines)} This replaces the last response.`,
+                  actionLabel: `Retry with ${provider.name}`,
+                  action: async () => {
+                    await regenerate(chat.messages[index - 1].id, undefined, provider);
+                  },
+                })
+            : undefined
+        }
+      />
+    );
+  }
   return (
     <>
       {project && (
@@ -262,101 +302,7 @@ export default function ChatPanel({
         {...listEvents}
       >
         {!hasMessages ? (
-          <div className="welcome">
-            <h1>{controller.temporary ? 'Temporary chat' : 'What’s on your mind?'}</h1>
-            {controller.temporary ? (
-              <p>
-                {controller.cloud.active
-                  ? `Not saved on this computer. Messages are still sent to ${controller.cloud.active.providerName}.`
-                  : 'Not saved. Leaving erases this chat unless you save it.'}
-              </p>
-            ) : (
-              <p>
-                {controller.cloud.active
-                  ? `Messages are sent to ${controller.cloud.active.providerName}.`
-                  : 'Powered by a model on this computer.'}
-              </p>
-            )}
-            <div className="suggestions">
-              {[
-                [
-                  'Explore an idea',
-                  'Help me explore an idea by asking me a few thoughtful questions.',
-                ],
-                [
-                  'Make something clear',
-                  'Help me understand a topic. Ask me what I would like to learn.',
-                ],
-                [
-                  'Start writing',
-                  'Help me get started on a piece of writing. Ask me about its purpose and audience.',
-                ],
-              ].map(([label, prompt]) => (
-                <button
-                  key={label}
-                  onClick={() => {
-                    setInput(prompt);
-                    composerInput.current?.focus();
-                  }}
-                >
-                  <span>{label}</span>
-                  <ArrowUp size={15} />
-                </button>
-              ))}
-            </div>
-            {last && (
-              <div className="last-launch">
-                <strong>
-                  {last.profile ? last.profile + ' · ' : ''}
-                  {fileName(last.model)}
-                </strong>
-                <span>
-                  Context{' '}
-                  {last.context === 'auto'
-                    ? 'auto'
-                    : last.context === '0'
-                      ? 'full'
-                      : Number(last.context).toLocaleString('en-US')}{' '}
-                  · Device {last.device}
-                </span>
-                <div>
-                  <button
-                    className="primary-button"
-                    disabled={library.launchDisabled}
-                    onClick={(event) => {
-                      event.currentTarget.focus({ preventScroll: true });
-                      void controller.start(last.revision);
-                    }}
-                  >
-                    <Play size={14} /> Launch last configuration
-                  </button>
-                  {!!library.options.length && (
-                    <Select
-                      aria-label="Other saved configurations"
-                      displayValue="Other configurations"
-                      searchPlaceholder="Search configurations"
-                      disabled={controller.busy || library.busy}
-                      value=""
-                      options={library.options}
-                      onChange={library.load}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
-            {!active && !controller.modelReady && (
-              <button
-                className="welcome-load"
-                onClick={(event) => {
-                  event.currentTarget.focus({ preventScroll: true });
-                  setPanel('models');
-                }}
-              >
-                <HardDrive size={15} />
-                {last ? 'Choose another model' : 'Choose a model to get started'} <span>→</span>
-              </button>
-            )}
-          </div>
+          <ChatWelcome controller={controller} library={library} />
         ) : (
           <div className="message-column" ref={columnRef}>
             {!hasBranchPoint && divider}
@@ -402,36 +348,7 @@ export default function ChatPanel({
                       </span>
                     )}
                   </div>
-                  {message.role === 'assistant' && (
-                    <WebSearchActivity
-                      message={message}
-                      search={controller.webSearch}
-                      onSettings={(field) => reviewSettings('websearch', field)}
-                      onRetry={
-                        index === chat.messages.length - 1 &&
-                        chat.messages[index - 1]?.role === 'user' &&
-                        canSend &&
-                        !controller.webSearch.busy &&
-                        !controller.webSearch.engineError &&
-                        !chat.localFiles &&
-                        !controller.fileTools.folder?.read
-                          ? (provider) =>
-                              controller.setConfirmation({
-                                title: `Retry with ${provider.name}?`,
-                                text: `${webSearchDisclosure(provider, controller.webSearch.preferences, controller.webSearch.status?.directEngines)} This replaces the last response.`,
-                                actionLabel: `Retry with ${provider.name}`,
-                                action: async () => {
-                                  await regenerate(
-                                    chat.messages[index - 1].id,
-                                    undefined,
-                                    provider,
-                                  );
-                                },
-                              })
-                          : undefined
-                      }
-                    />
-                  )}
+                  {webActivity(message, index, false)}
                   {message.projectSources && (
                     <ProjectSearchActivity
                       sources={message.projectSources}
@@ -574,11 +491,14 @@ export default function ChatPanel({
                     message.attachmentSources?.length
                   ) && (
                     <Sources
+                      content={message.content}
                       sources={message.sources}
                       projectSources={message.projectSources}
                       attachmentSources={message.attachmentSources}
                       onProjectSource={onProjectSource}
-                    />
+                    >
+                      {webActivity(message, index, true)}
+                    </Sources>
                   )}
                   {message.status === 'streaming' &&
                     (activeFileOperation && fileTurn?.messageId === message.id ? (
@@ -726,7 +646,17 @@ export default function ChatPanel({
                     </Feedback>
                   )}
                   {message.id === branchOrigin?.messageId && divider}
-                  {message.id === chat.summary?.throughMessageId && (
+                  {context.history.omitted === index + 1 && !generating && (
+                    <button
+                      className="history-divider"
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => document.getElementById(contextTrigger)?.click()}
+                    >
+                      Earlier messages not sent
+                    </button>
+                  )}
+                  {!context.history.limited && message.id === chat.summary?.throughMessageId && (
                     <ChatSummary
                       key={chat.id + chat.summary.createdAt}
                       controller={controller}
@@ -741,6 +671,12 @@ export default function ChatPanel({
       </div>
 
       <div className="composer-wrap">
+        {controller.searchActivity && (
+          <div role="status" className="search-progress">
+            <LoaderCircle size={14} className="web-spinner" aria-hidden />
+            {controller.searchActivity}
+          </div>
+        )}
         {hasMessages && canJump && (
           <button
             type="button"
@@ -928,11 +864,6 @@ export default function ChatPanel({
           />
           <div className="composer-footer">
             <div className="composer-tools" role="group" aria-label="Message options">
-              <FormattingToggle
-                visible={toolbarVisible}
-                onChange={toggleFormatting}
-                disabled={!controller.preferencesReady}
-              />
               <button
                 type="button"
                 className={`composer-chip attach-chip${attachmentCount ? ' has-attachments' : ''}`}
@@ -946,14 +877,46 @@ export default function ChatPanel({
                 <Paperclip size={15} />
                 <span>Attach{attachmentCount ? ` · ${attachmentCount}` : ''}</span>
               </button>
-              <SystemPromptMenu controller={controller} />
               <ReasoningMenu controller={controller} />
-              <WebSearchMenu controller={controller} />
-              <FileToolMenu controller={controller} />
+              <div className="message-options" role="group" aria-label="Additional message options">
+                <button
+                  type="button"
+                  className="composer-options-toggle"
+                  aria-label="More message options"
+                  aria-expanded={showOptions}
+                  title={
+                    showOptions
+                      ? 'Collapse options · Active tools stay visible'
+                      : 'Expand message options'
+                  }
+                  onClick={() => setShowOptions(!showOptions)}
+                >
+                  <SlidersHorizontal size={15} />
+                  <span>Options</span>
+                  <ChevronRight size={13} aria-hidden />
+                </button>
+                {(showOptions || toolbarVisible) && (
+                  <FormattingToggle
+                    visible={toolbarVisible}
+                    onChange={toggleFormatting}
+                    disabled={!controller.preferencesReady}
+                  />
+                )}
+                {(showOptions || ownSystemPrompt(chat) !== null || controller.currentProject) && (
+                  <SystemPromptMenu controller={controller} />
+                )}
+                {(showOptions || controller.webSearchOn) && (
+                  <WebSearchMenu controller={controller} />
+                )}
+                {(showOptions || controller.fileTools.folder || chat.localFiles) && (
+                  <FileToolMenu controller={controller} />
+                )}
+              </div>
             </div>
             <div className="composer-send">
               <span className="keyboard-hint">{composerHint(composerMode)}</span>
               <ContextCounter
+                triggerId={contextTrigger}
                 controller={controller}
                 onViewSummary={viewSummary}
                 blocked={contextBlocked}
@@ -1014,14 +977,19 @@ function ProjectSearchActivity({
   sources: ProjectPassage[];
   attachments?: boolean;
 }) {
-  const files = new Set(sources.map((source) => source.fileId)).size;
-  const label = attachments ? 'Searched attachments' : 'Searched project files';
+  if (sources.length && status !== 'partial') return null;
+  const label = attachments ? 'Attachments' : 'Project files';
+  const notice =
+    status === 'partial'
+      ? 'Only part of the selected files was included.'
+      : status === 'space'
+        ? 'Not enough context space for excerpts.'
+        : status === 'empty'
+          ? 'No relevant passages found.'
+          : 'No excerpts included.';
   return (
-    <p className="web-search-activity reasoning" role="status">
-      {sources.length
-        ? `${label} · ${sources.length} ${sources.length === 1 ? 'passage' : 'passages'} from ${files} ${files === 1 ? 'file' : 'files'}`
-        : `${label} · ${status === 'space' ? 'Not enough context space for excerpts.' : status === 'empty' ? 'No relevant passages found.' : 'No excerpts included.'}`}
-      {status === 'partial' && ' Only part of the selected files was included.'}
+    <p className="reasoning" role="status">
+      {label} · {notice}
     </p>
   );
 }

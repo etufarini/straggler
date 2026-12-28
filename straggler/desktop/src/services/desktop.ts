@@ -58,12 +58,17 @@ export const isTauri = () => !!fixture || nativeAvailable();
 export const isFixture = () => !!fixture;
 
 export type DesktopCommand =
+  | 'bot_action'
+  | 'bot_pick'
+  | 'bot_import'
+  | 'bot_save'
   | 'cloud_status'
   | 'cloud_add_provider'
   | 'cloud_models_show'
   | 'cloud_key_save'
   | 'cloud_models_refresh'
   | 'cloud_use_model'
+  | 'cloud_stop_model'
   | 'system_prompts_export'
   | 'system_prompts_list'
   | 'system_prompt_save'
@@ -112,6 +117,7 @@ export type DesktopCommand =
   | 'hf_downloads'
   | 'hf_download_control'
   | 'hf_pause_all'
+  | 'file_search'
   | 'start_server'
   | 'start_last_server'
   | 'server_status'
@@ -125,6 +131,7 @@ export type DesktopCommand =
   | 'temporary_attachment_remove'
   | 'tokenize_text'
   | 'prompt_tokens'
+  | 'import_status'
   | 'attachment_add'
   | 'attachment_remove'
   | 'attachment_download'
@@ -243,8 +250,12 @@ export async function chooseConversationImport(): Promise<string[] | null> {
   });
 }
 
-export async function addAttachment(id: string, path: string) {
-  return invoke<Conversation>('attachment_add', { id, path });
+export type ImportProgress = { page: number; total: number; stopping: boolean; saving: boolean };
+export function importStatus(id: string, stop = false) {
+  return invoke<ImportProgress | null>('import_status', { id, stop });
+}
+export async function addAttachment(id: string, path: string, importId?: string) {
+  return invoke<Conversation>('attachment_add', { id, path, importId });
 }
 export async function removeAttachment(id: string, attachmentId: string) {
   return invoke<Conversation>('attachment_remove', { id, attachmentId });
@@ -288,6 +299,10 @@ export interface TokenEstimate {
   templated?: boolean;
 }
 export async function estimateTextTokens(content: string): Promise<TokenEstimate> {
+  // Avoid materializing millions of token IDs for an import preview. Actual
+  // requests still go through prompt measurement and the server context gate.
+  if (content.length > 1024 * 1024)
+    return { tokens: approximateTokens(content), source: 'approximate' };
   try {
     return { tokens: await invoke<number>('tokenize_text', { content }), source: 'server' };
   } catch {
@@ -310,6 +325,17 @@ export async function estimatePromptTokens(
   }
 }
 
+async function fileLookup(
+  command: 'attachment_search' | 'project_search',
+  args: Record<string, unknown>,
+) {
+  const result = await invoke<ProjectPassage[] | { passages: ProjectPassage[]; enhanced: boolean }>(
+    command,
+    { ...args, includeMethod: true },
+  );
+  return Array.isArray(result) ? { passages: result, enhanced: false } : result;
+}
+
 export function searchAttachments(
   id: string,
   temporary: boolean,
@@ -317,7 +343,7 @@ export function searchAttachments(
   budget: number,
   selection: SearchSelection,
 ) {
-  return invoke<ProjectPassage[]>('attachment_search', { id, temporary, query, budget, selection });
+  return fileLookup('attachment_search', { id, temporary, query, budget, selection });
 }
 
 export const projectService = {
@@ -333,14 +359,15 @@ export const projectService = {
   },
   list: () => invoke<Project[]>('projects_list'),
   search: (projectId: string, query: string, budget: number, selection?: SearchSelection) =>
-    invoke<ProjectPassage[]>('project_search', { projectId, query, budget, selection }),
+    fileLookup('project_search', { projectId, query, budget, selection }),
   fileText: (projectId: string, fileId: string) =>
     invoke<string>('project_file_text', { projectId, fileId }),
   duplicate: (id: string) =>
     invoke<ProjectMutation & { conversations: Conversation[] }>('project_duplicate', { id }),
   save: (project: Project) => invoke<ProjectMutation>('project_save', { project }),
-  addFile: (projectId: string, path: string, replaceFileId?: string) =>
+  addFile: (projectId: string, path: string, replaceFileId?: string, importId?: string) =>
     invoke<ProjectMutation>('project_file_add', {
+      importId,
       projectId,
       replaceFileId,
       path,
@@ -514,4 +541,24 @@ export async function exportConfiguration(name: string, setup: Setup) {
     ),
   });
   return true;
+}
+
+export const botService = {
+  request: <T = void>(action: import('../features/bots/domain').Action) =>
+    invoke<T>('bot_action', { action }),
+  pick: (directory: boolean) =>
+    invoke<{
+      key: string;
+      reference?: import('../features/bots/domain').Source;
+      source: import('../features/bots/domain').Source;
+    } | null>('bot_pick', {
+      directory,
+    }),
+  read: () => invoke<string | null>('bot_import'),
+  save: (contents: string, definition: boolean, markdown = false) =>
+    invoke<boolean>('bot_save', { contents, definition, markdown }),
+};
+
+export function fileSearch(request: import('../domain/fileSearch').SearchRequest) {
+  return invoke<import('../domain/fileSearch').SearchStatus>('file_search', { request });
 }

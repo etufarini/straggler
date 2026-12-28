@@ -1,12 +1,11 @@
-// Capture the actual React interface and the approved proposals at identical sizes.
+// Capture the actual React interface with fixture services.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from '@playwright/test';
 import { prepareDesignScreen, reviewScreens } from './design-scenarios.mjs';
-import { captureProposalReference, projectScreens } from './r001-reference.mjs';
-import { prepareR001Screen, inspectProjectLayout } from './r001-scenarios.mjs';
+import { projectScreens, prepareR001Screen, inspectProjectLayout } from './r001-scenarios.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const phase = process.argv[2] || 'final';
@@ -41,6 +40,7 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
           reducedMotion: 'reduce',
         });
         const page = await context.newPage();
+        page.setDefaultTimeout(10000);
         const errors = [];
         page.on('pageerror', (error) => errors.push(error.message));
         page.on('console', (message) => {
@@ -72,13 +72,6 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
         );
         assert.deepEqual(tooSmall, [], `Visible type floor in ${name}`);
         assert.deepEqual(errors, [], `Console in ${name}`);
-        const reference = await captureProposalReference(
-          browser,
-          screen,
-          width,
-          height,
-          path.join(output, `${name}-proposal.png`),
-        );
         const layout = projectScreen ? await inspectProjectLayout(page) : undefined;
         if (layout) {
           assert.equal(layout.overflow, false, `Horizontal overflow in ${name}`);
@@ -89,8 +82,6 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
           errors,
           tooSmall,
           layout,
-          referenceMissing: reference.referenceMissing,
-          referenceNote: reference.reason,
         });
         await context.close();
       }
@@ -101,10 +92,4 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
   }
 }
 await writeFile(path.join(output, 'checks.json'), JSON.stringify(results, null, 2));
-await writeFile(
-  path.join(output, 'comparison.html'),
-  `<!doctype html><html lang="en"><meta charset="utf-8"><title>Straggler design review</title><style>body{background:#10182f;color:#f3f6ff;font:14px sans-serif}section{display:flex;gap:16px;overflow:auto}img{max-width:48vw;height:auto;object-fit:contain;align-self:start}</style>${results.map(({ name, referenceMissing, referenceNote }) => `<h2>${name}</h2><section>${referenceMissing ? `<p>Missing reference: ${referenceNote}</p>` : `<figure><figcaption>Dossier Proposal</figcaption><img src="${name}-proposal.png"></figure>`}<figure><figcaption>Actual React interface · fixture services</figcaption><img src="${name}-actual.png"></figure></section>`).join('')}`,
-);
-console.log(
-  `PASS: ${results.length} actual captures, console and 11px type floor; ${results.filter((result) => result.referenceMissing).length} explicit actual-only diagnostics: ${output}`,
-);
+console.log(`PASS: ${results.length} interface captures, console and 11px type floor in ${output}`);

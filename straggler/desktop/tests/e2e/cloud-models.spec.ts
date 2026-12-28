@@ -14,7 +14,7 @@ test('setup verifies explicitly, rejected replacement preserves the key and only
   expect(await requests(page)).toEqual([]);
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Cloud models');
+  await settingsSection(page, 'Cloud providers');
   const provider = page
     .locator('.cloud-provider')
     .filter({ has: page.getByText('OpenRouter', { exact: true }) });
@@ -46,7 +46,7 @@ test('first send requires Continue, Cancel keeps the draft, cloud works without 
   page,
 }) => {
   await page.goto('/?scenario=cloud-ready');
-  await expect(page.getByText('Choose a model to get started', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Choose a model', { exact: true })).toHaveCount(0);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
   await composer.fill('Keep this draft');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
@@ -85,7 +85,7 @@ test('unknown capabilities show Default and cancellation preserves cloud partial
   await toolButton.click();
   const tools = page.getByRole('dialog', { name: 'Tools', exact: true });
   await expect(tools.getByText(/current: unknown/)).toBeVisible();
-  await tools.getByRole('button', { name: 'Cloud models', exact: true }).click();
+  await tools.getByRole('button', { name: 'Cloud providers', exact: true }).click();
   await expect(page.locator('.cloud-provider').filter({ hasText: 'DeepSeek' })).toBeVisible();
   await page.goto('/?scenario=cloud-cancel');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A question');
@@ -167,7 +167,14 @@ test('temporary cloud chat declares its destination and keeps messages out of sa
   page,
 }) => {
   await page.goto('/?scenario=cloud-ready');
+  await expect(page.locator('body')).toHaveAttribute('data-model', 'cloud');
+  const workspace = page.locator('.workspace');
+  const accent = await workspace.evaluate((node) =>
+    getComputedStyle(node).getPropertyValue('--ui-accent'),
+  );
   await page.getByRole('button', { name: 'Temporary', exact: true }).click();
+  await expect(workspace.locator('.topbar')).toHaveCSS('border-top-style', 'dashed');
+  await expect(workspace).toHaveCSS('--ui-accent', accent);
   await expect(
     page.getByText('Not saved on this computer. Messages are still sent to OpenRouter.'),
   ).toBeVisible();
@@ -236,4 +243,50 @@ test('general cloud consent does not approve sending linked-file contents @smoke
     () => JSON.parse(localStorage.getItem('straggler-fixture-cloud-ready')!)[0],
   );
   expect(saved.localFileProviders).toEqual(['openrouter']);
+});
+
+test('stopping a cloud model keeps the selected destination without sending requests', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=cloud-ready');
+  const badge = page.getByRole('button', { name: 'Cloud · OpenRouter', exact: true });
+  const popup = page.locator('#chat-model-control');
+  await badge.click();
+  await expect(popup.getByRole('status')).toHaveText('Running');
+  await popup.getByRole('button', { name: 'Stop model' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop model' }).click();
+  const welcome = page.locator('.welcome');
+  await expect(welcome.locator('.launch-card')).toContainText('OpenRouter');
+  await expect(welcome.locator('.suggestions')).toHaveCount(0);
+  await badge.click();
+  await expect(popup.getByRole('status')).toHaveText('Stopped');
+  await expect(popup).toContainText('Example cloud model');
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute(
+    'contenteditable',
+    'false',
+  );
+  await popup.getByRole('button', { name: 'Start model' }).click();
+  await expect(popup.getByRole('status')).toHaveText('Running');
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute(
+    'contenteditable',
+    'true',
+  );
+  expect(await requests(page)).toEqual([]);
+});
+
+test('cloud welcome starts the selected model and suggestions only prepare a draft', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=cloud-ready');
+  await page.locator('.chat-model-badge').click();
+  await page.locator('#chat-model-control').getByRole('button', { name: 'Stop model' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop model' }).click();
+  const welcome = page.locator('.welcome');
+  await welcome.getByRole('button', { name: 'Start model' }).click();
+  await expect(welcome).toContainText('Messages are sent to OpenRouter.');
+  await welcome.getByRole('button', { name: 'Explore an idea' }).click();
+  const draft = page.getByRole('textbox', { name: 'Message', exact: true });
+  await expect(draft).toBeFocused();
+  await expect(draft).toContainText('Help me explore an idea');
+  expect(await requests(page)).toEqual([]);
 });

@@ -78,6 +78,8 @@ test('conversation menu supports keyboard navigation, dismissal and Delete parit
   await exportItem.click();
   await expect(formats.first()).toBeFocused();
   await tabToNextControl(page, browserName);
+  await expect(page.getByRole('button', { name: 'Straggler Bot', exact: true })).toBeFocused();
+  await tabToNextControl(page, browserName);
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeFocused();
   await expect(page.getByRole('menu')).toHaveCount(0);
   await trigger.click();

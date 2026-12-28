@@ -58,7 +58,7 @@ test('settings keep the server launch action visible and per-item pages have the
     'aria-current',
     'page',
   );
-  await settingsSection(page, 'Model files');
+  await settingsSection(page, 'Folders & downloads');
   await expect(
     page.getByText(
       'Model files on this computer. Folders are saved after you accept and validate them.',
@@ -324,7 +324,7 @@ test('reasoning uses advertised efforts and request-time overrides without a res
     )
     .toBe('minimal');
   await expect(page.getByRole('button', { name: 'Settings changed · Restart' })).toHaveCount(0);
-  await page.getByRole('heading', { name: 'Advanced', exact: true }).click();
+  await page.getByRole('heading', { name: 'Reasoning budget', exact: true }).click();
   const budget = page.getByRole('textbox', { name: 'Reasoning budget (tokens)' });
   await expect(budget).toHaveAttribute('placeholder', 'Auto');
   await expect(budget).toHaveValue('');
@@ -489,4 +489,29 @@ test('presence follows reasoning deltas through completion', async ({ page }) =>
   await expect(status).toContainText('Processed31');
   await expect(status).toContainText('Cached146');
   await expect(page.locator('.typing-indicator')).toHaveCount(0);
+});
+
+test('appearance persists, follows system changes only on request and keeps the temporary palette', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/?scenario=normal');
+  const root = page.locator('html');
+  const appearance = page.getByRole('combobox', { name: 'Appearance' });
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await selectValue(appearance, 'system');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await selectValue(appearance, 'light');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  await page.reload();
+  await expect(appearance).toHaveAttribute('title', 'Appearance · Light');
+  const workspace = page.locator('.workspace');
+  const normal = await workspace.evaluate((node) => getComputedStyle(node).backgroundImage);
+  await page.getByRole('button', { name: 'Temporary', exact: true }).click();
+  await expect(workspace).not.toHaveCSS('background-image', normal);
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  await selectValue(appearance, 'dark');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
 });

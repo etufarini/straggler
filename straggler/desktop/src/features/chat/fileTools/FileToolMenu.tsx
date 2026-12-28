@@ -155,7 +155,7 @@ export default function FileToolMenu({ controller }: { controller: WorkspaceCont
                         }
                       }}
                     >
-                      {cloud ? 'Cloud models' : 'Model settings'}
+                      {cloud ? 'Cloud providers' : 'Model settings'}
                     </button>
                     , or attach the file instead.
                   </>

@@ -27,6 +27,7 @@ export default function CloudSettings({ controller }: { controller: CloudControl
       <button
         className="secondary-button"
         disabled={controller.busy}
+        aria-expanded={adding}
         onClick={() => setAdding(!adding)}
       >
         <Plus size={15} />
@@ -127,10 +128,10 @@ function ProviderSettings({
           <strong>{provider.name}</strong>
           <small>
             {provider.saved
-              ? `Key saved · ${visibleCount} ${visibleCount === 1 ? 'model' : 'models'} shown`
-              : provider.keyError
-                ? 'Couldn’t read key'
-                : 'Not set up'}
+              ? `${visibleCount} ${visibleCount === 1 ? 'model' : 'models'} shown`
+              : provider.kind === 'custom'
+                ? 'Custom provider'
+                : 'Built-in provider'}
           </small>
         </span>
         <StatusChip

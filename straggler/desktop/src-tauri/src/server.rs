@@ -84,7 +84,36 @@ impl Runtime {
         if temporary {
             arguments.extend(self.native.temporary_arguments()?);
         }
-        let mut state = self.server.lock().map_err(|e| e.to_string())?;
+        self.spawn_owned(
+            &self.server,
+            settings,
+            (executable, arguments),
+            pending,
+            temporary,
+            None,
+        )?;
+        let resume_model = model;
+        if let Some(chat) = self.temporary.lock().map_err(|e| e.to_string())?.as_mut() {
+            chat.slot = None;
+            chat.ending = false;
+            chat.resume_model = Some(resume_model);
+        }
+        self.cloud.clear_active()?;
+        Ok(())
+    }
+
+    pub(crate) fn spawn_owned(
+        &self,
+        server: &Arc<Mutex<Server>>,
+        settings: Settings,
+        launch: (std::path::PathBuf, Vec<String>),
+        pending: Option<Snapshot>,
+        temporary: bool,
+        key: Option<&str>,
+    ) -> Result<()> {
+        let (executable, arguments) = launch;
+        let model = settings.model.clone();
+        let mut state = server.lock().map_err(|e| e.to_string())?;
         refresh_child(&mut state)?;
         if state.child.is_some() || state.phase == "stopping" {
             return Err("Stop the current server before loading another model.".into());
@@ -95,6 +124,17 @@ impl Runtime {
         let run = Uuid::new_v4();
         let command = || {
             let mut command = self.native.store.environment.command(&executable);
+            if let Some(token) = key {
+                let inherited = command
+                    .get_envs()
+                    .filter(|(k, _)| k.as_encoded_bytes().starts_with(b"LLAMA_"))
+                    .map(|(k, _)| k.to_owned())
+                    .collect::<Vec<_>>();
+                for k in inherited {
+                    command.env_remove(k);
+                }
+                command.env("LLAMA_API_KEY", token);
+            }
             command
                 .args(&arguments)
                 .process_group(0)
@@ -126,7 +166,7 @@ impl Runtime {
         let stdout = child.stdout.take().ok_or("Server output is unavailable.")?;
         let stderr = child.stderr.take().ok_or("Server log is unavailable.")?;
         let url = format!("http://127.0.0.1:{}", settings.port);
-        let resume_model = model.clone();
+
         let mut last = std::mem::take(&mut state.last);
         last.pending = pending;
         *state = Server {
@@ -149,24 +189,17 @@ impl Runtime {
             jinja: arguments.iter().any(|argument| argument == "--jinja"),
         };
         #[cfg(target_os = "linux")]
-        if watch_memory(&self.server, run, pressure).is_err() {
+        if watch_memory(server, run, pressure).is_err() {
             state.memory_protection = Some(memory::Protection {
                 monitoring: false,
                 ..memory_protection
             });
         }
         drop(state);
-        if let Some(chat) = self.temporary.lock().map_err(|e| e.to_string())?.as_mut() {
-            chat.slot = None;
-            chat.ending = false;
-            chat.resume_model = Some(resume_model);
-        }
-        read_log(self.server.clone(), run, stdout);
-        read_log(self.server.clone(), run, stderr);
-        self.cloud.clear_active()?;
+        read_log(server.clone(), run, stdout);
+        read_log(server.clone(), run, stderr);
         Ok(())
     }
-
     pub async fn status(&self) -> Result<Status> {
         let (run, url) = {
             let mut state = self.server.lock().map_err(|e| e.to_string())?;
@@ -227,6 +260,7 @@ impl Runtime {
     }
 
     pub fn stop(&self) -> Result<()> {
+        self.bots.interrupt(true);
         if let Some((_, token)) = self
             .active
             .lock()
@@ -236,8 +270,11 @@ impl Runtime {
         {
             token.cancel();
         }
+        Self::stop_owned(&self.server)
+    }
+    pub(crate) fn stop_owned(server: &Arc<Mutex<Server>>) -> Result<()> {
         let mut child = {
-            let mut state = self.server.lock().map_err(|e| e.to_string())?;
+            let mut state = server.lock().map_err(|e| e.to_string())?;
             refresh_child(&mut state)?;
             if state.phase == "stopping" {
                 return Err("Server shutdown is already in progress.".into());
@@ -265,7 +302,7 @@ impl Runtime {
                 }
             }
         };
-        let mut state = self.server.lock().map_err(|e| e.to_string())?;
+        let mut state = server.lock().map_err(|e| e.to_string())?;
         if result.is_ok() {
             #[cfg(target_os = "linux")]
             clear_memory_protection(&mut state);
@@ -383,7 +420,7 @@ fn memory_tick(
     true
 }
 
-fn refresh_child(state: &mut Server) -> Result<()> {
+pub(crate) fn refresh_child(state: &mut Server) -> Result<()> {
     if let Some(child) = &mut state.child {
         if let Some(exit) = child.try_wait().map_err(|e| e.to_string())? {
             #[cfg(target_os = "linux")]

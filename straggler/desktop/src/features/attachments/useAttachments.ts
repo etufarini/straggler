@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import {
   addAttachment,
   chooseAttachmentFiles,
@@ -33,7 +33,7 @@ export function useAttachments(
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [measured, setMeasured] = useState<{
-    key: string;
+    key: Attachment[];
     run?: string;
     phase: string;
     values: Record<string, TokenEstimate>;
@@ -41,18 +41,21 @@ export function useAttachments(
   const current = useRef(conversation);
   current.current = conversation;
   const disabled = !isTauri() || conversation.chatOptionsDisabled || readOnly;
-  const stored = conversation.chat.attachments ?? [];
-  const textKey = JSON.stringify(stored.map((attachment) => [attachment.id, attachment.text]));
+  // Attachment text is immutable. Keep references instead of serializing
+  // every large document on each streamed token or status refresh.
+  const stored = useMemo(
+    () => conversation.chat.attachments ?? [],
+    [conversation.chat.attachments],
+  );
 
   useEffect(() => {
     let disposed = false;
-    const attachments: [string, string][] = JSON.parse(textKey);
     void Promise.all(
-      attachments.map(async ([id, text]) => [id, await estimateTextTokens(text)] as const),
+      stored.map(async ({ id, text }) => [id, await estimateTextTokens(text)] as const),
     ).then((values) => {
       if (!disposed)
         setMeasured({
-          key: textKey,
+          key: stored,
           run: server.runId,
           phase: server.phase,
           values: Object.fromEntries(values),
@@ -61,7 +64,7 @@ export function useAttachments(
     return () => {
       disposed = true;
     };
-  }, [textKey, server.phase, server.runId]);
+  }, [stored, server.phase, server.runId]);
 
   function updatePending(id: string, update: (rows: AttachmentRow[]) => AttachmentRow[]) {
     setPending((values) => ({ ...values, [id]: update(values[id] ?? []) }));
@@ -82,13 +85,17 @@ export function useAttachments(
           const row = rows[index];
           try {
             if (current.current.temporaryRef.current === id) {
-              const attachment = await invoke<Attachment>('temporary_attachment_add', { id, path });
+              const attachment = await invoke<Attachment>('temporary_attachment_add', {
+                id,
+                path,
+                importId: row.id,
+              });
               current.current.updateChat({
                 ...current.current.chatRef.current,
                 attachments: [...(current.current.chatRef.current.attachments ?? []), attachment],
               });
             } else {
-              const value = await addAttachment(id, path);
+              const value = await addAttachment(id, path, row.id);
               current.current.acceptStoredConversation(value);
             }
             updatePending(id, (values) => values.filter((item) => item.id !== row.id));
@@ -209,7 +216,7 @@ export function useAttachments(
     ...(pending[conversation.chat.id] ?? []),
   ]);
   const tokenCounts =
-    measured?.key === textKey && measured.run === server.runId && measured.phase === server.phase
+    measured?.key === stored && measured.run === server.runId && measured.phase === server.phase
       ? measured.values
       : {};
   const estimate = (attachment: Attachment): TokenEstimate =>

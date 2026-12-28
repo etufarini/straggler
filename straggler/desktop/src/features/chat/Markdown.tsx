@@ -1,20 +1,17 @@
-import remarkMath from 'remark-math';
+import { passageLocation } from '../../domain/types';
+
 import rehypeKatex from 'rehype-katex';
-import {
-  remarkLatexDelimiters,
-  rehypeLiteralMathCode,
-  rehypeMathErrors,
-} from '../../domain/markdownMath';
+import { rehypeLiteralMathCode, rehypeMathErrors } from '../../domain/markdownMath';
 import { CodeBlock, MathFormula } from './MarkdownBlocks';
 import 'katex/dist/katex.min.css';
 import type { PluggableList } from 'unified';
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+
 import type { Root } from 'mdast';
 import { findAndReplace } from 'mdast-util-find-and-replace';
 import { memo, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { citationPlugin } from '../../domain/citations';
+import { citationPlugin, markdownPlugins as plugins } from '../../domain/citations';
 import type { ProjectPassage } from '../../domain/types';
 import type { WebSource } from '../../domain/webSearch';
 import WebLink from '../websearch/WebLink';
@@ -43,11 +40,6 @@ const components: Components = {
   a: AssistantLink,
   img: ({ alt }) => <span className="image-placeholder">[Image: {alt || 'not loaded'}]</span>,
 };
-const plugins: PluggableList = [
-  remarkGfm,
-  [remarkMath, { singleDollarTextMath: false }],
-  remarkLatexDelimiters,
-];
 const mathPlugins: PluggableList = [
   rehypeLiteralMathCode,
   [rehypeKatex, { trust: false, output: 'htmlAndMathml', errorColor: 'currentColor' }],
@@ -108,7 +100,7 @@ export default memo(function Markdown({
                   <button
                     type="button"
                     className="web-citation"
-                    aria-label={`${passage.projectId ? 'Project' : 'Attachment'} source ${passage.n}: ${passage.name} · section ${passage.section}`}
+                    aria-label={`${passage.projectId ? 'Project' : 'Attachment'} source ${children}: ${passage.name} · ${passageLocation(passage)}`}
                     onClick={(event) => {
                       event.currentTarget.focus({ preventScroll: true });
                       onProjectSource(passage);
@@ -124,7 +116,7 @@ export default memo(function Markdown({
                 <WebLink
                   url={source.url}
                   className="web-citation"
-                  label={`Source ${source.n}: ${source.title}`}
+                  label={`Source ${children}: ${source.title}`}
                   title={`${source.title} · ${source.domain}`}
                 >
                   {children}

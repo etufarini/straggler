@@ -62,6 +62,7 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
       )}
       <div className="model-columns">
         <div className="model-controls">
+          <h3 className="settings-eyebrow">Context and performance</h3>
           <SettingsPanel title="Context & GPU" icon={Cpu} expanded description={context}>
             <MemorySettings controller={controller} />
             <ModelField controller={controller} field="chat_reasoning_effort" />
@@ -74,16 +75,6 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
           >
             <CacheSettings controller={controller} />
           </SettingsPanel>
-          {model && (caps.reasoningBudget || draft.reasoning_budget !== 'auto') && (
-            <SettingsPanel
-              title="Advanced"
-              icon={SlidersHorizontal}
-              description={`Reasoning budget · ${draft.reasoning_budget === 'auto' ? 'Auto' : draft.reasoning_budget}`}
-              expanded={!!fieldError('reasoning_budget')}
-            >
-              <ModelField controller={controller} field="reasoning_budget" />
-            </SettingsPanel>
-          )}
           <SettingsPanel
             title="Prompt processing"
             icon={Gauge}
@@ -98,6 +89,18 @@ export default function UnifiedModelSettings({ controller }: { controller: Setti
           </SettingsPanel>
         </div>
         <section className="model-features" aria-label="Model features">
+          <h3 className="settings-eyebrow">Advanced</h3>
+          {model && (caps.reasoningBudget || draft.reasoning_budget !== 'auto') && (
+            <SettingsPanel
+              title="Reasoning budget"
+              icon={SlidersHorizontal}
+              description={draft.reasoning_budget === 'auto' ? 'Auto' : draft.reasoning_budget}
+              expanded={!!fieldError('reasoning_budget')}
+            >
+              <ModelField controller={controller} field="reasoning_budget" />
+            </SettingsPanel>
+          )}
+
           <SettingsPanel
             title="Speculative decoding"
             icon={Zap}

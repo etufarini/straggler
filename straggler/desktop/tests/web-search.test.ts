@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { citationPlugin } from '../src/domain/citations';
+import { citationPlugin, citedSources } from '../src/domain/citations';
 import { sourceUrl } from '../src/domain/webSearch';
 import type { WebSource } from '../src/domain/webSearch';
 
@@ -32,6 +32,30 @@ describe('source rendering boundary', () => {
       { type: 'text', value: ' B [99] C' },
       { type: 'inlineCode', value: '[1]' },
       { type: 'link', url: 'https://example.com', children: [{ type: 'text', value: '[1]' }] },
+    ]);
+  });
+  test('grouped references preserve unknown groups and separate valid file and web markers', () => {
+    const tree = { type: 'root', children: [{ type: 'text', value: '[A1, P1, 1] [A1, 99]' }] };
+    citationPlugin(sources, [{ n: 1 }], [{ n: 1 }])()(tree);
+    expect(tree.children).toEqual([
+      ...['A1', 'P1', '1'].map((n, i) => ({
+        type: 'link',
+        url: '#straggler-source-' + n,
+        children: [{ type: 'text', value: String(i + 1) }],
+      })),
+      { type: 'text', value: ' [A1, 99]' },
+    ]);
+  });
+  test('numbers reflect first use across file and web sources, excluding links and code', () => {
+    const refs = citedSources(
+      '`[1]` [P1](https://example.org) [A8, 99] [A8, 1] [A8]',
+      sources,
+      [{ n: 1 }],
+      [{ n: 8 }],
+    );
+    expect([...refs]).toEqual([
+      ['A8', 1],
+      ['1', 2],
     ]);
   });
   test('external links accept web URLs without credentials', () => {

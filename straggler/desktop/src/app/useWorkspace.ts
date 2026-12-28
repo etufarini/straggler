@@ -9,6 +9,7 @@ import { useAttachments } from '../features/attachments/useAttachments';
 import { useContextEstimate } from '../features/chat/useContextEstimate';
 import { useConversation } from '../features/chat/useConversation';
 import { useProjects } from '../features/projects/useProjects';
+import { useFileSearch } from '../features/settings/useFileSearch';
 import { useHuggingFace } from '../features/huggingface/useHuggingFace';
 import { containTabFocus } from '../components/focus';
 import type { Conversation } from '../domain/types';
@@ -31,7 +32,7 @@ import type { SettingsFailure } from '../domain/errors';
 import { fieldSection } from '../features/settings/sections';
 import type { Section } from '../features/settings/sections';
 import type { Configuration, ServerStatus, Confirmation } from '../domain/types';
-type Panel = 'models' | 'settings' | 'logs' | null;
+type Panel = 'bots' | 'models' | 'settings' | 'logs' | null;
 type LaunchFocus = { opener: Element | null; chatId: string };
 
 export interface ProjectDialog {
@@ -122,7 +123,7 @@ export function useWorkspace() {
   const attachments = useAttachments(
     conversation,
     server,
-    view === 'chat' && panel !== 'settings',
+    view === 'chat' && panel !== 'settings' && panel !== 'bots',
     !!currentProject?.archived,
     visionSupported,
   );
@@ -181,7 +182,7 @@ export function useWorkspace() {
   } = conversation;
 
   function setPanel(value: Panel) {
-    if (value === 'settings' && conversation.temporaryRef.current) {
+    if ((value === 'settings' || value === 'bots') && conversation.temporaryRef.current) {
       leaveTemporary(() => updatePanel(value));
       return;
     }
@@ -197,7 +198,7 @@ export function useWorkspace() {
     }
     setConfirmation({
       title: closing ? 'Quit and erase this temporary chat?' : 'Erase this temporary chat?',
-      text: `Messages, attachments and the draft will be erased.${closing ? ' Active model downloads will be paused.' : ''}`,
+      text: `Messages, attachments and the draft will be erased.${closing ? ' Chat and embedding servers will stop. Active model downloads will be paused.' : ''}`,
       actionLabel: closing ? 'Erase and quit' : 'Erase and leave',
       destructive: true,
       action: async () => {
@@ -228,7 +229,7 @@ export function useWorkspace() {
       await cancel();
       await sendPromise.current;
       await flushSaves();
-      const value = newConversation();
+      const value = newConversation(config?.settings.chat_history);
       await invoke('temporary_begin', { id: value.id });
       conversation.enterTemporary(value);
       setServer(await invoke<ServerStatus>('server_status'));
@@ -341,7 +342,11 @@ export function useWorkspace() {
     if (!project || project.archived) return;
     const context = projects.context(project);
     if (context.level === 'over' && !context.search) return;
-    const value = { ...newConversation(), projectId: id, ownSystemPrompt: null };
+    const value = {
+      ...newConversation(config?.settings.chat_history),
+      projectId: id,
+      ownSystemPrompt: null,
+    };
     openChat(value);
     setInput(text);
     const pending = send(undefined, text);
@@ -375,7 +380,7 @@ export function useWorkspace() {
       const current = chatRef.current.id;
       const updated = changed.get(current);
       if (removed.has(current)) {
-        updateChat(newConversation());
+        updateChat(newConversation(config?.settings.chat_history));
         setInput('');
         setEditor(null);
       } else if (updated) updateChat(updated);
@@ -422,7 +427,8 @@ export function useWorkspace() {
         await serializeStorage(storageQueue, async () => {
           await invoke('history_delete', { id: value.id });
           setConversations((values) => values.filter((item) => item.id !== value.id));
-          if (chatRef.current.id === value.id) updateChat(newConversation());
+          if (chatRef.current.id === value.id)
+            updateChat(newConversation(config?.settings.chat_history));
         });
       },
     });
@@ -462,6 +468,7 @@ export function useWorkspace() {
       if (mounted.current) setError(String(e));
     }
   }, []);
+  const fileSearch = useFileSearch(native && (panel === null || panel === 'settings'));
   const huggingFace = useHuggingFace(() => void loadConfiguration());
 
   useEffect(() => {
@@ -502,7 +509,8 @@ export function useWorkspace() {
   }, [loadConfiguration, native]);
 
   useEffect(() => {
-    if ((!panel || panel === 'settings') && !confirmation && !projectDialog) return;
+    if ((!panel || panel === 'settings' || panel === 'bots') && !confirmation && !projectDialog)
+      return;
     const previous = document.activeElement as HTMLElement | null;
     const dialog = document.querySelector<HTMLElement>(
       confirmation
@@ -581,6 +589,17 @@ export function useWorkspace() {
     setServer(await invoke<ServerStatus>('server_status'));
   }
 
+  function requestCloudStop() {
+    const model = cloud.active;
+    if (!model || generating || editingBusy || cloud.busy || cloud.notice) return;
+    setConfirmation({
+      title: 'Stop model?',
+      text: `Disable ${model.providerName} for chat until you start a model again. Your chats and saved connection are kept.`,
+      actionLabel: 'Stop model',
+      action: () => cloud.stopModel(model),
+    });
+  }
+
   function requestStop() {
     setConfirmation({
       title: 'Stop server?',
@@ -597,18 +616,20 @@ export function useWorkspace() {
           await launchEdits.finish();
           await stop();
           await ui.preferenceSaveQueue.current;
+          await invoke('file_search', { request: { action: 'stop' } });
           await invoke('hf_pause_all');
           await getCurrentWindow().destroy();
         }, true)
       : setConfirmation({
           title: 'Close Straggler?',
           destructive: true,
-          text: 'Any active response will be stopped and saved. The server started by this app will be shut down. Active model downloads will be paused.',
+          text: 'Any active response will be stopped and saved. Chat and embedding servers started by this app will be shut down. Active model downloads will be paused.',
           action: async () => {
             await launchEdits.finish();
             await stop();
             await flushSaves();
             await ui.preferenceSaveQueue.current;
+            await invoke('file_search', { request: { action: 'stop' } });
             await invoke('hf_pause_all');
             await getCurrentWindow().destroy();
           },
@@ -624,9 +645,19 @@ export function useWorkspace() {
       await launchEdits.finish();
       if (revision) setConfig(await invoke<Configuration>('start_last_server', { revision }));
       else await invoke('start_server', { model: selected });
+      const search = fileSearch.status;
+      if (
+        search?.settings.startWithChat &&
+        search.settings.enhanced &&
+        !fileSearch.busy &&
+        ['stopped', 'error'].includes(search.phase)
+      ) {
+        void fileSearch.run({ action: 'start' });
+      }
+      cloud.forgetStopped();
       await cloud.reload();
       setServer(await invoke<ServerStatus>('server_status'));
-      setPanel(null);
+      if (panel !== 'bots') setPanel(null);
     } catch (e) {
       initialLaunchFocus.current = null;
       if (errorDetail(e).field) reportSettingsError(e);
@@ -739,6 +770,13 @@ export function useWorkspace() {
     summaryError: conversation.summaryError,
     setSummaryError: conversation.setSummaryError,
     useCloudModel,
+    cloudControlDisabled: busy || cloud.busy || generating || editingBusy || !!cloud.notice,
+    startSelectedCloudModel() {
+      if (!cloud.selected || cloud.active) return;
+      void useCloudModel(cloud.selected.selection).catch((failure) =>
+        setError(errorDetail(failure).message),
+      );
+    },
     modelReady,
     visionSupported,
     localServerDetails,
@@ -749,6 +787,7 @@ export function useWorkspace() {
     bashAvailable: conversation.bashAvailable,
     fileToolContextWarning: conversation.fileToolContextWarning,
     fileToolBlock: conversation.fileToolBlock,
+    fileSearch,
     huggingFace,
     temporary: !!conversation.temporaryId,
     beginTemporary,
@@ -832,6 +871,7 @@ export function useWorkspace() {
     startProjectChat,
     ...ui,
     chatOptionsDisabled,
+    searchActivity: conversation.searchActivity,
     fileSearchResult: conversation.fileSearchResult,
     attachments: { ...attachments, confirm: setConfirmation },
     contextEstimate,
@@ -883,6 +923,12 @@ export function useWorkspace() {
     save,
     loadHistory,
     draft,
+    restartForBots: async () => {
+      await launchEdits.editLaunch({ context: String(config?.fileToolMinimumContext ?? 65536) });
+      await launchEdits.finish();
+      await stop();
+      await launch(null);
+    },
     launchEdits,
     acceptConfiguration: setConfig,
     acceptChatDefaults: setConfig,
@@ -903,6 +949,7 @@ export function useWorkspace() {
     confirmError,
     confirmBusy,
     requestStop,
+    requestCloudStop,
     reviewSettings,
     settingsSection,
     settingsTarget,

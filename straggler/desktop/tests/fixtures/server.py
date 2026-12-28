@@ -8,6 +8,7 @@ if '--version' in sys.argv:
     print(os.environ.get('TEST_BACKEND_VERSION', 'version: 0.9.0-test (build 42, commit abc1234)'), file=sys.stderr)
     sys.exit()
 if '--help' in sys.argv:
+    print('--embeddings\n--no-webui\n--api-key')
     if not os.environ.get('TEST_NO_MOE_CACHE_FIT'):
         print('--moe-cache-fit')
     if not os.environ.get('TEST_NO_LAZY_MODE'):
@@ -33,6 +34,8 @@ import json
 import time
 
 parser = argparse.ArgumentParser()
+parser.add_argument('--embeddings', action='store_true')
+parser.add_argument('--no-webui', action='store_true')
 parser.add_argument('--model')
 parser.add_argument('--mmproj')
 parser.add_argument('--port', type=int)
@@ -83,6 +86,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if options.embeddings:
+            assert self.path == '/v1/embeddings' and options.no_webui and options.log_disable
+            assert options.host == '127.0.0.1' and options.device == 'none'
+            assert self.headers.get('Authorization') == 'Bearer ' + os.environ['LLAMA_API_KEY']
+            values = request['input']
+            with open(os.environ['TEST_REQUEST'] + '.vectors', 'a') as record:
+                record.write(str(len(values)) + '\n')
+            body = json.dumps({'data': [{'index': i, 'embedding': [0, 1] if 'unrelated' in v else [1, 0]}
+                                        for i, v in enumerate(values)]}).encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == '/slots/7?action=erase':
             with open(os.environ['TEST_REQUEST'] + '.erase', 'w') as record:
                 record.write('slot 7 erased')
@@ -140,6 +157,59 @@ class Handler(BaseHTTPRequestHandler):
         prompt = content.split('\n\n')[-1]
         if os.environ.get('TEST_EMIT_PROMPT_LOG'):
             print(prompt, file=sys.stderr, flush=True)
+        if request.get('response_format', {}).get('type') == 'json_object' and request.get('stream') is False:
+            finding = {'answer': 'A test result.', 'quote': 'Hardware', 'groups': ['Hardware', ' hardware ']}
+            if '<title>R&amp;D  5</title>' in content:
+                finding = {'answer': 'Title found.', 'quote': 'R&D 5', 'tags': ['Devices'], 'values': {'Count': 5}}
+            if 'csv-recovery-example' in content:
+                finding = {'answer': 'Unsupported result.', 'quote': 'reformatted text'}
+                if content.startswith('Recover a source citation.'):
+                    finding = {'answer': 'The shipment is delayed.', 'quote': 'delayed',
+                               'source_line': 3, 'tags': ['Shipment']}
+            if 'multiline-table-example' in content:
+                finding = {'answer': 'Unsupported.', 'quote': 'A regenerated row'}
+                if content.startswith('Recover a source citation.'):
+                    invalid = os.path.exists(os.environ['TEST_REQUEST'] + '.bad-cell')
+                    if not invalid and 'schema' in request['response_format']:
+                        self.send_error(400, 'Unsupported schema')
+                        return
+                    finding = {'answer': 'The date was revised.', 'tags': ['Schedule'],
+                               'anchor': '2030-05-01', 'source_row': 2,
+                               'source_column': 99 if invalid else 2, 'uncertain': ''}
+            if 'repair-example' in content and not content.startswith('Correct this output error'):
+                finding = {'quote': 'Hardware', 'tags': ['Hardware']}
+            if 'persistent-example' in content:
+                finding = {'quote': 'Hardware', 'tags': ['Hardware']}
+            if 'tag-recovery-example' in content:
+                finding = {'answer': 'Example.', 'quote': 'Hardware', 'tags': ['CPU', 'Processor', 'Storage']}
+            if content.startswith('Identify only exact synonyms'):
+                finding = {'pairs': []}
+                if 'Processor' in content:
+                    if os.path.exists(os.environ['TEST_REQUEST'] + '.invalid'):
+                        if 'schema' in request['response_format']:
+                            self.send_error(400, 'Unsupported schema')
+                            return
+                        finding = {'pairs': [['untrusted label', 1]]}
+                    elif 'Correction:' in content:
+                        finding = {'pairs': [[0, 1]]}
+                    else:
+                        finding = {'pairs': [[0]]}
+            if 'comparison-example' in content:
+                finding = {'answer': 'Only the current price is listed.', 'quote': 'Hardware',
+                           'uncertain': 'needs_comparison'}
+            if 'ambiguous-example' in content:
+                finding = {'answer': 'Two prices are listed.', 'quote': 'Hardware',
+                           'uncertain': 'The current price is unclear.'}
+            if content.startswith('Synthesize local evidence.'):
+                invalid = os.path.exists(os.environ['TEST_REQUEST'] + '.bad-report')
+                finding = {'findings': [{'section': 'Summary', 'text': 'A shared finding.',
+                                         'sources': [999] if invalid else [0, 1]}]}
+            body = json.dumps({'choices': [{'message': {'content': json.dumps(finding)}}]}).encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if prompt == 'context-reject':
             # Pinned server-context.cpp rejects oversized input before the first
             # SSE event, including stream:true requests. Never simulate truncation.

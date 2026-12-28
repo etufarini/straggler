@@ -230,6 +230,16 @@ impl WebSearchService {
         provider: &dyn SearchProvider,
         request: &SearchRequest,
     ) -> std::result::Result<(SearchResponse, bool), SearchError> {
+        self.search_with_cache(provider, request, true).await
+    }
+
+    // Bots own their snapshots. Share cooldowns and billing with chat, never results.
+    pub(crate) async fn search_with_cache(
+        &self,
+        provider: &dyn SearchProvider,
+        request: &SearchRequest,
+        shared: bool,
+    ) -> std::result::Result<(SearchResponse, bool), SearchError> {
         request.validate()?;
         let _operation = match request.deadline {
             Some(deadline) => tokio::time::timeout_at(deadline.into(), self.operation.lock())
@@ -253,13 +263,15 @@ impl WebSearchService {
             request.include_domains.clear();
             request.exclude_domains.clear();
         }
-        if let Some(response) = self
-            .budget
-            .lock()
-            .map_err(|_| SearchError::ProviderUnavailable)?
-            .cached(&id, &request)
-        {
-            return Ok((response, true));
+        if shared {
+            if let Some(response) = self
+                .budget
+                .lock()
+                .map_err(|_| SearchError::ProviderUnavailable)?
+                .cached(&id, &request)
+            {
+                return Ok((response, true));
+            }
         }
         let direct = id == registry::default_provider();
         if !direct {
@@ -279,7 +291,12 @@ impl WebSearchService {
             }
         };
         // A Direct search with no sources should be retried after an engine recovers.
-        if response.attempts.is_empty() || !response.hits.is_empty() {
+        if !shared {
+            self.budget
+                .lock()
+                .map_err(|_| SearchError::ProviderUnavailable)?
+                .charge(&id, response.cost_units.unwrap_or(0));
+        } else if response.attempts.is_empty() || !response.hits.is_empty() {
             self.budget
                 .lock()
                 .map_err(|_| SearchError::ProviderUnavailable)?
@@ -287,6 +304,16 @@ impl WebSearchService {
         }
         Ok((response, false))
     }
+    pub(crate) async fn reference_page(
+        &self,
+        url: &url::Url,
+    ) -> std::result::Result<PageContent, SearchError> {
+        if let Some(provider) = &self.provider_override {
+            return provider.fetch(url).await;
+        }
+        self.pages.reference(url).await
+    }
+
     pub async fn read_page(
         &self,
         provider: &dyn SearchProvider,

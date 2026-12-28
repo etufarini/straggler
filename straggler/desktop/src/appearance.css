@@ -1,0 +1,164 @@
+.header-controls .appearance-select {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-color: var(--ui-control-border);
+}
+.appearance-select .ss-value {
+  display: flex;
+  justify-content: center;
+}
+
+:root {
+  --ui-background: #101b2b;
+  --ui-surface: #17283e;
+  --ui-panel: #1a2b41;
+  --ui-selected: #233e62;
+  --ui-control-border: #708bac;
+  --ui-accent: #93bcff;
+  --ui-primary-hover: #b1cfff;
+}
+body[data-model='cloud'] {
+  --ui-background: #1d172b;
+  --ui-surface: #2b223f;
+  --ui-panel: #2b233c;
+  --ui-selected: #42305f;
+  --ui-control-border: #9380af;
+  --ui-accent: #c6a7ff;
+  --ui-primary-hover: #d6bfff;
+}
+body[data-area='settings'] {
+  --ui-background: #0d211f;
+  --ui-surface: #142e2c;
+  --ui-panel: #18322f;
+  --ui-selected: #1d4841;
+  --ui-control-border: #69978e;
+  --ui-accent: #70d8bf;
+  --ui-primary-hover: #91e6d1;
+}
+:root[data-theme='light'] {
+  --ui-background: #f3f6fb;
+  --ui-surface: #e6edf8;
+  --ui-panel: #ffffff;
+  --ui-selected: #dce7fa;
+  --ui-control-border: #6e8098;
+  --ui-accent: #2855a5;
+  --ui-primary-hover: #204689;
+}
+:root[data-theme='light'] body[data-model='cloud'] {
+  --ui-background: #f8f5fc;
+  --ui-surface: #efe8f8;
+  --ui-panel: #ffffff;
+  --ui-selected: #eae0f8;
+  --ui-control-border: #897a9c;
+  --ui-accent: #6941a5;
+  --ui-primary-hover: #55318c;
+}
+:root[data-theme='light'] body[data-area='settings'] {
+  --ui-background: #f1f8f5;
+  --ui-surface: #e1f0ea;
+  --ui-panel: #ffffff;
+  --ui-selected: #d4ede5;
+  --ui-control-border: #698981;
+  --ui-accent: #086659;
+  --ui-primary-hover: #055247;
+}
+
+/* Status and text colours have the same meaning in each destination. */
+:root {
+  --ui-text-1: #e6ecf5;
+  --ui-text-2: #b6c2d3;
+  --ui-on-primary: #101827;
+  --ui-ready: #70d7a5;
+  --ui-warning: #f2bb77;
+  --ui-error: #ff9daf;
+  --ui-cloud-accent: #c6a7ff;
+  --ui-cyan: #64d5e8;
+  --ui-warning-surface: #362c22;
+  --ui-danger-surface: #3a1f33;
+  --ui-scrim-shadow: #050a1fcc;
+  --ui-danger: #ad2547;
+  --ui-danger-hover: #951b3a;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --ui-text-1: #243044;
+  --ui-text-2: #4c5b70;
+  --ui-on-primary: #ffffff;
+  --ui-ready: #17634b;
+  --ui-warning: #844810;
+  --ui-error: #9e3046;
+  --ui-cloud-accent: #6941a5;
+  --ui-cyan: #006889;
+  --ui-warning-surface: #fff4df;
+  --ui-danger-surface: #fbe9ed;
+  --ui-scrim-shadow: #14203144;
+}
+:root[data-theme='light'] .ss-list {
+  box-shadow: 0 10px 28px #14203126;
+}
+
+/* Resolve aliases where the active destination is known, including portalled menus. */
+:root,
+body {
+  color: var(--ui-text);
+  background: var(--ui-background);
+  --ui-border: color-mix(in srgb, var(--ui-control-border) 45%, var(--ui-panel));
+  --ui-hover: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+  --ui-holo: linear-gradient(var(--ui-accent), var(--ui-accent));
+  --ui-holo-soft: linear-gradient(var(--ui-control-border), var(--ui-control-border));
+  --ui-text: var(--ui-text-1);
+  --ui-option-text: var(--ui-text-1);
+  --ui-text-3: var(--ui-text-2);
+  --ui-muted: var(--ui-text-2);
+  --ui-subtle: var(--ui-text-2);
+  --ui-elev-0: var(--ui-surface);
+  --ui-elev-3: var(--ui-surface);
+  --ui-raised-2: var(--ui-surface);
+  --ui-code: var(--ui-surface);
+  --ui-action-surface: var(--ui-surface);
+  --ui-elev-1: var(--ui-background);
+  --ui-deep: var(--ui-background);
+  --ui-elev-2: var(--ui-panel);
+  --ui-raised: var(--ui-panel);
+  --ui-field: var(--ui-panel);
+  --ui-list-surface: var(--ui-panel);
+  --ui-panel-base: var(--ui-panel);
+  --ui-composer-surface: var(--ui-panel);
+  --ui-chip-active: var(--ui-selected);
+  --ui-info-surface: var(--ui-selected);
+  --ui-select-active: var(--ui-selected);
+  --ui-focus: var(--ui-accent);
+  --ui-focus-outline: var(--ui-accent);
+  --ui-primary: var(--ui-accent);
+  --ui-marker: var(--ui-accent);
+  --ui-accent-text: var(--ui-accent);
+  --ui-accent-edge: var(--ui-accent);
+  --ui-control-hover: var(--ui-accent);
+  --ui-switch-hover: var(--ui-accent);
+  --ui-inline-code: var(--ui-accent);
+  --ui-list-focus: var(--ui-accent);
+  --ui-select-check: var(--ui-accent);
+  --ui-control-accent: var(--ui-accent);
+  --ui-line: var(--ui-border);
+  --ui-line-soft: var(--ui-border);
+  --ui-edge: var(--ui-border);
+  --ui-section-line: var(--ui-border);
+  --ui-panel-border: var(--ui-border);
+  --ui-chip-border: var(--ui-control-border);
+  --ui-list-hover: var(--ui-control-border);
+  --ui-action-tonal-border: var(--ui-control-border);
+  --ui-danger-text: var(--ui-error);
+  --ui-danger-border: var(--ui-error);
+  --ui-warning-border: var(--ui-warning);
+  --ui-star: var(--ui-warning);
+  --ui-select-ring: color-mix(in srgb, var(--ui-accent) 30%, transparent);
+  --ui-soft-ring: color-mix(in srgb, var(--ui-accent) 25%, transparent);
+  --ui-list-ring: color-mix(in srgb, var(--ui-accent) 8%, transparent);
+  --ui-composer-ring: color-mix(in srgb, var(--ui-accent) 7%, transparent);
+  --ui-presence-glow: color-mix(in srgb, var(--ui-accent) 20%, transparent);
+  --ui-accent-glow: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+  --ui-primary-shadow: none;
+  --ui-check-shadow: none;
+  --ui-marker-shadow: none;
+}

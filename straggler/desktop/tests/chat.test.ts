@@ -16,6 +16,7 @@ test('request defaults and overrides are independent of server restart compariso
     chat_reasoning: 'on' as const,
     chat_reasoning_effort: 'xhigh',
     chat_auto_compact: 'on' as const,
+    chat_history: '10',
   };
   expect(resolveChatOptions(undefined, settings)).toEqual({
     systemPrompt: 'Default instructions',
@@ -32,6 +33,7 @@ test('request defaults and overrides are independent of server restart compariso
   });
   expect(settings).not.toEqual(defaultSettings);
   expect(sameServerConfiguration(defaultSettings, settings)).toBe(true);
+  expect(chatDefaults(settings)).toHaveProperty('chat_history', '10');
   expect(chatDefaults(settings)).toHaveProperty('chat_auto_compact', 'on');
   expect(chatDefaults(settings)).not.toHaveProperty('chat_reasoning_effort');
   for (const key of generationKeys) {

@@ -10,9 +10,12 @@ async function loadModel(page: Page) {
 }
 
 test('browser preview reports that native services are unavailable', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   await expect(page.getByText('This is the interface preview.', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send message' })).toBeDisabled();
+  expect(errors).toEqual([]);
 });
 
 test('model selection, Markdown, persistence, reopening and confirmed deletion @smoke', async ({
@@ -273,7 +276,7 @@ test('empty setup gives a usable message and keeps launch disabled @smoke', asyn
   await expect(page.getByRole('heading', { name: 'Needs attention', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Select a llama.cpp build', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Choose external build…' })).toBeVisible();
-  await settingsSection(page, 'Local models');
+  await settingsSection(page, 'Model library');
   await expect(page.getByText('No GGUF models found', { exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Launch server', exact: true }).last(),
@@ -364,6 +367,7 @@ test('invalid settings preserve the draft and display validation feedback', asyn
     'true',
   );
   await expect(page.locator('.workspace-feedback')).toHaveCount(0);
+  await settingsSection(page, 'Server');
   const port = page.getByRole('textbox', { name: 'Port', exact: true });
   await port.fill('8123');
   await port.blur();
@@ -373,6 +377,7 @@ test('invalid settings preserve the draft and display validation feedback', asyn
       () => JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').global,
     );
   expect(await saved()).toMatchObject({ port: '8123', threads: expect.not.stringMatching(/^0$/) });
+  await settingsSection(page, 'llama.cpp and hardware');
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('2');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect.poll(saved).toMatchObject({ threads: '2', port: '8123' });
@@ -562,7 +567,7 @@ test('occupying listeners require separate normal and force confirmations @smoke
 }) => {
   await page.goto('/?scenario=occupied');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'llama.cpp and hardware');
+  await settingsSection(page, 'Server');
   await expect(page.getByRole('button', { name: 'Force quit', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Close programs using it', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toContainText('SIGTERM');
@@ -579,9 +584,13 @@ test('occupying listeners require separate normal and force confirmations @smoke
 test('last launch is opt-in after reopening and restores a saved configuration from chat', async ({
   page,
 }) => {
+  const filename = 'example_2_7b_instruct_q4_k_m.gguf';
+  await page.addInitScript((name) => {
+    localStorage.setItem('straggler-fixture-model', '/fixture/models/' + name);
+  }, filename);
   await page.goto('/?scenario=normal');
-  const launch = page.getByRole('button', { name: 'Launch last configuration' });
-  await expect(page.getByRole('button', { name: 'Choose a model to get started' })).toBeVisible();
+  const launch = page.locator('.welcome').getByRole('button', { name: 'Start model' });
+  await expect(page.getByRole('button', { name: 'Choose a model', exact: true })).toBeVisible();
   await expect(launch).toHaveCount(0);
   await openSave(page);
   await page.getByRole('textbox', { name: 'New configuration name', exact: true }).fill('Writing');
@@ -591,8 +600,24 @@ test('last launch is opt-in after reopening and restores a saved configuration f
   await expect(page.locator('.local-badge')).toContainText('Ready');
   await page.reload();
   await expect(launch).toBeEnabled();
-  await expect(page.locator('.last-launch')).toContainText('Writing');
+  await expect(page.locator('.suggestions')).toHaveCount(0);
+  const card = page.locator('.launch-card');
+  await expect(card).toContainText('Writing');
+  await expect(card.locator('strong')).toHaveText('Example 2 7B');
+  await expect(card.locator('strong')).toHaveAttribute('title', filename);
   await expect(page.getByRole('combobox', { name: 'Other saved configurations' })).toBeEnabled();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    const layout = await card.evaluate((element) => ({
+      overflow: element.scrollWidth - element.clientWidth,
+      heights: [...element.querySelectorAll('button')].map(
+        (button) => button.getBoundingClientRect().height,
+      ),
+    }));
+    expect(layout.overflow).toBe(0);
+    expect(layout.heights).toHaveLength(2);
+    expect(layout.heights[0]).toBe(layout.heights[1]);
+  }
   await launch.click();
   await expect(page.locator('.local-badge')).toContainText('Ready');
   await expect(page.getByRole('combobox', { name: 'Configuration', exact: true })).toContainText(

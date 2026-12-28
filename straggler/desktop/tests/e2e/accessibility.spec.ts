@@ -1,11 +1,24 @@
+import { selectValue } from './select';
 import { settingsSection } from './settings';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { contrastRatio } from '../designColors';
 
 test('text, primary actions, links and focus meet AA on the actual theme surfaces @smoke', async ({
   page,
 }) => {
+  await checkPalette(page, 'dark');
+});
+
+test('light theme meets AA across chat, cloud and settings', async ({ page }) => {
+  await checkPalette(page, 'light');
+});
+
+async function checkPalette(page: Page, theme: 'light' | 'dark') {
   await page.goto('/?scenario=web-normal');
+  if (theme === 'light')
+    await selectValue(page.getByRole('combobox', { name: 'Appearance' }), 'light');
+  const accents = new Set<string>();
+  const canvases = new Set<string>();
   for (const area of ['chat', 'cloud', 'settings']) {
     if (area === 'cloud') await page.goto('/?scenario=cloud-ready');
     if (area === 'settings') {
@@ -13,16 +26,23 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await settingsSection(page, 'Chat');
     }
+    await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
+    if (area === 'cloud') await expect(page.locator('body')).toHaveAttribute('data-model', 'cloud');
     const palette = await page.locator('body').evaluate((node) => {
       const style = getComputedStyle(node);
       const value = (name: string) => style.getPropertyValue(name).trim();
       return {
+        canvas: value('--ui-background'),
+        foreground: value('--ui-on-primary'),
+        border: value('--ui-control-border'),
+        statuses: ['--ui-text', '--ui-ready', '--ui-warning', '--ui-error'].map(value),
         tertiary: value('--ui-text-3'),
         link: value('--ui-accent-text'),
         focus: value('--ui-focus'),
         primary: value('--ui-primary'),
         primaryHover: value('--ui-primary-hover'),
         surfaces: [
+          '--ui-selected',
           '--ui-elev-0',
           '--ui-elev-1',
           '--ui-elev-2',
@@ -34,18 +54,29 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
         ].map(value),
       };
     });
-    for (const background of [palette.primary, palette.primaryHover].flatMap(
-      (gradient) => gradient.match(/#[0-9a-f]{6}/gi) ?? [],
-    ))
-      expect(contrastRatio('#ffffff', background), `${area} primary`).toBeGreaterThanOrEqual(4.5);
+    accents.add(palette.link);
+    canvases.add(palette.canvas);
+    for (const background of [palette.primary, palette.primaryHover])
+      expect(
+        contrastRatio(palette.foreground, background),
+        `${area} primary`,
+      ).toBeGreaterThanOrEqual(4.5);
     if (area === 'cloud') {
-      await expect(page.locator('body')).toHaveAttribute('data-model', 'cloud');
       await page.getByRole('button', { name: /^Reasoning/ }).focus();
       await expect(page.locator(':focus-visible')).toHaveCSS('outline-style', 'solid');
     }
     if (area === 'settings')
       await expect(page.locator('body')).not.toHaveAttribute('data-model', 'cloud');
     for (const background of palette.surfaces) {
+      expect(
+        contrastRatio(palette.border, background),
+        `${area} border on ${background}`,
+      ).toBeGreaterThanOrEqual(3);
+      for (const color of palette.statuses)
+        expect(
+          contrastRatio(color, background),
+          `${area} ${color} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
       expect(
         contrastRatio(palette.tertiary, background),
         `${area} tertiary on ${background}`,
@@ -60,6 +91,8 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
       ).toBeGreaterThanOrEqual(3);
     }
   }
+  expect(accents.size).toBe(3);
+  expect(canvases.size).toBe(3);
   await settingsSection(page, 'Model settings');
   const launch = page.getByRole('button', { name: 'Launch server', exact: true });
   for (const hovered of [false, true]) {
@@ -89,7 +122,7 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
     for (const background of colors.backgrounds)
       expect(contrastRatio(colors.foreground, background)).toBeGreaterThanOrEqual(4.5);
   }
-});
+}
 
 test('conversation text and reasoning meet AA over a bright backdrop', async ({ page }) => {
   for (const scenario of ['normal', 'cloud-ready']) {

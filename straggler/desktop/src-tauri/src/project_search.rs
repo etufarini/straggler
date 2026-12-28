@@ -1,4 +1,6 @@
+mod hybrid;
 mod retrieval;
+mod structure;
 use retrieval::ranked_passages;
 
 use crate::{history::Conversation, projects::Project, Result};
@@ -32,6 +34,8 @@ pub struct Passage {
     pub file_id: Uuid,
     pub name: String,
     pub section: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<usize>,
     pub text: String,
 }
 
@@ -108,7 +112,20 @@ fn register_analyzers(index: &Index) {
 }
 
 // Keep the sidebar's fixed windows independent of retrieval section numbering.
-fn sections(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
+fn sections(text: &str, structured: bool) -> impl Iterator<Item = &str> {
+    page_sections(text, structured).map(|(_, part)| part)
+}
+
+fn page_sections(text: &str, structured: bool) -> impl Iterator<Item = (Option<usize>, &str)> {
+    let paged = structured && text.contains('\x0c');
+    text.split(move |c| paged && c == '\x0c')
+        .enumerate()
+        .flat_map(move |(n, page)| {
+            windows(page, structured).map(move |part| (paged.then_some(n + 1), part))
+        })
+}
+
+fn windows(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
     std::iter::from_fn(move || {
         if text.is_empty() {
             return None;
@@ -121,10 +138,23 @@ fn sections(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
         // Prefer a paragraph, then a line (code, rows and lists), then a sentence.
         let boundary = structured
             .then(|| {
+                // Keep the next heading, declaration or record with its body.
+                let tail_text = &window[tail..];
+                if let Some((pos, _)) =
+                    tail_text.rmatch_indices(['\n', '\u{c}']).find(|(pos, c)| {
+                        *c == "\u{c}"
+                            || tail_text[pos + 1..]
+                                .lines()
+                                .next()
+                                .is_some_and(structure::block)
+                    })
+                {
+                    return Some(tail + pos + 1);
+                }
                 ["\n\n", "\n", ". ", "! ", "? ", " "]
                     .into_iter()
                     .find_map(|separator| {
-                        window[tail..]
+                        tail_text
                             .rfind(separator)
                             .map(|pos| tail + pos + separator.len())
                     })
@@ -160,6 +190,8 @@ pub enum SearchMode {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SearchSelection {
+    #[serde(skip)]
+    hybrid: hybrid::Plan,
     file_ids: HashSet<Uuid>,
     mode: SearchMode,
 }
@@ -172,6 +204,8 @@ struct SearchDocument<'a> {
 
 #[derive(Serialize, Deserialize)]
 struct IndexedPassage {
+    #[serde(default)]
+    page: Option<usize>,
     language: String,
     id: Uuid,
     section: usize,
@@ -193,7 +227,7 @@ impl PassageIndex {
     ) -> Result<Self> {
         let (schema, file, stored, fields) = schema();
         let (index, marker) = if let Some(directory) = directory {
-            let fingerprint = format!("v3:{:x}", fingerprint(documents)?);
+            let fingerprint = format!("page-sections:{:x}", fingerprint(documents)?);
             let path = directory.join("fingerprint");
             if let Ok(index) = Index::open_in_dir(directory) {
                 if index.schema() == schema {
@@ -245,8 +279,9 @@ impl PassageIndex {
                 .find(|(name, _)| *name == code)
                 .unwrap()
                 .1;
-            for (section, text) in sections(source.text, structured).enumerate() {
+            for (section, (page, text)) in page_sections(source.text, structured).enumerate() {
                 let passage = IndexedPassage {
+                    page,
                     language: code.into(),
                     id: source.id,
                     section: section + 1,
@@ -318,9 +353,13 @@ fn recreate_index(directory: &Path, schema: Schema) -> Result<Index> {
 }
 
 fn fingerprint(documents: &[SearchDocument<'_>]) -> Result<Fingerprint> {
-    Ok(Sha256::digest(
-        serde_json::to_vec(documents).map_err(|e| e.to_string())?,
-    ))
+    let mut digest = Sha256::new();
+    for doc in documents {
+        digest.update(doc.id.as_bytes());
+        digest.update((doc.text.len() as u64).to_le_bytes());
+        digest.update(doc.text.as_bytes());
+    }
+    Ok(digest.finalize())
 }
 
 pub fn search(
@@ -380,6 +419,160 @@ fn search_project(
 enum SourceScope {
     Project(Uuid),
     Attachment(Uuid),
+}
+
+#[derive(PartialEq, Eq)]
+struct ReferenceQuery {
+    bot: Uuid,
+    scope: crate::embedding::Scope,
+    generation: Option<(Uuid, u64)>,
+    digest: Fingerprint,
+}
+
+/// A run-scoped index, independent of chat and project storage.
+pub(crate) struct ReferenceIndex {
+    recent: std::sync::Mutex<std::collections::VecDeque<(ReferenceQuery, Vec<Passage>)>>,
+    pub(crate) task: tokio::sync::OnceCell<(Vec<Passage>, bool)>,
+    vectors: tokio::sync::OnceCell<Option<crate::embedding::Prepared>>,
+    index: std::sync::OnceLock<Result<PassageIndex>>,
+    pub fingerprint: String,
+    files: Vec<(Uuid, String, String)>,
+}
+impl ReferenceIndex {
+    pub(crate) fn new(documents: Vec<(String, String)>) -> Option<Self> {
+        if documents.is_empty() {
+            return None;
+        }
+        let files: Vec<_> = documents
+            .into_iter()
+            .enumerate()
+            .map(|(i, (name, text))| (Uuid::from_u128(i as u128 + 1), name, text))
+            .collect();
+        // Hash length-delimited fields without copying the corpus. Change the
+        // version when selection rules change so old rankings are reconsidered.
+        let mut hash = Sha256::new();
+        hash.update(b"bot-lookup-page-sections");
+        for (_, name, text) in &files {
+            for field in [name, text] {
+                hash.update((field.len() as u64).to_le_bytes());
+                hash.update(field.as_bytes());
+            }
+        }
+        Some(Self {
+            recent: Default::default(),
+            task: Default::default(),
+            vectors: Default::default(),
+            index: Default::default(),
+            fingerprint: format!("{:x}", hash.finalize()),
+            files,
+        })
+    }
+
+    fn documents(files: &[(Uuid, String, String)]) -> Vec<SearchDocument<'_>> {
+        files
+            .iter()
+            .map(|(id, _, text)| SearchDocument { id: *id, text })
+            .collect()
+    }
+
+    pub(crate) async fn search(
+        &self,
+        id: Uuid,
+        query: &str,
+        session: Option<&crate::embedding::Session>,
+        scope: crate::embedding::Scope,
+    ) -> Result<(Vec<Passage>, bool)> {
+        // A sample may recur across files or match the whole document query.
+        // Cache only successful lookups, scoped to this immutable run snapshot.
+        let key = ReferenceQuery {
+            bot: id,
+            scope,
+            generation: session.map(crate::embedding::Session::query_generation),
+            digest: Sha256::digest(query.as_bytes()),
+        };
+        let recent = || self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, hits)) = recent().iter().find(|(k, _)| k == &key) {
+            return Ok((hits.clone(), session.is_some()));
+        }
+        if session.is_some()
+            && self
+                .files
+                .iter()
+                .map(|(_, _, text)| text.len())
+                .sum::<usize>()
+                > hybrid::FULL_INDEX_BYTES
+        {
+            let selection = SearchSelection {
+                file_ids: self.files.iter().map(|f| f.0).collect(),
+                mode: SearchMode::Lookup,
+                hybrid: hybrid::Plan::Off,
+            };
+            return hybrid::search(session, scope, query, Some(selection), |selected| {
+                self.lookup(id, query, selected)
+            })
+            .await;
+        }
+        // This private corpus is immutable for one run. Prepare it once, even for many files.
+        let mut hits = None;
+        if let Some(engine) = session {
+            let prepared = self
+                .vectors
+                .get_or_init(|| async {
+                    let docs = Self::documents(&self.files);
+                    let chunks = hybrid::chunks(&docs.iter().collect::<Vec<_>>());
+                    engine.prepare_bot(scope, chunks).await
+                })
+                .await;
+            if let Some(prepared) = prepared {
+                hits = engine.rank_bot(prepared, query).await;
+            }
+        }
+        let used = hits.is_some();
+        let selection = hits.map(|hits| SearchSelection {
+            file_ids: self.files.iter().map(|f| f.0).collect(),
+            mode: SearchMode::Lookup,
+            hybrid: hybrid::Plan::Immutable(hits),
+        });
+        let passages = self.lookup(id, query, selection.as_ref())?;
+        if session.is_none()
+            || used && key.generation == session.map(crate::embedding::Session::query_generation)
+        {
+            let mut entries = recent();
+            if entries.len() >= 32 {
+                entries.pop_front();
+            }
+            entries.push_back((key, passages.clone()));
+        }
+        Ok((passages, used))
+    }
+    fn lookup(
+        &self,
+        id: Uuid,
+        query: &str,
+        selection: Option<&SearchSelection>,
+    ) -> Result<Vec<Passage>> {
+        let names = self
+            .files
+            .iter()
+            .map(|(id, name, _)| (*id, name.as_str()))
+            .collect();
+        let documents = Self::documents(&self.files);
+        // Unchanged incremental runs never need a writer or a Tantivy reader.
+        let index = self
+            .index
+            .get_or_init(|| PassageIndex::open(None, &documents, true))
+            .as_ref()
+            .map_err(Clone::clone)?;
+        ranked_passages(
+            index,
+            SourceScope::Attachment(id),
+            &names,
+            &documents,
+            selection,
+            query,
+            1536,
+        )
+    }
 }
 
 #[derive(Default)]
@@ -562,6 +755,7 @@ pub fn validate(sources: &[Passage]) -> Result<()> {
         if source.project_id.is_some() == source.conversation_id.is_some()
             || source.n != index + 1
             || source.section == 0
+            || source.page == Some(0)
             || source.name.is_empty()
             || source.name.len() > 4096
             || source.text.chars().count() > 3200
@@ -577,6 +771,95 @@ mod tests {
     use super::*;
     use crate::projects::ProjectFile;
 
+    #[tokio::test]
+    async fn repeated_bot_samples_are_bounded_and_isolated() {
+        let id = Uuid::new_v4();
+        let scope = crate::embedding::Scope::Bot(id);
+        let index = ReferenceIndex::new(vec![("a.txt".into(), "mango".into())]).unwrap();
+        for _ in 0..2 {
+            let (hits, used) = index.search(id, "mango", None, scope).await.unwrap();
+            assert!(!used);
+            assert_eq!(hits[0].conversation_id, Some(id));
+        }
+        assert_eq!(index.recent.lock().unwrap().len(), 1);
+        let other = Uuid::new_v4();
+        let (hits, _) = index
+            .search(other, "mango", None, crate::embedding::Scope::Bot(other))
+            .await
+            .unwrap();
+        assert_eq!(hits[0].conversation_id, Some(other));
+        let changed = ReferenceIndex::new(vec![("a.txt".into(), "peach".into())]).unwrap();
+        assert_ne!(changed.fingerprint, index.fingerprint);
+        assert!(changed
+            .search(id, "mango", None, scope)
+            .await
+            .unwrap()
+            .0
+            .is_empty());
+        for i in 0..35 {
+            index
+                .search(id, &format!("missing{i}"), None, scope)
+                .await
+                .unwrap();
+        }
+        assert_eq!(index.recent.lock().unwrap().len(), 32);
+    }
+
+    #[test]
+    #[ignore = "Local PDF and optional search query"]
+    fn local_pdf_lookup() {
+        let path = std::env::var("STRAGGLER_TEST_PDF").unwrap();
+        let now = std::time::Instant::now();
+        let file = crate::attachments::extract(Path::new(&path))
+            .unwrap()
+            .attachment;
+        let pages: Vec<_> = file.text.split('\x0c').collect();
+        eprintln!(
+            "{} pages, {} bytes, extraction {:?}",
+            pages.len(),
+            file.text.len(),
+            now.elapsed()
+        );
+        let mut index = AttachmentIndex::default();
+        for query in std::env::var("STRAGGLER_TEST_QUERY")
+            .unwrap_or_default()
+            .lines()
+        {
+            let now = std::time::Instant::now();
+            let hits = index
+                .search(Uuid::new_v4(), std::slice::from_ref(&file), query, 3000)
+                .unwrap();
+            eprintln!(
+                "lookup {:?}, pages {:?}",
+                now.elapsed(),
+                hits.iter()
+                    .map(|hit| pages
+                        .iter()
+                        .position(|page| page.contains(&hit.text))
+                        .map(|i| i + 1))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn page_breaks_preserve_empty_pages_and_distinct_definition_lookups() {
+        let text="Una pagina di prova.\x0c\x0cLa storia del tasso.\x0ctasso\nMammifero della famiglia dei mustelidi.";
+        let file = crate::attachments::Attachment {
+            id: Uuid::new_v4(),
+            name: "manual.pdf".into(),
+            extension: "pdf".into(),
+            size: 100,
+            text: text.into(),
+            image: None,
+        };
+        let hits = AttachmentIndex::default()
+            .search(Uuid::new_v4(), &[file], "Cosa significa tasso?", 512)
+            .unwrap();
+        assert_eq!(hits[0].page, Some(4));
+        assert!(hits[0].text.contains("Mammifero"));
+        assert!(hits.iter().all(|hit| !hit.text.contains('\x0c')));
+    }
     #[test]
     fn attachment_index_is_memory_only_refreshes_content_and_preserves_scope() {
         let id = Uuid::new_v4();
@@ -676,6 +959,7 @@ mod tests {
         project.files[0].included = false;
         assert!(search(&index, &project, "birds", 80).unwrap().is_empty());
         let selection = SearchSelection {
+            hybrid: Default::default(),
             file_ids: HashSet::from([project.files[0].id]),
             mode: SearchMode::Overview,
         };

@@ -3,9 +3,20 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::PathBuf, sync::Mutex};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    #[default]
+    Dark,
+    Light,
+    System,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UiPreferences {
+    #[serde(default)]
+    pub appearance: Appearance,
     #[serde(default = "default_formatting_toolbar_visible")]
     pub formatting_toolbar_visible: bool,
     #[serde(default)]
@@ -49,6 +60,7 @@ fn is_false(value: &bool) -> bool {
 impl Default for UiPreferences {
     fn default() -> Self {
         Self {
+            appearance: Appearance::Dark,
             formatting_toolbar_visible: true,
             sidebar_collapsed: false,
             presence_expanded: None,
@@ -60,7 +72,7 @@ impl Default for UiPreferences {
             direct_search_engines: None,
             cloud_notice_seen: Default::default(),
             cloud_file_notice_seen: Default::default(),
-            web_search_max_searches: 3,
+            web_search_max_searches: default_search_limit(),
             web_search_provider: crate::web_search::registry::tavily_provider(),
         }
     }
@@ -156,6 +168,21 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appearance_defaults_to_dark_and_rejects_unknown_modes() {
+        let mut prefs: UiPreferences = serde_json::from_str("{}").unwrap();
+        assert_eq!(prefs.appearance, Appearance::Dark);
+        for mode in [Appearance::Light, Appearance::System, Appearance::Dark] {
+            prefs.appearance = mode;
+            let stored = serde_json::to_string(&prefs).unwrap();
+            assert_eq!(
+                serde_json::from_str::<UiPreferences>(&stored).unwrap(),
+                prefs
+            );
+        }
+        assert!(serde_json::from_str::<UiPreferences>(r#"{"appearance":"invalid"}"#).is_err());
+    }
 
     #[test]
     fn formatting_toolbar_defaults_visible_and_persists_hidden() {

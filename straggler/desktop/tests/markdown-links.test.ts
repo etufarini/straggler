@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
+import Sources from '../src/features/websearch/Sources';
 import Markdown from '../src/features/chat/Markdown';
 
 vi.mock('../src/services/desktop', () => ({ openWebUrl: vi.fn() }));
@@ -32,4 +33,20 @@ test('known citations open their source while unknown citations stay literal', (
   expect(html).toContain('href="https://example.org/a" class="web-citation"');
   expect(html).toContain('aria-label="Source 1: One"');
   expect(html).toContain('unknown [99].');
+});
+
+test('uncited results stay collapsed and repeated citations share a number', () => {
+  const sources = [{ ...source, n: 9 }];
+  const consulted = renderToStaticMarkup(
+    createElement(Sources, { content: 'Example `[9]` and unknown [2].', sources }),
+  );
+  expect(consulted).toContain('Consulted · 1 website');
+  expect(consulted).not.toContain('Cited');
+  expect(consulted).not.toContain('<details open');
+  const content = 'First claim [9]. Next claim [9].';
+  const cited = renderToStaticMarkup(createElement(Sources, { content, sources }));
+  expect(cited).toContain('Sources · 1 website');
+  expect(cited).toContain('class="source-number">1</span>');
+  const reply = renderToStaticMarkup(createElement(Markdown, { children: content, sources }));
+  expect(reply.match(/aria-label="Source 1: One"/g)).toHaveLength(2);
 });

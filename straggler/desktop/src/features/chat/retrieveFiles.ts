@@ -75,13 +75,17 @@ export async function retrieveFiles({
     }
   }
   const terms = retrievalQuery(query, history);
+  const methods: Partial<Record<'project' | 'attachments', 'Enhanced' | 'Standard'>> = {};
   const { hits, found } = await selectPassages(
     plan,
     remaining,
-    (scope, selection, budget) =>
-      scope === 'project' && project
+    async (scope, selection, budget) => {
+      const result = await (scope === 'project' && project
         ? projectService.search(project.id, terms, budget, selection)
-        : searchAttachments(current.id, temporary, terms, budget, selection),
+        : searchAttachments(current.id, temporary, terms, budget, selection));
+      methods[scope] = result.enhanced ? 'Enhanced' : 'Standard';
+      return result.passages;
+    },
     async (sources) => -(await measure(plan.full, sources)),
   );
   const status = (scope: 'project' | 'attachments'): 'empty' | 'space' | 'partial' | undefined => {
@@ -93,6 +97,6 @@ export async function retrieveFiles({
     messages: request(history, plan.full, hits),
     projectSources: plan.search.project.fileIds.length ? hits.project : undefined,
     attachmentSources: plan.search.attachments.fileIds.length ? hits.attachments : undefined,
-    status: { project: status('project'), attachments: status('attachments') },
+    status: { methods, project: status('project'), attachments: status('attachments') },
   };
 }

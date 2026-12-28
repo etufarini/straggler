@@ -212,6 +212,7 @@ impl Runtime {
                 }
             };
             active.current = Some((request.request_id, token.clone()));
+            self.bots.interrupt(false);
             active.conversation_id = request.conversation_id;
             destination
         };

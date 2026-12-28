@@ -6,13 +6,15 @@ const names = [
   'Overview',
   'Chat',
   'System prompts',
-  'Configurations',
+  'Model library',
   'Model settings',
-  'Local models',
-  'Model files',
-  'llama.cpp and hardware',
-  'Cloud models',
+  'Configurations',
+  'Folders & downloads',
+  'File search',
   'Web search',
+  'Cloud providers',
+  'llama.cpp and hardware',
+  'Server',
 ];
 
 test('Overview opens first, summarizes known state without external requests and remembers navigation', async ({
@@ -40,19 +42,18 @@ test('Overview opens first, summarizes known state without external requests and
   );
   await expect(page.getByRole('button', { name: /System prompts No presets yet/ })).toBeVisible();
   await expect(
-    page.getByRole('button', { name: /Cloud models 0 of 3 services set up/ }),
+    page.getByRole('button', { name: /Cloud providers 0 of 3 services set up/ }),
   ).toBeAttached();
   await expect(
     page.getByRole('button', { name: /Web search Off until you add a key/ }),
   ).toBeAttached();
   expect(external).toEqual([]);
-  await settingsSection(page, 'Model files');
+  await settingsSection(page, 'Folders & downloads');
   await page.getByRole('button', { name: 'Back to chat', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(nav.getByRole('button', { name: 'Model files', exact: true })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  await expect(
+    nav.getByRole('button', { name: 'Folders & downloads', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
 });
 
 test('first setup explains missing model and backend through actionable Overview cards', async ({
@@ -71,7 +72,7 @@ test('first setup explains missing model and backend through actionable Overview
   await expect(
     page.getByRole('button', { name: 'Choose external build…', exact: true }),
   ).toBeVisible();
-  await settingsSection(page, 'Model files');
+  await settingsSection(page, 'Folders & downloads');
   await expect(page.getByRole('heading', { name: 'Models folder', exact: true })).toHaveCount(1);
   await expect(page.getByRole('textbox', { name: /^Hugging Face token/ })).toBeAttached();
   await expect(
@@ -111,7 +112,7 @@ test('one model draft retains changed-field notes, load review and configuration
       ),
     )
     .toBe('8192');
-  await settingsSection(page, 'llama.cpp and hardware');
+  await settingsSection(page, 'Server');
   await expect(page.getByRole('textbox', { name: 'Port', exact: true })).toBeAttached();
   await selectValue(
     page.getByRole('combobox', { name: 'Configuration', exact: true }),
@@ -120,6 +121,7 @@ test('one model draft retains changed-field notes, load review and configuration
   const confirm = page.getByRole('alertdialog');
   await expect(confirm).toContainText('Context 8K → auto');
   await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await settingsSection(page, 'llama.cpp and hardware');
   await expect(threads).toHaveValue('3');
   await selectValue(
     page.getByRole('combobox', { name: 'Configuration', exact: true }),
@@ -153,7 +155,7 @@ test('free ports hide stop actions and occupied port navigation focuses inside t
 }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'llama.cpp and hardware');
+  await settingsSection(page, 'Server');
   await expect(
     page.getByRole('button', { name: 'Close programs using it', exact: true }),
   ).toHaveCount(0);
@@ -171,9 +173,9 @@ test('free ports hide stop actions and occupied port navigation focuses inside t
   expect(rect!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
   expect(rect!.y).toBeGreaterThanOrEqual(viewport!.y);
   expect(rect!.y + rect!.height).toBeLessThanOrEqual(viewport!.y + viewport!.height);
-  const hardware = page.getByRole('button', { name: 'llama.cpp and hardware', exact: true });
-  await expect(hardware).toHaveAttribute('aria-current', 'page');
-  const models = page.getByRole('button', { name: 'Local models', exact: true });
+  const server = page.getByRole('button', { name: 'Server', exact: true });
+  await expect(server).toHaveAttribute('aria-current', 'page');
+  const models = page.getByRole('button', { name: 'Model library', exact: true });
   await models.press('Enter');
   await page.locator('.overview-card[aria-current]').press('Enter');
   await expect(page.getByRole('combobox', { name: 'Context size', exact: true })).toBeVisible();
@@ -181,8 +183,8 @@ test('free ports hide stop actions and occupied port navigation focuses inside t
     'aria-current',
     'page',
   );
-  await hardware.press('Enter');
-  await expect(hardware).toHaveAttribute('aria-current', 'page');
+  await server.press('Enter');
+  await expect(server).toHaveAttribute('aria-current', 'page');
 });
 
 test('settings fields scroll by keyboard below a stable header at the minimum window size @platform', async ({
@@ -249,7 +251,7 @@ test('service provenance is separate from setup and field errors retain linked h
 }) => {
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Cloud models');
+  await settingsSection(page, 'Cloud providers');
   await expect(page.locator('.cloud-provider[title="Tested with Straggler"]')).toHaveCount(3);
   await expect(page.locator('.cloud-provider > summary .status-chip')).toHaveText([
     'Not set up',

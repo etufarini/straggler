@@ -5,6 +5,7 @@ import { Info, MessageSquare, FileText, Brain, SlidersHorizontal } from 'lucide-
 import { InsertPreset } from '../prompts/PromptPresets';
 import NumberField from '../../components/NumberField';
 import SettingsField from '../../components/SettingsField';
+import HistorySelect from '../../components/HistorySelect';
 import Select from '../../components/Select';
 import Feedback from '../../components/Feedback';
 import { samplingKeys, samplingPreset } from '../../domain/types';
@@ -61,6 +62,16 @@ export default function ChatDefaults({
               values.chat_auto_compact === 'on' ? 'Automatic summaries' : 'Automatic summaries off'
             }
           >
+            <HistorySelect
+              label={registry.chat_history.label}
+              value={values.chat_history}
+              onChange={(history) => change({ chat_history: history }, true)}
+            />
+            <p className="field-help">
+              {registry.chat_history.hint} Auto keeps recent messages that fit with room for a
+              reply. Only Full history uses summaries.
+            </p>
+            {errors.chat_history && <p role="alert">{errors.chat_history}</p>}
             <ChatField field="chat_auto_compact" defaults={defaults} />
           </SettingsPanel>
         </div>

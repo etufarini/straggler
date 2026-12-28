@@ -5,97 +5,7 @@ import type { Project } from '../../src/domain/projects';
 import type { Conversation } from '../../src/domain/types';
 import { tabToNextControl } from './keyboard';
 
-const ids = {
-  research: '10000000-0000-4000-8000-000000000001',
-  server: '10000000-0000-4000-8000-000000000002',
-  product: '10000000-0000-4000-8000-000000000003',
-  archived: '10000000-0000-4000-8000-000000000004',
-  ownChat: '20000000-0000-4000-8000-000000000001',
-  memberChat: '20000000-0000-4000-8000-000000000002',
-  otherChat: '20000000-0000-4000-8000-000000000003',
-};
-
-function projects(): Project[] {
-  const base = {
-    description: '',
-    instructions: '',
-    starred: false,
-    archived: false,
-    createdAt: 1,
-    updatedAt: 1,
-    files: [],
-  };
-  return [
-    {
-      ...base,
-      id: ids.research,
-      name: 'Thesis research',
-      description: 'Sources and chapter planning',
-      instructions: 'Use the research project instructions.',
-      starred: true,
-      updatedAt: 40,
-      files: [
-        {
-          id: '30000000-0000-4000-8000-000000000001',
-          name: 'notes.md',
-          extension: 'md',
-          size: 24,
-          text: 'Included research notes.',
-          included: true,
-        },
-        {
-          id: '30000000-0000-4000-8000-000000000002',
-          name: 'excluded.txt',
-          extension: 'txt',
-          size: 20,
-          text: 'Excluded project text.',
-          included: false,
-        },
-      ],
-    },
-    { ...base, id: ids.server, name: 'Home server setup', starred: true, updatedAt: 20 },
-    { ...base, id: ids.product, name: 'Product launch brief', updatedAt: 30 },
-    { ...base, id: ids.archived, name: 'Recipe collection', archived: true, updatedAt: 10 },
-  ];
-}
-
-function chat(id: string, title: string, projectId?: string): Conversation {
-  return {
-    id,
-    title,
-    createdAt: 1,
-    updatedAt: 10,
-    model: '/fixture/models/example.gguf',
-    ...(projectId ? { projectId } : {}),
-    messages: [
-      {
-        id: `${id.slice(0, -1)}4`,
-        role: 'user',
-        content: 'Earlier question',
-        reasoning: '',
-        status: 'complete',
-      },
-      {
-        id: `${id.slice(0, -1)}5`,
-        role: 'assistant',
-        content: 'Earlier answer',
-        reasoning: 'Earlier reasoning',
-        status: 'complete',
-      },
-    ],
-  };
-}
-
-function history(): Conversation[] {
-  return [
-    {
-      ...chat(ids.ownChat, 'A chat with its own prompt'),
-      options: { systemPrompt: 'Stored own instructions.', reasoning: null, effort: null },
-    },
-    chat(ids.memberChat, 'Existing research chat', ids.research),
-    chat(ids.otherChat, 'Another research chat', ids.research),
-  ];
-}
+import { ids, projects, chat, history } from './projectFixtures';
 
 function control(page: Page, id: string) {
   return page.locator(`[data-control-id="${id}"]`);
@@ -161,6 +71,13 @@ test('project and chat columns adapt to the available space', async ({ page }) =
   const title = await bounds('.project-detail-head');
   expect((await bounds('.project-side')).y).toBe(title.y);
   expect((await bounds('.project-start')).width).toBe((await bounds('.project-chat-list')).width);
+  const details = page.getByRole('button', { name: /^Project details ·/ });
+  const initialWidth = (await bounds('.project-start')).width;
+  await details.click();
+  await expect(page.locator('.project-side')).toBeHidden();
+  expect((await bounds('.project-start')).width).toBeGreaterThan(initialWidth);
+  await details.click();
+  await expect(page.locator('.project-side')).toBeVisible();
   const preview = page.locator('#project-instructions-text');
   const more = page.getByRole('button', { name: 'Show more', exact: true });
   await expect(more).toBeVisible();
@@ -480,7 +397,10 @@ test('D011 sends only selected passages, preserves drafts on search failure and 
   await expect(webSearch).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => localStorage.removeItem('straggler-fixture-project-search-error'));
   await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(page.getByText('Searched project files · 1 passage from 1 file')).toBeVisible();
+  await expect(page.locator('.message-sources summary').first()).toContainText('1 document');
+  await expect(
+    page.locator('.message-sources .source-group').filter({ hasText: 'notes.md' }),
+  ).toContainText('1 passage');
   await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible();
   const request = await lastRequest(page);
   expect(
@@ -498,7 +418,8 @@ test('D011 sends only selected passages, preserves drafts on search failure and 
   await expect(page.getByRole('region', { name: 'Latest response sources' })).toContainText(
     'notes.md · section 1',
   );
-  const source = page.getByRole('button', { name: 'Project source 1: notes.md · section 1' });
+  await expect(page.locator('.message.assistant .web-citation')).toHaveText(['1', '2', '3']);
+  const source = page.getByRole('button', { name: 'Project source 3: notes.md · section 1' });
   await source.click();
   const viewer = page.getByRole('dialog', { name: 'notes.md · section 1' });
   await expect(viewer.getByLabel('Cited passage')).toContainText('Included research notes.');
@@ -507,6 +428,11 @@ test('D011 sends only selected passages, preserves drafts on search failure and 
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);
   await expect(source).toBeFocused();
+  await page
+    .getByRole('region', { name: 'Latest response sources' })
+    .locator('summary')
+    .first()
+    .click();
   const sourceEntry = page
     .getByRole('region', { name: 'Latest response sources' })
     .getByRole('button', { name: 'notes.md · section 1', exact: true });

@@ -132,6 +132,7 @@ export function preview(setup: Setup, config: Configuration, running?: Settings 
   if (next.chat_system_prompt !== draft.chat_system_prompt) changes.push('System prompt changes');
   if (next.chat_reasoning !== draft.chat_reasoning)
     changes.push(`Reasoning ${draft.chat_reasoning} → ${next.chat_reasoning}`);
+  if (next.chat_history !== draft.chat_history) changes.push('Default chat history changes');
   if (next.chat_auto_compact !== draft.chat_auto_compact)
     changes.push('Automatic compaction changes');
   if (generationKeys.some((key) => draft[key] !== next[key]))

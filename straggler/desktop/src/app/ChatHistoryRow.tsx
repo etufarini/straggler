@@ -29,7 +29,8 @@ export default function ChatHistoryRow({
 }) {
   const { projects, chat, panel, view } = controller;
   const project = projects.projects.find((item) => item.id === value.projectId);
-  const selected = view === 'chat' && chat.id === value.id && panel !== 'settings';
+  const selected =
+    view === 'chat' && chat.id === value.id && panel !== 'settings' && panel !== 'bots';
   const renaming = controller.renamingChatId === value.id;
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
