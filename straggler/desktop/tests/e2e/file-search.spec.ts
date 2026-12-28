@@ -88,4 +88,22 @@ test('File search keeps downloads explicit and embedding controls independent', 
       }),
     )
     .toBe(true);
+  await page.keyboard.press('Escape');
+  await button('Back to chat').click();
+  await page.setViewportSize({ width: 760, height: 560 });
+  await button('Temporary').click();
+  const model = page.locator('.model-switch');
+  await expect(model.locator('.model-name')).toBeVisible();
+  await expect
+    .poll(() =>
+      model.evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        const actions = document.querySelector('.header-controls')!.getBoundingClientRect();
+        return (
+          node.scrollWidth <= node.clientWidth &&
+          (rect.right <= actions.left || rect.bottom <= actions.top)
+        );
+      }),
+    )
+    .toBe(true);
 });

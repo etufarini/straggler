@@ -228,6 +228,9 @@ input:disabled {
   opacity: 0.5;
 }
 .header-controls {
+  margin-left: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   white-space: nowrap;
@@ -720,16 +723,22 @@ code {
 }
 
 .topbar {
-  height: 79px;
-  padding: 0 var(--ui-gutter);
+  min-height: 79px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding: 6px var(--ui-gutter);
   display: flex;
   justify-content: space-between;
   align-items: center;
   border-bottom: 1px solid var(--ui-line-soft);
   flex-shrink: 0;
-  gap: 12px;
+  column-gap: 12px;
 }
 .model-switch {
+  /* Reserve a readable model label before moving actions to the next line. */
+  width: 11rem;
+  max-width: max-content;
+  flex-grow: 1;
   display: flex;
   align-items: center;
   padding: 3px 0;
@@ -1572,9 +1581,6 @@ input[type='checkbox'] {
   .sidebar {
     width: 210px;
   }
-  .topbar {
-    padding: 0 22px;
-  }
   .welcome {
     width: calc(100% - 44px);
   }
@@ -2323,6 +2329,7 @@ input[type='checkbox'] {
   .topbar .model-switch {
     gap: 4px;
     flex: 1 1 100%;
+    max-width: none;
     padding-right: 46px;
   }
   .topbar:has(.temp-toggle, .temp-status) .model-switch {
