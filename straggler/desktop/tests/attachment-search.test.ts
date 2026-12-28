@@ -168,6 +168,31 @@ describe('attachment retrieval request boundaries', () => {
     expect(retrievalQuery('New topic', messages)).toBe('New topic');
     expect(retrievalQuery('And now?', messages.slice(-1))).toBe('And now?');
   });
+  it('resolves a bounded chain of follow-ups and stops at topic switches', () => {
+    const history = [
+      { ...messages[0], content: 'Older topic' },
+      { ...messages[0], content: 'Come funziona OAuth2?', reasoning: 'hidden' },
+      messages[1],
+      { ...messages[0], content: 'E il token?' },
+      messages[1],
+      messages[2],
+    ];
+    expect(retrievalQuery('Quanto dura?', history)).toBe(
+      'Quanto dura?\nE il token?\nCome funziona OAuth2?',
+    );
+    expect(retrievalQuery('How long does it last?', history)).toContain('OAuth2');
+    for (const q of [
+      'E ora parlami di viaggi',
+      'And now explain photosynthesis',
+      'And in notes.md?',
+      'E cambiando argomento?',
+      'Quanto dura il volo?',
+    ]) {
+      expect(retrievalQuery(q, history)).toBe(q);
+    }
+    const long = { ...messages[0], content: '🌍'.repeat(500) };
+    expect(retrievalQuery('And now?', [long, messages[2]])).toBe('And now?\n' + '🌍'.repeat(256));
+  });
   it('reuses unused space and requests a tighter native crop in ranked order, preserving Unicode', async () => {
     const plan = planFiles(
       { ...project, files: [{ ...attachment, included: true }] },
