@@ -6380,3 +6380,41 @@ body {
 .model-destinations .section-tabs {
   margin: 0;
 }
+
+.project-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.project-side[hidden] {
+  display: none;
+}
+.project-detail-layout:has(.project-side[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.composer-options-toggle {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--ui-radius-pill);
+  color: var(--ui-accent-text);
+}
+.composer-options-toggle[aria-expanded='true'] {
+  background: var(--ui-chip-active);
+}
+.composer-tools:has(.composer-options-toggle)
+  :is(.system-menu, .web-search-menu, .file-tool-menu)
+  .composer-chip:not([aria-pressed='true']):not([aria-expanded='true']) {
+  background: transparent;
+  border-color: transparent;
+}
+.composer[data-density='compact']
+  .composer-tools:has(.composer-options-toggle)
+  :is(.system-menu:not(.is-project), .web-search-menu:not(.is-on))
+  .composer-chip
+  > :is(span, svg:not(:first-child)) {
+  display: none;
+}

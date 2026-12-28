@@ -161,6 +161,13 @@ test('project and chat columns adapt to the available space', async ({ page }) =
   const title = await bounds('.project-detail-head');
   expect((await bounds('.project-side')).y).toBe(title.y);
   expect((await bounds('.project-start')).width).toBe((await bounds('.project-chat-list')).width);
+  const details = page.getByRole('button', { name: /^Project details ·/ });
+  const initialWidth = (await bounds('.project-start')).width;
+  await details.click();
+  await expect(page.locator('.project-side')).toBeHidden();
+  expect((await bounds('.project-start')).width).toBeGreaterThan(initialWidth);
+  await details.click();
+  await expect(page.locator('.project-side')).toBeVisible();
   const preview = page.locator('#project-instructions-text');
   const more = page.getByRole('button', { name: 'Show more', exact: true });
   await expect(more).toBeVisible();

@@ -12,6 +12,10 @@ message**; use Shift + Enter for a new line.
 
 To set instructions for this chat:
 
+Use **More message options** (sliders) to hide or show secondary controls.
+Active web search, linked files, custom or project prompts and the toggle
+for a visible formatting toolbar remain accessible when collapsed.
+
 1. Open **System prompt** beside the message box.
 2. Choose **Default** to inherit the applied Settings prompt, or **This chat** to
    enter your own instructions.

@@ -1,3 +1,4 @@
+import { ownSystemPrompt } from '../../domain/projects';
 import { webSearchDisclosure } from '../../domain/webSearch';
 import ChatSummary from './ChatSummary';
 import CloudNotice from '../cloud/CloudNotice';
@@ -19,6 +20,7 @@ import ContextCounter, { compactionResultLabel } from './ContextCounter';
 import useComposerDensity from './useComposerDensity';
 import Markdown from './Markdown';
 import {
+  SlidersHorizontal,
   ArrowDown,
   ArrowUp,
   HardDrive,
@@ -55,6 +57,7 @@ export default function ChatPanel({
   library: ConfigurationController;
   onProjectSource: (source: ProjectPassage) => void;
 }) {
+  const [showOptions, setShowOptions] = useState(true);
   const [copied, setCopied] = useState('');
   const [composerMode, setComposerMode] = useState<ComposerContext>('text');
   const fileTurn = controller.fileTools.folder?.turn;
@@ -958,11 +961,6 @@ export default function ChatPanel({
           />
           <div className="composer-footer">
             <div className="composer-tools" role="group" aria-label="Message options">
-              <FormattingToggle
-                visible={toolbarVisible}
-                onChange={toggleFormatting}
-                disabled={!controller.preferencesReady}
-              />
               <button
                 type="button"
                 className={`composer-chip attach-chip${attachmentCount ? ' has-attachments' : ''}`}
@@ -976,10 +974,31 @@ export default function ChatPanel({
                 <Paperclip size={15} />
                 <span>Attach{attachmentCount ? ` · ${attachmentCount}` : ''}</span>
               </button>
-              <SystemPromptMenu controller={controller} />
               <ReasoningMenu controller={controller} />
-              <WebSearchMenu controller={controller} />
-              <FileToolMenu controller={controller} />
+              <button
+                type="button"
+                className="composer-options-toggle"
+                aria-label="More message options"
+                aria-expanded={showOptions}
+                title={showOptions ? 'Hide inactive options' : 'Show message options'}
+                onClick={() => setShowOptions(!showOptions)}
+              >
+                <SlidersHorizontal size={15} />
+              </button>
+              {(showOptions || toolbarVisible) && (
+                <FormattingToggle
+                  visible={toolbarVisible}
+                  onChange={toggleFormatting}
+                  disabled={!controller.preferencesReady}
+                />
+              )}
+              {(showOptions || ownSystemPrompt(chat) !== null || controller.currentProject) && (
+                <SystemPromptMenu controller={controller} />
+              )}
+              {(showOptions || controller.webSearchOn) && <WebSearchMenu controller={controller} />}
+              {(showOptions || controller.fileTools.folder || chat.localFiles) && (
+                <FileToolMenu controller={controller} />
+              )}
             </div>
             <div className="composer-send">
               <span className="keyboard-hint">{composerHint(composerMode)}</span>

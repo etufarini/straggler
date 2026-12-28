@@ -12,6 +12,7 @@ import { countLabel } from '../../domain/text';
 import usePagePrimaryAction from '../../app/usePagePrimaryAction';
 import { useEffect, useRef, useState } from 'react';
 import {
+  PanelRight,
   ArrowLeft,
   ArrowUp,
   Star,
@@ -45,6 +46,7 @@ export default function ProjectDetail({
   onPrimaryActionChange: (active: boolean) => void;
 }) {
   const { projects } = controller;
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const [chatQuery, setChatQuery] = useState('');
   const [chatSort, setChatSort] = useState('recent');
   const composerRef = useComposerDensity();
@@ -114,15 +116,20 @@ export default function ProjectDetail({
   const included = project.files.filter((file) => file.included).length;
   const pendingFiles = projects.pendingFiles[project.id] ?? [];
   useEffect(() => {
+    pageHeading.current?.focus();
+  }, [project.id]);
+  useEffect(() => {
     if (controller.reviewFiles) {
       reviewFiles();
       controller.setReviewFiles(false);
-    } else pageHeading.current?.focus();
+    }
   }, [project.id, controller.reviewFiles, controller.setReviewFiles]);
   useAttachmentDrop(
     (event) => {
-      if (event.type === 'drop' && !project.archived)
+      if (event.type === 'drop' && !project.archived) {
+        setDetailsOpen(true);
         void projects.addFiles(project.id, event.paths).catch(() => {});
+      }
     },
     (error) => projects.setError(String(error)),
   );
@@ -138,8 +145,11 @@ export default function ProjectDetail({
     !projects.error;
   usePagePrimaryAction(canStartChat, onPrimaryActionChange);
   function reviewFiles() {
-    filesHeading.current?.focus();
-    filesHeading.current?.scrollIntoView({ block: 'start' });
+    setDetailsOpen(true);
+    requestAnimationFrame(() => {
+      filesHeading.current?.focus({ preventScroll: true });
+      filesHeading.current?.scrollIntoView({ block: 'start' });
+    });
   }
   const limitFeedback = !project.archived && (
     <ProjectLimitFeedback
@@ -150,14 +160,24 @@ export default function ProjectDetail({
   );
   return (
     <section className="settings-page project-page project-detail" aria-labelledby="project-title">
-      <button
-        className="text-button"
-        data-control-id="button-back-to-projects"
-        onClick={controller.openProjects}
-      >
-        <ArrowLeft size={15} />
-        All projects
-      </button>
+      <div className="project-navigation">
+        <button
+          className="text-button"
+          data-control-id="button-back-to-projects"
+          onClick={controller.openProjects}
+        >
+          <ArrowLeft size={15} />
+          All projects
+        </button>
+        <button
+          className="text-button"
+          aria-expanded={detailsOpen}
+          aria-controls="project-details"
+          onClick={() => setDetailsOpen((open) => !open)}
+        >
+          <PanelRight size={16} /> Project details · {countLabel(project.files.length, 'file')}
+        </button>
+      </div>
       <div className="project-detail-layout">
         <div className="project-detail-main">
           <header className="project-detail-head">
@@ -193,7 +213,13 @@ export default function ProjectDetail({
               files.
             </Feedback>
           )}
-          {!context.search && limitFeedback}
+          {(!context.search || !detailsOpen) && limitFeedback}
+          {context.level === 'high' && !project.archived && (
+            <Feedback severity="warning" title="Close to the limit">
+              Long chats in this project will run out of room sooner. Exclude files you do not need
+              right now.
+            </Feedback>
+          )}
           <form
             className="composer project-start"
             ref={composerRef}
@@ -349,7 +375,7 @@ export default function ProjectDetail({
             </p>
           )}
         </div>
-        <div className="project-side">
+        <div className="project-side" id="project-details" hidden={!detailsOpen}>
           <section className="project-side-section" aria-labelledby="project-instructions-title">
             <div className="project-section-head">
               <h2 id="project-instructions-title">Instructions</h2>
@@ -416,13 +442,7 @@ export default function ProjectDetail({
               />
             )}
             <ProjectCapacity context={context} serverRunning={controller.modelReady} />
-            {context.search && limitFeedback}
-            {context.level === 'high' && !project.archived && (
-              <Feedback severity="warning" title="Close to the limit">
-                Long chats in this project will run out of room sooner. Exclude files you do not
-                need right now.
-              </Feedback>
-            )}
+            {context.search && detailsOpen && limitFeedback}
             {generatingHere && <p className="field-help">Changes apply from the next message.</p>}
             {project.files.length || pendingFiles.length ? (
               <ul onKeyDown={files.keyDown} className="file-list" aria-label="Project files">

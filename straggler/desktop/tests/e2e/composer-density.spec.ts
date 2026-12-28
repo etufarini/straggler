@@ -231,6 +231,15 @@ test('all four densities follow measured space with hysteresis and accessible ac
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
     await expect(chip).toHaveAttribute('title', /\S/);
   }
+  const options = page.getByRole('button', { name: 'More message options' });
+  await options.click();
+  await expect(page.getByRole('button', { name: 'Tools', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Web search', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await options.click();
+  await expect(page.getByRole('button', { name: 'Tools', exact: true })).toBeVisible();
   const compactReasoning = page
     .getByRole('button', { name: 'Reasoning', exact: true })
     .locator('.reasoning-compact-state');
