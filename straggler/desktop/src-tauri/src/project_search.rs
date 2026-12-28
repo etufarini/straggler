@@ -408,6 +408,7 @@ enum SourceScope {
 
 /// A run-scoped index, independent of chat and project storage.
 pub(crate) struct ReferenceIndex {
+    pub(crate) task: tokio::sync::OnceCell<(Vec<Passage>, bool)>,
     vectors: tokio::sync::OnceCell<Option<crate::embedding::Prepared>>,
     index: std::sync::OnceLock<Result<PassageIndex>>,
     pub fingerprint: String,
@@ -426,7 +427,7 @@ impl ReferenceIndex {
         // Hash length-delimited fields without copying the corpus. Change the
         // version when selection rules change so old rankings are reconsidered.
         let mut hash = Sha256::new();
-        hash.update(b"bot-lookup-v2");
+        hash.update(b"bot-lookup-v3");
         for (_, name, text) in &files {
             for field in [name, text] {
                 hash.update((field.len() as u64).to_le_bytes());
@@ -434,6 +435,7 @@ impl ReferenceIndex {
             }
         }
         Some(Self {
+            task: Default::default(),
             vectors: Default::default(),
             index: Default::default(),
             fingerprint: format!("{:x}", hash.finalize()),

@@ -137,24 +137,32 @@ impl Bot {
             Some(Ok(batches)) => batches.into_iter().map(|b| b.text).collect(),
             _ => inference::parts(text).collect(),
         };
-        for text in chunks {
-            // Reserve terms for both the task and document, even for long instructions.
-            let middle = text.ceil_char_boundary(text.len() / 2);
-            let end = text.ceil_char_boundary(text.len().saturating_sub(512));
-            let query = self
-                .task
-                .split_whitespace()
-                .take(20)
-                .chain(text.split_whitespace().take(18))
-                .chain(text[middle..].split_whitespace().skip(1).take(10))
-                .chain(text[end..].split_whitespace().rev().take(12))
-                .map(|word| word.chars().take(80).collect::<String>())
-                .collect::<Vec<_>>()
-                .join(" ");
-            let mut prompt = String::new();
-            let (passages, used) = index.search(self.id, &query, session, scope).await?;
+        let task = index
+            .task
+            .get_or_try_init(|| index.search(self.id, &self.task, session, scope))
+            .await?;
+        context.fallback = session.is_some() && !task.1;
+        let document = if chunks.len() > 1 {
+            let (hits, used) = index.search(self.id, &sample(text), session, scope).await?;
             context.fallback |= session.is_some() && !used;
-            for passage in passages.into_iter().take(5) {
+            hits
+        } else {
+            Vec::new()
+        };
+        for part in chunks {
+            let mut prompt = String::new();
+            let (passages, used) = index
+                .search(self.id, &sample(&part), session, scope)
+                .await?;
+            context.fallback |= session.is_some() && !used;
+            // Each level gets a first choice before we fill remaining slots.
+            let mut seen = std::collections::HashSet::new();
+            let levels = [&passages, &document, &task.0];
+            for passage in (0..3)
+                .flat_map(|i| levels.into_iter().filter_map(move |hits| hits.get(i)))
+                .filter(|p| seen.insert((p.file_id, p.section)))
+                .take(3)
+            {
                 let label = format!("{} · section {}", passage.name, passage.section);
                 let entry = json!({"reference":label,"text":passage.text}).to_string();
                 // The token estimate used by chat is only approximate. Bound the
@@ -175,4 +183,25 @@ impl Bot {
         }
         Ok(context)
     }
+}
+
+// Keep the original reading order and avoid repeating short inputs.
+fn sample(text: &str) -> String {
+    let words: Vec<_> = text.split_whitespace().collect();
+    let selected = if words.len() <= 40 {
+        words
+    } else {
+        let middle = words.len() / 2;
+        [
+            &words[..16],
+            &words[middle - 4..middle + 8],
+            &words[words.len() - 12..],
+        ]
+        .concat()
+    };
+    selected
+        .iter()
+        .map(|word| word.chars().take(80).collect::<String>())
+        .collect::<Vec<_>>()
+        .join(" ")
 }

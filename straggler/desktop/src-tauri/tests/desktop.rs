@@ -5304,7 +5304,7 @@ async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
     let calls = fs::read_to_string(f.record.with_extension("json.vectors")).unwrap();
     assert_eq!(calls, "1\n1\n1\n1\n");
     // A bot with the same reference must build its own cache. Its second
-    // input only needs a query vector. There is no lexical overlap.
+    // input only needs a query vector. One task query is shared. There is no lexical overlap.
     let folder = f._directory.path().join("inputs");
     fs::create_dir(&folder).unwrap();
     fs::write(folder.join("a.md"), "Rail fare").unwrap();
@@ -5325,7 +5325,7 @@ async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
     );
     assert_eq!(
         fs::read_to_string(f.record.with_extension("json.vectors")).unwrap(),
-        format!("{calls}1\n1\n1\n")
+        format!("{calls}1\n1\n1\n1\n")
     );
     runtime.file_search(Action::Stop).await.unwrap();
     call(analyze).await.unwrap();
