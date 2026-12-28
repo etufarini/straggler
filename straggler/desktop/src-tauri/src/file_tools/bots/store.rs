@@ -1,4 +1,9 @@
 use super::*;
+use crate::files::write_atomic;
+use std::{
+    fs,
+    sync::{Mutex, MutexGuard},
+};
 
 pub(crate) struct Store {
     directory: PathBuf,
@@ -95,7 +100,18 @@ impl Store {
         }
         Ok(state)
     }
-    pub(super) fn path(&self, id: Uuid) -> PathBuf {
+    pub(super) fn delete(&self, state: &mut State, id: Uuid) -> Result<()> {
+        state.find(id)?;
+        if state.job.as_ref().is_some_and(|j| j.id == id) {
+            return Err("Stop this run before deleting the bot.".into());
+        }
+        fs::remove_file(self.path(id)).map_err(|e| e.to_string())?;
+        state.bots.as_mut().unwrap().retain(|b| b.id != id);
+        state.revision += 1;
+        Ok(())
+    }
+
+    fn path(&self, id: Uuid) -> PathBuf {
         self.directory.join(format!("{id}.json"))
     }
     pub(super) fn save(&self, state: &mut State, bot: Bot) -> Result<()> {

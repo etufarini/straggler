@@ -10,20 +10,12 @@ mod store;
 mod table;
 mod tags;
 
-use crate::{
-    files::{timestamp_millis, write_atomic},
-    Result, Runtime,
-};
+use crate::{files::timestamp_millis, Result, Runtime};
 pub use actions::Action;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sources::Source;
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::PathBuf,
-    sync::{Mutex, MutexGuard},
-};
+use std::{collections::BTreeMap, path::PathBuf};
 pub(crate) use store::Store;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;

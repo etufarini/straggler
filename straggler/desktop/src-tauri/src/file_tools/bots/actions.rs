@@ -171,13 +171,7 @@ impl Runtime {
                     return Ok(json!(id));
                 }
                 Delete { id } => {
-                    state.find(id)?;
-                    if state.job.as_ref().is_some_and(|j| j.id == id) {
-                        return Err("Stop this run before deleting the bot.".into());
-                    }
-                    fs::remove_file(self.bots.path(id)).map_err(|e| e.to_string())?;
-                    state.bots.as_mut().unwrap().retain(|b| b.id != id);
-                    state.revision += 1;
+                    self.bots.delete(&mut state, id)?;
                     return Ok(Value::Null);
                 }
                 Seen { id, .. }
