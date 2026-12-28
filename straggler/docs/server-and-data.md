@@ -23,14 +23,18 @@ server. If saving fails, keep the window open and follow [storage recovery](trou
 
 ### Launch the last configuration
 
-After a local server reaches **Ready** outside temporary chat, **Launch last
-configuration** appears on the welcome screen the next time the server is
-off. In an existing chat, open the configuration selector in the top bar for
-the same action. It starts the previous model immediately. Reopening Straggler
-alone never starts it. **Other configurations** lets you review and load a
-saved configuration before starting it.
+After a local server reaches **Ready** outside temporary chat, the next
+empty local chat offers **Start model** when the server is off. Check the
+model, context and device on the card. Hover over the model name for its
+full filename. **Configurations** lets you review and load a saved configuration.
+In an existing chat, open the top bar configuration selector and choose
+**Launch last configuration**. Reopening Straggler alone never starts a model.
 
-The shortcut uses the model, context, device, port and other launch values
+If a stopped cloud model is selected, **Start model** reactivates that
+destination. Check the provider before sending. Once a local or cloud model
+is ready, choosing a suggestion fills the draft so you can edit it before sending.
+
+The local shortcut uses the model, context, device, port and other launch values
 from that run. **Launch server** still uses your latest saved settings. If
 these differ, **Settings changed · Restart** offers to switch to them.
 A failed launch leaves the previous successful run available.
