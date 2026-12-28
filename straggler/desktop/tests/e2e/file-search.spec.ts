@@ -17,7 +17,15 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await expect(choice('Hugging Face model type')).toContainText('Embedding');
   await expect(page.getByRole('textbox', { name: 'Search Hugging Face' })).toHaveValue('embedding');
   await button('Back to File search').click();
-  await selectValue(choice('Embedding model'), '/fixture/models/second.gguf');
+  await choice('Embedding model').click();
+  await expect(page.getByRole('option', { name: /second.gguf/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await button('Show other models').click();
+  await choice('Embedding model').click();
+  await page.getByPlaceholder('Search embedding models').fill('second');
+  await page.getByRole('option', { name: /second.gguf/ }).click();
+  await button('Hide other models').click();
+  await expect(choice('Embedding model')).toContainText('second.gguf');
   await button('Save file search').click();
   await button('Start embedding model').click();
   await expect(page.getByText('In use · Enhanced')).toBeVisible();

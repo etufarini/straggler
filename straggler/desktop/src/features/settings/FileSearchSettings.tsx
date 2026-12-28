@@ -47,6 +47,7 @@ export default function FileSearchSettings({
 }) {
   const { status, run, busy, error } = search;
   const [draft, setDraft] = useState<SearchSettings>();
+  const [showOthers, setShowOthers] = useState(false);
   const [downloads, setDownloads] = useState(false);
   if (!status) return <p role="status">{error || 'Reading file search settings…'}</p>;
   const settings = draft ?? status.settings;
@@ -121,22 +122,43 @@ export default function FileSearchSettings({
               <label htmlFor="embedding-model">Local GGUF</label>
               <Select
                 id="embedding-model"
+                searchPlaceholder="Search embedding models"
                 aria-label="Embedding model"
                 alwaysSearch
                 disabled={running || busy}
                 value={settings.model}
                 options={[
                   { value: '', label: 'Choose a model' },
-                  ...models.map((m) => ({
-                    value: m.path,
-                    label: m.label,
-                    description: m.embedding
-                      ? 'Embedding candidate'
-                      : 'Unverified · Check model compatibility',
-                  })),
+                  ...models
+                    .filter((m) => m.embedding || showOthers || m.path === settings.model)
+                    .map((m) => ({
+                      value: m.path,
+                      label: m.label,
+                      description: [
+                        m.embedding ? 'Embedding candidate' : 'Unverified · Check compatibility',
+                        m.sizeBytes != null && formatBytes(m.sizeBytes),
+                      ]
+                        .filter(Boolean)
+                        .join(' · '),
+                    })),
                 ]}
                 onChange={(model) => setDraft({ ...settings, model })}
               />
+              {models.some((m) => !m.embedding) && (
+                <button
+                  className="text-button"
+                  disabled={running || busy}
+                  aria-pressed={showOthers}
+                  onClick={() => setShowOthers(!showOthers)}
+                >
+                  {showOthers ? 'Hide other models' : 'Show other models'}
+                </button>
+              )}
+              {!models.some((m) => m.embedding) && !model && (
+                <p className="field-help">
+                  No embedding models detected. Download one or check other models.
+                </p>
+              )}
               {model?.sizeBytes != null && (
                 <p className="field-help">File size · {formatBytes(model.sizeBytes)}</p>
               )}

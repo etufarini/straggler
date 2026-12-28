@@ -1,3 +1,4 @@
+import { formatBytes } from '../../domain/huggingFace';
 import { textFilter } from '../../domain/filter';
 import { useState } from 'react';
 import StatusChip from '../../components/StatusChip';
@@ -12,6 +13,7 @@ import { Folder, Cpu, ChevronRight } from 'lucide-react';
 import { fileName, modelFolder } from '../../domain/types';
 export default function ModelSettings({ controller }: { controller: SettingsController }) {
   const { config, draft, setSection, change, fieldError } = controller;
+  const [showOthers, setShowOthers] = useState(false);
   const model = config.models.find((model) => model.path === draft.model);
   const { engramFile, engramOverride } = config.capabilities;
   return (
@@ -34,14 +36,29 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
               ? [{ value: draft.model, label: fileName(draft.model) }]
               : []),
             ...config.models
-              .filter((m) => !m.embedding || m.path === draft.model)
+              .filter((m) => showOthers || !m.embedding || m.path === draft.model)
               .map((model) => ({
                 value: model.path,
                 label: fileName(model.path) + (model.missingShard ? ' · missing GGUF part' : ''),
-                description: modelFolder(model),
+                description: [
+                  modelFolder(model),
+                  model.embedding && 'Embedding',
+                  model.sizeBytes != null && formatBytes(model.sizeBytes),
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
               })),
           ]}
         />
+        {config.models.some((m) => m.embedding) && (
+          <button
+            className="text-button"
+            aria-pressed={showOthers}
+            onClick={() => setShowOthers(!showOthers)}
+          >
+            {showOthers ? 'Hide other models' : 'Show other models'}
+          </button>
+        )}
         <ChangedSetting field="model" />
         <FieldError id="model-error" message={fieldError('model')} />
         {model?.missingShard && engramFile && !engramOverride && (
