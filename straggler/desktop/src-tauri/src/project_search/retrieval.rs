@@ -341,10 +341,40 @@ pub(super) fn ranked_passages(
         mode
     };
     let covered: HashSet<_> = candidates.iter().map(|c| c.passage.id).collect();
+    // Filling the budget with one sample from every unrelated file can
+    // crowd out both answers to a targeted comparison. Broad comparisons
+    // and explicitly requested sources still receive samples.
+    let sample_all = match mode {
+        SearchMode::Overview => true,
+        SearchMode::Lookup => false,
+        SearchMode::Compare => {
+            covered.len() < 2
+                || words
+                    .iter()
+                    .any(|w| matches!(w.as_str(), "all" | "every" | "tutti" | "tutte" | "ogni"))
+                || words.iter().all(|w| {
+                    matches!(
+                        w.as_str(),
+                        "compare"
+                            | "contrast"
+                            | "differences"
+                            | "confronto"
+                            | "confronta"
+                            | "differenze"
+                            | "files"
+                            | "documents"
+                            | "documenti"
+                            | "between"
+                            | "tra"
+                            | "fra"
+                    )
+                })
+        }
+    };
     // Leave room for roughly a paragraph per sample and bound the number of sources.
     let per_file = (budget / selected.len() / 120).clamp(1, 16);
     for doc in selected {
-        if !covered.contains(&doc.id) && (mode != SearchMode::Lookup || named.contains(&doc.id)) {
+        if !covered.contains(&doc.id) && (sample_all || named.contains(&doc.id)) {
             candidates.extend(samples(doc, per_file));
         }
     }
@@ -747,6 +777,32 @@ mod tests {
                 .search_selected(Uuid::nil(), &files, "specific", 512, Some(&selection))
                 .unwrap();
             assert_eq!(hits.len(), count);
+        }
+    }
+
+    #[test]
+    fn comparison_samples_only_requested_or_matching_files_unless_broad() {
+        let files = [
+            file(1, "a.txt", "budget Monday".into()),
+            file(2, "b.txt", "budget Tuesday".into()),
+            file(3, "c.txt", "other".into()),
+        ];
+        let selection = SearchSelection {
+            mode: SearchMode::Compare,
+            hybrid: Default::default(),
+            file_ids: files.iter().map(|f| f.id).collect(),
+        };
+        let mut index = AttachmentIndex::default();
+        for (q, n) in [
+            ("Compare budget", 2),
+            ("Compare budget and c.txt", 3),
+            ("Compare budget in all files", 3),
+            ("Compare", 3),
+        ] {
+            let hits = index
+                .search_selected(Uuid::nil(), &files, q, 512, Some(&selection))
+                .unwrap();
+            assert_eq!(hits.len(), n, "{q}");
         }
     }
 
