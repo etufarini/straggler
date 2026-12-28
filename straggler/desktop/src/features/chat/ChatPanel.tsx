@@ -961,6 +961,13 @@ export default function ChatPanel({
           />
           <div className="composer-footer">
             <div className="composer-tools" role="group" aria-label="Message options">
+              {(showOptions || toolbarVisible) && (
+                <FormattingToggle
+                  visible={toolbarVisible}
+                  onChange={toggleFormatting}
+                  disabled={!controller.preferencesReady}
+                />
+              )}
               <button
                 type="button"
                 className={`composer-chip attach-chip${attachmentCount ? ' has-attachments' : ''}`}
@@ -985,13 +992,6 @@ export default function ChatPanel({
               >
                 <SlidersHorizontal size={15} />
               </button>
-              {(showOptions || toolbarVisible) && (
-                <FormattingToggle
-                  visible={toolbarVisible}
-                  onChange={toggleFormatting}
-                  disabled={!controller.preferencesReady}
-                />
-              )}
               {(showOptions || ownSystemPrompt(chat) !== null || controller.currentProject) && (
                 <SystemPromptMenu controller={controller} />
               )}

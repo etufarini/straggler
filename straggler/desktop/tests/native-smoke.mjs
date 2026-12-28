@@ -634,7 +634,7 @@ try {
     assert.equal(credential.saved, true);
     await evaluate('document.querySelector(".model-picker-trigger").click()');
     await evaluate(
-      'Array.from(document.querySelectorAll(".model-group-actions button")).find(button => button.textContent === "Download models…").click()',
+      'Array.from(document.querySelectorAll(".model-destinations button")).find(button => button.textContent === "Download models…").click()',
     );
     await fillField('[aria-label="Search Hugging Face"]', 'publisher/repository');
     await evaluate('document.querySelector(".hf-search").requestSubmit()');
