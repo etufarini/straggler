@@ -1,3 +1,4 @@
+import { citationGroups } from '../../domain/citations';
 import { passageLocation, type ProjectPassage } from '../../domain/types';
 import type { WebSource } from '../../domain/webSearch';
 import WebLink from './WebLink';
@@ -26,12 +27,12 @@ export default function Sources({
   compact?: boolean;
 }) {
   const files = [...projectSources, ...attachmentSources];
-  const cited = new Set(
-    Array.from(
-      content.replace(/```[^]*?(?:```|$)|`[^`]*`/g, '').matchAll(/\[([PA]?\d+)\](?!\()/g),
-      (m) => m[1],
-    ),
-  );
+  const available = new Set([...files, ...sources].map(marker));
+  const cited = new Set<string>();
+  const prose = content.replace(/```[^]*?(?:```|$)|`[^`]*`/g, '');
+  for (const { markers } of citationGroups(prose)) {
+    if (markers.every((n) => available.has(n))) markers.forEach((n) => cited.add(n));
+  }
   const groups = new Map<string, Source[]>();
   for (const source of [...files, ...sources]) {
     const key = 'fileId' in source ? 'file:' + source.fileId : 'web:' + source.domain;

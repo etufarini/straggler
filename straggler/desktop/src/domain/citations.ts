@@ -1,5 +1,15 @@
 import type { WebSource } from './webSearch';
 
+// Models may group several source markers in one pair of brackets.
+export function* citationGroups(text: string) {
+  for (const match of text.matchAll(/\[([PA]?\d+(?:\s*,\s*[PA]?\d+)*)\](?!\()/g)) {
+    yield {
+      index: match.index,
+      end: match.index + match[0].length,
+      markers: match[1].split(/\s*,\s*/),
+    };
+  }
+}
 interface MarkdownNode {
   type: string;
   value?: string;
@@ -30,17 +40,17 @@ export function citationPlugin(
         }
         const parts: MarkdownNode[] = [];
         let offset = 0;
-        for (const match of child.value.matchAll(/\[([PA]?\d+)\]/g)) {
-          const n = match[1];
-          if (!numbers.has(n)) continue;
-          const index = match.index!;
+        for (const { index, end, markers } of citationGroups(child.value)) {
+          if (markers.some((n) => !numbers.has(n))) continue;
           if (index > offset) parts.push({ type: 'text', value: child.value.slice(offset, index) });
-          parts.push({
-            type: 'link',
-            url: `#straggler-source-${n}`,
-            children: [{ type: 'text', value: String(n) }],
-          });
-          offset = index + match[0].length;
+          for (const n of markers) {
+            parts.push({
+              type: 'link',
+              url: '#straggler-source-' + n,
+              children: [{ type: 'text', value: n }],
+            });
+          }
+          offset = end;
         }
         if (!parts.length) return [child];
         if (offset < child.value.length)

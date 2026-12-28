@@ -34,6 +34,18 @@ describe('source rendering boundary', () => {
       { type: 'link', url: 'https://example.com', children: [{ type: 'text', value: '[1]' }] },
     ]);
   });
+  test('grouped references preserve unknown groups and separate valid file and web markers', () => {
+    const tree = { type: 'root', children: [{ type: 'text', value: '[A1, P1, 1] [A1, 99]' }] };
+    citationPlugin(sources, [{ n: 1 }], [{ n: 1 }])()(tree);
+    expect(tree.children).toEqual([
+      ...['A1', 'P1', '1'].map((n) => ({
+        type: 'link',
+        url: '#straggler-source-' + n,
+        children: [{ type: 'text', value: n }],
+      })),
+      { type: 'text', value: ' [A1, 99]' },
+    ]);
+  });
   test('external links accept web URLs without credentials', () => {
     expect(sourceUrl('https://example.org/a')).toBe('https://example.org/a');
     for (const url of [
