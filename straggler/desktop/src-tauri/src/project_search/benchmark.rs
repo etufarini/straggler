@@ -21,6 +21,19 @@ fn retrieval_benchmark() {
             "engine.rs",
             format!("{}fn load_model_v2() {{}}", "// input buffer\n".repeat(90)),
         ),
+        (
+            "noise.txt",
+            format!("late {} payment", "standard ".repeat(120)),
+        ),
+        (
+            "terms.txt",
+            "A late payment incurs interest after 14 days.".into(),
+        ),
+        (
+            "version.txt",
+            "Release 2.4.17 fixes the display issue.".into(),
+        ),
+        ("other.txt", "Tasks 2, 4 and 17 are closed.".into()),
         ("agenda.txt", "Riunione martedì a Torino.".to_owned()),
         ("codes.txt", "Invoice 73198 reflects credit.".to_owned()),
         (
@@ -56,7 +69,10 @@ fn retrieval_benchmark() {
         ("agenda.txt", "Torino"),
         ("73198", "credit"),
         ("migration", "migrations"),
+        ("late payment", "interest"),
+        ("2.4.17", "display issue"),
     ];
+    let mut reciprocal = 0.0;
     for (query, expected) in cases {
         let answers = index.search(chat, &files, query, 96).unwrap();
         let rank = answers
@@ -70,6 +86,9 @@ fn retrieval_benchmark() {
             }
         }
         println!("{query} rank {:?}", rank.map(|i| i + 1));
+        if let Some(i) = rank {
+            reciprocal += 1.0 / (i + 1) as f64;
+        }
         hits += usize::from(rank.is_some());
         first += usize::from(rank == Some(0));
         chars += answers
@@ -77,6 +96,12 @@ fn retrieval_benchmark() {
             .map(|answer| answer.text.chars().count())
             .sum::<usize>();
     }
+    let unrelated = index.search(chat, &files, "xyzzynonexistent", 96).unwrap();
+    println!(
+        "MRR={:.3} unrelated hits={}",
+        reciprocal / cases.len() as f64,
+        unrelated.len()
+    );
     println!(
         "Estimated excerpt tokens (UTF-8 bytes / 4): with evidence {}, without evidence {}",
         relevant_bytes.div_ceil(4),
