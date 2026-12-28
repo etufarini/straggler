@@ -80,7 +80,7 @@ describe('attachment retrieval request boundaries', () => {
     expect(passageBudgets(-1, true, true)).toEqual({ project: 0, attachments: 0 });
   });
 
-  it('puts project and attachment excerpts only after the current user message and never mutates history', () => {
+  it('keeps project and attachment excerpts only in the current turn before the question and never mutates history', () => {
     const chat = {
       ...newConversation(),
       projectId: project.id,
@@ -98,7 +98,10 @@ describe('attachment retrieval request boundaries', () => {
     expect(request[0]).toEqual({ role: 'system', content: project.instructions });
     expect(request[1].content).toBe('Old question');
     expect(request[2].content).toBe('Old answer');
-    expect(request[3].content).toContain('Current question\n\n');
+    expect(request[3].content.endsWith('End of excerpts. User question:\nCurrent question')).toBe(
+      true,
+    );
+    expect(request[3].content.split('Current question')).toHaveLength(2);
     expect(request[3].content).toContain('[P1] notes.txt · section 2');
     expect(request[3].content).toContain('[A1] notes.txt · section 2');
     expect(JSON.stringify(request)).not.toContain('Full attachment text');
