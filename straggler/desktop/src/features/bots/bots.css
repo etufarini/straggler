@@ -98,8 +98,11 @@
   border-color: var(--ui-chip-border);
 }
 .bots button.primary-button {
-  background: var(--ui-accent);
-  color: white;
+  background: var(--ui-primary);
+  color: var(--ui-on-primary);
+}
+.bots button.primary-button:hover:not(:disabled) {
+  background: var(--ui-primary-hover);
 }
 .bots button:disabled {
   opacity: 0.6;
@@ -155,7 +158,7 @@
   margin: 4px 0 12px;
 }
 .bot-grid section:nth-child(2) svg {
-  color: var(--star-m);
+  color: var(--ui-warning);
 }
 .bot-grid section:nth-child(3) svg {
   color: var(--ui-ready);

@@ -93,6 +93,9 @@ test('Second Brain keeps linked results in sync across graph, list and tag merge
   const before = await workspace.boundingBox();
   await button('List').click();
   await expect(page.locator('.bot-list')).toBeVisible();
+  const result = page.locator('.bot-text').first();
+  await expect(result).toHaveCSS('font-weight', '400');
+  await expect(result).toHaveCSS('line-height', '22px');
   expect(await workspace.boundingBox()).toEqual(before);
   await button('Graph').click();
   await expect(core).toHaveAttribute('transform', zoomed!);

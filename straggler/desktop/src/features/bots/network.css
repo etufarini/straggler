@@ -17,7 +17,7 @@
 .bot-network > svg > g > path {
   fill: none;
   stroke-linecap: round;
-  stroke: var(--network-link, #54677e);
+  stroke: var(--ui-control-border);
   pointer-events: none;
 }
 .bot-network .highlighted-edge,
@@ -32,8 +32,8 @@
   background: none;
 }
 .bot-network .cluster-disk {
-  fill: var(--network-cluster, #202d40);
-  stroke: #58718e;
+  fill: var(--ui-selected);
+  stroke: var(--ui-control-border);
 }
 .bot-network g:hover .cluster-disk,
 .bot-network g:focus-visible .cluster-disk {
@@ -45,10 +45,10 @@
   stroke-width: 3;
 }
 .bot-network .file-dot {
-  fill: var(--network-file, #a6bbd4);
+  fill: var(--ui-accent);
 }
 .bot-network .shared-dot {
-  fill: var(--network-shared, #64d5e8);
+  fill: var(--ui-cyan);
 }
 .bot-network text {
   fill: currentColor;
