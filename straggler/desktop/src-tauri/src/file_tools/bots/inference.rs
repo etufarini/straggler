@@ -3,6 +3,15 @@ mod lines;
 use super::*;
 use lines::{checked_line, recovery_windows};
 
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Assessment {
+    Supported,
+    NoMatch,
+    Unclear,
+    NeedsComparison,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Finding {
@@ -18,6 +27,7 @@ struct Finding {
     groups: Vec<String>,
     values: BTreeMap<String, String>,
     uncertain: String,
+    assessment: Option<Assessment>,
     category: String,
 }
 // Even with byte fallback, reserve half of the 64K slot for the task, chat template
@@ -262,14 +272,34 @@ fn include(row: &mut Row, kind: &Kind, part: &str, line: usize, finding: Finding
             row.values.insert(key, value);
         }
     }
-    match finding.uncertain.trim() {
-        "" => {}
-        "needs_comparison" => review(
+    // Handle older replies conservatively. Never discard an explanation
+    // containing additional words, or override a failure from another part.
+    let reason = finding.uncertain.trim();
+    let normalized = reason.trim_end_matches('.').trim_end().to_lowercase();
+    let no_doubt = matches!(
+        normalized.as_str(),
+        "" | "none"
+            | "no uncertainty"
+            | "no ambiguity"
+            | "nessuna"
+            | "nessuna ambiguità"
+            | "nessuna incertezza"
+            | "nessun dubbio"
+    );
+    if finding.assessment == Some(Assessment::NeedsComparison) || reason == "needs_comparison" {
+        review(
             row,
             "This file alone cannot answer the question. Check the sources in Overview.",
-        ),
-        _ if privacy => review(row, "The model was uncertain."),
-        reason => review(row, reason),
+        );
+    } else if !no_doubt || finding.assessment == Some(Assessment::Unclear) {
+        review(
+            row,
+            if privacy || no_doubt {
+                "The model was uncertain."
+            } else {
+                reason
+            },
+        );
     }
 }
 enum Citation {
@@ -590,6 +620,48 @@ mod tests {
             "5"
         );
     }
+    #[test]
+    fn explicit_absence_of_doubt_never_clears_a_real_problem() {
+        let mut row = Row {
+            status: "Done".into(),
+            ..Default::default()
+        };
+        for reason in ["Nessuna", " Nessuna ambiguità. ", "No uncertainty", "NONE"] {
+            let item = Finding {
+                answer: "Topic".into(),
+                quote: "text".into(),
+                uncertain: reason.into(),
+                ..Default::default()
+            };
+            include(&mut row, &Kind::Custom, "text", 1, item, false);
+            assert_eq!(row.status, "Done");
+        }
+        let item=finding(r#"{"answer":"Topic","quote":"text","assessment":"supported","uncertain":"Nessuna conferma del prezzo"}"#).unwrap();
+        include(&mut row, &Kind::Custom, "text", 1, item, false);
+        assert!(row.reason.contains("prezzo"));
+        let item = finding(
+            r#"{"answer":"Absent","quote":"text","assessment":"no_match","uncertain":"none"}"#,
+        )
+        .unwrap();
+        include(&mut row, &Kind::Custom, "text", 2, item, false);
+        assert_eq!(row.status, "Needs review");
+        let item=finding(r#"{"answer":"Topic","quote":"invented","assessment":"supported","uncertain":"Nessuna"}"#).unwrap();
+        include(&mut row, &Kind::Custom, "text", 3, item, false);
+        assert!(row.failure.is_some());
+        assert!(finding(r#"{"assessment":"anything"}"#).is_err());
+    }
+
+    #[test]
+    fn structured_uncertainty_is_retained_even_without_a_reason() {
+        let mut row = Row::default();
+        let item = finding(
+            r#"{"answer":"Topic","quote":"text","assessment":"unclear","uncertain":"none"}"#,
+        )
+        .unwrap();
+        include(&mut row, &Kind::Custom, "text", 1, item, false);
+        assert_eq!(row.status, "Needs review");
+    }
+
     #[test]
     fn repair_checks_distinguish_uncertainty_and_verify_real_whitespace() {
         let part = "alpha    beta";
