@@ -122,6 +122,9 @@ async fn file_search_quality() {
                     if let Some(rank) = hits.iter().position(|p| p.file_id == *id) {
                         reciprocal += 1.0 / (rank + 1) as f64;
                     }
+                    if enhanced && !holdout && !hits.iter().take(3).any(|p| p.file_id == *id) {
+                        println!("Development miss {query:?} with {} excerpts", hits.len());
+                    }
                     first += usize::from(hits.first().is_some_and(|p| p.file_id == *id));
                     top += usize::from(hits.iter().take(3).any(|p| p.file_id == *id));
                     evidence += usize::from(

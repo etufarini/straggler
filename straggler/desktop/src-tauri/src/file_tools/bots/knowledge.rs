@@ -151,9 +151,7 @@ impl Bot {
         };
         for part in chunks {
             let mut prompt = String::new();
-            let (passages, used) = index
-                .search(self.id, &sample(&part), session, scope)
-                .await?;
+            let (passages, used) = index.search(self.id, &sample(part), session, scope).await?;
             context.fallback |= session.is_some() && !used;
             // Each level gets a first choice before we fill remaining slots.
             let mut seen = std::collections::HashSet::new();

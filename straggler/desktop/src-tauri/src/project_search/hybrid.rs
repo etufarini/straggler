@@ -194,7 +194,7 @@ pub(super) fn chunks(docs: &[&SearchDocument<'_>]) -> Vec<Chunk> {
                 let paragraph = window
                     .match_indices("\n\n")
                     .map(|(i, _)| i + 2)
-                    .find(|&at| window[..at].trim().len() >= 48);
+                    .find(|&at| !window[..at].trim().is_empty());
                 let line = window
                     .split_inclusive('\n')
                     .scan(0, |offset, line| {

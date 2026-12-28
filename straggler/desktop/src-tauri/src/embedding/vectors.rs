@@ -235,17 +235,24 @@ impl Session {
         collect: impl FnOnce() -> Result<Vec<Chunk>> + Send + 'static,
     ) {
         tokio::time::sleep(Duration::from_millis(350)).await;
-        {
-            let mut state = self.cache.lock();
-            if state.pending.get(&scope) != Some(&ticket) {
-                return;
-            }
-            state.pending.remove(&scope);
-            if self.cancel.is_cancelled() || !state.valid(scope, epoch) || !state.busy.insert(scope)
+        loop {
             {
-                return;
+                let mut state = self.cache.lock();
+                if state.pending.get(&scope) != Some(&ticket) {
+                    return;
+                }
+                if self.cancel.is_cancelled() || !state.valid(scope, epoch) {
+                    state.pending.remove(&scope);
+                    return;
+                }
+                if state.busy.insert(scope) {
+                    state.pending.remove(&scope);
+                    state.warming.insert(scope);
+                    break;
+                }
             }
-            state.warming.insert(scope);
+            // An earlier upload or foreground lookup can still be finishing.
+            tokio::time::sleep(Duration::from_millis(75)).await;
         }
         let _job = Job {
             cache: self.cache.clone(),
@@ -471,7 +478,11 @@ fn relevant(mut scores: Hits) -> Hits {
     };
     let median = scores[scores.len() / 2].0;
     let spread = best - median;
-    if scores.len() >= 5 && spread < (1.0 - median) * 0.12 {
+    // A clear first-place gap can still be useful in a tight cluster.
+    if scores.len() >= 5
+        && spread < (1.0 - median) * 0.12
+        && best - scores[1].0 < (1.0 - median) * 0.035
+    {
         return vec![];
     }
     let floor = if scores.len() >= 5 {

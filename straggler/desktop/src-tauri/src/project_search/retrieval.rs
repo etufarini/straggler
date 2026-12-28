@@ -350,7 +350,9 @@ fn pack(
     rounds.sort_by_key(|(unnamed, round, _)| (*round, *unnamed));
     if mode == SearchMode::Lookup {
         let cap = match budget {
-            ..=512 => 3,
+            ..=128 => 1,
+            129..=256 => 2,
+            257..=512 => 3,
             513..=1024 => 4,
             1025..=2048 => 6,
             _ => 8,
