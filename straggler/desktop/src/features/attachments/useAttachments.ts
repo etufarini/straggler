@@ -82,13 +82,17 @@ export function useAttachments(
           const row = rows[index];
           try {
             if (current.current.temporaryRef.current === id) {
-              const attachment = await invoke<Attachment>('temporary_attachment_add', { id, path });
+              const attachment = await invoke<Attachment>('temporary_attachment_add', {
+                id,
+                path,
+                importId: row.id,
+              });
               current.current.updateChat({
                 ...current.current.chatRef.current,
                 attachments: [...(current.current.chatRef.current.attachments ?? []), attachment],
               });
             } else {
-              const value = await addAttachment(id, path);
+              const value = await addAttachment(id, path, row.id);
               current.current.acceptStoredConversation(value);
             }
             updatePending(id, (values) => values.filter((item) => item.id !== row.id));

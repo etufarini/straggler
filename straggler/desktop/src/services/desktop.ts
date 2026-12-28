@@ -130,6 +130,7 @@ export type DesktopCommand =
   | 'temporary_attachment_remove'
   | 'tokenize_text'
   | 'prompt_tokens'
+  | 'import_status'
   | 'attachment_add'
   | 'attachment_remove'
   | 'attachment_download'
@@ -248,8 +249,12 @@ export async function chooseConversationImport(): Promise<string[] | null> {
   });
 }
 
-export async function addAttachment(id: string, path: string) {
-  return invoke<Conversation>('attachment_add', { id, path });
+export type ImportProgress = { page: number; total: number; stopping: boolean; saving: boolean };
+export function importStatus(id: string, stop = false) {
+  return invoke<ImportProgress | null>('import_status', { id, stop });
+}
+export async function addAttachment(id: string, path: string, importId?: string) {
+  return invoke<Conversation>('attachment_add', { id, path, importId });
 }
 export async function removeAttachment(id: string, attachmentId: string) {
   return invoke<Conversation>('attachment_remove', { id, attachmentId });
@@ -355,8 +360,9 @@ export const projectService = {
   duplicate: (id: string) =>
     invoke<ProjectMutation & { conversations: Conversation[] }>('project_duplicate', { id }),
   save: (project: Project) => invoke<ProjectMutation>('project_save', { project }),
-  addFile: (projectId: string, path: string, replaceFileId?: string) =>
+  addFile: (projectId: string, path: string, replaceFileId?: string, importId?: string) =>
     invoke<ProjectMutation>('project_file_add', {
+      importId,
       projectId,
       replaceFileId,
       path,

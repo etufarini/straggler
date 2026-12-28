@@ -1,8 +1,56 @@
 import { FileText, FileType, FileSpreadsheet, FileChartColumn, FileCode } from 'lucide-react';
+import { importStatus, isFixture, type ImportProgress } from '../../services/desktop';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AttachmentRow as Row } from '../../domain/attachments';
 import type { TokenEstimate } from '../../services/desktop';
 
+function Reading({ id }: { id: string }) {
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (isFixture()) return;
+    let active = true;
+    const timer = setInterval(() => {
+      void importStatus(id).then(
+        (value) => {
+          if (active) setProgress(value);
+        },
+        () => {
+          if (active) setError('Progress unavailable.');
+        },
+      );
+    }, 600);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [id]);
+  return (
+    <span role="status">
+      {progress?.saving
+        ? 'Saving…'
+        : progress?.stopping
+          ? 'Cancelling…'
+          : progress?.total
+            ? 'Extracting text · ' + progress.page + ' / ' + progress.total + ' pages'
+            : 'Reading text…'}
+      {progress && !progress.saving && !progress.stopping && (
+        <button
+          className="text-button"
+          onClick={() =>
+            void importStatus(id, true).then(setProgress, () =>
+              setError('Could not cancel import.'),
+            )
+          }
+        >
+          Cancel import
+        </button>
+      )}
+      {error}
+    </span>
+  );
+}
 const icons = {
   txt: FileText,
   md: FileCode,
@@ -61,7 +109,7 @@ export default function AttachmentRow({
         <div className="file-meta">
           <span className="file-ext">.{row.extension}</span>
           {row.state === 'reading' ? (
-            <span role="status">Reading text…</span>
+            <Reading id={row.id} />
           ) : row.state === 'error' ? (
             <span className="file-error" role="alert">
               {row.error}

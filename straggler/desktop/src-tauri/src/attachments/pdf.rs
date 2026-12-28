@@ -11,6 +11,7 @@ pub(super) fn read(bytes: &[u8], cancel: Option<&CancellationToken>) -> Result<S
         doc.decrypt("")
             .map_err(|_| "This PDF requires a password. Save an unlocked copy and add it again.")?;
     }
+    progress::update(0, doc.page_iter().count() as u32)?;
     let mut output = Pages::new(cancel);
     // The layout decoder panics on predefined Type 0 CMaps other than Identity.
     let unsupported = doc
@@ -32,6 +33,7 @@ pub(super) fn read(bytes: &[u8], cancel: Option<&CancellationToken>) -> Result<S
         }))
         .is_ok_and(|result| result.is_ok());
     output.check()?;
+    progress::update(0, 0)?;
     if !decoded || output.text.trim().is_empty() {
         output.text.clear();
         let mut cache = HashMap::new();
@@ -68,6 +70,7 @@ impl<'a> Pages<'a> {
         check_linked_extraction(self.cancel, self.text.len())
     }
     fn page(&mut self, n: u32) -> Result<()> {
+        progress::update(n, 0)?;
         if n > 1 {
             self.text.push('\x0c');
         }

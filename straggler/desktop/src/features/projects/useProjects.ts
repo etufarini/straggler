@@ -152,7 +152,7 @@ export function useProjects(
       for (const [index, path] of selected.entries()) {
         const row = rows[index];
         try {
-          const result = await projectService.addFile(id, path);
+          const result = await projectService.addFile(id, path, undefined, row.id);
           accept(result.project);
           removePendingFile(id, row.id);
         } catch (failure) {

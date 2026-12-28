@@ -5,6 +5,7 @@ compile_error!("Desktop automation must never be included in a release build.");
 mod packaging_probe;
 
 use std::{path::PathBuf, sync::Arc};
+use straggler_desktop::attachments::progress::{self, Import};
 use straggler_desktop::{
     history::Conversation, ChatRequest, Configuration, Listener, Result, Runtime, Settings, Status,
 };
@@ -515,15 +516,24 @@ async fn temporary_finish(
 }
 
 #[tauri::command]
+fn import_status(id: Uuid, stop: bool) -> Result<Option<progress::Progress>> {
+    progress::status(id, stop)
+}
+
+#[tauri::command]
 async fn temporary_attachment_add(
+    import_id: Option<Uuid>,
     id: Uuid,
     path: PathBuf,
     state: State<'_, Application>,
 ) -> Result<straggler_desktop::attachments::Attachment> {
     let runtime = runtime(&state)?;
-    tauri::async_runtime::spawn_blocking(move || runtime.temporary_attachment(id, &path))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let _job = Import::begin(import_id)?;
+        runtime.temporary_attachment(id, &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1072,12 +1082,14 @@ async fn prompt_tokens(
 
 #[tauri::command]
 async fn attachment_add(
+    import_id: Option<Uuid>,
     id: Uuid,
     path: PathBuf,
     state: State<'_, Application>,
 ) -> Result<Conversation> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _job = Import::begin(import_id)?;
         let chat = runtime.history.add_attachment(id, &path)?;
         runtime.warm_files(
             id,
@@ -1331,6 +1343,7 @@ async fn project_save(
 
 #[tauri::command]
 async fn project_file_add(
+    import_id: Option<Uuid>,
     project_id: Uuid,
     replace_file_id: Option<Uuid>,
     path: PathBuf,
@@ -1339,6 +1352,7 @@ async fn project_file_add(
 ) -> Result<straggler_desktop::projects::ProjectMutation> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _job = Import::begin(import_id)?;
         let saved = runtime.projects.add_or_replace_file(
             &runtime.history,
             project_id,
@@ -1687,6 +1701,7 @@ fn main() {
             cancel_generation,
             temporary_begin,
             temporary_finish,
+            import_status,
             temporary_attachment_add,
             temporary_attachment_remove,
             write_export,

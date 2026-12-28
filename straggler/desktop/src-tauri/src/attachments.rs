@@ -126,9 +126,18 @@ pub fn extract(path: &Path) -> Result<ExtractedFile> {
         return Err(oversize());
     }
     let mut original = Vec::with_capacity(metadata.len() as usize);
-    file.take(limit + 1)
-        .read_to_end(&mut original)
-        .map_err(|e| format!("Cannot read {name}: {e}"))?;
+    let mut file = file.take(limit + 1);
+    let mut buffer = vec![0; 256 * 1024];
+    loop {
+        progress::update(0, 0)?;
+        let n = file
+            .read(&mut buffer)
+            .map_err(|e| format!("Cannot read {name}: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        original.extend_from_slice(&buffer[..n]);
+    }
     if original.len() as u64 > limit {
         return Err(oversize());
     }
@@ -140,6 +149,7 @@ pub fn extract(path: &Path) -> Result<ExtractedFile> {
     } else {
         (import_text(&extension, &original)?, None)
     };
+    progress::finish()?;
     Ok(ExtractedFile {
         attachment: Attachment {
             id: Uuid::new_v4(),
@@ -293,6 +303,7 @@ fn decode_text(bytes: &[u8]) -> Result<String> {
 }
 
 mod pdf;
+pub mod progress;
 
 fn pdf_text(original: &[u8], cancel: Option<&CancellationToken>) -> Result<String> {
     std::panic::catch_unwind(|| pdf::read(original, cancel)).unwrap_or_else(|_| {
