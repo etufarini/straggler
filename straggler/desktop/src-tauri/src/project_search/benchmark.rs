@@ -113,3 +113,112 @@ fn retrieval_benchmark() {
         started.elapsed()
     );
 }
+
+// Exercise the actual immutable per-run bot index without a generative model.
+// Each size starts with a distinct owner, then changes one reference.
+#[tokio::test]
+#[ignore = "manual bot corpus scaling diagnostic"]
+async fn reference_scaling() {
+    use crate::{
+        configuration::environment::Environment,
+        embedding::{Action, Scope},
+        Runtime,
+    };
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let mut vars =
+        std::collections::BTreeMap::from([("HOME".into(), dir.path().as_os_str().to_owned())]);
+    let model = std::env::var_os("STRAGGLER_TEST_EMBEDDING").map(std::path::PathBuf::from);
+    if let Some(path) = &model {
+        assert!(path.is_absolute() && path.is_file());
+        vars.insert(
+            "STRAGGLER_MODELS_DIR".into(),
+            path.parent().unwrap().as_os_str().to_owned(),
+        );
+        vars.insert(
+            "STRAGGLER_LLAMA_CPP_DIR".into(),
+            std::env::var_os("STRAGGLER_TEST_BACKEND").expect("Set llama.cpp folder"),
+        );
+    }
+    let runtime = Runtime::new(
+        Environment::from_variables(vars, None).unwrap(),
+        dir.path().join("data"),
+    )
+    .unwrap();
+    if let Some(path) = &model {
+        runtime.file_search(serde_json::from_value(json!({"action":"configure","settings":{"enhanced":true,"model":path,"device":"CPU"}})).unwrap()).await.unwrap();
+        runtime.file_search(Action::Start).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(130), async {
+            loop {
+                let status =
+                    serde_json::to_value(runtime.file_search(Action::Status).await.unwrap())
+                        .unwrap();
+                assert!(status["error"].is_null(), "{status}");
+                if status["phase"] == "ready" {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+    let session = runtime.embedding.session(None);
+    assert_eq!(session.is_some(), model.is_some());
+    for count in [20, 100, 500, 1000, 2000] {
+        let id = Uuid::new_v4();
+        let scope = Scope::Bot(id);
+        let mut files: Vec<_> = (0..count)
+            .map(|i| {
+                (
+                    format!("note-{i}.txt"),
+                    format!("Shipping route ROUTE-{i} has its collection point on level {i}."),
+                )
+            })
+            .collect();
+        let start = Instant::now();
+        let index = ReferenceIndex::new(files.clone()).unwrap();
+        let lookup = |q: String| {
+            let index = &index;
+            let session = session.as_ref();
+            async move {
+                let (hits, used) = index.search(id, &q, session, scope).await.unwrap();
+                assert_eq!(used, session.is_some());
+                hits
+            }
+        };
+        lookup("collection point".into()).await;
+        let cold = start.elapsed();
+        let mut warm = vec![];
+        let mut cached = vec![];
+        for i in 0..20 {
+            let target = i * count / 20;
+            let query = format!("ROUTE-{target}");
+            for samples in [&mut warm, &mut cached] {
+                let now = Instant::now();
+                let hits = lookup(query.clone()).await;
+                samples.push(now.elapsed().as_micros());
+                assert_eq!(hits[0].name, files[target].0);
+            }
+        }
+        warm.sort();
+        cached.sort();
+        drop(index);
+        files[0].1 = "Updated shipping route ROUTE-0.".into();
+        let now = Instant::now();
+        let changed = ReferenceIndex::new(files).unwrap();
+        let (hits, used) = changed
+            .search(id, "ROUTE-0", session.as_ref(), scope)
+            .await
+            .unwrap();
+        assert_eq!(used, session.is_some());
+        assert!(hits[0].text.contains("Updated"));
+        let update = now.elapsed();
+        let status =
+            serde_json::to_value(runtime.file_search(Action::Status).await.unwrap()).unwrap();
+        println!("files={count} cold_ms={} median_us={} p95_us={} repeat_us={} update_ms={} vector_bytes={}",cold.as_millis(),warm[9].midpoint(warm[10]),warm[18],cached[9].midpoint(cached[10]),update.as_millis(),status["sizes"]["bots"]);
+        runtime.embedding.forget(scope).unwrap();
+    }
+    runtime.shutdown().unwrap();
+}
