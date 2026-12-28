@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { selectValue } from './select';
 
 test('math is accessible, left aligned, copyable and safe; long code expands without changing source', async ({
   page,
@@ -112,6 +113,9 @@ for (const viewport of [
       const wideFormula = `${'x + '.repeat(80)}1`;
       const content = [
         paragraph,
+        `- ${paragraph}`,
+        `1. ${paragraph}`,
+        `> ${paragraph}`,
         `${paragraph}\n\\[${wideFormula}\\]`,
         `\`\`\`text\n${'left = right; '.repeat(20)}\n\`\`\``,
         table,
@@ -171,6 +175,7 @@ for (const viewport of [
         const details = chat.querySelector<HTMLDetailsElement>('details.reasoning')!;
         const response = chat.querySelector('.assistant .markdown')!;
         const paragraphs = [...response.querySelectorAll(':scope > p')];
+        const listsAndQuotes = [...response.querySelectorAll(':scope > :is(ul, ol, blockquote)')];
         const blocks = [...response.querySelectorAll('.code-block, table, .math-block')];
         const scrollable = [
           ...response.querySelectorAll('pre, table, .math-block > .math-content'),
@@ -185,6 +190,7 @@ for (const viewport of [
           userMessageFillsColumn: fillsColumn(chat.querySelector('.user .markdown > p')!),
           reasoningFillsColumn: fillsColumn(details),
           fullWidthParagraphs: paragraphs.filter(fillsColumn).length,
+          fullWidthListsAndQuotes: listsAndQuotes.filter(fillsColumn).length,
           fullWidthBlocks: blocks.filter(fillsColumn).length,
           localScrollers: scrollable.filter(
             (block) =>
@@ -199,6 +205,7 @@ for (const viewport of [
         userMessageFillsColumn: true,
         reasoningFillsColumn: true,
         fullWidthParagraphs: 2,
+        fullWidthListsAndQuotes: 3,
         fullWidthBlocks: 4,
         localScrollers: layout.reasoningOpen ? 5 : 4,
         transcriptOverflow: 0,
@@ -210,6 +217,17 @@ for (const viewport of [
     await reasoning.locator('summary').click();
     await expect(reasoning).toHaveAttribute('open', '');
     await checkLayout();
+
+    if (viewport.width === 1440) {
+      await page.setViewportSize({ width: 1920, height: 900 });
+      await page.locator('#open-details').click();
+      await expect(page.locator('#chat-details')).toBeVisible();
+      await checkLayout();
+      await selectValue(page.getByRole('combobox', { name: 'Appearance' }), 'light');
+      await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+      await checkLayout();
+      await page.locator('#open-details').click();
+    }
 
     if (page.viewportSize()!.width < 900) await page.locator('#open-navigation').click();
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
