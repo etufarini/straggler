@@ -1,5 +1,7 @@
 # Straggler Bot
 
+[Documentation](../guide.md) · User guide
+
 [Add knowledge](#add-knowledge) ·
 [Run and review](#run-and-review) ·
 [Read the report](#read-the-report) ·
@@ -58,7 +60,7 @@ Keep the guide outside the folder of drafts if you want to exclude it from the
 report. Each bot has its own references, permissions and saved web excerpts.
 
 Under **Knowledge**, keep **Use global setting** or choose **Standard** or
-**Enhanced** for this bot. Bots can share a running [embedding model](files-and-projects.md#enhanced-file-search).
+**Enhanced** for this bot. Bots can share a running [embedding model](file-search.md#enhanced-file-search).
 Their references and saved vectors remain separate. The bot searches once for
 the task per run and looks up samples of multipart documents and individual
 parts. Recent identical samples can reuse results within that run. Reuse
@@ -72,7 +74,7 @@ A schedule never starts the embedding model.
 
 - **Add files** and **Add folder** use the same local file protections and
   formats as the inputs. Keep the originals available. You can make up to
-  64 selections. [Document import limits](reference.md) apply per reference.
+  64 selections. [Document import limits](../reference/limits.md#supported-files-and-extraction-limits) apply per reference.
   The combined library supports 2,048 documents and 64 MiB
   of extracted text, including online excerpts.
 - **Add URL** lets Straggler read up to ten public HTTPS pages directly.
@@ -80,7 +82,7 @@ A schedule never starts the embedding model.
   parameters or fragments. Redirects must stay on the same origin. Straggler
   keeps up to 8,192 characters of readable text per page.
 - **Web search** starts off for every bot. Choose a service in
-  [Settings → Web search](cloud-and-web-search.md#web-search), then enable it
+  [Settings → Web search](web-search.md#web-search), then enable it
   here and enter up to five public topics, one per line. Each topic is a
   search query of up to 512 bytes. Searches collect up to five result
   snippets per topic. Use **Add URL** for a longer excerpt from a specific page.
@@ -414,3 +416,7 @@ model name. Check the name and task for private details before sharing.
 file access, knowledge or online permissions. It never launches the suggested
 model. **Delete** removes the bot
 and its stored results after confirmation. Originals and notes stay in place.
+
+---
+
+← [Linked folder tools](tools.md) · [Guide index](../guide.md) · [Local server and configurations](server.md) →
