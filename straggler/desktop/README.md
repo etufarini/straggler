@@ -1075,3 +1075,9 @@ cp packaging/generated/icons-small/32x32.png src-tauri/icons/
 macOS packaging generates the complete ICNS from `icon.svg`, including its
 1024 px representation. The app loads bundled SVG/PNG assets without external
 fonts, artwork scripts or network requests.
+
+### Optional retrieval quality check
+
+Run `cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop file_search_quality -- --ignored --nocapture` here for Standard. Set STRAGGLER_TEST_BACKEND to an absolute llama.cpp directory and STRAGGLER_TEST_EMBEDDING to an absolute local embedding GGUF to also run Enhanced on CPU. The isolated fixture starts no chat model and downloads nothing. This diagnostic adds no required CI time.
+
+Each retrieval.tsv row contains source text, expected substring and four queries separated by pipes. Keep the final eight documents separate for evaluation. Each half also includes four unanswerable queries. At a 512-token budget compare first place, top three, mean reciprocal rank (missing counts as zero), evidence surviving excerpt clipping, unrelated queries returning any result, and median warm lookup time. These measure retrieval, not generated answers.

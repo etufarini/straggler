@@ -1,0 +1,16 @@
+La navetta aeroportuale parte dal molo ZAFFIRO-31 ogni ora.|ZAFFIRO-31|navetta aeroportuale|Dove si prende il bus per lo scalo?|Where do I board the airport shuttle?|molo della navetta
+New staff collect their ID badges at desk CEDAR-72 before lunch.|CEDAR-72|ID badges|Where do new hires pick up an access card?|Dove ritirano il tesserino i neoassunti?|desk for staff badges
+La versione 4.7.19 assegna al processo index_merge il limite 317 MB.|317 MB|index_merge|Quanta memoria usa la fusione degli indici?|What is the index merge memory limit?|limite della 4.7.19
+La versione 4.7.18 assegnava al processo index_merge il limite 202 MB.|202 MB|4.7.18|limite precedente per la fusione degli indici|Which memory cap applied in release 4.7.18?|index_merge nella versione 4.7.18
+Il deposito dei bagagli si trova presso il binario AMBRA-6.|AMBRA-6|deposito dei bagagli|Dove lascio le valigie?|Where can I store my suitcase?|binario per i bagagli
+The weekend library closes at 17:45 on Saturday.|17:45|weekend library|How late can I borrow books on Saturdays?|A che ora chiude la biblioteca sabato?|Saturday closing time
+Per le biciclette elettriche la ricarica è disponibile al garage DELTA-55.|DELTA-55|biciclette elettriche|Dove attacco la mia e-bike alla corrente?|Where can I recharge a bicycle?|garage per la ricarica
+The invoice dispute deadline is 37 calendar days from receipt.|37 calendar days|invoice dispute|How long can I challenge a bill?|Entro quanto posso contestare una fattura?|deadline from receipt
+Il laboratorio di ceramica richiede il grembiule di colore VERDE-21.|VERDE-21|laboratorio di ceramica|Cosa indosso per lavorare l'argilla?|What apron do I need for pottery?|colore del grembiule
+Dogs travel in a carrier with a maximum weight of 13 kg.|13 kg|maximum weight|How heavy can a dog in a travel crate be?|Quanto può pesare il cane in viaggio?|weight of dogs in a carrier
+Il servizio di custodia dei bambini è nella stanza GLICINE-27.|GLICINE-27|custodia dei bambini|Dove posso lasciare mio figlio?|Which room provides childcare?|stanza dei bambini
+The build pipeline runs validate_bundle before deploying to ORBIT-13.|ORBIT-13|validate_bundle|Where is the package published after validation?|Dove viene distribuito il pacchetto dopo i controlli?|build pipeline destination
+La palestra resta chiusa il lunedì per manutenzione fino alle 16:35.|16:35|palestra|A che ora posso allenarmi dopo i lavori?|When can I use the gym on Monday?|manutenzione del lunedì
+Ship fragile ceramics in cartons labelled MARBLE-48 with extra padding.|MARBLE-48|fragile ceramics|How should I mark boxes of breakable pottery?|Come etichetto le scatole per spedire vasi fragili?|label for cartons
+Per prenotare la sala conferenze usare il calendario RAME-91.|RAME-91|sala conferenze|Come riservo uno spazio per una riunione?|Which calendar books the meeting room?|calendario per prenotare
+Night shift workers receive a transport allowance of 59 euros.|59 euros|night shift|How much is the commuting benefit after dark?|Qual è il contributo trasporti per i turni notturni?|transport allowance for workers

@@ -1,5 +1,7 @@
 #[path = "desktop/bots.rs"]
 mod bots;
+#[path = "desktop/retrieval.rs"]
+mod retrieval;
 mod support;
 
 use socket2::{Domain, Protocol, Socket, Type};
