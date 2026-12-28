@@ -14,13 +14,13 @@ Its **Model** part identifies a local GGUF. The optional **Model settings**
 part can also be loaded on its own for the currently selected model.
 Review compatibility with the chosen GGUF and backend before launching.
 
-The **Models** panel has one searchable list, grouped by destination. Search filters
+The **Models** panel has one searchable list, grouped by destination. Choose **Local** or **Cloud** to narrow the list, or **All** to search both. Search filters
 only models and services already loaded. Both here and in **Model settings**,
 local files show their relative folder below the filename. Search for words in
 any order, such as `q4 v1.3`, to match both the filename and folders.
 The current model says **In use**. Local files show their size when known.
 **Download models…** opens Hugging Face in a secondary view; **Back to models**
-returns focus to that action. Downloads remain visible in either view. Opening
+returns focus to that action. Find a model, choose the files and review the download size and available space before confirming. Downloads remain visible in either view. Opening
 Models focuses **Search models**, and Escape closes the panel.
 
 ### Reuse settings for a GGUF

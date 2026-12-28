@@ -34,10 +34,15 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await button('Stop embedding model').click();
   await expect(page.getByText('In use · Standard · Embedding stopped')).toBeVisible();
   await button('Back to chat').click();
-  await expect(button('Embedding · Stopped')).toBeVisible();
+  await expect(button('File search · Standard')).toHaveAttribute(
+    'title',
+    /Embedding model · Stopped/,
+  );
+  await expect(button('File search · Standard')).toBeVisible();
   await button('Launch server').click();
-  const badge = button('Embedding · Ready');
+  const badge = button('File search · Enhanced');
   await expect(badge).toBeVisible();
+  await expect(badge).toHaveAttribute('title', /Embedding model · Ready/);
   const widths = await page
     .locator('.header-controls button.local-badge')
     .evaluateAll((nodes) => nodes.map((node) => node.clientWidth));
@@ -47,12 +52,16 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await expect(panel).toBeVisible();
   expect(await panel.evaluate((node) => node.clientHeight)).toBeLessThan(320);
   await button('Stop model').click();
-  await expect(button('Embedding · Stopped')).toBeVisible();
+  await expect(button('File search · Standard')).toHaveAttribute(
+    'title',
+    /Embedding model · Stopped/,
+  );
+  await expect(button('File search · Standard')).toBeVisible();
   await expect(button('Stop server')).toBeVisible();
   await panel.getByRole('button', { name: 'Settings' }).click();
   await expect(panel).toBeHidden();
   await expect(page.getByRole('radio', { name: /Enhanced/ })).toBeChecked();
-  await button('Embedding · Stopped').click();
+  await button('File search · Standard').click();
   await expect(panel).toBeVisible();
   const chatBadge = page.locator('.header-controls button.local-badge:not(.embedding-badge)');
   await expect(panel).toHaveCSS(

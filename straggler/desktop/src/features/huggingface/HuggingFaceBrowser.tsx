@@ -70,6 +70,7 @@ export default function HuggingFaceBrowser({
   }
   return (
     <div className="hf-browser">
+      <h3 className="settings-eyebrow">1 · Find a model</h3>
       {!config?.modelsDir && (
         <div className="hf-callout">
           <strong>Choose where to keep models</strong>
@@ -188,6 +189,7 @@ export default function HuggingFaceBrowser({
               {notice}
             </p>
           )}
+          <h3 className="settings-eyebrow">2 · Choose files</h3>
           {!!repository.variants.length && (
             <FilterInput placeholder="Filter GGUF files" value={filter} onChange={setFilter} />
           )}
@@ -248,6 +250,13 @@ export default function HuggingFaceBrowser({
               Lets this model read images in chat. Saved next to the model and loaded with it.
             </small>
           </label>
+          <h3 className="settings-eyebrow">3 · Review download</h3>
+          {selected && (
+            <strong>
+              {selected.label}
+              {extra && ' + ' + extra.label}
+            </strong>
+          )}
           <p className="field-help">
             Download: {formatBytes(bytes)}. Free disk space:{' '}
             {info?.freeBytes == null ? 'Unavailable' : formatBytes(info.freeBytes)}.

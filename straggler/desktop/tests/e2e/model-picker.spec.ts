@@ -21,6 +21,12 @@ test('one picker filters local and cloud models without network and restores dow
   ).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Use model', exact: true })).toBeDisabled();
   await expect(dialog.locator('.model-consequence')).toHaveText('Already in use.');
+  const source = dialog.getByRole('group', { name: 'Model source' });
+  await source.getByRole('button', { name: 'Local' }).click();
+  await expect(dialog.locator('.model-group.is-cloud')).toHaveCount(0);
+  await source.getByRole('button', { name: 'Cloud' }).click();
+  await expect(dialog.getByRole('group', { name: 'On this computer' })).toHaveCount(0);
+  await source.getByRole('button', { name: 'All' }).click();
   await search.fill('OPENROUTER');
   await expect(dialog.getByRole('group', { name: 'On this computer', exact: true })).toHaveCount(0);
   await expect(dialog.locator('.model-option')).toHaveCount(1);

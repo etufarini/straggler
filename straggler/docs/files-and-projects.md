@@ -256,7 +256,7 @@ vision capabilities and are excluded from text search.
    the selection remains saved. Optional **Start embedding model with chat server**
    also requests startup when you launch local chat with Enhanced enabled.
    This option is off by default. Allow memory for both models.
-   The **Embedding** indicator appears beside **Chat** after you save a model.
+   The **File search** indicator appears beside **Chat** after you save a model.
    Open it to check the model, device and search mode, start or stop embeddings
    separately, or return to **Settings**. The chat status opens the server log.
 

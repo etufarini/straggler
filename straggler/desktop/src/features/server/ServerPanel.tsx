@@ -28,6 +28,7 @@ import HubDownloads from '../huggingface/HubDownloads';
 import ModelsFolderActions from '../huggingface/ModelsFolderActions';
 export default function ServerPanel({ controller }: { controller: WorkspaceController }) {
   const [view, setView] = useState<'models' | 'downloads'>('models');
+  const [destination, setDestination] = useState<'All' | 'Local' | 'Cloud'>('All');
   const [query, setQuery] = useState('');
   const [modelChoice, setModelChoice] = useState<CloudSelection | 'local'>();
   const cloudSelection =
@@ -80,6 +81,17 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
       ),
     }))
     .filter((group) => !needle || group.models.length > 0);
+  const showLocal = destination !== 'Cloud';
+  const showCloud = destination !== 'Local';
+  const selectionVisible =
+    selection.kind === 'local'
+      ? showLocal && (!needle || localModels.some((model) => model.path === selection.path))
+      : showCloud &&
+        groups.some(
+          ({ provider, models }) =>
+            provider.id === selection.providerId &&
+            models.some((model) => model.id === selection.modelId),
+        );
   const selectedProvider =
     selection.kind === 'cloud'
       ? controller.cloud.status.providers.find((provider) => provider.id === selection.providerId)
@@ -155,6 +167,26 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
               </>
             ) : (
               <>
+                <div className="model-destinations">
+                  <div className="section-tabs" role="group" aria-label="Model source">
+                    {(['All', 'Local', 'Cloud'] as const).map((item) => (
+                      <button
+                        key={item}
+                        aria-pressed={destination === item}
+                        onClick={() => setDestination(item)}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    ref={download}
+                    className="text-button"
+                    onClick={() => setView('downloads')}
+                  >
+                    Download models…
+                  </button>
+                </div>
                 <label className="model-search">
                   <Search size={16} aria-hidden="true" />
                   <input
@@ -165,10 +197,12 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                     onChange={(event) => setQuery(event.target.value)}
                   />
                 </label>
-                {needle && !localModels.length && !groups.some((group) => group.models.length) && (
-                  <p role="status">No models match ‘{query}’</p>
-                )}
-                {(!needle || localModels.length > 0) && (
+                {needle &&
+                  !(showLocal && localModels.length) &&
+                  !(showCloud && groups.some((group) => group.models.length)) && (
+                    <p role="status">No models match ‘{query}’</p>
+                  )}
+                {showLocal && (!needle || localModels.length > 0) && (
                   <section className="model-group" role="group" aria-label="On this computer">
                     <div className="model-group-head">
                       <h3>
@@ -195,21 +229,14 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                         {config.warning}
                       </Feedback>
                     )}
-                    {config?.models.length === 0 && (
+                    {config && !localModels.length && (
                       <div className="empty-models">
                         <Folder size={28} />
-                        <h3>No GGUF models found</h3>
+                        <h3>No chat GGUF models found</h3>
                         <p>
                           Add a model to your configured folder, or choose another folder in
-                          Settings → Folders.
+                          Settings → Folders &amp; downloads.
                         </p>
-                        <button
-                          ref={config.models.length === 0 ? download : undefined}
-                          className="text-button"
-                          onClick={() => setView('downloads')}
-                        >
-                          Download models…
-                        </button>
                       </div>
                     )}
                     <div className="model-list">
@@ -234,6 +261,7 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                               {active && server.model === model.path && <small>In use</small>}
                               {model.missingShard && <small>Missing GGUF part</small>}
                               {size && <small>{size}</small>}
+
                               {controller.server.model === model.path &&
                               controller.serverDetails?.visionSupported ? (
                                 <small>Vision</small>
@@ -250,15 +278,6 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                     </div>
 
                     <div className="model-group-actions">
-                      {config?.models.length !== 0 && (
-                        <button
-                          ref={download}
-                          className="text-button"
-                          onClick={() => setView('downloads')}
-                        >
-                          Download models…
-                        </button>
-                      )}
                       <button
                         className="text-button"
                         disabled={!native || busy}
@@ -270,14 +289,16 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                     </div>
                   </section>
                 )}
-                <CloudModels
-                  controller={controller}
-                  groups={groups}
-                  selection={cloudSelection}
-                  onSelect={setModelChoice}
-                  query={needle}
-                />
-                {consequence && (
+                {showCloud && (
+                  <CloudModels
+                    controller={controller}
+                    groups={groups}
+                    selection={cloudSelection}
+                    onSelect={setModelChoice}
+                    query={needle}
+                  />
+                )}
+                {selectionVisible && consequence && (
                   <p className="model-consequence">
                     <Info size={15} aria-hidden="true" />
                     {consequence}
@@ -286,39 +307,41 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
                 {controller.generating && (
                   <p className="field-help">Available when the response ends.</p>
                 )}
-                <div className="panel-actions">
-                  {selection.kind === 'local' && active ? (
-                    <button
-                      className="danger-button"
-                      disabled={busy || server.phase === 'stopping'}
-                      onClick={requestStop}
-                    >
-                      <Square size={14} />
-                      Stop server
-                    </button>
-                  ) : (
-                    <button
-                      className="primary-button"
-                      disabled={
-                        unavailable ||
-                        !!inUse ||
-                        (selection.kind === 'local'
-                          ? !native || !config?.serverAvailable || !selected
-                          : !selectedProvider?.saved)
-                      }
-                      onClick={() => void useSelectedModel()}
-                    >
-                      {busy ? (
-                        <LoaderCircle size={15} className="spin" />
-                      ) : selection.kind === 'local' ? (
-                        <HardDrive size={15} />
-                      ) : (
-                        <Cloud size={15} />
-                      )}
-                      Use model
-                    </button>
-                  )}
-                </div>
+                {selectionVisible && (
+                  <div className="panel-actions">
+                    {selection.kind === 'local' && active ? (
+                      <button
+                        className="danger-button"
+                        disabled={busy || server.phase === 'stopping'}
+                        onClick={requestStop}
+                      >
+                        <Square size={14} />
+                        Stop server
+                      </button>
+                    ) : (
+                      <button
+                        className="primary-button"
+                        disabled={
+                          unavailable ||
+                          !!inUse ||
+                          (selection.kind === 'local'
+                            ? !native || !config?.serverAvailable || !selected
+                            : !selectedProvider?.saved)
+                        }
+                        onClick={() => void useSelectedModel()}
+                      >
+                        {busy ? (
+                          <LoaderCircle size={15} className="spin" />
+                        ) : selection.kind === 'local' ? (
+                          <HardDrive size={15} />
+                        ) : (
+                          <Cloud size={15} />
+                        )}
+                        Use model
+                      </button>
+                    )}
+                  </div>
+                )}
               </>
             )}
             <HubDownloads controller={controller.huggingFace} />

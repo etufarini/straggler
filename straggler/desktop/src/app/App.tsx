@@ -299,10 +299,7 @@ export default function App() {
                 }}
               >
                 {cloudActive ? <Cloud size={14} /> : <HardDrive size={14} />}
-                <small>
-                  {cloudActive ? 'Cloud model' : 'On this computer'}
-                  {library.name ? ' · ' + modelName : ''}
-                </small>
+                <small>{cloudActive ? 'Cloud model' : 'On this computer'}</small>
                 <ChevronDown size={14} />
               </button>
             </div>

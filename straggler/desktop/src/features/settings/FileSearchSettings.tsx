@@ -298,6 +298,7 @@ export function EmbeddingBadge({ search, open }: { search: SearchController; ope
   if (!status?.settings.model) return null;
   const running = ['loading', 'ready'].includes(status.phase);
   const phase = !running && (error || status.error) ? 'error' : status.phase;
+  const mode = status.settings.enhanced && phase === 'ready' ? 'Enhanced' : 'Standard';
   const label = phase === 'loading' ? 'Starting' : phase.charAt(0).toUpperCase() + phase.slice(1);
   return (
     <>
@@ -305,10 +306,11 @@ export function EmbeddingBadge({ search, open }: { search: SearchController; ope
         ref={trigger}
         className="local-badge embedding-badge"
         popoverTarget="embedding-control"
-        title={'Embedding · ' + label}
+        title={'Embedding model · ' + label + ' · ' + searchLabel(status)}
       >
         <span className={'status-dot ' + phase} />
-        Embedding · {label}
+        File search ·{' '}
+        {phase === 'error' || phase === 'loading' || phase === 'stopping' ? label : mode}
       </button>
       <div
         popover="auto"
