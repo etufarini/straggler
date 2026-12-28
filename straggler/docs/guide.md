@@ -70,6 +70,10 @@ setting, or work on the app and its packages.
 
 ## Find your way around
 
+Choose **Appearance** in the top bar to switch between **Light**, **Dark** and **System**.
+Straggler starts in Dark until you choose a mode. System follows changes to the operating
+system appearance. The desktop app saves the choice with your other interface preferences.
+
 The top of chat keeps the model selector, server status and server controls
 accessible. Open the model selector to search, choose or refresh models; **Use model**
 starts the server with that selection. Open the chat badge for model controls or select the

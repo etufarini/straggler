@@ -111,7 +111,7 @@
   margin-bottom: 12px;
 }
 .result-actions .suggestion-action {
-  --signal: #ad95fe;
+  --signal: var(--temp);
 }
 .result-actions section > div {
   display: flex;

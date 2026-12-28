@@ -329,6 +329,7 @@ export function requestMessages(messages: Message[], reasoningProviderId?: strin
 }
 
 export interface UiPreferences {
+  appearance?: 'dark' | 'light' | 'system';
   formattingToolbarVisible?: boolean;
   sidebarCollapsed: boolean;
   presenceExpanded: boolean | null;

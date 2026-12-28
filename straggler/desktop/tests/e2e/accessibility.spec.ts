@@ -1,11 +1,22 @@
+import { selectValue } from './select';
 import { settingsSection } from './settings';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { contrastRatio } from '../designColors';
 
 test('text, primary actions, links and focus meet AA on the actual theme surfaces @smoke', async ({
   page,
 }) => {
+  await checkPalette(page, 'dark');
+});
+
+test('light theme meets AA across chat, cloud and settings', async ({ page }) => {
+  await checkPalette(page, 'light');
+});
+
+async function checkPalette(page: Page, theme: 'light' | 'dark') {
   await page.goto('/?scenario=web-normal');
+  if (theme === 'light')
+    await selectValue(page.getByRole('combobox', { name: 'Appearance' }), 'light');
   for (const area of ['chat', 'cloud', 'settings']) {
     if (area === 'cloud') await page.goto('/?scenario=cloud-ready');
     if (area === 'settings') {
@@ -13,6 +24,7 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await settingsSection(page, 'Chat');
     }
+    await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
     const palette = await page.locator('body').evaluate((node) => {
       const style = getComputedStyle(node);
       const value = (name: string) => style.getPropertyValue(name).trim();
@@ -89,7 +101,7 @@ test('text, primary actions, links and focus meet AA on the actual theme surface
     for (const background of colors.backgrounds)
       expect(contrastRatio(colors.foreground, background)).toBeGreaterThanOrEqual(4.5);
   }
-});
+}
 
 test('conversation text and reasoning meet AA over a bright backdrop', async ({ page }) => {
   for (const scenario of ['normal', 'cloud-ready']) {

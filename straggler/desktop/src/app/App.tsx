@@ -1,3 +1,4 @@
+import AppearanceSelect from './AppearanceSelect';
 import { EmbeddingBadge } from '../features/settings/FileSearchSettings';
 import { registry } from '../domain/settingsRegistry';
 import { fieldSection } from '../features/settings/sections';
@@ -345,6 +346,7 @@ export default function App() {
               open={() => controller.reviewSettings('file-search')}
             />
             <ChatModelBadge controller={controller} name={modelName} />
+            <AppearanceSelect controller={controller} />
             {inChat && (
               <button
                 id="open-details"

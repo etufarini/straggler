@@ -490,3 +490,28 @@ test('presence follows reasoning deltas through completion', async ({ page }) =>
   await expect(status).toContainText('Cached146');
   await expect(page.locator('.typing-indicator')).toHaveCount(0);
 });
+
+test('appearance persists, follows system changes only on request and keeps the temporary palette', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/?scenario=normal');
+  const root = page.locator('html');
+  const appearance = page.getByRole('combobox', { name: 'Appearance' });
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await selectValue(appearance, 'system');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await selectValue(appearance, 'light');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  await page.reload();
+  await expect(appearance).toHaveAttribute('title', 'Appearance · Light');
+  const workspace = page.locator('.workspace');
+  const normal = await workspace.evaluate((node) => getComputedStyle(node).backgroundImage);
+  await page.getByRole('button', { name: 'Temporary', exact: true }).click();
+  await expect(workspace).not.toHaveCSS('background-image', normal);
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  await selectValue(appearance, 'dark');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+});
