@@ -1,19 +1,21 @@
 :root {
-  color-scheme: dark;
-  /* Use the desktop chat palette from ../desktop/src/style.css. */
-  --background: #121d2c;
-  --deep: #0c131e;
-  --surface: #172435;
-  --raised: #1c2b40;
-  --action-surface: #223249;
-  --text: #f1f4fa;
-  --muted: #bbc5d5;
-  --accent: #82adff;
-  --focus: #7196ff;
-  --outline: #4a607d;
-  --line: #30435a;
-  --cyan: #5fd6ff;
-  --primary: #2f63f2;
+  color-scheme: light dark;
+  /* Match the desktop chat palettes in style.css and appearance.css. */
+  --background: light-dark(#faf9f5, #121d2c);
+  --deep: light-dark(#f5f4ee, #0c131e);
+  --surface: light-dark(#f0efe9, #172435);
+  --raised: light-dark(#ffffff, #1c2b40);
+  --action-surface: light-dark(#dceee9, #223249);
+  --text: light-dark(#202c31, #f1f4fa);
+  --muted: light-dark(#516065, #bbc5d5);
+  --accent: light-dark(#106860, #82adff);
+  --focus: light-dark(#00645d, #7196ff);
+  --outline: light-dark(#798883, #4a607d);
+  --line: light-dark(#c9d1cc, #30435a);
+  --cyan: light-dark(#006889, #5fd6ff);
+  --primary: light-dark(#106860, #2f63f2);
+  --primary-hover: light-dark(#07534d, #2655d4);
+  --shadow: light-dark(#14281d22, #0c131e);
   --side-padding: clamp(1.25rem, 4vw, 3rem);
   --section-padding: clamp(3rem, 7vw, 5.5rem);
   --space-small: 0.5rem;
@@ -171,6 +173,54 @@ h3 {
   gap: 0 0.375rem;
 }
 
+[data-appearance="light"] {
+  color-scheme: light;
+}
+[data-appearance="dark"] {
+  color-scheme: dark;
+}
+
+.appearance {
+  position: relative;
+  margin-inline-start: var(--space-small);
+  padding-inline-start: var(--space-medium);
+  border-inline-start: 1px solid var(--line);
+}
+
+.appearance select {
+  min-height: 2.5rem;
+  padding-inline: 2rem 0.375rem;
+  border: 1px solid var(--outline);
+  border-radius: 0.5rem;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.appearance select:hover {
+  background: var(--action-surface);
+}
+
+.appearance svg {
+  position: absolute;
+  inset-inline-start: calc(var(--space-medium) + 0.6rem);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.appearance svg > * {
+  display: none;
+}
+
+[data-appearance="system"] .system-icon,
+[data-appearance="light"] .light-icon,
+[data-appearance="dark"] .dark-icon {
+  display: block;
+}
+
 .icon-link {
   min-width: 2.75rem;
   justify-content: center;
@@ -223,7 +273,7 @@ h3 {
   margin-block-start: clamp(var(--space-xlarge), 6vw, 4.5rem);
   border: 1px solid var(--outline);
   border-radius: clamp(0.5rem, 1.2vw, 1rem);
-  box-shadow: 0 2rem 5rem var(--deep);
+  box-shadow: 0 2rem 5rem var(--shadow);
 }
 
 .button {
@@ -258,7 +308,7 @@ a.button-primary {
 }
 
 a.button-primary:hover {
-  background: #2655d4;
+  background: var(--primary-hover);
 }
 
 a.button-secondary {
@@ -319,6 +369,11 @@ a.button-secondary:hover {
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
   align-items: center;
   gap: var(--space-xlarge);
+}
+
+.name-origin img {
+  background: light-dark(#121d2c, transparent);
+  border-radius: 1rem;
 }
 
 .packages {
@@ -389,11 +444,23 @@ a.button-secondary:hover {
   }
 
   .header-inner {
+    justify-content: center;
     column-gap: var(--space-small);
   }
 
   .header-links {
+    justify-content: center;
     column-gap: 0.125rem;
+  }
+
+  .appearance {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border: 0;
+  }
+
+  .appearance svg {
+    inset-inline-start: 0.6rem;
   }
 }
 
