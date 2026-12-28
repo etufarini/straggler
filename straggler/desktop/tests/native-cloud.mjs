@@ -110,9 +110,39 @@ export async function exerciseNativeCloud({
   await evaluate('document.querySelector(".panel .primary-button").click()');
   await until(
     () => evaluate('document.body.dataset.model === "cloud" && !document.querySelector(".panel")'),
-    'native Aurora destination',
+    'native cloud destination',
   );
   assert.equal((await invokeNative('server_status', {})).phase, 'stopped');
+  await evaluate('document.querySelector(".chat-model-badge").click()');
+  await until(
+    () =>
+      evaluate(
+        'document.querySelector("#chat-model-control:popover-open .secondary-button")?.textContent === "Stop model"',
+      ),
+    'cloud stop action',
+  );
+  await evaluate('document.querySelector("#chat-model-control .secondary-button").click()');
+  await until(
+    () => evaluate('!!document.querySelector(".confirmation .primary-button")'),
+    'cloud stop confirmation',
+  );
+  await evaluate('document.querySelector(".confirmation .primary-button").click()');
+  await until(
+    () =>
+      evaluate(
+        '!document.querySelector(".confirmation") && document.querySelector("#chat-model-control .secondary-button")?.textContent === "Start model"',
+      ),
+    'stopped cloud model',
+  );
+  assert.equal((await invokeNative('cloud_status', {})).active, null);
+  await evaluate('document.querySelector(".chat-model-badge").click()');
+  await evaluate('document.querySelector("#chat-model-control .secondary-button").click()');
+  await until(
+    () => evaluate('document.querySelector(".rich-composer-field")?.isContentEditable'),
+    'cloud restart',
+  );
+  assert.equal((await invokeNative('cloud_status', {})).active.selection.providerId, 'openrouter');
+  await evaluate('document.querySelector("#chat-model-control").hidePopover()');
   const firstQuestion =
     'Native cloud question about keeping the agreed goals and project constraints.';
   await fillField('.rich-composer-field', firstQuestion);
@@ -137,7 +167,7 @@ export async function exerciseNativeCloud({
   assert.equal(chat.messages[1].metrics.cost, 0.01);
   assert.equal(
     await evaluate('getComputedStyle(document.body).getPropertyValue("--ui-background").trim()'),
-    '#231b26',
+    '#121d2c',
   );
   const localIdentity = (await invokeNative('server_status', {})).runId;
   await evaluate(`document.querySelector('.sidebar-bottom [aria-label="Settings"]').click()`);
@@ -216,7 +246,7 @@ export async function exerciseNativeCloud({
       evaluate(
         'document.querySelector(".local-badge")?.textContent === "Ready" && !document.body.dataset.model',
       ),
-    'return to local palette and owned server',
+    'return to local model and owned server',
   );
   await evaluate(`document.querySelector('[aria-label="Options for ${firstQuestion}"]').click()`);
   await evaluate(

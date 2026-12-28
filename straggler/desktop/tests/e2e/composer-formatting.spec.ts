@@ -367,8 +367,10 @@ test(
     await expect(bold).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(message(page)).toBeFocused();
-    await tabToNextControl(page, browserName);
-    await expect(page.getByRole('button', { name: 'Hide formatting' })).toBeFocused();
+    for (const name of ['Attach files', 'Reasoning', 'More message options', 'Hide formatting']) {
+      await tabToNextControl(page, browserName);
+      await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+    }
   },
 );
 
@@ -589,12 +591,12 @@ test.describe('Safari focus restoration', { tag: '@platform' }, () => {
     await page.keyboard.press('Escape');
     await expect(message(page)).toBeFocused();
     await tabToNextControl(page, browserName);
-    await expect(page.getByRole('button', { name: 'Hide formatting' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeFocused();
     await page.evaluate(() => {
       const state = window as Window & { focusFrames?: FrameRequestCallback[] };
       for (const callback of state.focusFrames!.splice(0)) callback(performance.now());
     });
-    await expect(page.getByRole('button', { name: 'Hide formatting' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeFocused();
   });
 });
 
