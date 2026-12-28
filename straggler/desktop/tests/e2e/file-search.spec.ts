@@ -35,7 +35,13 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await button('Back to chat').click();
   await expect(button('Embedding · Stopped')).toBeVisible();
   await button('Launch server').click();
-  await button('Embedding · Online').click();
+  const badge = button('Embedding · Ready');
+  await expect(badge).toBeVisible();
+  const widths = await page
+    .locator('.header-controls button.local-badge')
+    .evaluateAll((nodes) => nodes.map((node) => node.clientWidth));
+  expect(widths).toEqual([expect.any(Number), widths[0]]);
+  await badge.click();
   await button('Stop embedding model').click();
   await expect(button('Embedding · Stopped')).toBeVisible();
   await expect(button('Stop server')).toBeVisible();

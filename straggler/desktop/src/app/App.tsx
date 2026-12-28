@@ -378,8 +378,13 @@ export default function App() {
                   }}
                 >
                   <span className={`status-dot ${server.phase}`} />
-                  {controller.fileSearch.status?.settings.model && 'Chat · '}
-                  {statusLabel[server.phase]}
+                  {controller.fileSearch.status?.settings.model ? (
+                    <>
+                      Chat · {server.phase === 'loading' ? 'Starting' : statusLabel[server.phase]}
+                    </>
+                  ) : (
+                    statusLabel[server.phase]
+                  )}
                   <Terminal size={14} />
                 </button>
                 {restartRequired && (

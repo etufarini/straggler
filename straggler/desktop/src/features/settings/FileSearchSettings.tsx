@@ -258,19 +258,14 @@ export default function FileSearchSettings({
 
 export function EmbeddingBadge({ search, open }: { search: SearchController; open: () => void }) {
   const { status, busy, run, error } = search;
-  if (!status || (!status.settings.model && !status.settings.enhanced)) return null;
+  if (!status?.settings.model) return null;
   const running = ['loading', 'ready'].includes(status.phase);
   const phase = !running && (error || status.error) ? 'error' : status.phase;
-  const label =
-    phase === 'ready'
-      ? 'Online'
-      : phase === 'loading'
-        ? 'Starting'
-        : phase.charAt(0).toUpperCase() + phase.slice(1);
+  const label = phase === 'loading' ? 'Starting' : phase.charAt(0).toUpperCase() + phase.slice(1);
   return (
     <>
       <button
-        className="local-badge"
+        className="local-badge embedding-badge"
         popoverTarget="embedding-control"
         title={'Embedding · ' + label}
       >

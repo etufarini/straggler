@@ -6216,6 +6216,18 @@ body {
   padding: 8px 10px;
 }
 
+.header-controls:has(.embedding-badge) button.local-badge {
+  width: 13em;
+  max-width: none;
+  justify-content: center;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .header-controls:has(.embedding-badge) button.local-badge {
+    width: calc(50% - 3px);
+    font-size: var(--ui-fs-badge);
+  }
+}
 .embedding-control:popover-open {
   display: grid;
   gap: 12px;
