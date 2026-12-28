@@ -274,13 +274,17 @@ export default function Results({
           canRetry={canRetry}
           merge={merge}
           retry={() => void perform(() => botService.request({ action: 'retry', id }))}
-          review={() => {
-            search('');
-            enter('');
-            select('');
-            setReviewIds(new Set(b.rows.filter(unreadReview).map((r) => r.id)));
-            filterStatus('Needs review');
-          }}
+          review={
+            reviewList
+              ? undefined
+              : () => {
+                  search('');
+                  enter('');
+                  select('');
+                  setReviewIds(new Set(b.rows.filter(unreadReview).map((r) => r.id)));
+                  filterStatus('Needs review');
+                }
+          }
           decide={(pair, restore) =>
             void perform(() => botService.request({ action: 'suggestion', id, pair, restore }))
           }

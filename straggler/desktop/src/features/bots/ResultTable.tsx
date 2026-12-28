@@ -37,104 +37,103 @@ export function ResultTable({
     check(next);
   }
   return (
-    <div className="bot-list" ref={list} onScroll={(e) => onScroll(e.currentTarget.scrollTop)}>
-      <table>
-        <colgroup>
-          {selectable && <col style={{ width: '44px' }} />}
-          <col style={{ width: '20%' }} />
-          <col className="bot-status-column" />
-          <col style={{ width: '22%' }} />
-          <col />
-        </colgroup>
-        <thead>
-          <tr>
-            {selectable && (
-              <th scope="col">
-                <input
-                  type="checkbox"
-                  aria-label="Select all unread results in this list"
-                  checked={selected.length === unread.length}
-                  onChange={(e) => check(new Set(e.target.checked ? unread : []))}
-                />
-              </th>
-            )}
-            {['Files', 'Status', 'Tags', 'Results'].map((k, i) => (
-              <th scope="col" key={i}>
-                {i === 3 && selected.length ? (
-                  <button onClick={() => markRead?.(selected)}>
-                    Mark {selected.length} as read
-                  </button>
-                ) : (
-                  k
-                )}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const path = fileParts(r.name);
-            return (
-              <tr key={r.id} data-file={r.id} aria-selected={file === r.id}>
-                {selectable && (
+    <div className="bot-table-layout">
+      {selectable && (
+        <div className="bot-review-tools">
+          <label>
+            <input
+              type="checkbox"
+              aria-label="Select all unread results in this list"
+              checked={selected.length === unread.length}
+              onChange={(e) => check(new Set(e.target.checked ? unread : []))}
+            />{' '}
+            Select all unread
+          </label>
+          <button disabled={!selected.length} onClick={() => markRead?.(selected)}>
+            {selected.length ? `Mark ${selected.length} as read` : 'Mark as read'}
+          </button>
+        </div>
+      )}
+      <div className="bot-list" ref={list} onScroll={(e) => onScroll(e.currentTarget.scrollTop)}>
+        <table>
+          <colgroup>
+            <col style={{ width: '20%' }} />
+            <col className="bot-status-column" />
+            <col style={{ width: '22%' }} />
+            <col />
+          </colgroup>
+          <thead>
+            <tr>
+              {['Files', 'Status', 'Tags', 'Results'].map((k) => (
+                <th scope="col" key={k}>
+                  {k}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const path = fileParts(r.name);
+              return (
+                <tr key={r.id} data-file={r.id} aria-selected={file === r.id}>
                   <td>
-                    {unreadReview(r) && (
-                      <input
-                        type="checkbox"
-                        aria-label={'Select ' + r.name}
-                        checked={checked.has(r.id)}
-                        onChange={() => toggle(r.id)}
-                      />
-                    )}
+                    <div className="bot-file-label">
+                      {selectable && unreadReview(r) && (
+                        <input
+                          type="checkbox"
+                          aria-label={'Select ' + r.name}
+                          checked={checked.has(r.id)}
+                          onChange={() => toggle(r.id)}
+                        />
+                      )}
+                      <button
+                        className="bot-filename"
+                        title={r.name}
+                        aria-label={[r.name, r.badge].filter(Boolean).join(' ')}
+                        onClick={() => open(r)}
+                      >
+                        {path.name} {r.badge}
+                        {path.folder && <small>{path.folder}</small>}
+                      </button>
+                    </div>
                   </td>
-                )}
-                <td>
-                  <button
-                    className="bot-filename"
-                    title={r.name}
-                    aria-label={[r.name, r.badge].filter(Boolean).join(' ')}
-                    onClick={() => open(r)}
-                  >
-                    {path.name} {r.badge}
-                    {path.folder && <small>{path.folder}</small>}
-                  </button>
-                </td>
-                <td>
-                  <span className="bot-status" data-status={resultStatus(r)}>
-                    {resultStatus(r)}
-                  </span>
-                  {r.reviewSeen && r.status === 'Needs review' && <small>Viewed</small>}
-                </td>
-                <td>
-                  <div className="bot-tags">
-                    {r.groups.length
-                      ? [...rowTags(r).values()].map((tag) => (
-                          <button
-                            key={tag}
-                            aria-pressed={!!active && tagKey(active) === tagKey(tag)}
-                            onClick={() => onTag(tag)}
-                          >
-                            {tag}
-                          </button>
-                        ))
-                      : '—'}
-                  </div>
-                </td>
-                <td>
-                  {r.status !== 'Skipped' &&
-                    fields.map((key) => (
-                      <div key={key}>
-                        <strong>{key}</strong> {r.values[key] || '—'}
-                      </div>
-                    ))}
-                  {r.reason && <div className="bot-reason">{r.reason}</div>}
-                  <span className="bot-text">{r.answer}</span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                  <td>
+                    <span className="bot-status" data-status={resultStatus(r)}>
+                      {resultStatus(r)}
+                    </span>
+                    {r.reviewSeen && r.status === 'Needs review' && <small>Viewed</small>}
+                  </td>
+                  <td>
+                    <div className="bot-tags">
+                      {r.groups.length
+                        ? [...rowTags(r).values()].map((tag) => (
+                            <button
+                              key={tag}
+                              aria-pressed={!!active && tagKey(active) === tagKey(tag)}
+                              onClick={() => onTag(tag)}
+                            >
+                              {tag}
+                            </button>
+                          ))
+                        : '—'}
+                    </div>
+                  </td>
+                  <td>
+                    {r.status !== 'Skipped' &&
+                      fields.map((key) => (
+                        <div key={key}>
+                          <strong>{key}</strong> {r.values[key] || '—'}
+                        </div>
+                      ))}
+                    {r.reason && <div className="bot-reason">{r.reason}</div>}
+                    <span className="bot-text">{r.answer}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

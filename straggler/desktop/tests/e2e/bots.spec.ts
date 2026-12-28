@@ -477,6 +477,7 @@ test('Marking selected results as read preserves review status and evidence', as
   await button('Review results').click();
   await page.getByRole('checkbox', { name: 'Select all unread results in this list' }).check();
   await expect(page.getByRole('checkbox', { name: 'Select Driver.md' })).toBeChecked();
+  await page.setViewportSize({ width: 540, height: 750 });
   await button('Mark 1 as read').click();
   await expect(page.locator('tbody tr')).toContainText('Viewed');
   await expect(page.locator('tbody tr')).toContainText('Check the amount.');

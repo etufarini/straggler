@@ -9,7 +9,7 @@ type Props = {
   bot: Bot;
   canRetry: boolean;
   retry: () => void;
-  review: () => void;
+  review?: () => void;
   merge: (from: string, into: string) => void;
   decide: (pair: Pair, restore: boolean) => void;
 };
@@ -61,7 +61,7 @@ function PairReview({
 
 export function ResultActions({ bot, canRetry, retry, review, merge, decide }: Props) {
   const failed = bot.rows.filter((row) => row.failure);
-  const unread = bot.rows.filter(unreadReview).length;
+  const unread = review ? bot.rows.filter(unreadReview).length : 0;
   const [expanded, show] = useState(false);
   const suggestions = bot.suggestions ?? [];
   const dismissed = bot.dismissed ?? [];
