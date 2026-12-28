@@ -27,6 +27,8 @@ export type Source = { folder: boolean; name: string };
 export type Online = {
   urls: string[];
   queries: string[];
+  sites?: string[];
+  limit?: number | null;
   provider: string | null;
   engines: string[];
   scheduled: boolean;

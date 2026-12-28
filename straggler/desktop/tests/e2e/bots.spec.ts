@@ -447,12 +447,17 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   await button('Add URL').click();
   await page.getByLabel('Reference URL 1').fill('https://example.org/guide');
   await knowledge.getByText('Update options').click();
+  await knowledge.getByLabel('Searches per update').selectOption('2');
+  await knowledge.getByLabel(/Allowed search results/).fill('docs.example.org');
   await expect(knowledge.getByLabel('Allow online updates on scheduled runs')).not.toBeChecked();
   await button('Save bot').click();
   await expect(button('Refresh knowledge')).toBeVisible();
   await button('Edit').click();
   await expect(page.getByLabel('Reference URL 1')).toHaveValue('https://example.org/guide');
   await expect(topics).toHaveValue('Plain language guidelines');
+  await knowledge.getByText('Update options').click();
+  await expect(knowledge.getByLabel('Searches per update')).toHaveValue('2');
+  await expect(knowledge.getByLabel(/Allowed search results/)).toHaveValue('docs.example.org');
   await knowledge.getByRole('checkbox', { name: 'Web search' }).uncheck();
   await button('Remove URL 1').click();
   await button('Remove Test documents').click();

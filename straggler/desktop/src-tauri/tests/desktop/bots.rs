@@ -974,11 +974,16 @@ async fn bot_online_consent_cache_isolation_and_limits() {
     call(run).await.unwrap();
     assert_eq!(count(), 1);
     draft["source"] = runtime.bot_pick(vec![folder], true).unwrap()["key"].clone();
+    draft["online"]["limit"] = json!(1);
+    draft["online"]["queries"] = json!(["Public topic", "Second topic"]);
+    draft["online"]["sites"] = json!(["example.org"]);
     let other = call(json!({"action":"save","draft":draft})).await.unwrap();
     call(json!({"action":"refreshKnowledge","id":other}))
         .await
         .unwrap();
     assert_eq!(count(), 2);
+    let status = call(json!({"action":"list"})).await.unwrap();
+    assert!(status.to_string().contains("search limit reached"));
     prefs.direct_search_engines = Some(vec![SearchEngine::Keenable]);
     runtime.preferences.save(&prefs).unwrap();
     call(json!({"action":"refreshKnowledge","id":id}))

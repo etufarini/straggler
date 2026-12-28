@@ -19,7 +19,7 @@ export function Knowledge({
   picking: boolean;
 }) {
   const references = draft.references ?? [];
-  const online = draft.online ?? {
+  const online: Online = draft.online ?? {
     urls: [],
     queries: [],
     provider: null,
@@ -111,7 +111,7 @@ export function Knowledge({
             update(
               e.target.checked
                 ? { queries: [''], provider, engines }
-                : { queries: [], provider: null, engines: [] },
+                : { queries: [], provider: null, engines: [], sites: [], limit: null },
             )
           }
         />{' '}
@@ -147,11 +147,45 @@ export function Knowledge({
       {(enabled || !!urls.length) && (
         <>
           <p>
-            Online sources refresh before a run if older than a day. Previews and retries use saved
-            knowledge only.
+            {online.manual
+              ? 'Use Refresh knowledge on the saved bot to update online sources.'
+              : 'Online sources refresh before a manual run if older than a day.'}{' '}
+            Previews and retries use saved online sources only.
           </p>
           <details>
             <summary>Update options</summary>
+            {enabled && (
+              <>
+                <label>
+                  Searches per update{' '}
+                  <select
+                    value={online.limit ?? 5}
+                    onChange={(event) => update({ limit: Number(event.target.value) })}
+                  >
+                    {[1, 2, 3, 4, 5].map((count) => (
+                      <option key={count} value={count}>
+                        {count}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Allowed search results · one host per line
+                  <textarea
+                    rows={2}
+                    placeholder="docs.example.org"
+                    value={online.sites?.join('\n') ?? ''}
+                    onChange={(event) =>
+                      update({ sites: event.target.value ? event.target.value.split('\n') : [] })
+                    }
+                  />
+                </label>
+                <p>
+                  Leave blank for all sites. Straggler filters results locally by exact host name.
+                  Pages added by URL are separate.
+                </p>
+              </>
+            )}
             <label>
               <input
                 type="checkbox"

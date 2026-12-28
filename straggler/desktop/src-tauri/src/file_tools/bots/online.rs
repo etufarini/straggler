@@ -11,6 +11,9 @@ pub(super) struct Online {
     urls: Vec<String>,
     queries: Vec<String>,
     provider: Option<ProviderId>,
+    #[serde(default)]
+    sites: Vec<String>,
+    limit: Option<usize>,
     engines: Vec<SearchEngine>,
     pub scheduled: bool,
     pub manual: bool,
@@ -41,7 +44,38 @@ fn public_url(value: &str) -> Result<Url> {
 }
 
 impl Online {
-    pub fn validate(&self) -> Result<()> {
+    fn accepts_site(&self, url: &Url) -> bool {
+        self.sites.is_empty()
+            || url.domain().is_some_and(|host| {
+                self.sites
+                    .iter()
+                    .any(|site| host.eq_ignore_ascii_case(site))
+            })
+    }
+
+    fn validate(&self) -> Result<()> {
+        if self.limit.is_some_and(|limit| !(1..=5).contains(&limit)) {
+            return Err("Choose a search limit from 1 to 5.".into());
+        }
+        if self.sites.len() > 32
+            || self.sites.iter().any(|host| {
+                host.len() > 253
+                    || !host
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-'))
+                    || public_url(&format!("https://{host}"))
+                        .ok()
+                        .is_none_or(|url| {
+                            url.domain()
+                                .is_none_or(|name| !name.eq_ignore_ascii_case(host))
+                        })
+            })
+        {
+            return Err(
+                "Enter up to 32 host names such as docs.example.org, without paths or ports."
+                    .into(),
+            );
+        }
         if self.urls.len() > 10 || self.queries.len() > 5 {
             return Err("Choose up to 10 pages and 5 search topics.".into());
         }
@@ -120,7 +154,10 @@ impl Cache {
 impl Bot {
     pub(super) fn configure_online(&mut self, settings: Online) -> Result<()> {
         settings.validate()?;
-        if self.online.provider != settings.provider || self.online.engines != settings.engines {
+        if self.online.provider != settings.provider
+            || self.online.engines != settings.engines
+            || self.online.sites != settings.sites
+        {
             self.cache.entries.retain(|key, _| key.starts_with("page "));
         }
         let requests = settings.requests()?;
@@ -142,6 +179,11 @@ impl Bot {
         runtime.bot_stage("Updating knowledge")?;
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut errors = std::collections::BTreeSet::new();
+        let mut requests: Vec<_> = requests.into_iter().collect();
+        // New topics first, then the oldest. A small budget should not keep
+        // refreshing the same topics when others are still waiting.
+        requests.sort_by_key(|(key, _)| self.cache.entries.get(key).map(|entry| entry.at));
+        let mut remaining = self.online.limit.unwrap_or(5);
         for (key, request) in requests {
             if !force
                 && self.cache.entries.get(&key).is_some_and(|entry| {
@@ -157,6 +199,13 @@ impl Bot {
             {
                 continue;
             }
+            if matches!(request, Request::Search(_)) {
+                if remaining == 0 {
+                    errors.insert("search limit reached");
+                    continue;
+                }
+                remaining -= 1;
+            }
             let token = runtime.ready_for_bot().await?;
             if Instant::now() >= deadline {
                 errors.insert("timeout");
@@ -164,8 +213,14 @@ impl Bot {
             }
             let result = tokio::select! {
                 biased;
-                _=token.cancelled()=>{runtime.ready_for_bot().await?;errors.insert("interrupted");break;},
-                result=tokio::time::timeout_at(deadline.into(),self.online.retrieve(runtime,request,deadline))=>result,
+                _ = token.cancelled() => {
+                    runtime.ready_for_bot().await?;
+                    errors.insert("interrupted");
+                    break;
+                },
+                result = tokio::time::timeout_at(
+                    deadline.into(), self.online.retrieve(runtime, request, deadline)
+                ) => result,
             };
             match result {
                 Ok(Ok(documents)) => {
@@ -254,12 +309,44 @@ impl Online {
                     let mut url = hit.url;
                     url.set_query(None);
                     url.set_fragment(None);
-                    if public_url(url.as_str()).is_ok() {
+                    if self.accepts_site(&url) && public_url(url.as_str()).is_ok() {
                         documents.push((url.to_string(), hit.snippet.chars().take(600).collect()));
                     }
                 }
                 Ok(documents)
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn search_filters_accept_only_exact_public_hosts_and_bounded_limits() {
+        let mut settings = Online {
+            sites: vec!["Docs.example.org".into()],
+            limit: Some(1),
+            ..Default::default()
+        };
+        settings.validate().unwrap();
+        assert!(settings.accepts_site(&Url::parse("https://docs.example.org/article").unwrap()));
+        assert!(!settings.accepts_site(&Url::parse("https://docs.example.org.other.org/").unwrap()));
+        assert!(!settings.accepts_site(&Url::parse("https://other.docs.example.org/").unwrap()));
+        for site in [
+            "localhost",
+            "*.example.org",
+            "example.org/path",
+            "user@example.org",
+            "127.0.0.1",
+        ] {
+            settings.sites = vec![site.into()];
+            assert!(settings.validate().is_err());
+        }
+        settings.sites.clear();
+        for limit in [0, 6] {
+            settings.limit = Some(limit);
+            assert!(settings.validate().is_err());
         }
     }
 }

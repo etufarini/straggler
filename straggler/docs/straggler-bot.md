@@ -81,6 +81,13 @@ lets you restrict updates to **Refresh knowledge** or explicitly permit
 automatic online updates during scheduled runs. Previews and retries use
 local files and previously saved online excerpts without contacting the web.
 
+Under **Update options**, set **Searches per update** to 1–5. The bot tries
+missing topics first, followed by the oldest saved searches. Enter up to
+32 exact host names under **Allowed search results** to restrict snippets
+locally. For example, `docs.example.org` excludes `example.org` and other
+subdomains. The provider can still search the wider web. This filter does
+not apply to pages added by URL.
+
 **Refresh knowledge** updates saved online sources without starting inference.
 Run the bot to apply the updated references. Straggler rereads local references
 and searches for words from the task and document. It supplies up to five
