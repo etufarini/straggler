@@ -22,17 +22,17 @@ async fn file_search_quality() {
     let runtime = f.runtime();
     let chat = stored_chat(&runtime);
     let mut ids = Vec::new();
+    let paired = std::env::var("STRAGGLER_PAIRS").as_deref() == Ok("yes");
     let mut cases = Vec::new();
-    for (i, line) in include_str!("retrieval.tsv").lines().enumerate() {
-        let parts: Vec<_> = line.split('|').collect();
-        assert_eq!(parts.len(), 6);
+    let mut save = |source: &str| {
+        let i = ids.len();
         let path = f._directory.path().join(format!("document-{i}.txt"));
         let padding = if i % 3 == 0 {
             "General administrative notes.\n".repeat(143)
         } else {
             String::new()
         };
-        fs::write(&path, format!("{padding}\n{}\n{padding}", parts[0])).unwrap();
+        fs::write(&path, format!("{padding}\n{source}\n{padding}")).unwrap();
         let saved = runtime.history.add_attachment(chat.id, &path).unwrap();
         let id = saved
             .attachments
@@ -41,26 +41,60 @@ async fn file_search_quality() {
             .unwrap()
             .id;
         ids.push(id);
-        for query in &parts[2..] {
-            cases.push((i >= 8, *query, Some((id, parts[1]))))
+        id
+    };
+    if paired {
+        for (pair, block) in include_str!("retrieval-pairs.txt")
+            .trim()
+            .split("\n\n")
+            .enumerate()
+        {
+            let mut rows = block.lines();
+            let docs = [(); 2].map(|_| {
+                let (text, key) = rows.next().unwrap().split_once('|').unwrap();
+                assert!(text.contains(key));
+                (save(text), key)
+            });
+            for (group, row) in rows.enumerate() {
+                let queries: Vec<_> = row.split('|').collect();
+                assert_eq!(queries.len(), [3, 3, 3, 2, 2, 2, 5][group]);
+                for (i, q) in queries.into_iter().enumerate() {
+                    let targets = match group {
+                        5 => docs.to_vec(),
+                        6 => vec![],
+                        _ => vec![docs[i % 2]],
+                    };
+                    cases.push((pair >= 5, q.replace('~', "\n"), targets));
+                }
+            }
         }
+        assert_eq!(cases.len(), 200);
+    } else {
+        for (i, line) in include_str!("retrieval.tsv").lines().enumerate() {
+            let parts: Vec<_> = line.split('|').collect();
+            assert_eq!(parts.len(), 6);
+            let id = save(parts[0]);
+            for q in &parts[2..] {
+                cases.push((i >= 8, q.to_string(), vec![(id, parts[1])]));
+            }
+        }
+        for (i, q) in [
+            "password wifi",
+            "lunar eclipse",
+            "prezzo del caffè",
+            "opening hours for the swimming pool",
+            "prescription renewal",
+            "quanto dura il congedo parentale",
+            "flight cancellation fee",
+            "rimborso odontoiatrico",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            cases.push((i >= 4, q.to_owned(), vec![]))
+        }
+        assert_eq!(cases.len(), 72);
     }
-    for (i, q) in [
-        "password wifi",
-        "lunar eclipse",
-        "prezzo del caffè",
-        "opening hours for the swimming pool",
-        "prescription renewal",
-        "quanto dura il congedo parentale",
-        "flight cancellation fee",
-        "rimborso odontoiatrico",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        cases.push((i >= 4, q, None))
-    }
-    assert_eq!(cases.len(), 72);
     for enhanced in [false, true] {
         if enhanced {
             let Some(path) = &model else { break };
@@ -84,23 +118,33 @@ async fn file_search_quality() {
             .await
             .unwrap()
         };
-        let lookup = |q| {
+        let lookup = |q, comparison| {
             runtime.retrieve(
                 chat.id,
                 Some(false),
                 q,
                 512,
-                Some(serde_json::from_value(json!({"mode":"lookup","fileIds":ids})).unwrap()),
+                Some(
+                    serde_json::from_value(
+                        json!({"mode":if comparison {"compare"} else {"lookup"},"fileIds":ids}),
+                    )
+                    .unwrap(),
+                ),
             )
         };
         if enhanced {
             ready().await;
         }
-        lookup("warmup").await.unwrap();
+        lookup("warmup", false).await.unwrap();
         if enhanced {
             ready().await;
         }
         for holdout in [false, true] {
+            if paired && holdout && std::env::var("STRAGGLER_FINAL").as_deref() != Ok("yes") {
+                continue;
+            }
+            let mut singles = 0;
+            let mut positives = 0;
             let mut first = 0;
             let mut reciprocal = 0.0;
             let mut top = 0;
@@ -109,7 +153,7 @@ async fn file_search_quality() {
             let mut times = vec![];
             for (_, query, expected) in cases.iter().filter(|c| c.0 == holdout) {
                 let start = std::time::Instant::now();
-                let hits = lookup(query).await.unwrap();
+                let hits = lookup(query, expected.len() == 2).await.unwrap();
                 times.push(start.elapsed().as_micros());
                 if enhanced {
                     let s = status().await;
@@ -118,25 +162,36 @@ async fn file_search_quality() {
                     assert_eq!(s["lastFallback"], false);
                     assert!(s["sizes"]["chats"].as_u64().unwrap() > 0);
                 }
-                if let Some((id, key)) = expected {
+                if expected.is_empty() {
+                    false_hits += usize::from(!hits.is_empty());
+                    if enhanced && !holdout && !hits.is_empty() {
+                        println!("Unrelated hit {query:?}");
+                    }
+                    continue;
+                }
+                positives += 1;
+                if let [(id, _)] = expected.as_slice() {
+                    singles += 1;
                     if let Some(rank) = hits.iter().position(|p| p.file_id == *id) {
                         reciprocal += 1.0 / (rank + 1) as f64;
+                        first += usize::from(rank == 0);
                     }
-                    if enhanced && !holdout && !hits.iter().take(3).any(|p| p.file_id == *id) {
-                        println!("Development miss {query:?} with {} excerpts", hits.len());
-                    }
-                    first += usize::from(hits.first().is_some_and(|p| p.file_id == *id));
-                    top += usize::from(hits.iter().take(3).any(|p| p.file_id == *id));
-                    evidence += usize::from(
-                        hits.iter()
-                            .any(|p| p.file_id == *id && p.text.contains(key)),
-                    );
-                } else {
-                    false_hits += usize::from(!hits.is_empty())
                 }
+                let found = expected
+                    .iter()
+                    .all(|(id, _)| hits.iter().take(3).any(|p| p.file_id == *id));
+                if enhanced && !holdout && !found {
+                    println!("Development miss {query:?} with {} excerpts", hits.len());
+                }
+                top += usize::from(found);
+                evidence += usize::from(expected.iter().all(|(id, key)| {
+                    hits.iter()
+                        .any(|p| p.file_id == *id && p.text.contains(key))
+                }));
             }
             times.sort();
-            println!("enhanced={enhanced} holdout={holdout} first={first}/32 top3={top}/32 evidence={evidence}/32 negative_hits={false_hits}/4 mrr={:.3} median_us={}",reciprocal/32.0,times[times.len()/2]);
+            let negatives = times.len() - positives;
+            println!("enhanced={enhanced} holdout={holdout} first={first}/{singles} top3={top}/{positives} evidence={evidence}/{positives} negative_hits={false_hits}/{negatives} mrr={:.3} median_us={}",reciprocal/singles as f64,times[times.len()/2]);
         }
     }
     runtime.shutdown().unwrap();
