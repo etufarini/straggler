@@ -347,6 +347,7 @@
   gap: 8px;
 }
 .bot-review-tools {
+  padding-inline-start: 10px;
   justify-content: space-between;
   flex-wrap: wrap;
   margin-bottom: 8px;

@@ -1441,7 +1441,14 @@ input[type='checkbox'] {
     border-radius: var(--ui-radius-xs);
   }
   input[type='checkbox']:enabled {
+    position: relative;
     cursor: pointer;
+  }
+  /* Expand the pointer target without shifting adjacent text. */
+  input[type='checkbox']:enabled::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
   }
   input[type='checkbox']:enabled:hover {
     border-color: var(--ui-accent-text);
