@@ -27,6 +27,7 @@ pub(crate) struct Chunk {
     pub section: usize,
     pub text: String,
     pub start: usize,
+    pub header: Option<String>,
 }
 type Map = HashMap<String, Vec<f32>>;
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -357,9 +358,17 @@ impl Session {
             }
         }
         let mut seen = HashSet::new();
+        // A header belongs to the embedding input and its content key only.
+        // Span coordinates always refer to the unmodified source row.
+        fn input(c: &Chunk) -> std::borrow::Cow<'_, str> {
+            match &c.header {
+                Some(header) => format!("{header}\n{}", c.text).into(),
+                None => c.text.as_str().into(),
+            }
+        }
         let keys: Vec<_> = chunks
             .iter()
-            .map(|c| format!("{:x}", Sha256::digest(c.text.as_bytes())))
+            .map(|c| format!("{:x}", Sha256::digest(input(c).as_bytes())))
             .collect();
         let missing: Vec<_> = keys
             .iter()
@@ -388,7 +397,7 @@ impl Session {
             }
             let inputs = batch
                 .iter()
-                .map(|(_, c)| format!("{}{}", self.prefixes.document, c.text))
+                .map(|(_, c)| format!("{}{}", self.prefixes.document, input(c)))
                 .collect::<Vec<_>>();
             for ((key, _), v) in batch.iter().zip(
                 self.embed(&inputs.iter().map(String::as_str).collect::<Vec<_>>())

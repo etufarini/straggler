@@ -1,5 +1,6 @@
 mod hybrid;
 mod retrieval;
+mod structure;
 use retrieval::ranked_passages;
 
 use crate::{history::Conversation, projects::Project, Result};
@@ -123,33 +124,25 @@ fn sections(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
         let boundary = structured
             .then(|| {
                 // Keep the next heading, declaration or record with its body.
-                [
-                    "\n#",
-                    "\nfn ",
-                    "\npub fn ",
-                    "\ndef ",
-                    "\nclass ",
-                    "\nfunction ",
-                    "\n{",
-                    "\n  {",
-                    "\n\n",
-                    "\n",
-                    ". ",
-                    "! ",
-                    "? ",
-                    " ",
-                ]
-                .into_iter()
-                .find_map(|separator| {
-                    window[tail..].rfind(separator).map(|pos| {
-                        tail + pos
-                            + if separator.starts_with('\n') && separator != "\n\n" {
-                                1
-                            } else {
-                                separator.len()
-                            }
+                let tail_text = &window[tail..];
+                if let Some((pos, _)) =
+                    tail_text.rmatch_indices(['\n', '\u{c}']).find(|(pos, c)| {
+                        *c == "\u{c}"
+                            || tail_text[pos + 1..]
+                                .lines()
+                                .next()
+                                .is_some_and(structure::block)
                     })
-                })
+                {
+                    return Some(tail + pos + 1);
+                }
+                ["\n\n", "\n", ". ", "! ", "? ", " "]
+                    .into_iter()
+                    .find_map(|separator| {
+                        tail_text
+                            .rfind(separator)
+                            .map(|pos| tail + pos + separator.len())
+                    })
             })
             .flatten();
         let end = boundary.unwrap_or(limit);
@@ -217,7 +210,7 @@ impl PassageIndex {
     ) -> Result<Self> {
         let (schema, file, stored, fields) = schema();
         let (index, marker) = if let Some(directory) = directory {
-            let fingerprint = format!("v4:{:x}", fingerprint(documents)?);
+            let fingerprint = format!("v5:{:x}", fingerprint(documents)?);
             let path = directory.join("fingerprint");
             if let Ok(index) = Index::open_in_dir(directory) {
                 if index.schema() == schema {
@@ -427,7 +420,7 @@ impl ReferenceIndex {
         // Hash length-delimited fields without copying the corpus. Change the
         // version when selection rules change so old rankings are reconsidered.
         let mut hash = Sha256::new();
-        hash.update(b"bot-lookup-v3");
+        hash.update(b"bot-lookup-v4");
         for (_, name, text) in &files {
             for field in [name, text] {
                 hash.update((field.len() as u64).to_le_bytes());

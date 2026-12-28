@@ -182,19 +182,17 @@ impl crate::Runtime {
 pub(super) fn chunks(docs: &[&SearchDocument<'_>]) -> Vec<Chunk> {
     let mut chunks = Vec::new();
     for doc in docs {
+        let header = structure::header(doc.text);
         for (i, section) in sections(doc.text, true).enumerate() {
             let mut start = 0;
             while start < section.len() {
                 let limit = section[start..]
                     .char_indices()
-                    .nth(400)
+                    .nth(400 - header.map_or(0, |h| h.len() + 1))
                     .map_or(section.len(), |(n, _)| start + n);
                 let window = &section[start..limit];
                 // Prefer whole paragraphs, then lines (records, code and table rows).
-                let paragraph = window
-                    .match_indices("\n\n")
-                    .map(|(i, _)| i + 2)
-                    .find(|&at| !window[..at].trim().is_empty());
+                let paragraph = structure::boundary(window);
                 let line = window
                     .split_inclusive('\n')
                     .scan(0, |offset, line| {
@@ -205,7 +203,7 @@ pub(super) fn chunks(docs: &[&SearchDocument<'_>]) -> Vec<Chunk> {
                     .map(|(i, _)| i);
                 let boundary = paragraph.into_iter().chain(line).min();
                 let split = boundary.or_else(|| {
-                    ["\n", " "].into_iter().find_map(|sep| {
+                    ["\n", ". ", "? ", "! ", " "].into_iter().find_map(|sep| {
                         let at = window.rfind(sep)? + sep.len();
                         (at >= window.len() / 3).then_some(at)
                     })
@@ -223,6 +221,9 @@ pub(super) fn chunks(docs: &[&SearchDocument<'_>]) -> Vec<Chunk> {
                     id: doc.id,
                     section: i + 1,
                     text: section[start..end].to_owned(),
+                    header: header
+                        .filter(|h| !section[start..end].starts_with(h))
+                        .map(str::to_owned),
                     start,
                 });
                 if chunks.len() > 32768 {
@@ -231,17 +232,41 @@ pub(super) fn chunks(docs: &[&SearchDocument<'_>]) -> Vec<Chunk> {
                 if end == section.len() {
                     break;
                 }
-                start = if split.is_some() && window[..end - start].ends_with('\n') {
+                start = if boundary.is_some()
+                    || split.is_some() && window[..end - start].ends_with('\n')
+                {
                     end
                 } else {
                     section[start..end]
                         .char_indices()
                         .rev()
-                        .nth(47)
+                        .nth(48)
                         .map_or(end, |(n, _)| start + n)
                 };
             }
         }
     }
     chunks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn header_is_embedding_context_only_and_does_not_cross_documents() {
+        let csv = format!("id,amount\n{}", "ß,1234567\n".repeat(90));
+        let a = SearchDocument {
+            id: Uuid::nil(),
+            text: &csv,
+        };
+        let b = SearchDocument {
+            id: Uuid::from_u128(2),
+            text: "Unrelated document.",
+        };
+        let windows = chunks(&[&a, &b]);
+        assert!(windows[0].header.is_none());
+        assert_eq!(windows[1].header.as_deref(), Some("id,amount"));
+        assert!(csv[windows[1].start..].starts_with(&windows[1].text));
+        assert!(windows.last().unwrap().header.is_none());
+    }
 }
