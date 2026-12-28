@@ -102,7 +102,7 @@ test('settings destination groups retain accessible names and the approved order
   ).toEqual(['General', 'Models', 'This computer', 'Cloud and web']);
   await expect(
     nav.getByRole('group', { name: 'General', exact: true }).getByRole('button'),
-  ).toHaveText(['Chat', 'System prompts', 'Configurations']);
+  ).toHaveText(['Chat', 'File search', 'System prompts', 'Configurations']);
   await expect(
     nav.getByRole('group', { name: 'Models', exact: true }).getByRole('button'),
   ).toHaveText(['Model settings', 'Local models', 'Model files']);
