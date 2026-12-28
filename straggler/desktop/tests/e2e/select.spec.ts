@@ -161,7 +161,7 @@ test.describe('Compact model search', () => {
       await expect(search).toHaveValue('g');
       await search.pressSequentially('guf EXAM');
       await expect(search).toHaveValue('gguf EXAM');
-      await expect(page.getByRole('option')).toHaveText(['example.gguf']);
+      await expect(page.getByRole('option')).toHaveText(['example.gguf4.00 GiB']);
       await search.fill('[no match]*');
       await expect(page.getByText('No matches found')).toBeVisible();
       await expect(search).not.toHaveAttribute('aria-activedescendant', /.+/);
