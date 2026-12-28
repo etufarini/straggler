@@ -92,7 +92,15 @@ test('progress and chat priority are informational, and a paused job offers Resu
 
 test('reviewed and excluded results are separate from unread and automatic results', () => {
   const overview = botOverview(
-    [{ ...bot, rows: [{ ...row, status: 'Reviewed' }, { ...row, status: 'Excluded' }] }],
+    [
+      {
+        ...bot,
+        rows: [
+          { ...row, status: 'Reviewed' },
+          { ...row, status: 'Excluded' },
+        ],
+      },
+    ],
     null,
     [],
     true,

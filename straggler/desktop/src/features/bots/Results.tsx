@@ -414,6 +414,9 @@ export default function Results({
               fields={fields}
               open={open}
               active={active?.name}
+              saveReview={saveReview}
+              privacy={b.kind === 'privacy'}
+              tags={allGroups.map((g) => g.name)}
               markRead={
                 status === 'Needs review' && !running && !b.stale
                   ? (files) =>

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { fileParts } from './fileNames';
 import { resultStatus, type Row } from './domain';
+import { TagInput, type SaveReview } from './Review';
 import { unreadReview } from './attention';
 import { rowTags, tagKey } from './network';
 
@@ -12,6 +13,9 @@ type Props = {
   fields: string[];
   onScroll: (top: number) => void;
   open: (row: Row) => void;
+  saveReview?: SaveReview;
+  privacy: boolean;
+  tags: string[];
   markRead?: (files: string[]) => void;
   onTag: (tag: string) => void;
 };
@@ -26,15 +30,47 @@ export function ResultTable({
   open,
   onTag,
   markRead,
+  saveReview,
+  privacy,
+  tags,
 }: Props) {
   const [checked, check] = useState(new Set<string>());
   const unread = markRead ? rows.filter(unreadReview).map((r) => r.id) : [];
-  const selected = unread.filter((id) => checked.has(id));
-  const selectable = unread.length > 0;
+  const [operation, setOperation] = useState('');
+  const [tag, setTag] = useState('');
+  const available = saveReview ? rows.filter((r) => !r.failure && r.status !== 'Skipped') : [];
+  const selected = available.filter((r) => checked.has(r.id));
+  const selectUnread = unread.length > 0;
+  const ids = selectUnread ? unread : available.map((r) => r.id);
+  const unreadSelected = selected.filter(unreadReview).map((r) => r.id);
+  const selectable = available.length > 0;
+  function clear() {
+    check(new Set());
+    setTag('');
+    setOperation('');
+  }
   function toggle(id: string) {
-    const next = new Set(selected);
+    const next = new Set(selected.map((r) => r.id));
     if (!next.delete(id)) next.add(id);
     check(next);
+  }
+  function apply(action: string) {
+    if (!saveReview || !selected.length) return;
+    switch (action) {
+      case 'Reviewed':
+      case 'Excluded':
+      case 'Needs review':
+        saveReview(selected, { type: 'status', status: action }, clear);
+        break;
+      case 'reset':
+        saveReview(selected, { type: 'reset' }, clear);
+        break;
+      case 'add':
+      case 'remove':
+        setTag('');
+        setOperation(action);
+        break;
+    }
   }
   return (
     <div className="bot-table-layout">
@@ -43,15 +79,84 @@ export function ResultTable({
           <label>
             <input
               type="checkbox"
-              aria-label="Select all unread results in this list"
-              checked={selected.length === unread.length}
-              onChange={(e) => check(new Set(e.target.checked ? unread : []))}
+              aria-label={
+                selectUnread
+                  ? 'Select all unread results in this list'
+                  : 'Select all editable results in this list'
+              }
+              checked={ids.every((id) => checked.has(id))}
+              onChange={(e) => {
+                clear();
+                if (e.target.checked) check(new Set(ids));
+              }}
             />{' '}
-            Select all unread
+            {selectUnread ? 'Select all unread' : 'Select all'}
           </label>
-          <button disabled={!selected.length} onClick={() => markRead?.(selected)}>
-            {selected.length ? `Mark ${selected.length} as read` : 'Mark as read'}
-          </button>
+          {selectUnread && (
+            <button
+              disabled={!unreadSelected.length}
+              onClick={() => {
+                markRead?.(unreadSelected);
+                clear();
+              }}
+            >
+              {unreadSelected.length ? `Mark ${unreadSelected.length} as read` : 'Mark as read'}
+            </button>
+          )}
+          {!!selected.length && (
+            <>
+              <select
+                aria-label="Selected results"
+                value=""
+                onChange={(e) => apply(e.target.value)}
+              >
+                <option value="" disabled>
+                  {selected.length} selected
+                </option>
+                <option value="Reviewed">Mark as reviewed</option>
+                <option value="Needs review">Move to review</option>
+                <option value="Excluded">Exclude</option>
+                {!privacy && (
+                  <>
+                    <option value="add">Add tag</option>
+                    <option value="remove">Remove tag</option>
+                  </>
+                )}
+                <option value="reset" disabled={!selected.every((r) => r.original)}>
+                  Restore originals
+                </option>
+              </select>
+              {operation && (
+                <form
+                  className="review-add"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (tag.trim())
+                      saveReview?.(
+                        selected,
+                        {
+                          type: 'tags',
+                          add: operation === 'add' ? [tag] : [],
+                          remove: operation === 'remove' ? [tag] : [],
+                        },
+                        clear,
+                      );
+                  }}
+                >
+                  <TagInput
+                    label={operation === 'add' ? 'Tag to add' : 'Tag to remove'}
+                    options={tags}
+                    value={tag}
+                    set={setTag}
+                  />
+                  <button disabled={!tag.trim()}>Apply</button>
+                  <button type="button" onClick={() => setOperation('')}>
+                    Cancel
+                  </button>
+                </form>
+              )}
+            </>
+          )}
         </div>
       )}
       <div className="bot-list" ref={list} onScroll={(e) => onScroll(e.currentTarget.scrollTop)}>
@@ -78,7 +183,7 @@ export function ResultTable({
                 <tr key={r.id} data-file={r.id} aria-selected={file === r.id}>
                   <td>
                     <div className="bot-file-label">
-                      {selectable && unreadReview(r) && (
+                      {selectable && !r.failure && r.status !== 'Skipped' && (
                         <input
                           type="checkbox"
                           aria-label={'Select ' + r.name}

@@ -517,3 +517,28 @@ test('Review edits results, fields and tags while preserving evidence and the or
   await button('Needs review 1').click();
   await expect(table).toContainText('Fixture result for Driver');
 });
+
+test('Batch review applies tags and excludes or reopens only selected results', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-bot-actions', 'true'));
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.locator('[data-control-id="button-bots"]').click();
+  await button('Review results').click();
+  await button('All files 2').click();
+  async function apply(value: string) {
+    await page.getByLabel('Select all editable results in this list').check();
+    await page.getByLabel('Selected results', { exact: true }).selectOption(value);
+  }
+  await apply('add');
+  await page.getByLabel('Tag to add').fill('Test tag');
+  await button('Apply').click();
+  await expect(page.locator('tbody').getByText('Test tag')).toHaveCount(2);
+  await apply('Excluded');
+  await expect(button('Excluded 2')).toBeVisible();
+  await apply('Needs review');
+  await expect(button('Needs review 2')).toBeVisible();
+  await apply('Reviewed');
+  await expect(button('Reviewed 2')).toBeVisible();
+});
