@@ -5235,10 +5235,15 @@ async fn temporary_server_does_not_create_last_launch() {
 async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
     use serde_json::json;
     use straggler_desktop::embedding::Action;
-    let f = Fixture::new();
+    let mut f = Fixture::new();
+    f.environment
+        .variables
+        .insert("TEST_CONTEXT".into(), "65536".into());
     let runtime = f.runtime();
     let chat = stored_chat(&runtime);
-    let path = f._directory.path().join("notes.txt");
+    let manuals = f._directory.path().join("manuals");
+    fs::create_dir(&manuals).unwrap();
+    let path = manuals.join("notes.txt");
     fs::write(&path, "train tickets").unwrap();
     let first = runtime
         .history
@@ -5296,7 +5301,42 @@ async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
     }
     let calls = fs::read_to_string(f.record.with_extension("json.vectors")).unwrap();
     assert_eq!(calls, "1\n1\n1\n1\n");
+    // A bot with the same reference must build its own cache. Its second
+    // input only needs a query vector. There is no lexical overlap.
+    let folder = f._directory.path().join("inputs");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("a.md"), "Rail fare").unwrap();
+    fs::write(folder.join("b.md"), "Rail network").unwrap();
+    let input = runtime.bot_pick(vec![folder], true).unwrap();
+    let reference = runtime.bot_pick(vec![path], false).unwrap();
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    let draft = json!({"name":"Rail","task":"Describe rail","kind":"custom","source":input["key"],"enhanced":true,"references":[{"key":reference["key"],"source":reference["source"]}],"notes":false,"schedule":{"mode":"manual"}});
+    let id = call(json!({"action":"save","draft":draft})).await.unwrap();
+    let analyze = json!({"action":"run","id":id,"all":false});
+    call(analyze.clone()).await.unwrap();
+    let list = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(list["bots"][0]["searchUsed"], "Enhanced");
+    assert_eq!(list["bots"][0]["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        list["bots"][0]["rows"][0]["references"][0],
+        "notes.txt · section 1"
+    );
+    assert_eq!(
+        fs::read_to_string(f.record.with_extension("json.vectors")).unwrap(),
+        format!("{calls}1\n1\n1\n")
+    );
     runtime.file_search(Action::Stop).await.unwrap();
+    call(analyze).await.unwrap();
+    let list = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(
+        list["bots"][0]["searchUsed"],
+        "Standard (embedding unavailable)"
+    );
+    assert!(list["bots"][0]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row.get("references").is_none()));
     let status = runtime.status().await.unwrap();
     assert_eq!(status.run_id, run);
     assert_eq!(status.phase, "ready");
@@ -5322,6 +5362,7 @@ async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
     )
     .unwrap();
     assert!(cleared["sizes"]["chats"].is_null());
+    assert!(cleared["sizes"]["bots"].as_u64().unwrap() > 0);
     assert_eq!(
         reopened
             .retrieve(chat.id, Some(false), "tickets", 256, selection())
