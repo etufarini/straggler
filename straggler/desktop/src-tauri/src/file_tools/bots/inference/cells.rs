@@ -91,7 +91,7 @@ impl Runtime {
             "anchor":{"type":"string"},
             "source_row":{"type":"integer","minimum":batch.first,"maximum":batch.first+rows.len()-1},
             "source_column":{"type":"integer","minimum":1,"maximum":rows[0].len()},
-            "assessment":{"enum":["supported","no_match","unclear","needs_comparison"]},
+            "assessment":{"enum":["supported","no_match","conflict","unclear","needs_comparison"]},
             "uncertain":{"type":"string"}
         });
         if bot.kind == Kind::Privacy {
