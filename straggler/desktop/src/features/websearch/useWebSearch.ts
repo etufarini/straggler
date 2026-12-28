@@ -76,6 +76,7 @@ export function useWebSearch(
     void refresh();
   }, [refresh]);
   useEffect(() => {
+    if (!isTauri()) return;
     const pending = listen<{ provider: string; quota: WebQuota }>(
       'web_search:quota',
       ({ payload }) => {

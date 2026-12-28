@@ -10,9 +10,12 @@ async function loadModel(page: Page) {
 }
 
 test('browser preview reports that native services are unavailable', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   await expect(page.getByText('This is the interface preview.', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send message' })).toBeDisabled();
+  expect(errors).toEqual([]);
 });
 
 test('model selection, Markdown, persistence, reopening and confirmed deletion @smoke', async ({
