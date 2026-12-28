@@ -289,13 +289,11 @@
   width: 100%;
 }
 .bot-editor textarea {
+  resize: vertical;
   width: 100%;
 }
 .bot-editor .bot-tools small {
   margin: 0;
-}
-.bot-editor textarea {
-  resize: vertical;
 }
 .bot-editor section > label:has(input) {
   font-size: 1em;
@@ -522,7 +520,7 @@
   background: var(--ui-elev-1);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-lg);
-  padding: 20px;
+  padding: 10px 16px;
 }
 .bot-task > label:first-child {
   margin-top: 0;
@@ -546,10 +544,6 @@
 }
 .bots svg {
   flex-shrink: 0;
-}
-.bot-source,
-.bot-overview {
-  padding: 10px 16px;
 }
 .bot-source button,
 .bot-counts > span,
@@ -582,8 +576,6 @@
 .bot-overview {
   justify-content: space-between;
   gap: 22px;
-}
-.bot-overview {
   margin-bottom: 14px;
 }
 .bot-meta {

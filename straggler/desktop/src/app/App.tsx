@@ -39,7 +39,8 @@ import ProjectDialogs from '../features/projects/ProjectDialogs';
 import ProjectSourceDialog from '../features/projects/ProjectSourceDialog';
 import type { ProjectPassage } from '../domain/types';
 import useTopbarDensity from './useTopbarDensity';
-import BotsPage, { useBots } from '../features/bots/BotsPage';
+import { useBots } from '../features/bots/useBots';
+import BotsPage from '../features/bots/BotsPage';
 export default function App() {
   const controller = useWorkspace();
   const bots = useBots(controller);
