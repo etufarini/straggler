@@ -51,4 +51,9 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await panel.getByRole('button', { name: 'Settings' }).click();
   await expect(panel).toBeHidden();
   await expect(choice('Search method')).toHaveText('Enhanced');
+  await button('Embedding · Stopped').click();
+  await expect(panel).toBeVisible();
+  expect(await panel.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(
+    await button('Embedding · Stopped').evaluate((node) => getComputedStyle(node).backgroundColor),
+  );
 });

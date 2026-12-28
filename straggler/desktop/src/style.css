@@ -881,6 +881,8 @@ h1 {
   flex-shrink: 0;
 }
 .composer,
+.composer-wrap > .feedback,
+.search-progress,
 .context-recovery {
   width: var(--chat-column-width, min(var(--ui-chat-width), 100%));
   margin-inline: auto;
@@ -6252,7 +6254,7 @@ body {
   padding: 16px;
   border: 1px solid var(--ui-edge);
   border-radius: 12px;
-  background: var(--ui-panel-base);
+  background: var(--ui-list-surface);
   color: var(--ui-option-text);
   overflow-wrap: anywhere;
 }
@@ -6316,4 +6318,8 @@ body {
   font-size: var(--ui-fs-meta);
   color: var(--ui-subtle);
   padding-block: 6px;
+  padding-inline: calc(var(--ui-composer-text-inset) + 1px);
+}
+.search-progress .web-spinner {
+  margin-right: 0;
 }
