@@ -944,7 +944,7 @@ try {
       return failed.messages[3]?.status === 'error' && failed.messages[3]?.content === 'caffè ☕';
     }, 'saved partial response after OOM');
     assert.equal(await evaluate('document.querySelector(".send-button").disabled'), true);
-    await evaluate('document.querySelector(".local-badge").click()');
+    await evaluate('document.querySelector(".server-log").click()');
     await evaluate('document.querySelector(".danger-button").click()');
     await evaluate('document.querySelector(".confirmation .danger-button").click()');
     await until(

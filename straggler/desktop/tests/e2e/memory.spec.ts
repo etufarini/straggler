@@ -9,7 +9,7 @@ test('memory summary uses actual context and opens the context setting', async (
   await expect(page.locator('.model-consequence')).toHaveCount(0);
   await page.getByRole('button', { name: 'Use model', exact: true }).click();
   await expect(page.locator('.local-badge')).toHaveText('Ready');
-  await page.locator('.local-badge').click();
+  await page.locator('.server-log').click();
   const memory = page.getByRole('region', { name: 'Memory', exact: true });
   await expect(memory).toContainText('4,096');
   await expect(memory).toContainText('Layers on the GPU');
@@ -23,7 +23,7 @@ test('model settings show the active window separately from a pending context ch
   await page.addInitScript(() => localStorage.setItem('straggler-fixture-context-size', '16384'));
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
-  await page.locator('.local-badge').click();
+  await page.locator('.server-log').click();
   await page
     .getByRole('region', { name: 'Memory', exact: true })
     .getByRole('button', { name: 'Model settings' })
@@ -49,7 +49,7 @@ test('model settings show the active window separately from a pending context ch
 test('Linux memory protection shows the enforced limit and system monitoring', async ({ page }) => {
   await page.goto('/?scenario=linux-memory-protection');
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
-  await page.locator('.local-badge').click();
+  await page.locator('.server-log').click();
   const memory = page.getByRole('region', { name: 'Memory', exact: true });
   await expect(memory).toContainText('Kernel limit: 3,072 MiB');
   await expect(memory).toContainText('System pressure monitored');

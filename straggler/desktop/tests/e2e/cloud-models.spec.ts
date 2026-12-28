@@ -237,3 +237,29 @@ test('general cloud consent does not approve sending linked-file contents @smoke
   );
   expect(saved.localFileProviders).toEqual(['openrouter']);
 });
+
+test('stopping a cloud model keeps the selected destination without sending requests', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=cloud-ready');
+  const badge = page.getByRole('button', { name: 'Cloud · OpenRouter', exact: true });
+  const popup = page.locator('#chat-model-control');
+  await badge.click();
+  await expect(popup.getByRole('status')).toHaveText('Running');
+  await popup.getByRole('button', { name: 'Stop model' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop model' }).click();
+  await badge.click();
+  await expect(popup.getByRole('status')).toHaveText('Stopped');
+  await expect(popup).toContainText('Example cloud model');
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute(
+    'contenteditable',
+    'false',
+  );
+  await popup.getByRole('button', { name: 'Start model' }).click();
+  await expect(popup.getByRole('status')).toHaveText('Running');
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute(
+    'contenteditable',
+    'true',
+  );
+  expect(await requests(page)).toEqual([]);
+});

@@ -16,13 +16,11 @@ import {
   PanelRightClose,
   HardDrive,
   ChevronDown,
-  Square,
-  Terminal,
   Eclipse,
   Cloud,
 } from 'lucide-react';
-import { fileName, sameServerConfiguration } from '../domain/types';
-import { statusLabel } from '../components/statusLabels';
+import { fileName } from '../domain/types';
+import ChatModelBadge from '../features/server/ChatModelBadge';
 import { isFixture } from '../services/desktop';
 import SettingsPage from '../features/settings/Settings';
 import useChatPanels from './useChatPanels';
@@ -54,13 +52,10 @@ export default function App() {
     setPanel,
     displayModel,
     server,
-    active,
     busy,
     setConfirmation,
     native,
-    selected,
     config,
-    start,
     error,
     setError,
     storageError,
@@ -69,7 +64,6 @@ export default function App() {
     launchEdits,
     acceptConfiguration,
     confirmation,
-    requestStop,
     settingsSection,
     setSettingsSection,
     settingsFailure,
@@ -87,7 +81,7 @@ export default function App() {
             ? 'temporary'
             : 'chat';
   const inChat = area === 'chat' || area === 'temporary';
-  const cloudPalette = !!controller.cloud.active && area !== 'settings' && area !== 'bots';
+  const cloudPalette = !!controller.cloud.selected && area !== 'settings' && area !== 'bots';
   useLayoutEffect(() => {
     document.body.dataset.area = area;
     if (cloudPalette) document.body.dataset.model = 'cloud';
@@ -97,12 +91,6 @@ export default function App() {
       delete document.body.dataset.model;
     };
   }, [area, cloudPalette]);
-  const restartRequired = !!(
-    active &&
-    config &&
-    server.runningSettings &&
-    !sameServerConfiguration(config.settings, server.runningSettings)
-  );
   const lastResponse = controller.chat.messages
     .filter((message) => message.role === 'assistant')
     .at(-1);
@@ -125,7 +113,8 @@ export default function App() {
     responseStatus: lastResponse?.status,
   });
   const modelName =
-    cloudActive?.model.name ?? (displayModel ? fileName(displayModel) : 'Choose a local model');
+    controller.cloud.selected?.model.name ??
+    (displayModel ? fileName(displayModel) : 'Choose a local model');
   const setupNotices = (
     <>
       {server.lastLaunchWarning && (
@@ -298,14 +287,14 @@ export default function App() {
                   setPanel('models');
                 }}
               >
-                {cloudActive ? <Cloud size={14} /> : <HardDrive size={14} />}
-                <small>{cloudActive ? 'Cloud model' : 'On this computer'}</small>
+                {controller.cloud.selected ? <Cloud size={14} /> : <HardDrive size={14} />}
+                <small>{controller.cloud.selected ? 'Cloud model' : 'On this computer'}</small>
                 <ChevronDown size={14} />
               </button>
             </div>
             {controller.visionSupported ? (
               <span className="vision-badge">Vision</span>
-            ) : !cloudActive &&
+            ) : !controller.cloud.selected &&
               config?.capabilities.projector &&
               config.models.find((model) => model.path === controller.draft?.model)?.projector ? (
               <span className="vision-badge">Vision · restart to enable</span>
@@ -355,65 +344,7 @@ export default function App() {
               search={controller.fileSearch}
               open={() => controller.reviewSettings('file-search')}
             />
-            {cloudActive ? (
-              <span className="local-badge cloud-badge">
-                <Cloud size={14} />
-                Cloud · {cloudActive.providerName}
-              </span>
-            ) : (
-              <>
-                <button
-                  className="local-badge"
-                  aria-label={
-                    config?.portStatus.includes('IN USE') && !active
-                      ? `Port ${config.port} is in use · Review server settings`
-                      : `Server log · ${statusLabel[server.phase]}`
-                  }
-                  aria-expanded={panel === 'logs'}
-                  onClick={() => {
-                    if (config?.portStatus.includes('IN USE') && !active)
-                      controller.reviewSettings('server');
-                    else setPanel('logs');
-                  }}
-                >
-                  <span className={`status-dot ${server.phase}`} />
-                  {controller.fileSearch.status?.settings.model ? (
-                    <>
-                      Chat · {server.phase === 'loading' ? 'Starting' : statusLabel[server.phase]}
-                    </>
-                  ) : (
-                    statusLabel[server.phase]
-                  )}
-                  <Terminal size={14} />
-                </button>
-                {restartRequired && (
-                  <button
-                    className="restart-label"
-                    disabled={!selected || busy || server.phase === 'stopping'}
-                    onClick={() => void start()}
-                  >
-                    Settings changed · Restart
-                  </button>
-                )}
-                {active ? (
-                  <button disabled={busy || server.phase === 'stopping'} onClick={requestStop}>
-                    <Square size={14} />
-                    Stop server
-                  </button>
-                ) : (
-                  <button
-                    className="primary-button"
-                    disabled={!native || !selected || busy || !config?.serverAvailable}
-                    onClick={(event) => {
-                      event.currentTarget.focus({ preventScroll: true });
-                      void start();
-                    }}
-                  >
-                    Launch server
-                  </button>
-                )}
-              </>
-            )}
+            <ChatModelBadge controller={controller} name={modelName} />
             {inChat && (
               <button
                 id="open-details"

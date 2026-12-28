@@ -6154,6 +6154,26 @@ body {
   padding: 8px 10px;
 }
 
+.header-controls button.local-badge {
+  height: 34px;
+  padding-block: 0;
+  white-space: nowrap;
+}
+.chat-model-badge > span:last-child:not(.status-dot) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16em;
+}
+.header-controls .server-shortcut,
+.header-controls .server-log {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  justify-content: center;
+}
+.header-controls .server-log {
+  color: var(--ui-muted);
+}
 .header-controls:has(.embedding-badge) button.local-badge {
   width: 13em;
   max-width: none;
