@@ -58,6 +58,8 @@ Use clear names, explicit control flow and error handling, focused modules and e
 operations. Centralize shared rules at their owning boundary. Explain constraints and non-obvious
 decisions in comments. Use English for comments, UI messages and docs. Abstract only to remove
 concrete duplication or clarify ownership. Avoid arbitrary size targets and style-only churn.
+Address root causes. Prefer general solutions that prevent the same class of problems across
+supported inputs and workflows. Avoid case-specific patches and speculative abstractions.
 
 Review changed code and immediate dependencies for unnecessary content. Remove it only
 within scope, preserving compatibility, validation and useful diagnostics.
