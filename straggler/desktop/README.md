@@ -935,26 +935,12 @@ from the same directory in another terminal. Captures go to `test-results/design
 | Command | Coverage |
 | --- | --- |
 | `node tests/d006-review.mjs` | Empty and populated chats at 760×620 and 1200×820, compact Temporary chat, long model names and geometry in `d006/` |
-| `node tests/design-review.mjs final` | Interface and project scenarios in Chromium and WebKit |
-| `node tests/design-review.mjs r001` | Project scenarios at four window sizes in Chromium and WebKit |
-| `node tests/r001-copy-review.mjs [path/to/ui-design.html]` | D004/D005 comparisons at 1200×820 and 760×620, including the expanded compact overlay |
-| `node --experimental-strip-types tests/d003-review.mjs [path/to/ui-design.html]` | D003 captures, comparisons and JSON in `d003/` |
+| `node --experimental-strip-types tests/design-review.mjs final` | Interface and project scenarios in Chromium and WebKit |
+| `node --experimental-strip-types tests/design-review.mjs r001` | Project scenarios at four window sizes in Chromium and WebKit |
 
-Both `design-review.mjs` commands require the local
-`straggler/docs/new-design/mir-ui-design.html` dossier.
-
-### Review the D003 and R008/R009 layouts
-
-D003 and D004/D005 default to `straggler/docs/design/to-be-implemented/ui-design.html`.
-The dossiers are excluded from Git. Omit the bracketed argument to use the
-default or supply the HTML path. For D003, keep `web-search-prototype.html`
-beside it. D004/D005 writes screenshots, `comparison.html` and `checks.json`
-to `test-results/design/r001-copy/`. Set `STRAGGLER_REVIEW_URL` to override
-its fixture server (`http://127.0.0.1:1420`).
-
-The [R008/R009 evidence](../docs/ui-design-dossier/review/r008/README.md) and its
-[advisory layout audit](../docs/ui-design-dossier/scripts/README.md) are available
-in the checkout.
+The visual checks use local browser fixtures. Inspect the screenshots and
+`checks.json` in the selected output directory. The project scenarios also
+check horizontal overflow and whether controls are reachable.
 
 ### Capture native interface screenshots
 
@@ -983,8 +969,7 @@ Store both captures under `straggler/site/assets/` as `desktop-chat.png` (Dark)
 and `desktop-chat-light.png` (Light). Keep an identical Dark copy in
 `straggler/docs/screenshots/` alongside `desktop-settings.png`. The README
 references the site's Light asset directly. Keep temporary captures and
-historical design views under ignored test results. Keep the original dossier
-baseline immutable.
+historical design views under ignored test results.
 
 ## Performance diagnostics
 
