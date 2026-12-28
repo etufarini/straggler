@@ -6231,15 +6231,58 @@ body {
 .embedding-control:popover-open {
   display: grid;
   gap: 12px;
-  inset: 72px 16px auto auto;
+  inset: auto;
+  position: fixed;
+  height: fit-content;
+  max-height: calc(100dvh - 128px);
+  overflow: auto;
+  align-content: start;
+  white-space: normal;
   margin: 0;
-  width: min(320px, 90vw);
+  width: min(320px, 100vw - 16px);
   padding: 16px;
   border: 1px solid var(--ui-edge);
   border-radius: 12px;
   background: var(--ui-panel-base);
   color: var(--ui-option-text);
   overflow-wrap: anywhere;
+}
+.embedding-row,
+.embedding-row span[role='status'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.embedding-control dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: var(--ui-fs-meta);
+}
+.embedding-control dd {
+  text-align: right;
+  margin: 0;
+}
+.embedding-name,
+.embedding-control dt {
+  color: var(--ui-subtle);
+  font-size: var(--ui-fs-meta);
+}
+.embedding-control .embedding-row:last-child {
+  border-top: 1px solid var(--ui-edge);
+  padding-top: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .embedding-spinner {
+    animation: embedding-spin 1s linear infinite;
+  }
+}
+@keyframes embedding-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .source-groups summary {
   cursor: pointer;

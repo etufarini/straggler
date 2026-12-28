@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { Settings, LoaderCircle } from 'lucide-react';
+import { useRef, useState } from 'react';
 import Select from '../../components/Select';
 import { formatBytes } from '../../domain/huggingFace';
 import { searchLabel } from '../../domain/fileSearch';
@@ -258,6 +259,7 @@ export default function FileSearchSettings({
 
 export function EmbeddingBadge({ search, open }: { search: SearchController; open: () => void }) {
   const { status, busy, run, error } = search;
+  const trigger = useRef<HTMLButtonElement>(null);
   if (!status?.settings.model) return null;
   const running = ['loading', 'ready'].includes(status.phase);
   const phase = !running && (error || status.error) ? 'error' : status.phase;
@@ -265,6 +267,7 @@ export function EmbeddingBadge({ search, open }: { search: SearchController; ope
   return (
     <>
       <button
+        ref={trigger}
         className="local-badge embedding-badge"
         popoverTarget="embedding-control"
         title={'Embedding · ' + label}
@@ -272,26 +275,55 @@ export function EmbeddingBadge({ search, open }: { search: SearchController; ope
         <span className={'status-dot ' + phase} />
         Embedding · {label}
       </button>
-      <div popover="auto" id="embedding-control" className="embedding-control">
-        <strong>Embedding · {label}</strong>
-        <span>{status.settings.model.split(/[\\/]/).pop()}</span>
-        <button
-          className="text-button"
-          onClick={(event) => {
-            event.currentTarget.parentElement?.hidePopover();
-            open();
-          }}
-        >
-          File search · {searchLabel(status)}
-        </button>
-        <button
-          className="secondary-button"
-          disabled={busy || phase === 'stopping' || !status.settings.model}
-          onClick={() => void run({ action: running ? 'stop' : 'start' })}
-        >
-          {running ? 'Stop' : 'Start'} embedding model
-        </button>
+      <div
+        popover="auto"
+        id="embedding-control"
+        className="embedding-control"
+        onBeforeToggle={(event) => {
+          const rect = trigger.current?.getBoundingClientRect();
+          if (!rect) return;
+          const panel = event.currentTarget;
+          panel.style.top = rect.bottom + 8 + 'px';
+          panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 328)) + 'px';
+        }}
+      >
+        <div className="embedding-row">
+          <strong>Embedding model</strong>
+          <span role="status">
+            {phase === 'loading' ? (
+              <LoaderCircle aria-hidden size={14} className="embedding-spinner" />
+            ) : (
+              <span className={'status-dot ' + phase} />
+            )}
+            {label}
+          </span>
+        </div>
+        <span className="embedding-name">{status.settings.model.split(/[\\/]/).pop()}</span>
+        <dl>
+          <dt>Device</dt>
+          <dd>{status.settings.device}</dd>
+          <dt>File search</dt>
+          <dd>{phase === 'loading' ? 'Standard' : searchLabel(status)}</dd>
+        </dl>
         {(error || status.error) && <p role="alert">{error || status.error}</p>}
+        <div className="embedding-row">
+          <button
+            className="text-button"
+            onClick={(event) => {
+              event.currentTarget.parentElement?.hidePopover();
+              open();
+            }}
+          >
+            <Settings size={14} aria-hidden /> Settings
+          </button>
+          <button
+            className="secondary-button"
+            disabled={busy || phase === 'stopping' || !status.settings.model}
+            onClick={() => void run({ action: running ? 'stop' : 'start' })}
+          >
+            {running ? 'Stop' : phase === 'error' ? 'Retry' : 'Start'} model
+          </button>
+        </div>
       </div>
     </>
   );

@@ -42,7 +42,10 @@ test('File search keeps downloads explicit and embedding controls independent', 
     .evaluateAll((nodes) => nodes.map((node) => node.clientWidth));
   expect(widths).toEqual([expect.any(Number), widths[0]]);
   await badge.click();
-  await button('Stop embedding model').click();
+  const panel = page.locator('#embedding-control');
+  await expect(panel).toBeVisible();
+  expect(await panel.evaluate((node) => node.clientHeight)).toBeLessThan(320);
+  await button('Stop model').click();
   await expect(button('Embedding · Stopped')).toBeVisible();
   await expect(button('Stop server')).toBeVisible();
 });
