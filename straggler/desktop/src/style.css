@@ -996,9 +996,6 @@ textarea:disabled {
   line-height: 1.6;
   color: var(--ui-text);
 }
-.message .markdown > :is(p, ul, ol, blockquote, dl) {
-  max-inline-size: 75ch;
-}
 .markdown > :first-child {
   margin-top: 0;
 }
@@ -1022,7 +1019,7 @@ textarea:disabled {
   border-radius: var(--ui-radius-xs);
 }
 .markdown blockquote {
-  margin-left: 0;
+  margin-inline: 0;
   padding-left: 15px;
   border-left: 2px solid var(--ui-accent-edge);
   color: var(--ui-muted);
