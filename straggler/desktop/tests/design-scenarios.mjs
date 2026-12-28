@@ -136,7 +136,8 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
           .getByRole('alertdialog')
           .getByRole('button', { name: 'Use bundled version', exact: true })
           .click();
-        await expect(page.getByText('Build status: ready', { exact: true })).toBeVisible();
+        await expect(page.locator('.build-summary strong')).toHaveText('Bundled backend');
+        await expect(page.getByText('Found', { exact: true })).toBeVisible();
       }
     }
     if (screen === 'STATE-02') {
@@ -340,7 +341,11 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
       .fill('Design example');
     await button('Save as new configuration').click();
     await expect(page.getByText('Configuration saved.', { exact: true })).toBeVisible();
-    if (screen === 'DIALOG-01') await button('Delete').click();
+    if (screen === 'DIALOG-01') {
+      await button('Options for Design example').click();
+      await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+      await expect(page.getByRole('alertdialog')).toBeVisible();
+    }
     if (screen === 'STATE-01') {
       await button('Launch server').click();
       if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
