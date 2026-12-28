@@ -1,5 +1,5 @@
 import { X, FileText, Copy } from 'lucide-react';
-import type { Row } from './domain';
+import { resultStatus, type Row } from './domain';
 import { fileParts } from './fileNames';
 import { rowTags } from './network';
 
@@ -32,8 +32,8 @@ export function FileDetails({
         </div>
       )}
       <p>
-        <span className="bot-status" data-status={selected.status}>
-          {selected.status}
+        <span className="bot-status" data-status={resultStatus(selected)}>
+          {resultStatus(selected)}
         </span>
       </p>
       {selected.reason && <p className="bot-reason">{selected.reason}</p>}

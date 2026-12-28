@@ -257,6 +257,8 @@ test('Isolated files and technical failures remain accessible outside the connec
   await button('Review merge').click();
   await expect(page.getByText(/Replace “Software” with “Writing”/)).toBeVisible();
   await button('Cancel').click();
+  await expect(button('Failed 1')).toBeVisible();
+  await expect(button('Needs review 0')).toBeVisible();
   await button('Retry 1 file').click();
   await expect(coverage).toContainText('4 connected');
   await expect(button('Retry 1 file')).toHaveCount(0);
@@ -465,4 +467,19 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   await button('Save bot').click();
   await expect(page.getByRole('heading', { name: 'Editorial review' })).toBeVisible();
   await expect(button('Refresh knowledge')).toHaveCount(0);
+});
+
+test('Marking selected results as read preserves review status and evidence', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-bot-actions', 'true'));
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.locator('[data-control-id="button-bots"]').click();
+  await button('Review results').click();
+  await page.getByRole('checkbox', { name: 'Select all unread results in this list' }).check();
+  await expect(page.getByRole('checkbox', { name: 'Select Driver.md' })).toBeChecked();
+  await button('Mark 1 as read').click();
+  await expect(page.locator('tbody tr')).toContainText('Viewed');
+  await expect(page.locator('tbody tr')).toContainText('Check the amount.');
+  await expect(button('Needs review 1')).toBeVisible();
+  await expect(button('Mark 1 as read')).toHaveCount(0);
 });

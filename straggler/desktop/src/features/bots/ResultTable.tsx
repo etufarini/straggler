@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { fileParts } from './fileNames';
-import type { Row } from './domain';
+import { resultStatus, type Row } from './domain';
+import { unreadReview } from './attention';
 import { rowTags, tagKey } from './network';
 
 type Props = {
@@ -11,14 +12,35 @@ type Props = {
   fields: string[];
   onScroll: (top: number) => void;
   open: (row: Row) => void;
+  markRead?: (files: string[]) => void;
   onTag: (tag: string) => void;
 };
 
-export function ResultTable({ list, rows, file, active, fields, onScroll, open, onTag }: Props) {
+export function ResultTable({
+  list,
+  rows,
+  file,
+  active,
+  fields,
+  onScroll,
+  open,
+  onTag,
+  markRead,
+}: Props) {
+  const [checked, check] = useState(new Set<string>());
+  const unread = markRead ? rows.filter(unreadReview).map((r) => r.id) : [];
+  const selected = unread.filter((id) => checked.has(id));
+  const selectable = unread.length > 0;
+  function toggle(id: string) {
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    check(next);
+  }
   return (
     <div className="bot-list" ref={list} onScroll={(e) => onScroll(e.currentTarget.scrollTop)}>
       <table>
         <colgroup>
+          {selectable && <col style={{ width: '44px' }} />}
           <col style={{ width: '20%' }} />
           <col className="bot-status-column" />
           <col style={{ width: '22%' }} />
@@ -26,9 +48,25 @@ export function ResultTable({ list, rows, file, active, fields, onScroll, open, 
         </colgroup>
         <thead>
           <tr>
+            {selectable && (
+              <th scope="col">
+                <input
+                  type="checkbox"
+                  aria-label="Select all unread results in this list"
+                  checked={selected.length === unread.length}
+                  onChange={(e) => check(new Set(e.target.checked ? unread : []))}
+                />
+              </th>
+            )}
             {['Files', 'Status', 'Tags', 'Results'].map((k, i) => (
               <th scope="col" key={i}>
-                {k}
+                {i === 3 && selected.length ? (
+                  <button onClick={() => markRead?.(selected)}>
+                    Mark {selected.length} as read
+                  </button>
+                ) : (
+                  k
+                )}
               </th>
             ))}
           </tr>
@@ -38,6 +76,18 @@ export function ResultTable({ list, rows, file, active, fields, onScroll, open, 
             const path = fileParts(r.name);
             return (
               <tr key={r.id} data-file={r.id} aria-selected={file === r.id}>
+                {selectable && (
+                  <td>
+                    {unreadReview(r) && (
+                      <input
+                        type="checkbox"
+                        aria-label={'Select ' + r.name}
+                        checked={checked.has(r.id)}
+                        onChange={() => toggle(r.id)}
+                      />
+                    )}
+                  </td>
+                )}
                 <td>
                   <button
                     className="bot-filename"
@@ -50,8 +100,8 @@ export function ResultTable({ list, rows, file, active, fields, onScroll, open, 
                   </button>
                 </td>
                 <td>
-                  <span className="bot-status" data-status={r.status}>
-                    {r.status}
+                  <span className="bot-status" data-status={resultStatus(r)}>
+                    {resultStatus(r)}
                   </span>
                   {r.reviewSeen && r.status === 'Needs review' && <small>Viewed</small>}
                 </td>
@@ -115,7 +165,9 @@ export function useTableScroll(
       const bounds = panel.getBoundingClientRect();
       const rect = row.getBoundingClientRect();
       const bottom = Math.min(bounds.bottom, window.innerHeight);
-      const top = bounds.top + (panel.querySelector('thead')?.getBoundingClientRect().height ?? 0);
+      const header = panel.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+      const top = bounds.top + header;
+      if (bottom <= top) return;
       if (rect.top < top || rect.height > bottom - top) panel.scrollTop += rect.top - top;
       else if (rect.bottom > bottom) panel.scrollTop += rect.bottom - bottom;
     }

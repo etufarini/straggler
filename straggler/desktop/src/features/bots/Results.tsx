@@ -3,7 +3,7 @@ import { BookOpen, Network, List, Unlink, Undo2 } from 'lucide-react';
 import { botService } from '../../services/desktop';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
-import { describe, resultFields, summary, type Bot, type Row } from './domain';
+import { describe, resultFields, resultStatus, type Bot, type Row } from './domain';
 
 import { unreadReview } from './attention';
 import { ResultActions } from './ResultActions';
@@ -55,12 +55,14 @@ export default function Results({
   const [notice, notify] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const selected = b.rows.find((r) => r.id === file);
-  const [status, filterStatus] = useState<Row['status'] | ''>(review ? 'Needs review' : '');
+  const [status, filterStatus] = useState<ReturnType<typeof resultStatus> | ''>(
+    review ? 'Needs review' : '',
+  );
   const fields = resultFields(b.kind);
   const filtered = b.rows.filter(
     (r) =>
       (!reviewIds || reviewIds.has(r.id)) &&
-      (!status || r.status === status) &&
+      (!status || resultStatus(r) === status) &&
       describe(r).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const groups = clusters(filtered);
@@ -222,24 +224,33 @@ export default function Results({
   }
   const overview = (
     <section>
-      <div className="bot-counts" role="group" aria-label={summary(b.rows)}>
-        {(['', 'Done', 'Needs review', 'Skipped'] as const).map((value) => (
-          <button
-            key={value}
-            aria-pressed={status === value}
-            onClick={() => {
-              if (reportVisible || reviewList) view(false);
-              filterStatus(value);
-              enter('');
-              select('');
-            }}
-          >
-            {value || 'All files'}{' '}
-            <strong>
-              {value ? b.rows.filter((r) => r.status === value).length : b.rows.length}
-            </strong>
-          </button>
-        ))}
+      <div className="bot-counts" role="group" aria-label="Filter results by status">
+        {(['', 'Done', 'Needs review', 'Failed', 'Skipped'] as const)
+          .filter(
+            (value) => value !== 'Failed' || status === value || b.rows.some((r) => r.failure),
+          )
+          .map((value) => (
+            <button
+              key={value}
+              aria-pressed={status === value}
+              onClick={() => {
+                if (
+                  reportVisible ||
+                  reviewList ||
+                  (mapVisible && (value === 'Needs review' || value === 'Failed'))
+                )
+                  view(false);
+                filterStatus(value);
+                enter('');
+                select('');
+              }}
+            >
+              {value || 'All files'}{' '}
+              <strong>
+                {value ? b.rows.filter((r) => resultStatus(r) === value).length : b.rows.length}
+              </strong>
+            </button>
+          ))}
         <span>
           {rebuilding
             ? 'Rebuilding results as files finish'
@@ -369,6 +380,12 @@ export default function Results({
               fields={fields}
               open={open}
               active={active?.name}
+              markRead={
+                status === 'Needs review' && !running && !b.stale
+                  ? (files) =>
+                      void perform(() => botService.request({ action: 'readReviews', id, files }))
+                  : undefined
+              }
               {...tableScroll}
               onTag={(tag) => {
                 const name = groups.find((g) => tagKey(g.name) === tagKey(tag))?.name;

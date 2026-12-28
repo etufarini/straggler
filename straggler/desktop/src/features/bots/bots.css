@@ -606,6 +606,7 @@
 }
 .bots .bot-delete,
 .bot-status[data-status='Needs review'],
+.bot-status[data-status='Failed'],
 .bot-reason {
   color: var(--ui-warning);
 }

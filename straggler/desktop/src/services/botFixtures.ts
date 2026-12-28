@@ -227,6 +227,14 @@ export function botFixture() {
             });
           }
       }
+      if (request.action === 'readReviews') {
+        for (const row of b.rows) {
+          if (request.files.includes(row.id) && row.status === 'Needs review' && !row.failure) {
+            row.badge = '';
+            row.reviewSeen = true;
+          }
+        }
+      }
       if (request.action === 'seen') {
         const row = b.rows.find((row) => row.id === request.file)!;
         row.badge = '';

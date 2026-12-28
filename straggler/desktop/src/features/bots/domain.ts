@@ -123,6 +123,7 @@ export type Action =
       id: string;
     }
   | { action: 'pause'; id: string; paused: boolean }
+  | { action: 'readReviews'; id: string; files: string[] }
   | { action: 'open' | 'chat' | 'seen'; id: string; file: string }
   | { action: 'mergeTags'; id: string; from: string; into: string }
   | { action: 'hide' | 'restore'; id: string; pair: [string, string] }
@@ -136,6 +137,9 @@ export function frequency(s: Schedule) {
   return s.days.length
     ? s.days.map((d) => days[d]).join(', ') + ' at ' + s.time
     : 'Choose at least one day';
+}
+export function resultStatus(row: Row) {
+  return row.failure ? 'Failed' : row.status;
 }
 export function summary(rows: Row[]) {
   const done = rows.filter((r) => r.status === 'Done').length;
