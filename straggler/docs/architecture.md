@@ -76,6 +76,34 @@ These dependencies have active callers; optional features, dynamic CSS classes,
 legacy readers and explicit diagnostics must not be removed solely because they
 are absent from a static application import graph.
 
+## Straggler Bot
+
+The [bot guide](straggler-bot.md) covers operation. In `src/features/bots`,
+`useBots.ts` serializes snapshot reads for the sidebar and page. The editor
+owns preview selection. Results keeps selection and scroll memory across
+views. `network.ts` identifies tags consistently for the graph, table and
+file details. Connection coverage uses the whole run before applying filters.
+
+Native code lives in `src-tauri/src/file_tools/bots`. The action dispatcher
+validates requests against saved state and picker grants. The runner publishes
+full rebuilds through a temporary preview. The store commits results atomically.
+Only the local model adapter sends inference requests. It checks the active
+server identity and handles pauses and cancellation. Inference validates
+evidence against extracted text. Numbered lines and logical table cells have
+separate recovery paths because a quoted cell can span physical lines.
+
+Overview facts come from the Rust rows. The optional saved report contains
+findings with source UUIDs and a private cache keyed by model, bot reasoning
+settings, prompt and ordered input data. The renderer receives only the final
+findings, coverage and pending state. The `summarize` action consumes existing
+evidence. The `overview` action saves the view. The `suggestion` action moves
+an existing pair between suggested and dismissed lists.
+
+The native list response includes each bot's next run in milliseconds and
+an optional issue classification. It returns due IDs even when the revision
+is unchanged. Opening an uncertain result saves `reviewSeen` through the
+existing seen action. Legacy records without it start unread.
+
 ## Temporary backend lifecycle
 
 If a server is running, starting a temporary session restarts it with the

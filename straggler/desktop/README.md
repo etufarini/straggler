@@ -62,7 +62,9 @@ rare and long values check that extra details stay out of the four fixed columns
 existing navigation case checks both the table and page widths because a
 nested scrollbar can hide overflow from the page measurement. The native
 preview fixture includes an empty candidate and HTML with encoded text.
-The runtime suite exercises the native picker grant boundary, note protection,
+
+The runtime suite (`src-tauri/tests/desktop/bots.rs`) exercises the native picker
+grant boundary, note protection,
 chat priority and scheduled recovery with isolated files. The supervised test
 server in `tests/fixtures/server.py` returns a deterministic JSON response for
 non-streaming JSON-object requests. Its fixed quote is intentionally absent
@@ -80,24 +82,14 @@ uses `comparison-example` and `ambiguous-example` to check that uncertainty
 stays with the affected file and the next file runs. A parser test alone
 cannot observe the request count or batch continuation. These cases use
 the existing runtime suite and local test server with no additional CI jobs.
-The extra fixture startup adds a small runtime cost. Measure merge wait and
-runner minutes over ten comparable runs, tracking queue time separately.
+The extra fixture startup adds a small runtime cost.
 
 The in-memory `straggler-fixture-bot-actions` case includes two overdue bots,
 one future run and a result awaiting review. The sidebar, collapsed badge and
 card actions must agree. A second case retries a failed file from its card.
 These cases exercise focus, navigation and filter state across components,
 which the status unit tests cannot verify. They run with the changed spec and
-full suite without a new smoke case, job or budget change. Compare ten
-comparable successful runs and track queue time separately before estimating
-the effect on merge wait and runner minutes.
-
-Overview facts come from the Rust rows. The optional saved report contains
-findings with source UUIDs and a private cache keyed by model, bot reasoning
-settings, prompt and ordered input data. The renderer receives only the final
-findings, coverage and pending state. The `summarize` action consumes existing
-evidence. The `overview` action saves the view. The `suggestion` action moves
-an existing pair between suggested and dismissed lists.
+full suite without a new smoke case, job or budget change.
 
 The existing custom-task fixture uses `request.json.bad-report` to return an
 invalid source index. It checks recovery with the source directory offline,
@@ -111,15 +103,10 @@ schema rejection and JSON recovery on Retry. The test checks the original
 field, logical coordinates, stable file IDs and unchanged neighboring rows.
 Unit tests alone cannot verify server request counts, disk state or source
 navigation.
+
 The existing WebKit cases exercise navigation and reversible tag review.
 These additions reuse the same jobs and server launches. They add local
-fixture requests and UI interactions with no budget increase. Compare
-execution time across ten successful runs and track queue time separately.
-
-The native list response includes each bot's next run in milliseconds and
-an optional issue classification. It returns due IDs even when the revision
-is unchanged. Opening an uncertain result saves `reviewSeen` through the
-existing seen action. Legacy records without it start unread.
+fixture requests and UI interactions with no budget increase.
 
 The synthetic repair and persistent failure cases verify one corrective
 request and targeted retry without touching unrelated results. The Security
@@ -140,8 +127,14 @@ window also round-trips one fileless definition through three IPC calls before
 launch. This catches a missing command registration or argument mismatch that
 direct Rust tests and browser fixtures cannot observe. It reuses the existing
 window, adds no launch or inference and introduces no job, matrix entry or
-budget change. Compare total execution and queue time separately over ten
-comparable successful runs before attributing a runner cost.
+budget change.
+
+The [bot runtime](../docs/architecture.md#straggler-bot) owns the citation and
+report contracts. The citation shape test checks task fields for text and cells
+without a model. The network test compares tag counts and connection order
+across case variants and hidden pairs without a browser. These checks reuse
+the unit suites with no added jobs or server launches. Compare merge wait and
+runner minutes over ten comparable successful runs and track queue time separately.
 
 ## Build artifacts
 

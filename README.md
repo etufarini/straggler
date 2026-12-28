@@ -111,7 +111,7 @@ what you want to learn and select a folder or attach files. **Try on one file**
 and **Run** require a local model running with at least 65,536 tokens of context.
 After a run, open **Overview** for the report and its sources. Use **Graph**
 to explore shared topics or **List** to inspect individual results.
-See [Straggler Bot](straggler/docs/files-and-projects.md#straggler-bot) for
+See [Straggler Bot](straggler/docs/straggler-bot.md) for
 scheduling, notes and privacy. The published 1.4.0 installers predate this feature.
 
 ## Development
