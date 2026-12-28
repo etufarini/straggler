@@ -384,22 +384,35 @@ enum SourceScope {
 
 /// A run-scoped index, independent of chat and project storage.
 pub(crate) struct ReferenceIndex {
-    index: PassageIndex,
+    index: std::sync::OnceLock<Result<PassageIndex>>,
+    pub fingerprint: String,
     files: Vec<(Uuid, String, String)>,
 }
 impl ReferenceIndex {
-    pub(crate) fn new(documents: Vec<(String, String)>) -> Result<Option<Self>> {
+    pub(crate) fn new(documents: Vec<(String, String)>) -> Option<Self> {
         if documents.is_empty() {
-            return Ok(None);
+            return None;
         }
         let files: Vec<_> = documents
             .into_iter()
             .enumerate()
             .map(|(i, (name, text))| (Uuid::from_u128(i as u128 + 1), name, text))
             .collect();
-        let docs = Self::documents(&files);
-        let index = PassageIndex::open(None, &docs, true)?;
-        Ok(Some(Self { index, files }))
+        // Hash length-delimited fields without copying the corpus. Change the
+        // version when selection rules change so old rankings are reconsidered.
+        let mut hash = Sha256::new();
+        hash.update(b"bot-lookup-v1");
+        for (_, name, text) in &files {
+            for field in [name, text] {
+                hash.update((field.len() as u64).to_le_bytes());
+                hash.update(field.as_bytes());
+            }
+        }
+        Some(Self {
+            index: Default::default(),
+            fingerprint: format!("{:x}", hash.finalize()),
+            files,
+        })
     }
 
     fn documents(files: &[(Uuid, String, String)]) -> Vec<SearchDocument<'_>> {
@@ -415,11 +428,18 @@ impl ReferenceIndex {
             .iter()
             .map(|(id, name, _)| (*id, name.as_str()))
             .collect();
+        let documents = Self::documents(&self.files);
+        // Unchanged incremental runs never need a writer or a Tantivy reader.
+        let index = self
+            .index
+            .get_or_init(|| PassageIndex::open(None, &documents, true))
+            .as_ref()
+            .map_err(Clone::clone)?;
         ranked_passages(
-            &self.index,
+            index,
             SourceScope::Attachment(id),
             &names,
-            &Self::documents(&self.files),
+            &documents,
             None,
             query,
             1536,

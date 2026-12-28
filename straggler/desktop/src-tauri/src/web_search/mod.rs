@@ -311,7 +311,7 @@ impl WebSearchService {
         if let Some(provider) = &self.provider_override {
             return provider.fetch(url).await;
         }
-        self.pages.fetch(url, 2048).await
+        self.pages.reference(url).await
     }
 
     pub async fn read_page(

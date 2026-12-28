@@ -120,25 +120,33 @@ impl Bot {
                 documents.push((name, text));
             }
         }
-        ReferenceIndex::new(documents)
+        Ok(ReferenceIndex::new(documents))
     }
 
     pub(super) fn context(&self, index: &ReferenceIndex, text: &str) -> Result<Context> {
         // Reserve terms for both the task and document, even for long instructions.
+        let middle = text.ceil_char_boundary(text.len() / 2);
+        let end = text.ceil_char_boundary(text.len().saturating_sub(512));
         let query = self
             .task
             .split_whitespace()
             .take(20)
-            .chain(text.split_whitespace().take(40))
+            .chain(text.split_whitespace().take(18))
+            .chain(text[middle..].split_whitespace().skip(1).take(10))
+            .chain(text[end..].split_whitespace().rev().take(12))
             .map(|word| word.chars().take(80).collect::<String>())
             .collect::<Vec<_>>()
             .join(" ");
         let mut context = Context::default();
         for passage in index.search(self.id, &query)?.into_iter().take(5) {
             let label = format!("{} · section {}", passage.name, passage.section);
-            context
-                .prompt
-                .push_str(&json!({"reference":label,"text":passage.text}).to_string());
+            let entry = json!({"reference":label,"text":passage.text}).to_string();
+            // The token estimate used by chat is only approximate. Bound the
+            // encoded bytes too, including JSON escapes and multibyte scripts.
+            if context.prompt.len() + entry.len() > 8192 {
+                continue;
+            }
+            context.prompt.push_str(&entry);
             context.prompt.push('\n');
             context.labels.push(label);
         }

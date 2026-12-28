@@ -20,6 +20,8 @@ fn public_url(value: &str) -> Result<Url> {
     let invalid = "Use a public HTTPS page without credentials, query parameters or fragments.";
     let url = Url::parse(value).map_err(|_| invalid)?;
     if value.len() > 1024
+        || value.contains('\\')
+        || value.trim() != value
         || value.chars().any(char::is_control)
         || validate_url(&url).is_err()
         || url.scheme() != "https"
@@ -27,7 +29,10 @@ fn public_url(value: &str) -> Result<Url> {
         || url.query().is_some()
         || url.fragment().is_some()
         || url.domain().is_none_or(|host| {
-            !host.contains('.') || host.ends_with(".localhost") || host.ends_with(".local")
+            !host.contains('.')
+                || host.ends_with('.')
+                || host.ends_with(".localhost")
+                || host.ends_with(".local")
         })
     {
         return Err(invalid.into());
@@ -153,7 +158,12 @@ impl Bot {
                 continue;
             }
             let token = runtime.ready_for_bot().await?;
+            if Instant::now() >= deadline {
+                errors.insert("timeout");
+                break;
+            }
             let result = tokio::select! {
+                biased;
                 _=token.cancelled()=>{runtime.ready_for_bot().await?;errors.insert("interrupted");break;},
                 result=tokio::time::timeout_at(deadline.into(),self.online.retrieve(runtime,request,deadline))=>result,
             };
@@ -200,7 +210,7 @@ impl Online {
                     return Err("empty page");
                 }
                 Ok(vec![(
-                    url.to_string(),
+                    page.url.to_string(),
                     page.markdown.chars().take(8192).collect(),
                 )])
             }

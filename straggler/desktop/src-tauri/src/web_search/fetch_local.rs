@@ -75,21 +75,55 @@ impl PageReader {
     }
 
     pub(super) async fn fetch(&self, url: &Url, budget: usize) -> Result<PageContent, SearchError> {
-        tokio::time::timeout(Duration::from_secs(15), fetch_page(self, url, budget))
-            .await
-            .map_err(|_| SearchError::Timeout)?
+        self.read(url, budget, false).await
     }
+
+    pub(super) async fn reference(&self, url: &Url) -> Result<PageContent, SearchError> {
+        self.read(url, 8192, true).await
+    }
+
+    async fn read(
+        &self,
+        url: &Url,
+        budget: usize,
+        reference: bool,
+    ) -> Result<PageContent, SearchError> {
+        tokio::time::timeout(
+            Duration::from_secs(15),
+            fetch_page(self, url, budget, reference),
+        )
+        .await
+        .map_err(|_| SearchError::Timeout)?
+    }
+}
+
+// An explicit reference authorizes one public site. Do not follow a
+// redirect to a different recipient or a URL carrying query parameters.
+fn validate_reference_target(original: &Url, target: &Url) -> Result<(), SearchError> {
+    if original.origin() != target.origin()
+        || target.query().is_some()
+        || target.fragment().is_some()
+    {
+        return Err(SearchError::InvalidRequest(
+            "Reference redirected outside the approved site.".into(),
+        ));
+    }
+    Ok(())
 }
 
 async fn fetch_page(
     reader: &PageReader,
     url: &Url,
     budget: usize,
+    reference: bool,
 ) -> Result<PageContent, SearchError> {
     let mut target = url.clone();
     let mut final_response = None;
     for _ in 0..=3 {
         validate_url(&target)?;
+        if reference {
+            validate_reference_target(url, &target)?;
+        }
         // Redirects enter the target origin's own queue and cooldown.
         let mut permit = reader.origin(&target)?.lock_owned().await;
         permit.check()?;
@@ -233,6 +267,20 @@ mod tests {
     use super::*;
     use crate::web_search::{providers::mock::MockProvider, WebSearchService};
     use reqwest::header::RETRY_AFTER;
+    #[test]
+    fn reference_redirects_stay_on_the_approved_site() {
+        let original = Url::parse("https://example.org/guide").unwrap();
+        assert!(validate_reference_target(&original, &original.join("/guide/").unwrap()).is_ok());
+        for target in [
+            "http://example.org",
+            "https://other.example.org",
+            "https://example.org:8080",
+            "/login?redirect=guide",
+        ] {
+            assert!(validate_reference_target(&original, &original.join(target).unwrap()).is_err());
+        }
+    }
+
     #[test]
     fn pages_cannot_reach_local_networks_or_metadata_services() {
         for address in [

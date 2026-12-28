@@ -94,6 +94,8 @@ struct Record {
     hash: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     context_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    knowledge_hash: Option<String>,
     #[serde(default)]
     incomplete: bool,
     row: Row,

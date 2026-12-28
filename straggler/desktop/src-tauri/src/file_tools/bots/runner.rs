@@ -191,6 +191,7 @@ impl Runtime {
             }
         }
         let knowledge = bot.prepare_references(self).await?;
+        let knowledge_hash = knowledge.as_ref().map(|index| &index.fingerprint);
         let count = inputs.len();
         self.bots.lock()?.job.as_mut().unwrap().total = count;
         bot.issue.clear();
@@ -236,6 +237,17 @@ impl Runtime {
                 Ok(data) => digest(data),
                 Err(message) => format!("unreadable-{}", digest(message.as_bytes())),
             };
+            // A checkpoint can contain rows from several snapshots after Stop.
+            // Reuse a ranking only when that particular row saw the same corpus.
+            if !all
+                && !retry
+                && old.is_some_and(|r| {
+                    !r.incomplete && r.hash == hash && r.knowledge_hash.as_ref() == knowledge_hash
+                })
+            {
+                self.bots.lock()?.job.as_mut().unwrap().done += 1;
+                continue;
+            }
             let mut extracted = None;
             let mut context = knowledge::Context::default();
             if let Some(index) = &knowledge {
@@ -303,6 +315,7 @@ impl Runtime {
                     row,
                     hash,
                     context_hash,
+                    knowledge_hash: knowledge_hash.cloned(),
                     path: input.key,
                 };
                 if let Some(i) = index.filter(|_| !rebuilding) {
@@ -326,6 +339,9 @@ impl Runtime {
                 if let Some(reason) = interrupted {
                     return Err(reason);
                 }
+            } else if let Some(i) = index {
+                // A new reference that did not affect this result needs no model call.
+                bot.rows[i].knowledge_hash = knowledge_hash.cloned();
             }
             self.bots.lock()?.job.as_mut().unwrap().done += 1;
         }
