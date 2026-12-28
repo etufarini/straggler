@@ -1,3 +1,4 @@
+import Select from '../../components/Select';
 import type { WebSearchController } from '../websearch/useWebSearch';
 import { searchEngineName } from '../../domain/webSearch';
 import { Folder, Paperclip, X, Link } from 'lucide-react';
@@ -49,6 +50,20 @@ export function Knowledge({
   return (
     <section className="bot-knowledge" aria-label="Knowledge">
       <h2>Knowledge</h2>
+      <Select
+        aria-label="File search"
+        value={draft.enhanced == null ? 'default' : draft.enhanced ? 'enhanced' : 'standard'}
+        options={[
+          { value: 'default', label: 'File search · Use global setting' },
+          { value: 'standard', label: 'Standard' },
+          { value: 'enhanced', label: 'Enhanced' },
+        ]}
+        onChange={(v) => change({ enhanced: v === 'default' ? null : v === 'enhanced' })}
+      />
+      <p className="field-help">
+        Manage the model in Settings → File search. Scheduled runs use Standard if the model is
+        unavailable.
+      </p>
       <p>Optional references for this bot only. The bot consults them when analyzing your files.</p>
       {references.map(({ key, source }) => (
         <div className="bot-source" key={key}>
@@ -238,6 +253,7 @@ export function KnowledgeSummary({ bot, state }: { bot: Bot; state: BotsState })
         </div>
       )}
       {status?.notice && <p role="status">{status.notice}</p>}
+      {bot.searchUsed && <p>File search · {bot.searchUsed}</p>}
       {!!bot.skippedReferences && (
         <p role="status">Skipped unreadable or unsupported references · {bot.skippedReferences}</p>
       )}

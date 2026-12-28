@@ -68,7 +68,9 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
   const needle = query.trim().toLocaleLowerCase();
   const matches = textFilter(needle);
   const localModels =
-    config?.models.filter((model) => matches(`${model.label} On this computer llama.cpp`)) ?? [];
+    config?.models.filter(
+      (model) => !model.embedding && matches(`${model.label} On this computer llama.cpp`),
+    ) ?? [];
   const groups = controller.cloud.status.providers
     .filter((provider) => provider.saved)
     .map((provider) => ({

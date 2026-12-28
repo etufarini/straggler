@@ -2,6 +2,7 @@ import { samplingKeys, chatDefaultKeys, scopeKeys } from './settingsRegistry';
 import type { WebSource, WebSearchTurn } from './webSearch';
 import type { FileOperation, FileToolActivity } from './fileTools';
 export interface Model {
+  embedding?: boolean;
   path: string;
   label: string;
   template?: string | null;

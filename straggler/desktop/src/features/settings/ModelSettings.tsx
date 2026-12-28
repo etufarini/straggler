@@ -33,11 +33,13 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
             ...(draft.model && !model
               ? [{ value: draft.model, label: fileName(draft.model) }]
               : []),
-            ...config.models.map((model) => ({
-              value: model.path,
-              label: fileName(model.path) + (model.missingShard ? ' · missing GGUF part' : ''),
-              description: modelFolder(model),
-            })),
+            ...config.models
+              .filter((m) => !m.embedding || m.path === draft.model)
+              .map((model) => ({
+                value: model.path,
+                label: fileName(model.path) + (model.missingShard ? ' · missing GGUF part' : ''),
+                description: modelFolder(model),
+              })),
           ]}
         />
         <ChangedSetting field="model" />
@@ -68,13 +70,23 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
 export function LocalModels({ controller }: { controller: SettingsController }) {
   const { config, draft, change, setSection } = controller;
   const [query, setQuery] = useState('');
+  const [kind, setKind] = useState('All');
   if (!config.models.length) return <ModelSettings controller={controller} />;
   const filter = textFilter(query);
-  const matches = config.models.filter((model) => filter(model.label));
+  const matches = config.models.filter(
+    (model) =>
+      filter(model.label) && (kind === 'All' || !!model.embedding === (kind === 'Embedding')),
+  );
   const selected = matches.find((model) => model.path === draft.model);
   const rows = selected ? [selected, ...matches.filter((model) => model !== selected)] : matches;
   return (
     <>
+      <Select
+        aria-label="Local model type"
+        value={kind}
+        onChange={setKind}
+        options={['All', 'Chat', 'Embedding'].map((value) => ({ value, label: value }))}
+      />
       <input
         type="search"
         aria-label="Search local models"
@@ -90,6 +102,10 @@ export function LocalModels({ controller }: { controller: SettingsController }) 
             key={model.path}
             aria-current={model === selected ? 'true' : undefined}
             onClick={() => {
+              if (model.embedding) {
+                setSection('file-search');
+                return;
+              }
               if (model !== selected) change('model', model.path);
               setSection('model');
             }}
@@ -100,6 +116,7 @@ export function LocalModels({ controller }: { controller: SettingsController }) 
               {modelFolder(model) && <small>{modelFolder(model)}</small>}
               <small>
                 {[
+                  model.embedding && 'Embedding · File search',
                   model.missingShard && 'Missing GGUF part',
                   model.mtp && 'MTP',
                   model.dspark && 'DSpark draft',

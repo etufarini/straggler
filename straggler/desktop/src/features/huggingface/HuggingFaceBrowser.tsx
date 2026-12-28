@@ -9,18 +9,21 @@ import type { HuggingFaceController } from './useHuggingFace';
 import ModelsFolderActions, { useModelsFolderInfo } from './ModelsFolderActions';
 
 export default function HuggingFaceBrowser({
+  initialKind = 'All',
   controller,
   config,
   onConfigured,
   onTokenSettings,
 }: {
+  initialKind?: string;
   controller: HuggingFaceController;
   config: Configuration | null;
   onConfigured: (value: Configuration) => void;
   onTokenSettings: () => void;
 }) {
   const id = useId();
-  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState(initialKind);
+  const [query, setQuery] = useState(initialKind === 'Embedding' ? 'embedding' : '');
   const [filter, setFilter] = useState('');
   const [picked, setPicked] = useState('');
   const [projector, setProjector] = useState('');
@@ -40,6 +43,11 @@ export default function HuggingFaceBrowser({
     setProjector('');
     setRevision(repository?.revision ?? 'main');
   }, [repository]);
+  const repositories =
+    results?.repositories.filter((r) => {
+      const embedding = r.embedding || /embed|bge-|e5-|minilm|nomic-bert/i.test(r.id);
+      return kind === 'All' || embedding === (kind === 'Embedding');
+    }) ?? [];
   const selected = repository?.variants.find((variant) => variant.path === picked);
   const matches = textFilter(filter);
   const variants =
@@ -67,6 +75,17 @@ export default function HuggingFaceBrowser({
           <strong>Choose where to keep models</strong>
           <ModelsFolderActions path="" onConfigured={onConfigured} />
         </div>
+      )}
+      <Select
+        aria-label="Hugging Face model type"
+        options={['All', 'Chat', 'Embedding'].map((value) => ({ value, label: value }))}
+        value={kind}
+        onChange={setKind}
+      />
+      {kind !== 'All' && (
+        <p className="field-help">
+          Candidates based on repository tags and names. Check compatibility before downloading.
+        </p>
       )}
       <form
         className="hf-search"
@@ -105,10 +124,10 @@ export default function HuggingFaceBrowser({
       {!repository && results && (
         <div aria-label="Hugging Face search results">
           <h3>Search results</h3>
-          {!results.repositories.length && (
+          {!repositories.length && (
             <p>No GGUF repositories found. Try another name or paste a repository link.</p>
           )}
-          {results.repositories.map((result) => (
+          {repositories.map((result) => (
             <button
               key={result.id}
               className="hf-result"
@@ -232,6 +251,9 @@ export default function HuggingFaceBrowser({
           <p className="field-help">
             Download: {formatBytes(bytes)}. Free disk space:{' '}
             {info?.freeBytes == null ? 'Unavailable' : formatBytes(info.freeBytes)}.
+          </p>
+          <p className="field-help">
+            File size only. Memory use depends on the backend, context and other loaded models.
           </p>
           {diskError && <p className="hf-callout warn">{diskError}</p>}
           {insufficient && (

@@ -9,6 +9,7 @@ import { useAttachments } from '../features/attachments/useAttachments';
 import { useContextEstimate } from '../features/chat/useContextEstimate';
 import { useConversation } from '../features/chat/useConversation';
 import { useProjects } from '../features/projects/useProjects';
+import { useFileSearch } from '../features/settings/useFileSearch';
 import { useHuggingFace } from '../features/huggingface/useHuggingFace';
 import { containTabFocus } from '../components/focus';
 import type { Conversation } from '../domain/types';
@@ -197,7 +198,7 @@ export function useWorkspace() {
     }
     setConfirmation({
       title: closing ? 'Quit and erase this temporary chat?' : 'Erase this temporary chat?',
-      text: `Messages, attachments and the draft will be erased.${closing ? ' Active model downloads will be paused.' : ''}`,
+      text: `Messages, attachments and the draft will be erased.${closing ? ' Chat and embedding servers will stop. Active model downloads will be paused.' : ''}`,
       actionLabel: closing ? 'Erase and quit' : 'Erase and leave',
       destructive: true,
       action: async () => {
@@ -467,6 +468,7 @@ export function useWorkspace() {
       if (mounted.current) setError(String(e));
     }
   }, []);
+  const fileSearch = useFileSearch(native && (panel === null || panel === 'settings'));
   const huggingFace = useHuggingFace(() => void loadConfiguration());
 
   useEffect(() => {
@@ -603,18 +605,20 @@ export function useWorkspace() {
           await launchEdits.finish();
           await stop();
           await ui.preferenceSaveQueue.current;
+          await invoke('file_search', { request: { action: 'stop' } });
           await invoke('hf_pause_all');
           await getCurrentWindow().destroy();
         }, true)
       : setConfirmation({
           title: 'Close Straggler?',
           destructive: true,
-          text: 'Any active response will be stopped and saved. The server started by this app will be shut down. Active model downloads will be paused.',
+          text: 'Any active response will be stopped and saved. Chat and embedding servers started by this app will be shut down. Active model downloads will be paused.',
           action: async () => {
             await launchEdits.finish();
             await stop();
             await flushSaves();
             await ui.preferenceSaveQueue.current;
+            await invoke('file_search', { request: { action: 'stop' } });
             await invoke('hf_pause_all');
             await getCurrentWindow().destroy();
           },
@@ -755,6 +759,7 @@ export function useWorkspace() {
     bashAvailable: conversation.bashAvailable,
     fileToolContextWarning: conversation.fileToolContextWarning,
     fileToolBlock: conversation.fileToolBlock,
+    fileSearch,
     huggingFace,
     temporary: !!conversation.temporaryId,
     beginTemporary,

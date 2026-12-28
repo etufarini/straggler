@@ -1,3 +1,4 @@
+import { SearchShortcut } from '../settings/FileSearchSettings';
 import { useListSelection } from '../../app/useListSelection';
 import { useMultiSelection } from '../../app/useMultiSelection';
 import { SelectionBar } from '../../app/SelectionActions';
@@ -407,6 +408,12 @@ export default function ProjectDetail({
                   Remove
                 </button>
               </>,
+            )}
+            {!!project.files.length && (
+              <SearchShortcut
+                search={controller.fileSearch}
+                open={() => controller.reviewSettings('file-search')}
+              />
             )}
             <ProjectCapacity context={context} serverRunning={controller.modelReady} />
             {context.search && limitFeedback}

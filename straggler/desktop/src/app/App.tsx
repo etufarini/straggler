@@ -456,6 +456,8 @@ export default function App() {
           <BotsPage controller={controller} state={bots} />
         ) : panel === 'settings' && config && draft ? (
           <SettingsPage
+            search={controller.fileSearch}
+            hub={controller.huggingFace}
             library={library}
             onPrimaryActionChange={setPageHasPrimaryAction}
             webSearch={controller.webSearch}
@@ -514,6 +516,8 @@ export default function App() {
               />
             </div>
             <PresencePanel
+              search={controller.fileSearch}
+              openSearch={() => controller.reviewSettings('file-search')}
               sources={lastResponse?.sources}
               projectSources={lastResponse?.projectSources}
               attachmentSources={lastResponse?.attachmentSources}

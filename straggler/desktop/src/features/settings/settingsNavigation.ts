@@ -1,5 +1,6 @@
 import {
   BookMarked,
+  FileSearch,
   LayoutDashboard,
   MessageSquare,
   FileText,
@@ -40,6 +41,7 @@ const sectionGroups: { label: string; icon: LucideIcon; sections: Entry[] }[] = 
     icon: Layers,
     sections: [
       { id: 'chat-defaults', label: 'Chat', icon: MessageSquare },
+      { id: 'file-search', label: 'File search', icon: FileSearch },
       { id: 'prompts', label: 'System prompts', icon: FileText },
       { id: 'profiles', label: 'Configurations', icon: BookMarked },
     ],

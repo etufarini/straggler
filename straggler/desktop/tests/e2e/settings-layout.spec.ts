@@ -5,6 +5,7 @@ import { selectValue } from './select';
 const names = [
   'Overview',
   'Chat',
+  'File search',
   'System prompts',
   'Configurations',
   'Model settings',

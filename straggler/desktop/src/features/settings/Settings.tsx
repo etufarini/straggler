@@ -30,6 +30,9 @@ import UnifiedModelSettings from './UnifiedModelSettings';
 import { ChangedSettingsContext } from './ChangedSetting';
 import { selectedValues } from './configurations';
 import { availableSectionGroups, focusSettingsTarget, overviewEntry } from './settingsNavigation';
+import FileSearchSettings from './FileSearchSettings';
+import type { SearchController } from './useFileSearch';
+import type { HuggingFaceController } from '../huggingface/useHuggingFace';
 import FileRecoverySettings from './FileRecoverySettings';
 
 const scopes: Partial<Record<Section, string>> = {
@@ -43,6 +46,8 @@ const scopes: Partial<Record<Section, string>> = {
   llama: 'Hardware settings save automatically. Stop the server before changing its build.',
   'model-files':
     'Model files on this computer. Folders are saved after you accept and validate them.',
+  'file-search':
+    'Find relevant passages in chat attachments, project files and private bot knowledge.',
   'file-recovery': 'Restore items to their original linked folder.',
   cloud:
     'Optional services for chatting with models hosted elsewhere. Messages leave this computer only when you choose a cloud model and send.',
@@ -51,12 +56,16 @@ const scopes: Partial<Record<Section, string>> = {
 };
 
 export default function Settings({
+  search,
+  hub,
   library,
   webSearch,
   cloud,
   onPrimaryActionChange,
   ...props
 }: SettingsProps & {
+  search: SearchController;
+  hub: HuggingFaceController;
   library: ConfigurationController;
   webSearch: WebSearchController;
   cloud: CloudController;
@@ -233,6 +242,7 @@ export default function Settings({
               )}
               {section === 'overview' && (
                 <SettingsOverview
+                  search={search}
                   controller={controller}
                   cloud={cloud}
                   webSearch={webSearch}
@@ -250,6 +260,16 @@ export default function Settings({
               )}
               {section === 'chat-defaults' && (
                 <ChatDefaults controller={controller} cloud={cloud} defaults={defaults} />
+              )}
+              {section === 'file-search' && (
+                <FileSearchSettings
+                  search={search}
+                  hub={hub}
+                  config={config}
+                  accept={accept}
+                  confirm={controller.confirm}
+                  token={() => setSection('huggingface')}
+                />
               )}
               {section === 'models' && <LocalModels controller={controller} />}
               {section === 'model' && (

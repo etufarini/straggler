@@ -101,6 +101,14 @@ export const scenarios = [
 export type Scenario = (typeof scenarios)[number];
 
 export function createFixture(scenario: Scenario) {
+  const fileSearch: import('../domain/fileSearch').SearchStatus = {
+    settings: { enhanced: false, model: '', device: 'CPU' },
+    phase: 'stopped',
+    indexing: false,
+    error: null,
+    sizes: {},
+  };
+
   const bots = botFixture();
   const recoverable = [
     { id: 'notes', folderName: 'Example folder', path: 'notes.txt', canDelete: true },
@@ -1104,6 +1112,13 @@ export function createFixture(scenario: Scenario) {
           throw new Error('Destination is not writable');
         localStorage.setItem('straggler-fixture-export', String(args.contents));
         return;
+      case 'file_search': {
+        const req = args.request as import('../domain/fileSearch').SearchRequest;
+        if (req.action === 'configure') fileSearch.settings = req.settings;
+        if (req.action === 'start') fileSearch.phase = 'ready';
+        if (req.action === 'stop') fileSearch.phase = 'stopped';
+        return structuredClone(fileSearch);
+      }
       case 'attachment_search': {
         if (localStorage.getItem('straggler-fixture-attachment-search-error'))
           throw new Error('Attachment search is unavailable.');

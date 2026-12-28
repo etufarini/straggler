@@ -20,7 +20,7 @@ export interface HubRepository {
   suggestedFile: string | null;
 }
 export interface HubSearch {
-  repositories: { id: string; downloads: number; gated: boolean }[];
+  repositories: { embedding?: boolean; id: string; downloads: number; gated: boolean }[];
   direct: HubRepository | null;
   warning: string | null;
 }

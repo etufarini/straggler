@@ -35,6 +35,7 @@ export type Online = {
   manual: boolean;
 };
 export type Draft = {
+  enhanced?: boolean | null;
   online?: Online;
   references?: { key: string; source: Source }[];
   reasoning?: 'auto' | 'on' | 'off' | null;
@@ -68,6 +69,7 @@ export type Bot = Omit<Draft, 'source' | 'id'> & {
   id: string;
   source: Source | null;
   rows: Row[];
+  searchUsed?: string;
   skippedReferences?: number;
   knowledgeStatus?: { updated: number | null; notice: string };
   model: string;

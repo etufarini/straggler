@@ -6171,3 +6171,31 @@ body {
   margin-top: 6px;
   min-height: 72px;
 }
+
+.file-search-settings {
+  display: grid;
+  gap: 18px;
+  max-width: 760px;
+}
+.file-search-settings summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.file-search-actions,
+.file-search-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-block: 8px;
+}
+.file-search-actions strong {
+  text-transform: capitalize;
+  margin-right: auto;
+}
+.file-search-settings .setting-field {
+  margin-block: 12px;
+}
+.file-search-shortcut {
+  padding-inline: 10px;
+}

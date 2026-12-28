@@ -116,6 +116,7 @@ export type DesktopCommand =
   | 'hf_downloads'
   | 'hf_download_control'
   | 'hf_pause_all'
+  | 'file_search'
   | 'start_server'
   | 'start_last_server'
   | 'server_status'
@@ -535,3 +536,7 @@ export const botService = {
   save: (contents: string, definition: boolean, markdown = false) =>
     invoke<boolean>('bot_save', { contents, definition, markdown }),
 };
+
+export function fileSearch(request: import('../domain/fileSearch').SearchRequest) {
+  return invoke<import('../domain/fileSearch').SearchStatus>('file_search', { request });
+}

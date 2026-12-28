@@ -5,6 +5,7 @@ export type Section =
   | 'overview'
   | 'model-files'
   | 'file-recovery'
+  | 'file-search'
   | 'chat-defaults'
   | 'cloud'
   | 'prompts'

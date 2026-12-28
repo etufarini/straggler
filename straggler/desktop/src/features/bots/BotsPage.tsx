@@ -65,6 +65,7 @@ export default function BotsPage({
         reasoning: old?.reasoning,
         effort: old?.effort,
         references: old?.references,
+        enhanced: old?.enhanced,
         online: old?.online,
         task: old?.task ?? task,
         kind,
