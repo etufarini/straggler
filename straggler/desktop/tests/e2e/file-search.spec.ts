@@ -43,10 +43,12 @@ test('File search keeps downloads explicit and embedding controls independent', 
   const badge = button('File search · Enhanced');
   await expect(badge).toBeVisible();
   await expect(badge).toHaveAttribute('title', /Embedding model · Ready/);
-  const widths = await page
+  const sizes = await page
     .locator('.header-controls button.local-badge')
-    .evaluateAll((nodes) => nodes.map((node) => node.clientWidth));
-  expect(widths).toEqual([expect.any(Number), widths[0]]);
+    .evaluateAll((nodes) =>
+      nodes.map((node) => [node.clientWidth, node.getBoundingClientRect().height]),
+    );
+  expect(sizes).toEqual([[expect.any(Number), 34], sizes[0]]);
   await badge.click();
   const panel = page.locator('#embedding-control');
   await expect(panel).toBeVisible();
@@ -63,9 +65,14 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await expect(page.getByRole('radio', { name: /Enhanced/ })).toBeChecked();
   await button('File search · Standard').click();
   await expect(panel).toBeVisible();
-  const chatBadge = page.locator('.header-controls button.local-badge:not(.embedding-badge)');
-  await expect(panel).toHaveCSS(
-    'background-color',
-    await chatBadge.evaluate((node) => getComputedStyle(node).backgroundColor),
-  );
+  // The badge transitions between palettes when Settings opens. Compare both
+  // surfaces in the same frame instead of freezing an intermediate colour.
+  await expect
+    .poll(() =>
+      panel.evaluate((node) => {
+        const badge = document.querySelector('.header-controls button.chat-model-badge')!;
+        return getComputedStyle(node).backgroundColor === getComputedStyle(badge).backgroundColor;
+      }),
+    )
+    .toBe(true);
 });
