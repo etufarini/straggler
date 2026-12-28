@@ -62,6 +62,8 @@ async function prepare(page: Page, web: string, reasoning: boolean) {
 }
 
 async function inspectControls(page: Page) {
+  for (const selector of ['.attach-chip', '.reasoning-menu .composer-chip', '.message-options'])
+    await expect(page.locator('.composer-footer ' + selector)).toHaveCSS('height', '30px');
   const controls = page.locator('.composer-footer .composer-chip, .composer-footer .send-button');
   await expect(controls).toHaveCount(8);
   for (const control of await controls.all()) {

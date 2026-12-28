@@ -191,6 +191,7 @@ export default function SystemPromptMenu({ controller }: { controller: Workspace
           ? !currentProject || !controller.projects.ready
           : controller.chatOptionsDisabled
       }
+      pressed={!inherits || !!currentProject}
       className={`system-menu${currentProject ? ' is-project' : ''}`}
       controlId="button-system-prompt"
       trigger={

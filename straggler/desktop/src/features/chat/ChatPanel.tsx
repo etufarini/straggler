@@ -21,6 +21,7 @@ import useComposerDensity from './useComposerDensity';
 import Markdown from './Markdown';
 import {
   SlidersHorizontal,
+  ChevronRight,
   ArrowDown,
   ArrowUp,
   HardDrive,
@@ -967,13 +968,6 @@ export default function ChatPanel({
           />
           <div className="composer-footer">
             <div className="composer-tools" role="group" aria-label="Message options">
-              {(showOptions || toolbarVisible) && (
-                <FormattingToggle
-                  visible={toolbarVisible}
-                  onChange={toggleFormatting}
-                  disabled={!controller.preferencesReady}
-                />
-              )}
               <button
                 type="button"
                 className={`composer-chip attach-chip${attachmentCount ? ' has-attachments' : ''}`}
@@ -988,23 +982,40 @@ export default function ChatPanel({
                 <span>Attach{attachmentCount ? ` · ${attachmentCount}` : ''}</span>
               </button>
               <ReasoningMenu controller={controller} />
-              <button
-                type="button"
-                className="composer-options-toggle"
-                aria-label="More message options"
-                aria-expanded={showOptions}
-                title={showOptions ? 'Hide inactive options' : 'Show message options'}
-                onClick={() => setShowOptions(!showOptions)}
-              >
-                <SlidersHorizontal size={15} />
-              </button>
-              {(showOptions || ownSystemPrompt(chat) !== null || controller.currentProject) && (
-                <SystemPromptMenu controller={controller} />
-              )}
-              {(showOptions || controller.webSearchOn) && <WebSearchMenu controller={controller} />}
-              {(showOptions || controller.fileTools.folder || chat.localFiles) && (
-                <FileToolMenu controller={controller} />
-              )}
+              <div className="message-options" role="group" aria-label="Additional message options">
+                <button
+                  type="button"
+                  className="composer-options-toggle"
+                  aria-label="More message options"
+                  aria-expanded={showOptions}
+                  title={
+                    showOptions
+                      ? 'Collapse options · Active tools stay visible'
+                      : 'Expand message options'
+                  }
+                  onClick={() => setShowOptions(!showOptions)}
+                >
+                  <SlidersHorizontal size={15} />
+                  <span>Options</span>
+                  <ChevronRight size={13} aria-hidden />
+                </button>
+                {(showOptions || toolbarVisible) && (
+                  <FormattingToggle
+                    visible={toolbarVisible}
+                    onChange={toggleFormatting}
+                    disabled={!controller.preferencesReady}
+                  />
+                )}
+                {(showOptions || ownSystemPrompt(chat) !== null || controller.currentProject) && (
+                  <SystemPromptMenu controller={controller} />
+                )}
+                {(showOptions || controller.webSearchOn) && (
+                  <WebSearchMenu controller={controller} />
+                )}
+                {(showOptions || controller.fileTools.folder || chat.localFiles) && (
+                  <FileToolMenu controller={controller} />
+                )}
+              </div>
             </div>
             <div className="composer-send">
               <span className="keyboard-hint">{composerHint(composerMode)}</span>

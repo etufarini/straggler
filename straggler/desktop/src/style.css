@@ -6341,22 +6341,48 @@ body {
 .project-detail-layout:has(.project-side[hidden]) {
   grid-template-columns: minmax(0, 1fr);
 }
-.composer-options-toggle {
-  flex-shrink: 0;
-  width: 30px;
+.message-options {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
   height: 30px;
-  padding: 0;
   border-radius: var(--ui-radius-pill);
+  background: var(--ui-raised);
+  box-shadow: inset 0 0 0 1px var(--ui-control-border);
+}
+.composer-options-toggle {
+  height: 30px;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-fs-meta);
   color: var(--ui-accent-text);
 }
-.composer-options-toggle[aria-expanded='true'] {
-  background: var(--ui-chip-active);
+.composer-options-toggle:not(:only-child)::after {
+  content: '';
+  height: 16px;
+  width: 1px;
+  background: var(--ui-control-border);
+  margin-inline: 3px -8px;
 }
-.composer-tools:has(.composer-options-toggle)
-  :is(.system-menu, .web-search-menu, .file-tool-menu)
-  .composer-chip:not([aria-pressed='true']):not([aria-expanded='true']) {
+.composer-options-toggle[aria-expanded='true'] svg:last-of-type {
+  transform: rotate(180deg);
+}
+.composer:is([data-density='icon'], [data-density='wrap']) .composer-options-toggle span {
+  display: none;
+}
+.message-options .composer-chip:not([aria-pressed='true']):not([aria-expanded='true']) {
   background: transparent;
   border-color: transparent;
+}
+.message-options .composer-chip:enabled:hover,
+.composer-options-toggle:hover {
+  background: var(--ui-hover);
+}
+.message-options .composer-chip:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: var(--ui-chip-active);
+  color: var(--ui-accent-text);
+  border-color: var(--ui-chip-border);
 }
 .composer[data-density='compact']
   .composer-tools:has(.composer-options-toggle)
