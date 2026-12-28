@@ -159,7 +159,18 @@ an existing pair between suggested and dismissed lists.
 The native list response includes each bot's next run in milliseconds and
 an optional issue classification. It returns due IDs even when the revision
 is unchanged. Opening an uncertain result saves `reviewSeen` through the
-existing seen action. Legacy records without it start unread.
+existing seen action. The typed `readReviews` action takes a bot ID and a
+nonempty array of file IDs. It validates the complete set against that bot's
+current reviewable rows before one atomic save. Duplicate, missing and failed
+files, stale results and active runs are rejected. The stored status and
+evidence remain unchanged. Legacy records without the flag start unread.
+
+The local bot prompt separates document evidence, untrusted references and
+the model's assessment. Supported results and clear negative findings still
+require a source quote. Ambiguity and cross-file dependencies trigger review.
+Older replies can supply a free-text reason. Only complete, recognized
+expressions of no uncertainty are ignored. Missing quotes, field conflicts
+and task-specific checks take precedence over a positive model assessment.
 
 ## Temporary backend lifecycle
 

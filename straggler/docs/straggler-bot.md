@@ -12,7 +12,8 @@ the bot and describe what you want to learn. For example, ask it to identify
 each paper’s main finding and compare the conclusions. The supervised local
 model analyzes each document independently. Straggler then prepares a report
 from the saved results. Ambiguity or missing context marks the individual
-result **Needs review** and processing continues.
+result **Needs review** and processing continues. Standard and Enhanced
+both finish without asking you to approve individual results.
 
 Previews and runs use the local chat defaults for sampling, supported reasoning
 controls and **Longest reply (tokens)**. **Auto** leaves the reply limit to the
@@ -132,9 +133,13 @@ above the other cards. Opening the page does not run a bot.
   scheduled runs start automatically when ready. Future runs show **Next run**
   and do not trigger this prompt. **Waiting for chat** needs no action.
 - **Review results** opens the unread results with **Needs review** selected.
-  Open an uncertain result to clear its reminder. **Viewed** leaves the finding and
-  its status intact. Reading a technical failure does not clear it. Use the
-  card's **Retry** action to retry just the failed files.
+  Open a result to clear its reminder, or check individual files and choose
+  **Mark … as read**. **Select all unread** applies only to the current
+  filtered list. **Viewed** keeps the finding, its reason and review status.
+  You can leave the list at any time without blocking another run.
+- **Failed** appears in results when a file could not be fully analyzed.
+  Choose **Retry** to process just those files. Reading a file cannot clear
+  an analysis failure.
 - **Refresh results** asks for confirmation before reprocessing all files
   after a settings change. **Run again** continues after a stop. **Resume**
   continues a paused job.
@@ -154,8 +159,12 @@ Run again to pick up remaining changes. Only one bot runs at a time.
 Straggler reads long text in consecutive parts and checks quoted passages
 against extracted text. Line numbers refer to that text, which can differ
 from a document's printed layout. **Done** means processing finished. Verify
-important conclusions yourself. **Needs review** marks doubts, incomplete
-analysis or errors. **Skipped** explains why input could not be read.
+important conclusions yourself. A clear negative finding with supporting
+source text can finish normally. **Needs review** identifies unresolved
+questions such as contradictory values. **Failed** includes missing or
+unverifiable citations after recovery. **Skipped** explains why input could
+not be read. The results list separates failures from uncertain findings
+even when an older saved result or export groups them under **Needs review**.
 
 ### Verify a source passage
 
@@ -182,7 +191,7 @@ useful topics. **Incomplete analysis** shows the number of failed files on
 **Retry**. Expand **Show details** for the reasons.
 Retry checks only affected files still present and leaves the schedule alone.
 Use **Review** for uncertain findings. The selected queue stays visible as
-you read it. Choose the **Needs review** count to see all flagged files.
+you read it. Choose the **Needs review** count to include previously viewed findings.
 
 ### Update results
 

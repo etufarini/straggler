@@ -193,6 +193,10 @@ the document or include the filename.
 - Name a file to give it priority. Technical identifiers and numbers can help
   narrow a search. A short lookup for a specific code can return no excerpts
   if only similar codes occur. Try the full identifier, including punctuation.
+- For common technical terms such as CPU, GPU and OCR, search also checks
+  a small set of equivalent phrases. Put a phrase in double quotes to avoid
+  this expansion. For multiple questions, separate them with question marks
+  to give each topic a chance to appear within the excerpt budget.
 - Short follow-ups such as “What about exclusions?” can use up to two
   linked user questions still in the chat context. Start a new subject with
   a self-contained question or name a file to avoid carrying over a topic.
