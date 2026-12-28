@@ -204,6 +204,12 @@ impl Runtime {
                     let mut bot = state.find(id)?.clone();
                     match action {
                         ReadReviews { files, .. } => {
+                            if bot.stale || state.job.as_ref().is_some_and(|job| job.id == id) {
+                                return Err(
+                                    "Wait for current bot results before marking reviews as read."
+                                        .into(),
+                                );
+                            }
                             // Validate against the bot's own records. Only the clone is
                             // changed until every selected result has been checked.
                             if files.is_empty() || files.len() > bot.rows.len() {

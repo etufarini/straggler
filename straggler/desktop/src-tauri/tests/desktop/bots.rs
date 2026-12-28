@@ -279,6 +279,11 @@ async fn bot_repairs_incomplete_answers_and_retries_only_failed_files() {
         "The cited column is outside the supplied table."
     );
     assert_eq!(before[index]["quote"], "");
+    assert!(
+        call(json!({"action":"readReviews","id":id,"files":[before[index]["id"]]}))
+            .await
+            .is_err()
+    );
     assert_eq!(
         before
             .iter()
