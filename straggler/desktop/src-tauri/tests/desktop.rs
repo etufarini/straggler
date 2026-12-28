@@ -5230,3 +5230,73 @@ async fn temporary_server_does_not_create_last_launch() {
         .exists());
     runtime.stop().unwrap();
 }
+
+#[tokio::test]
+async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
+    use serde_json::json;
+    use straggler_desktop::embedding::Action;
+    let f = Fixture::new();
+    let runtime = f.runtime();
+    let chat = stored_chat(&runtime);
+    let path = f._directory.path().join("notes.txt");
+    fs::write(&path, "train tickets").unwrap();
+    let first = runtime
+        .history
+        .add_attachment(chat.id, &path)
+        .unwrap()
+        .attachments[0]
+        .id;
+    let other = f._directory.path().join("other.txt");
+    fs::write(&other, "private excluded note").unwrap();
+    runtime.history.add_attachment(chat.id, &other).unwrap();
+    let selection =
+        || Some(serde_json::from_value(json!({"fileIds":[first],"mode":"lookup"})).unwrap());
+    f.ready(&runtime).await;
+    let run = runtime.status().await.unwrap().run_id;
+    let configure = || {
+        serde_json::from_value(json!({"action":"configure","settings":{"enhanced":true,"model":f.model,"device":"CPU"}})).unwrap()
+    };
+    runtime.file_search(configure()).await.unwrap();
+    runtime.file_search(Action::Start).await.unwrap();
+    assert!(runtime.file_search(configure()).await.is_err());
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let status =
+                serde_json::to_value(runtime.file_search(Action::Status).await.unwrap()).unwrap();
+            if status["phase"] == "ready" {
+                break;
+            }
+            assert_eq!(status["phase"], "loading", "{status}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        let hits = runtime
+            .retrieve(chat.id, Some(false), "rail fare", 256, selection())
+            .await
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].file_id, first);
+        assert_eq!(hits[0].text, "train tickets");
+    }
+    let calls = fs::read_to_string(f.record.with_extension("json.vectors")).unwrap();
+    assert_eq!(calls, "1\n1\n1\n1\n");
+    runtime.file_search(Action::Stop).await.unwrap();
+    let status = runtime.status().await.unwrap();
+    assert_eq!(status.run_id, run);
+    assert_eq!(status.phase, "ready");
+    assert!(runtime
+        .retrieve(chat.id, Some(false), "rail fare", 256, selection())
+        .await
+        .unwrap()
+        .is_empty());
+    runtime.shutdown().unwrap();
+    drop(runtime);
+    let reopened = f.runtime();
+    let status = serde_json::to_value(reopened.file_search(Action::Status).await.unwrap()).unwrap();
+    assert_eq!(status["phase"], "stopped");
+    assert_eq!(status["settings"]["enhanced"], true);
+    assert!(status["sizes"]["chats"].as_u64().unwrap() > 0);
+}

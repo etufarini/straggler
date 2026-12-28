@@ -8,6 +8,7 @@ if '--version' in sys.argv:
     print(os.environ.get('TEST_BACKEND_VERSION', 'version: 0.9.0-test (build 42, commit abc1234)'), file=sys.stderr)
     sys.exit()
 if '--help' in sys.argv:
+    print('--embeddings\n--no-webui\n--api-key')
     if not os.environ.get('TEST_NO_MOE_CACHE_FIT'):
         print('--moe-cache-fit')
     if not os.environ.get('TEST_NO_LAZY_MODE'):
@@ -33,6 +34,8 @@ import json
 import time
 
 parser = argparse.ArgumentParser()
+parser.add_argument('--embeddings', action='store_true')
+parser.add_argument('--no-webui', action='store_true')
 parser.add_argument('--model')
 parser.add_argument('--mmproj')
 parser.add_argument('--port', type=int)
@@ -83,6 +86,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if options.embeddings:
+            assert self.path == '/v1/embeddings' and options.no_webui and options.log_disable
+            assert options.host == '127.0.0.1' and options.device == 'none'
+            assert self.headers.get('Authorization') == 'Bearer ' + os.environ['LLAMA_API_KEY']
+            values = request['input']
+            with open(os.environ['TEST_REQUEST'] + '.vectors', 'a') as record:
+                record.write(str(len(values)) + '\n')
+            body = json.dumps({'data': [{'index': i, 'embedding': [0, 1] if 'unrelated' in v else [1, 0]}
+                                        for i, v in enumerate(values)]}).encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == '/slots/7?action=erase':
             with open(os.environ['TEST_REQUEST'] + '.erase', 'w') as record:
                 record.write('slot 7 erased')
