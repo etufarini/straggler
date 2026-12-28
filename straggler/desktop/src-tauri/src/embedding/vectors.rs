@@ -303,9 +303,12 @@ impl Session {
             }
             let inputs = batch
                 .iter()
-                .map(|(_, c)| c.text.as_str())
+                .map(|(_, c)| format!("{}{}", self.prefixes.document, c.text))
                 .collect::<Vec<_>>();
-            for ((key, _), v) in batch.iter().zip(self.embed(&inputs).await?) {
+            for ((key, _), v) in batch.iter().zip(
+                self.embed(&inputs.iter().map(String::as_str).collect::<Vec<_>>())
+                    .await?,
+            ) {
                 if (index.vectors.len() + 1).saturating_mul(v.len()) > 8_000_000
                     || keys.len().saturating_mul(v.len()) > 8_000_000
                 {
@@ -343,7 +346,11 @@ impl Session {
             return Err("Search data changed.".into());
         }
         let q = self
-            .embed(&[&query.chars().take(400).collect::<String>()])
+            .embed(&[&format!(
+                "{}{}",
+                self.prefixes.query,
+                query.chars().take(400).collect::<String>()
+            )])
             .await?
             .remove(0);
         if !self.cache.lock().valid(prepared.scope, prepared.epoch) || self.cancel.is_cancelled() {

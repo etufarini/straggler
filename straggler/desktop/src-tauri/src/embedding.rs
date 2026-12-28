@@ -77,6 +77,7 @@ pub(crate) struct Session {
     last_fallback: Arc<std::sync::atomic::AtomicBool>,
     started: std::time::Instant,
     key: String,
+    prefixes: Prefixes,
     pub(crate) profile: String,
     cache: Arc<vectors::Cache>,
     cancel: tokio_util::sync::CancellationToken,
@@ -192,7 +193,12 @@ impl Runtime {
                     &settings.device,
                     port,
                 )?;
-                let profile = profile(&launch.0, Path::new(&settings.model))?;
+                let path = Path::new(&settings.model);
+                let name = crate::configuration::models::embedding_name(path)?;
+                let prefixes = Prefixes::detect(&name)
+                    .or_else(|| Prefixes::detect(path.file_stem()?.to_str()?))
+                    .unwrap_or_default();
+                let profile = profile(&launch.0, path, prefixes)?;
                 let mut private = config.settings;
                 private.port = port.to_string();
                 private.model = settings.model.clone();
@@ -211,6 +217,7 @@ impl Runtime {
                     last_fallback: Default::default(),
                     started: std::time::Instant::now(),
                     key,
+                    prefixes,
                     profile,
                     cache: svc.cache.clone(),
                     cancel: Default::default(),
@@ -271,10 +278,63 @@ impl Runtime {
     }
 }
 
-fn profile(backend: &Path, model: &Path) -> Result<String> {
+#[derive(Default, Clone, Copy)]
+struct Prefixes {
+    query: &'static str,
+    document: &'static str,
+}
+impl Prefixes {
+    fn detect(name: &str) -> Option<Self> {
+        let name = name.to_ascii_lowercase().replace(['_', ' '], "-");
+        let (query, document) = if name.contains("e5-") && !name.contains("instruct") {
+            ("query: ", "passage: ")
+        } else if name.contains("nomic-embed-text") {
+            ("search_query: ", "search_document: ")
+        } else if name.contains("qwen3-embedding") {
+            (
+                "Instruct: Retrieve relevant passages that answer the question\nQuery: ",
+                "",
+            )
+        } else if name.contains("bge-") && name.contains("-en") {
+            (
+                "Represent this sentence for searching relevant passages: ",
+                "",
+            )
+        } else {
+            return None;
+        };
+        Some(Self { query, document })
+    }
+}
+#[cfg(test)]
+#[test]
+fn retrieval_prefixes_are_family_specific() {
+    assert_eq!(
+        Prefixes::detect("multilingual E5 small").unwrap().document,
+        "passage: "
+    );
+    assert_eq!(
+        Prefixes::detect("nomic-embed-text-v1").unwrap().query,
+        "search_query: "
+    );
+    assert!(Prefixes::detect("Qwen3-Embedding")
+        .unwrap()
+        .query
+        .ends_with("Query: "));
+    assert!(Prefixes::detect("bge-small-en")
+        .unwrap()
+        .document
+        .is_empty());
+    assert!(Prefixes::detect("bge-m3").is_none());
+    assert!(Prefixes::detect("other").is_none());
+}
+
+fn profile(backend: &Path, model: &Path, prefixes: Prefixes) -> Result<String> {
     use std::os::unix::fs::MetadataExt;
     let mut hash = Sha256::new();
-    hash.update(b"embedding-v1");
+    hash.update(b"embedding-v2");
+    hash.update(prefixes.document);
+    hash.update(prefixes.query);
     for path in [backend, model] {
         let m = fs::metadata(path).map_err(|e| e.to_string())?;
         hash.update(path.as_os_str().as_encoded_bytes());
