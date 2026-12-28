@@ -30,6 +30,39 @@ fn keywords(query: &str) -> Vec<String> {
     }
 }
 
+// Keep expansion local and deterministic. An alternative phrase must occur
+// intact. A hit on just "memory" cannot stand in for "random access memory".
+fn alternatives(text: &str) -> Vec<&'static str> {
+    const GROUPS: &[&[&str]] = &[
+        &["cpu", "central processing unit", "processore"],
+        &["gpu", "graphics processing unit", "scheda grafica"],
+        &["ram", "random access memory", "memoria ram"],
+        &["ssd", "solid state drive", "solid-state drive"],
+        &["api", "application programming interface"],
+        &[
+            "ocr",
+            "optical character recognition",
+            "riconoscimento ottico dei caratteri",
+        ],
+        &["sla", "service level agreement", "service-level agreement"],
+        &[
+            "mfa",
+            "multi-factor authentication",
+            "multifactor authentication",
+            "autenticazione a più fattori",
+        ],
+        &["wi-fi", "wifi"],
+        &["email", "e-mail"],
+    ];
+    GROUPS
+        .iter()
+        .filter(|group| group.iter().any(|term| literal_span(text, term).is_some()))
+        .flat_map(|group| group.iter().copied())
+        .filter(|term| literal_span(text, term).is_none())
+        .take(8)
+        .collect()
+}
+
 fn literals(query: &str) -> impl Iterator<Item = &str> {
     let quoted = query.split('"').skip(1).step_by(2);
     let identifiers = query
@@ -283,6 +316,18 @@ pub(super) fn ranked_passages(
     // sampling the whole document, including the final section.
     if !words.is_empty() {
         if let Some(terms) = index.query(&words.join(" "), false)? {
+            let aliases = if query.len() <= 512 && !query.contains('"') {
+                alternatives(&lower)
+            } else {
+                Vec::new()
+            };
+            let mut searches: Vec<Box<dyn Query>> = vec![Box::new(terms)];
+            for phrase in &aliases {
+                if let Some(extra) = index.query(phrase, true)? {
+                    searches.push(Box::new(extra));
+                }
+            }
+            let terms = BooleanQuery::union(searches);
             let allowed = TermSetQuery::new(
                 selected
                     .iter()
@@ -304,7 +349,19 @@ pub(super) fn ranked_passages(
                     {
                         return Err("The file search index is out of date.".into());
                     }
-                    candidates.push(candidate(index, passage, &words, score, query.trim())?);
+                    let mut hit = candidate(index, passage, &words, score, query.trim())?;
+                    if hit.anchor.is_none() && !aliases.is_empty() {
+                        // ASCII folding preserves original byte offsets around non-ASCII text.
+                        let folded = hit.passage.text.to_ascii_lowercase();
+                        hit.anchor = aliases
+                            .iter()
+                            .find_map(|phrase| literal_span(&folded, phrase));
+                        if hit.anchor.is_none() {
+                            continue;
+                        }
+                        hit.score *= 0.75;
+                    }
+                    candidates.push(hit);
                 }
             }
         }
@@ -319,9 +376,20 @@ pub(super) fn ranked_passages(
             selection.hybrid.fuse(&selected, &mut candidates, query)?;
         }
     }
+    if mode == SearchMode::Lookup
+        && query.len() <= 512
+        && !query.contains(['\n', '"'])
+        && query.matches('?').count() >= 2
+    {
+        prioritize_questions(&mut candidates, query);
+    }
     // A short identifier lookup should not silently substitute a different
     // release or symbol. Keep free-form requests and multi-source searches broad.
-    if mode == SearchMode::Lookup && words.len() <= 6 && named.is_empty() {
+    if mode == SearchMode::Lookup
+        && words.len() <= 6
+        && named.is_empty()
+        && query.matches('?').count() < 2
+    {
         let mut terms = literals(query);
         if let (Some(term), None) = (terms.next(), terms.next()) {
             if term
@@ -379,6 +447,40 @@ pub(super) fn ranked_passages(
         }
     }
     pack(candidates, scope, files, &named, budget, mode)
+}
+
+// Give separate questions a chance in the first round without additional
+// embedding requests. Only reorder the already authorized candidate pool.
+fn prioritize_questions(candidates: &mut [Candidate], query: &str) {
+    let Some(top) = candidates.first().map(|c| c.score) else {
+        return;
+    };
+    let mut next = 0;
+    for question in query
+        .split('?')
+        .filter(|part| !part.trim().is_empty())
+        .take(4)
+    {
+        let terms = keywords(question);
+        let mut best = None;
+        let mut coverage = 0;
+        for (i, c) in candidates.iter().enumerate() {
+            let text = c.passage.text.to_lowercase();
+            let matches = terms
+                .iter()
+                .filter(|term| literal_span(&text, term).is_some())
+                .count();
+            if matches > coverage {
+                coverage = matches;
+                best = Some(i);
+            }
+        }
+        if let Some(i) = best.filter(|i| *i >= next) {
+            candidates[next..=i].rotate_right(1);
+            candidates[next].score = top;
+            next += 1;
+        }
+    }
 }
 
 fn pack(
@@ -804,6 +906,39 @@ mod tests {
                 .unwrap();
             assert_eq!(hits.len(), n, "{q}");
         }
+    }
+
+    #[test]
+    fn bounded_aliases_and_multiple_questions_preserve_selection_and_sources() {
+        let files = [
+            file(1, "a.txt", "π Central processing unit is ready.".into()),
+            file(2, "b.txt", "Processing a unit is hard.".into()),
+            file(3, "c.txt", "Warranty covers repairs.".into()),
+            file(4, "d.txt", "CPU costs less.".into()),
+        ];
+        let selection = SearchSelection {
+            mode: SearchMode::Lookup,
+            hybrid: Default::default(),
+            file_ids: files[..3].iter().map(|f| f.id).collect(),
+        };
+        let mut index = AttachmentIndex::default();
+        let hits = index
+            .search_selected(Uuid::nil(), &files, "CPU", 512, Some(&selection))
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].text.contains("Central processing unit"));
+        let hits = index
+            .search_selected(
+                Uuid::nil(),
+                &files,
+                "Warranty? Processing unit?",
+                256,
+                Some(&selection),
+            )
+            .unwrap();
+        assert_eq!(hits[0].file_id, files[2].id);
+        assert_eq!(hits[1].file_id, files[0].id);
+        assert!(alternatives("my_cpu").is_empty());
     }
 
     #[test]
