@@ -466,6 +466,9 @@
 }
 
 .bots table {
+  background: var(--ui-panel);
+  font-size: var(--ui-fs-body);
+  font-weight: var(--ui-fw-regular);
   table-layout: fixed;
   border-spacing: 0;
   width: 100%;
@@ -475,10 +478,13 @@
 .bots td {
   padding: 10px;
   border-bottom: 1px solid var(--ui-border);
-  line-height: 1.55;
+  line-height: 22px;
   vertical-align: top;
 }
 .bots th {
+  font-weight: var(--ui-fw-strong);
+  z-index: 1;
+  color: var(--ui-muted);
   position: sticky;
   top: 0;
   background: var(--ui-surface);
@@ -626,8 +632,10 @@
   color: var(--ui-list-focus);
 }
 .bots .bot-delete,
+.bot-status[data-status='Failed'] {
+  color: var(--ui-error);
+}
 .bot-status[data-status='Needs review'],
-.bot-status[data-status='Failed'],
 .bot-reason {
   color: var(--ui-warning);
 }
@@ -642,6 +650,7 @@
   padding-bottom: 12px;
 }
 .bot-counts strong {
+  font-weight: var(--ui-fw-medium);
   font-variant-numeric: tabular-nums;
 }
 .bot-counts > span {
@@ -688,22 +697,16 @@
   padding: 3px 8px;
   border-color: var(--ui-border);
   border-radius: 12px;
-  font-size: 0.9em;
-  font-weight: normal;
-}
-.bots th {
-  z-index: 1;
+  font-size: var(--ui-fs-label);
+  font-weight: var(--ui-fw-regular);
   color: var(--ui-muted);
 }
 .bots td button {
   justify-content: flex-start;
   text-align: left;
   padding: 0;
-  font-weight: 600;
+  font-weight: var(--ui-fw-medium);
   overflow-wrap: anywhere;
-}
-.bots tbody tr:nth-child(even):not([aria-selected='true']) {
-  background: color-mix(in srgb, var(--ui-elev-1) 54%, transparent);
 }
 .bots tbody tr:hover {
   background: var(--ui-chip-active);
@@ -717,8 +720,8 @@
   }
 }
 .bot-status {
-  font-size: 0.92em;
-  font-weight: 600;
+  font-size: var(--ui-fs-label);
+  font-weight: var(--ui-fw-medium);
 }
 .bot-status[data-status='Done'] {
   color: var(--ui-ready);
