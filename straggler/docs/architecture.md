@@ -76,6 +76,31 @@ These dependencies have active callers; optional features, dynamic CSS classes,
 legacy readers and explicit diagnostics must not be removed solely because they
 are absent from a static application import graph.
 
+## Local file search
+
+The typed desktop service sends file search actions to the native runtime.
+The saved choice of method, GGUF and device is independent of chat launch
+settings. The embedding supervisor reuses process-group shutdown and Linux
+memory protection. It uses a separate loopback port and per-launch bearer
+credential. It checks listener ownership before requests, discards raw server
+logs and verifies pooled vectors before reporting readiness. See the
+[llama.cpp server interface](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
+for backend options and the embeddings endpoint.
+
+Standard search uses Tantivy and the original source text. For Enhanced
+search, the native layer collects only selected, eligible text, releases
+storage locks and makes bounded local embedding requests. Interactive lookups
+wait up to 650 ms for the vector task. Cold indexing can continue in the
+background. The second pass reads current permissions and checks the corpus
+fingerprint before combining cosine and lexical ranks by reciprocal rank
+fusion. Both use the same excerpt budget and source IDs.
+
+Each saved owner has a separate cache of normalized vectors keyed by
+chunk digest. Model and executable file identities and change times define
+compatibility. An invalidation during indexing prevents late writes. Temporary
+vectors stay in memory. Treat saved vectors as sensitive derived data even
+though the vector cache contains no document text.
+
 ## Straggler Bot
 
 The [bot guide](straggler-bot.md) covers operation. In `src/features/bots`,
@@ -87,7 +112,7 @@ file details. Connection coverage uses the whole run before applying filters.
 Native code lives in `src-tauri/src/file_tools/bots`. The action dispatcher
 validates requests against saved state and picker grants. The runner publishes
 full rebuilds through a temporary preview. The store commits results atomically.
-Only the local model adapter sends inference requests. It checks the active
+The local model adapter sends generation requests. It checks the active
 server identity and handles pauses and cancellation. Inference validates
 evidence against extracted text. Numbered lines and logical table cells have
 separate recovery paths because a quoted cell can span physical lines.
@@ -97,7 +122,9 @@ already saved on that bot. `online.rs` validates explicit pages and queries
 and binds searches to the approved provider and engines. It shares rate
 limits with chat while saving excerpts only in the bot’s atomic record.
 `knowledge.rs` combines these excerpts with local references and builds a
-run-scoped Tantivy index in memory on first lookup. Each row tracks the
+run-scoped Tantivy index in memory on first lookup. Each part uses its own
+bounded prompt. An immutable bot corpus prepares semantic vectors once per run.
+Preview vectors use a temporary scope. Each row tracks the
 original file digest, reference collection fingerprint and selected context
 digest separately. This preserves source verification and partial checkpoints
 when the reference collection changes. The model receives untrusted excerpts

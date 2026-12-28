@@ -122,6 +122,17 @@ limit. Some templates ignore it. Zero requests immediate closure of the
 reasoning block and can leave thinking in the answer. The total output limit
 still covers both reasoning and the answer.
 
+## File search
+
+[File search](files-and-projects.md#enhanced-file-search) defaults to
+Standard. Enhanced uses a separate local llama-server on a dynamically
+selected loopback port. Its GGUF and device selection are independent of
+chat configurations. The embedding server must support authenticated
+requests, disabled logging, a disabled web UI and explicit device selection.
+Vector storage is limited to 128 MiB per collection. A search can process
+up to 32,768 windows and eight million vector components. Reduce the selected
+files if the collection exceeds these limits.
+
 ## Chat defaults
 
 Open **General → Chat**. [Default chat history](chat.md#choose-how-much-history-to-send)
@@ -437,6 +448,7 @@ packages use these paths on Linux and macOS:
 | Chat defaults | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/chat-defaults.conf` |
 | Saved configurations | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/configurations-v1.json` |
 | Preserved legacy profiles | `${XDG_CONFIG_HOME:-$HOME/.config}/straggler/profiles/*.conf` |
+| File search preferences and private derived vectors | `${XDG_DATA_HOME:-$HOME/.local/share}/straggler/desktop/file-search.json` and `search-vectors/` |
 | Hub download journal (no token; restores paused) | `${XDG_DATA_HOME:-$HOME/.local/share}/straggler/desktop/huggingface/downloads.json` |
 | Conversations, attachments, projects, preferences and session lock | `${XDG_DATA_HOME:-$HOME/.local/share}/straggler/desktop/` |
 

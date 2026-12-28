@@ -74,6 +74,18 @@ if that part held only the table. Empty folders are valid.
 
 ## Hugging Face
 
+**All**, **Chat** and **Embedding** narrow the results. Repository tags and
+names suggest candidates. Local models use GGUF metadata. Use **All** when
+a repository is missing from filtered results. File search also permits
+unverified local GGUFs and checks for a pooled vector at startup. Engram
+tables serve a different purpose and cannot be selected as embedding files.
+
+Check download size and free disk space here. Running two models needs
+additional memory. Sizes alone cannot predict whether both will fit.
+Downloading a candidate does not start it. Use [File search](files-and-projects.md#enhanced-file-search)
+to start and stop the second model independently.
+
+
 A token is optional. In **Settings → Model files**, save or remove a read token
 in the operating system keychain: Secret Service on Linux, Keychain on macOS.
 It is never saved in settings, browser storage or the download journal. If the

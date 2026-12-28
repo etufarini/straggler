@@ -50,6 +50,14 @@ drafts under **Files** and add your editorial guide under **Knowledge**.
 Keep the guide outside the folder of drafts if you want to exclude it from the
 report. Each bot has its own references, permissions and saved web excerpts.
 
+Under **Knowledge**, keep **Use global setting** or choose **Standard** or
+**Enhanced** for this bot. Bots can share a running [embedding model](files-and-projects.md#enhanced-file-search).
+Their references and saved vectors remain separate. The task and each document
+part guide passage selection. This local step makes no additional web requests.
+Check the method shown with the run’s knowledge details. If the embedding
+model is unavailable, manual and scheduled runs can continue with Standard.
+A schedule never starts the embedding model.
+
 - **Add files** and **Add folder** use the same local file protections and
   formats as the inputs. Keep the originals available. You can make up to
   64 selections. The combined library supports 2,048 documents and 32 MiB

@@ -185,15 +185,15 @@ If the draft fills the context, **Summarize and send** can still be available
 when optional full files are left out. Straggler checks the space available
 for files against your message and chat history again before sending.
 
-Search runs locally using words in the documents. It needs no additional model
-or server. With a cloud model, the selected text goes to that provider along
+**Standard** is the default. It runs locally without an additional model.
+It prioritizes exact phrases, nearby terms, identifiers and version numbers. With a cloud model, the selected text goes to that provider along
 with your message. If a question has no matches, try the exact words used in
 the document or include the filename.
 
 - Name a file to give it priority. Technical identifiers and numbers can help
   narrow a search. Short follow-ups such as “What about exclusions?” can also
   use the previous user question from the same chat.
-- Ask for a summary to sample different sections. Ask for a comparison to
+- Ask for a summary to sample different sections. Name a topic to prioritize matching passages. Ask for a comparison to
   spread the available space among files. Straggler recognizes common English
   and Italian requests for these tasks. An answer based on excerpts may miss
   details elsewhere, including exceptions to a general rule.
@@ -212,10 +212,38 @@ excerpt. Section numbers refer to extracted text, not PDF pages. Expand
 when there is exactly one match. Saved excerpts remain available after removal.
 
 Straggler appends retrieved excerpts to the outgoing user message only. Saved
-messages and version 1 JSON exports retain the original text. Attachment indexes
+messages and version 1 JSON exports retain the original text. Standard attachment indexes
 live in memory, and temporary-chat cleanup clears their cache. Sidebar chat
 search also checks extracted attachment text. Images follow the selected model's
 vision capabilities and are excluded from text search.
+
+### Enhanced file search
+
+1. Open **Settings → General → File search**. Select **Enhanced** to combine
+   word matches with passages that have related meanings.
+2. Select a local embedding GGUF. **Download models…** opens the
+   [Hugging Face browser](models-and-backends.md#hugging-face) with the
+   **Embedding** filter. Return to File search after the download and choose
+   the file. Check the languages supported by its publisher.
+3. Choose CPU or a device reported by llama.cpp. Select **Save file search**,
+   then **Start embedding model**. Check **In use**. After restarting Straggler,
+   the selection remains saved and the embedding model starts only on request.
+
+**Chat details** with attachments and the project files area provide shortcuts.
+Complete files still go directly into context when they fit. Enhanced search
+applies to the remaining text. It can miss relevant evidence. Check citations
+before relying on the answer. During initial indexing a chat can use Standard
+immediately. Ask again once indexing finishes to include semantic matches.
+
+Use **Stop embedding model** to change the file or device. Chat continues.
+If the backend lacks the required flags, startup fails or a vector request
+fails, Standard remains available. Check the message in **File search**.
+Choosing Standard leaves existing vectors on disk. Under **Search data**,
+review disk usage for chats, projects and bots separately. **Clear and rebuild** removes
+that category’s vectors after confirmation and recreates them on demand during
+subsequent Enhanced searches. Original files, chats, citations and bot results
+are kept.
+Temporary chat vectors stay in memory and are discarded when the chat ends.
 
 <a name="read-edit-and-run-code-in-a-linked-folder"></a>
 

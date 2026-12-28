@@ -529,8 +529,8 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features \
   --lib retrieval_benchmark -- --ignored --nocapture
 ```
 
-The six synthetic queries cover late matches, a Markdown heading, an identifier,
-a filename, a numeric code and stemming. Each gets 96 estimated tokens. Compare
+The eight positive synthetic queries cover late matches, a Markdown heading, an identifier,
+a filename, a numeric code, stemming, a phrase and a dotted version. The diagnostic also reports mean reciprocal rank and unmatched-query hits. Each gets 96 estimated tokens. Compare
 evidence rank, total returned characters, initial index and query times on the
 same machine and build profile. The token estimate uses four UTF-8 bytes per
 token and groups whole excerpts by whether they contain the expected text. These measure retrieval, not model accuracy.
@@ -543,6 +543,17 @@ narrow the eligible files in the requested chat or project. An empty list
 selects nothing. Absence preserves the original whole-scope lookup. The file
 filter runs before ranking. A change to the derived section format requires
 updating the index fingerprint version. Saved citations retain their own text.
+
+The file search fixture advertises a dedicated embedding mode. Its loopback
+endpoint checks bearer authentication, device, headless mode and disabled
+logging. It returns synthetic two-dimensional vectors and records batch sizes.
+The runtime test checks owner filtering, warm reuse, independent shutdown
+and restart without real weights. A unit test cannot validate two supervised
+processes. The WebKit file search spec exercises the model selector, download
+filter and independent controls. It runs with changed specs and the full suite.
+No additional CI job or smoke case is required. The fixture adds one local
+server launch. Compare ten comparable runs and queue times separately before
+estimating merge wait or runner-minute changes.
 
 The attachment browser tests cover mixed file labels, highlighted sources and
 search feedback. A tight draft checks that **Summarize and send** remains

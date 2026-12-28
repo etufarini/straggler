@@ -95,6 +95,10 @@ It starts disabled. Ubuntu amd64 requires KVM access for this feature.
    **Send message**. Select **Stop response** to keep the text received so far
    and end generation, or **Stop server** to shut down llama.cpp.
 
+File search works immediately. To add semantic matching, open **Settings →
+General → File search**, select **Enhanced** and [choose a local embedding
+model](straggler/docs/files-and-projects.md#enhanced-file-search).
+
 Open the status badge to read startup errors. See
 [Troubleshooting](straggler/docs/troubleshooting.md) for missing models, occupied
 ports, and backend failures. First launch moves focus to the composer when
