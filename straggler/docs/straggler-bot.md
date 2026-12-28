@@ -66,7 +66,8 @@ A schedule never starts the embedding model.
 
 - **Add files** and **Add folder** use the same local file protections and
   formats as the inputs. Keep the originals available. You can make up to
-  64 selections. The combined library supports 2,048 documents and 32 MiB
+  64 selections. [Document import limits](reference.md) apply per reference.
+  The combined library supports 2,048 documents and 64 MiB
   of extracted text, including online excerpts.
 - **Add URL** lets Straggler read up to ten public HTTPS pages directly.
   Use the final page address without credentials, custom ports, query

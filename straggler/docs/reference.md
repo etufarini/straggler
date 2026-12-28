@@ -382,14 +382,23 @@ stopping another program.
 
 ## Supported files and extraction limits
 
-Text and document attachments and project files have a 10 MiB limit per file,
-shown as **10 MB** in the interface. Images are supported as chat attachments
-within the same size limit. [Linked folder tools](files-and-projects.md#find-and-read-linked-files)
-have their own file and extraction limits.
+Chat attachments, project files and bot knowledge accept PDFs up to 250 MiB,
+Office, OpenDocument and EPUB up to 100 MiB, and other text up to 50 MiB.
+Chat images can be up to 25 MiB. Extracted text is limited to 50 MiB per file
+and new imports to 128 MiB of text per chat or project. Temporary chats
+also retain at most 100 MiB of originals. Bot knowledge has its own 64 MiB total.
+ZIP documents allow 2,048 members, 256 MiB expanded and 64 MiB per XML part.
+Excel sheets allow up to one million cells including the bounding rectangle.
+[Linked folder tools](files-and-projects.md#find-and-read-linked-files) and bot work
+items keep their separate limits.
 
 | Format | Content used in requests |
 | --- | --- |
-| `.txt`, `.md`, `.csv`, `.tsv`, `.json`, `.jsonl`, `.yaml`, `.yml`, `.xml`, `.html`, `.log`, `.toml`, `.ini`, `.sql`, `.py`, `.js`, `.ts`, `.rs`, `.go`, `.java`, `.c`, `.cpp`, `.h`, `.sh` | UTF-8 text |
+| `.txt`, `.md`, `.csv`, `.tsv`, `.json`, `.jsonl`, `.yaml`, `.yml`, `.xml`, `.html`, `.log`, `.toml`, `.ini`, `.sql`, `.py`, `.js`, `.ts`, `.rs`, `.go`, `.java`, `.c`, `.cpp`, `.h`, `.sh` | Text, including BOM-marked UTF-16 and detected legacy encodings |
+| .htm, .xhtml, .tsx, .jsx, .css, .mjs, .rb, .swift, .kt, .php, .cs, .vue, .svelte, .scala, .lua, .r, .tex | Source text |
+| .odt, .ods | Body text in content.xml, without computing formulas or expanding repeated cells |
+| .epub | Local XHTML in reading order. Protected books and external chapter paths are unsupported |
+| .rtf | Basic Windows-1252 and Unicode text. Embedded binary payloads are unsupported |
 | `.docx` | Document text |
 | `.xlsx` | Spreadsheet sheets, excluding uncached formula results |
 | `.pptx` | Text in the presentation's declared slide order |
@@ -397,7 +406,7 @@ have their own file and extraction limits.
 | `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` | Chat attachments for models that support vision |
 
 Document extraction omits embedded images and formatting. Scanned PDFs need
-a text layer from OCR. Legacy Office and OpenDocument formats are unsupported.
+a text layer from OCR. Legacy binary Office formats are unsupported.
 Separate image attachments are prepared from the first frame and resized to fit
 within 2,048 × 2,048 pixels when necessary. See
 [local vision setup](models-and-backends.md#use-image-input-with-a-local-model)

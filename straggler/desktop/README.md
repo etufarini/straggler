@@ -1078,6 +1078,14 @@ fonts, artwork scripts or network requests.
 
 ### Optional retrieval quality check
 
+For a private local PDF diagnostic, set STRAGGLER_TEST_PDF to an absolute
+PDF path and STRAGGLER_TEST_QUERY to newline-separated questions. Run
+`cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --lib local_pdf_lookup -- --ignored --nocapture`.
+It reports extraction time, text bytes and the first page containing each
+verbatim excerpt for Standard. Repeated text can occur on multiple pages.
+Keep user files out of fixtures and run the compiled test directly to measure
+memory without counting compilation. This diagnostic is outside required CI.
+
 Run `cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop file_search_quality -- --ignored --nocapture` here for Standard. Set STRAGGLER_TEST_BACKEND to an absolute llama.cpp directory and STRAGGLER_TEST_EMBEDDING to an absolute local embedding GGUF to also run Enhanced on CPU. The isolated fixture starts no chat model and downloads nothing. This diagnostic adds no required CI time.
 
 Each retrieval.tsv row contains source text, expected substring and four queries separated by pipes. Keep the final eight documents separate for evaluation. Each half also includes four unanswerable queries. At a 512-token budget compare first place, top three, mean reciprocal rank (missing counts as zero), evidence surviving excerpt clipping, unrelated queries returning any result, and median warm lookup time. These measure retrieval, not generated answers.
