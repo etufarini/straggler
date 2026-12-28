@@ -57,6 +57,7 @@ pub struct Draft {
     task: String,
     kind: Kind,
     source: Option<Uuid>,
+    enhanced: Option<bool>,
     references: Option<Vec<knowledge::Selection>>,
     online: Option<online::Online>,
     schedule: Schedule,
@@ -110,6 +111,10 @@ struct Bot {
     #[serde(default)]
     references: Vec<knowledge::Reference>,
     #[serde(default)]
+    enhanced: Option<bool>,
+    #[serde(default)]
+    search_used: String,
+    #[serde(default)]
     skipped_references: usize,
     #[serde(default)]
     online: online::Online,
@@ -158,7 +163,7 @@ impl Bot {
             "comparisonPending":self.comparison_pending, "overview":self.overview(), "report":self.public_report(), "next":self.next, "issueKind":issue_kind,
             "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
             "online":self.online,"knowledgeStatus":self.cache.public(),
-            "references":self.references.iter().map(knowledge::Reference::public).collect::<Vec<_>>(), "skippedReferences":self.skipped_references,
+            "references":self.references.iter().map(knowledge::Reference::public).collect::<Vec<_>>(), "skippedReferences":self.skipped_references,"enhanced":self.enhanced,"searchUsed":self.search_used,
             "source":self.source.as_ref().map(Source::label),
             "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,
             "rows":self.rows.iter().map(|r|&r.row).collect::<Vec<_>>(),
@@ -225,6 +230,8 @@ impl State {
                 source: None,
                 references: vec![],
                 skipped_references: 0,
+                enhanced: None,
+                search_used: String::new(),
                 online: Default::default(),
                 cache: Default::default(),
                 schedule: Schedule::Manual,
@@ -277,6 +284,7 @@ impl State {
         if let Some(online) = d.online {
             bot.configure_online(online)?;
         }
+        bot.enhanced = d.enhanced;
         if let Some(selected) = d.references {
             bot.references = self.references(&bot, selected)?;
         }

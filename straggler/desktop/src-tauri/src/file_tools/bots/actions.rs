@@ -171,12 +171,21 @@ impl Runtime {
                         return Err("Stop this run before editing the bot.".into());
                     }
                     let id = bot.id;
+                    let changed = state.find(id).is_ok_and(|old| {
+                        !old.references
+                            .iter()
+                            .all(|r| bot.references.iter().any(|b| r.public() == b.public()))
+                    });
                     self.bots.save(&mut state, bot)?;
+                    if changed {
+                        self.embedding.forget(crate::embedding::Scope::Bot(id))?;
+                    }
                     state.picks.clear();
                     return Ok(json!(id));
                 }
                 Delete { id } => {
                     self.bots.delete(&mut state, id)?;
+                    self.embedding.forget(crate::embedding::Scope::Bot(id))?;
                     return Ok(Value::Null);
                 }
                 Seen { id, .. }

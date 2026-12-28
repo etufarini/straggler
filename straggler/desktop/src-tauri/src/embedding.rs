@@ -106,6 +106,9 @@ impl Service {
     fn state(&self) -> Result<std::sync::MutexGuard<'_, State>> {
         self.state.lock().map_err(|e| e.to_string())
     }
+    pub(crate) fn requested(&self, mode: Option<bool>) -> bool {
+        mode.unwrap_or_else(|| self.state().is_ok_and(|s| s.settings.enhanced))
+    }
     pub(crate) fn session(&self, override_mode: Option<bool>) -> Option<Session> {
         let state = self.state().ok()?;
         if !override_mode.unwrap_or(state.settings.enhanced) {

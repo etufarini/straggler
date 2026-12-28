@@ -23,7 +23,7 @@ struct Finding {
 // Even with byte fallback, reserve half of the 64K slot for the task, chat template
 // and generated response. Splitting on UTF-8 boundaries never drops source bytes.
 pub(super) const PART: usize = 32_768;
-fn parts(mut input: &str) -> impl Iterator<Item = &str> {
+pub(super) fn parts(mut input: &str) -> impl Iterator<Item = &str> {
     std::iter::from_fn(move || {
         if input.is_empty() {
             return None;
@@ -328,7 +328,7 @@ impl Runtime {
         text: &str,
         row: &mut Row,
         name: &str,
-        references: &str,
+        prompts: &[String],
     ) -> Result<()> {
         let html = sources::html(name);
         let guidance = match bot.kind {
@@ -354,6 +354,7 @@ impl Runtime {
         };
         let total = chunks.len();
         for (i, part) in chunks.into_iter().enumerate() {
+            let references = prompts.get(i).map_or("", String::as_str);
             let line = next_line;
             next_line += part.matches('\n').count();
             let mut stage = format!("Analyzing {}", row.name);

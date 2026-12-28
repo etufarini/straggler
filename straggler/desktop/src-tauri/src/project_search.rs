@@ -1,3 +1,4 @@
+mod hybrid;
 mod retrieval;
 use retrieval::ranked_passages;
 
@@ -181,6 +182,8 @@ pub enum SearchMode {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SearchSelection {
+    #[serde(skip)]
+    hybrid: hybrid::Plan,
     file_ids: HashSet<Uuid>,
     mode: SearchMode,
 }
@@ -422,7 +425,7 @@ impl ReferenceIndex {
         // Hash length-delimited fields without copying the corpus. Change the
         // version when selection rules change so old rankings are reconsidered.
         let mut hash = Sha256::new();
-        hash.update(b"bot-lookup-v1");
+        hash.update(b"bot-lookup-v2");
         for (_, name, text) in &files {
             for field in [name, text] {
                 hash.update((field.len() as u64).to_le_bytes());
@@ -443,7 +446,29 @@ impl ReferenceIndex {
             .collect()
     }
 
-    pub(crate) fn search(&self, id: Uuid, query: &str) -> Result<Vec<Passage>> {
+    pub(crate) async fn search(
+        &self,
+        id: Uuid,
+        query: &str,
+        session: Option<&crate::embedding::Session>,
+        scope: crate::embedding::Scope,
+    ) -> Result<(Vec<Passage>, bool)> {
+        let selection = SearchSelection {
+            file_ids: self.files.iter().map(|f| f.0).collect(),
+            mode: SearchMode::Lookup,
+            hybrid: Default::default(),
+        };
+        hybrid::search(session, scope, query, Some(selection), |selection| {
+            self.lookup(id, query, selection)
+        })
+        .await
+    }
+    fn lookup(
+        &self,
+        id: Uuid,
+        query: &str,
+        selection: Option<&SearchSelection>,
+    ) -> Result<Vec<Passage>> {
         let names = self
             .files
             .iter()
@@ -461,7 +486,7 @@ impl ReferenceIndex {
             SourceScope::Attachment(id),
             &names,
             &documents,
-            None,
+            selection,
             query,
             1536,
         )
@@ -762,6 +787,7 @@ mod tests {
         project.files[0].included = false;
         assert!(search(&index, &project, "birds", 80).unwrap().is_empty());
         let selection = SearchSelection {
+            hybrid: Default::default(),
             file_ids: HashSet::from([project.files[0].id]),
             mode: SearchMode::Overview,
         };

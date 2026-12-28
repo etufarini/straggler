@@ -1,7 +1,7 @@
 use super::*;
 use tantivy::query::TermSetQuery;
 
-struct Candidate {
+pub(super) struct Candidate {
     passage: IndexedPassage,
     // Byte range in the original UTF-8 passage. Never persisted with a citation.
     anchor: Option<(usize, usize)>,
@@ -272,6 +272,11 @@ pub(super) fn ranked_passages(
             .total_cmp(&a.score)
             .then(a.passage.section.cmp(&b.passage.section))
     });
+    if let Some(selection) = selection {
+        if mode != SearchMode::Overview || !words.is_empty() {
+            selection.hybrid.fuse(&selected, &mut candidates, query)?;
+        }
+    }
     let mode = if mode == SearchMode::Overview && !candidates.is_empty() {
         SearchMode::Lookup
     } else {
@@ -380,6 +385,58 @@ fn pack(
     Ok(result)
 }
 
+impl hybrid::Plan {
+    fn fuse(
+        &self,
+        docs: &[&SearchDocument<'_>],
+        candidates: &mut Vec<Candidate>,
+        query: &str,
+    ) -> Result<()> {
+        let hits = self.prepare(docs)?;
+        if hits.is_empty() {
+            return Ok(());
+        }
+        // Reciprocal rank fusion keeps scores from unrelated scales comparable.
+        let literal = query.trim().trim_matches('"').to_lowercase();
+        for (i, c) in candidates.iter_mut().enumerate() {
+            c.score = 1.0 / (12 + i) as f32;
+            if !literal.is_empty() && c.passage.text.to_lowercase().contains(&literal) {
+                c.score += 1.0
+            }
+        }
+        for (rank, &(id, section, start, end)) in hits.iter().enumerate() {
+            let score = 1.0 / (13 + rank) as f32;
+            if let Some(c) = candidates
+                .iter_mut()
+                .find(|c| c.passage.id == id && c.passage.section == section)
+            {
+                c.score += score;
+                continue;
+            }
+            if let Some(text) = docs
+                .iter()
+                .find(|d| d.id == id)
+                .and_then(|d| sections(d.text, true).nth(section - 1))
+            {
+                if text.get(start..end).is_some() {
+                    candidates.push(Candidate {
+                        score,
+                        anchor: Some((start, end)),
+                        passage: IndexedPassage {
+                            id,
+                            section,
+                            text: text.to_owned(),
+                            language: String::new(),
+                        },
+                    });
+                }
+            }
+        }
+        candidates.sort_by(|a, b| b.score.total_cmp(&a.score));
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -439,6 +496,7 @@ mod tests {
         ];
         let mut index = AttachmentIndex::default();
         let selection = SearchSelection {
+            hybrid: Default::default(),
             file_ids: HashSet::from([files[0].id, Uuid::nil()]),
             mode: SearchMode::Overview,
         };
@@ -458,6 +516,7 @@ mod tests {
         assert!(hits.last().unwrap().text.contains("END"));
         validate(&hits).unwrap();
         let empty = SearchSelection {
+            hybrid: Default::default(),
             file_ids: HashSet::new(),
             mode: SearchMode::Lookup,
         };
@@ -484,6 +543,7 @@ mod tests {
         assert_eq!(hits[0].file_id, files[1].id);
         assert!(hits[0].text.contains("load_model_v2"));
         let selection = SearchSelection {
+            hybrid: Default::default(),
             file_ids: files.iter().map(|file| file.id).collect(),
             mode: SearchMode::Compare,
         };
@@ -502,6 +562,7 @@ mod tests {
             file(2, "guide.md", "A late payment costs 15 EUR.".into()),
         ];
         let selection = SearchSelection {
+            hybrid: Default::default(),
             file_ids: files.iter().map(|f| f.id).collect(),
             mode: SearchMode::Overview,
         };

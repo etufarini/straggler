@@ -1006,12 +1006,16 @@ impl Runtime {
             delete_chats,
             active.conversation_id,
         )?;
+        self.forget_vectors(project_id, true)?;
         Ok(self.revoke_deleted_chat_grants(result))
     }
 
     fn revoke_deleted_chat_grants(&self, mut result: ProjectMutation) -> ProjectMutation {
         for id in result.deleted_conversation_ids.iter().flatten() {
-            if let Err(error) = self.forget_file_tools(*id) {
+            if let Err(error) = self
+                .forget_file_tools(*id)
+                .and(self.forget_vectors(*id, false))
+            {
                 result.warning = Some(format!(
                     "{} Deletion succeeded but linked folder cleanup failed: {error}",
                     result.warning.as_deref().unwrap_or_default()
@@ -1045,6 +1049,7 @@ impl Runtime {
         let active = self.active.lock().map_err(|error| error.to_string())?;
         ensure_chat_idle(id, active.conversation_id)?;
         self.history.delete(id)?;
+        self.forget_vectors(id, false)?;
         self.forget_file_tools(id)
     }
 }

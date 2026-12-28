@@ -1090,7 +1090,9 @@ async fn attachment_remove(
 ) -> Result<Conversation> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime.history.remove_attachment(id, attachment_id)
+        let result = runtime.history.remove_attachment(id, attachment_id)?;
+        runtime.forget_vectors(id, false)?;
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1204,6 +1206,19 @@ async fn projects_list(
 }
 
 #[tauri::command]
+async fn file_search(
+    request: straggler_desktop::embedding::Action,
+    state: State<'_, Application>,
+) -> Result<straggler_desktop::embedding::Status> {
+    let runtime = runtime(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(runtime.file_search(request))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn attachment_search(
     id: Uuid,
     temporary: bool,
@@ -1214,7 +1229,13 @@ async fn attachment_search(
 ) -> Result<Vec<straggler_desktop::project_search::Passage>> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime.search_selected_attachments(id, temporary, &query, budget, selection.as_ref())
+        tauri::async_runtime::block_on(runtime.retrieve(
+            id,
+            Some(temporary),
+            &query,
+            budget,
+            selection,
+        ))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1230,12 +1251,8 @@ async fn project_search(
 ) -> Result<Vec<straggler_desktop::project_search::Passage>> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime.projects.search_selected(
-            &runtime.history,
-            project_id,
-            &query,
-            budget,
-            selection.as_ref(),
+        tauri::async_runtime::block_on(
+            runtime.retrieve(project_id, None, &query, budget, selection),
         )
     })
     .await
@@ -1322,9 +1339,11 @@ async fn project_files_remove(
     }
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime
+        let result = runtime
             .projects
-            .remove_files(&runtime.history, project_id, ids)
+            .remove_files(&runtime.history, project_id, ids)?;
+        runtime.forget_vectors(project_id, true)?;
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1346,7 +1365,9 @@ async fn attachments_remove(
             runtime.remove_temporary_attachments(id, ids)?;
             Ok(None)
         } else {
-            runtime.history.remove_attachments(id, ids).map(Some)
+            let result = runtime.history.remove_attachments(id, ids)?;
+            runtime.forget_vectors(id, false)?;
+            Ok(Some(result))
         }
     })
     .await
@@ -1360,9 +1381,11 @@ async fn project_file_remove(
 ) -> Result<straggler_desktop::projects::ProjectMutation> {
     let runtime = runtime(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        runtime
+        let result = runtime
             .projects
-            .remove_file(&runtime.history, project_id, file_id)
+            .remove_file(&runtime.history, project_id, file_id)?;
+        runtime.forget_vectors(project_id, true)?;
+        Ok(result)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1658,6 +1681,7 @@ fn main() {
             project_duplicate,
             project_export,
             project_search,
+            file_search,
             attachment_search,
             project_file_text,
             project_file_add,

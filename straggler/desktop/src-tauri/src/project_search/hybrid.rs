@@ -1,0 +1,124 @@
+use super::*;
+use crate::embedding::{Chunk, Scope, Session};
+use std::sync::Mutex;
+
+type Hit = (Uuid, usize, usize, usize);
+#[derive(Default)]
+pub(super) enum Plan {
+    #[default]
+    Off,
+    Collect(Mutex<Option<(Fingerprint, Vec<Chunk>)>>),
+    Ready(Fingerprint, Vec<Hit>),
+}
+impl Plan {
+    pub(super) fn prepare<'a>(&'a self, docs: &[&SearchDocument<'_>]) -> Result<&'a [Hit]> {
+        if matches!(self, Self::Off) {
+            return Ok(&[]);
+        }
+        let selected = docs
+            .iter()
+            .map(|d| SearchDocument {
+                id: d.id,
+                text: d.text,
+            })
+            .collect::<Vec<_>>();
+        let hash = fingerprint(&selected)?;
+        match self {
+            Self::Collect(slot) => {
+                let mut chunks = Vec::new();
+                for doc in docs {
+                    for (i, section) in sections(doc.text, true).enumerate() {
+                        let mut start = 0;
+                        while start < section.len() {
+                            let end = section[start..]
+                                .char_indices()
+                                .nth(400)
+                                .map_or(section.len(), |(n, _)| start + n);
+                            chunks.push(Chunk {
+                                id: doc.id,
+                                section: i + 1,
+                                text: section[start..end].to_owned(),
+                                start,
+                            });
+                            if chunks.len() > 32768 {
+                                return Ok(&[]);
+                            }
+                            if end == section.len() {
+                                break;
+                            }
+                            start = section[..end].char_indices().rev().nth(47).unwrap().0;
+                        }
+                    }
+                }
+                *slot.lock().map_err(|e| e.to_string())? = Some((hash, chunks));
+            }
+            Self::Ready(original, hits) if original == &hash => return Ok(hits),
+            _ => {}
+        }
+        Ok(&[])
+    }
+}
+
+// Never hold a storage lock during inference. Re-read permissions and text before fusion.
+pub(super) async fn search(
+    session: Option<&Session>,
+    scope: Scope,
+    query: &str,
+    mut selection: Option<SearchSelection>,
+    lookup: impl Fn(Option<&SearchSelection>) -> Result<Vec<Passage>>,
+) -> Result<(Vec<Passage>, bool)> {
+    let Some((session, selection)) = session.zip(selection.as_mut()) else {
+        return Ok((lookup(selection.as_ref())?, false));
+    };
+    let epoch = session.epoch();
+    selection.hybrid = Plan::Collect(Default::default());
+    let standard = lookup(Some(selection))?;
+    if let Plan::Collect(slot) = std::mem::take(&mut selection.hybrid) {
+        if let Some((hash, chunks)) = slot.into_inner().map_err(|e| e.to_string())? {
+            if let Some(hits) = session.rank(scope, chunks, query, epoch).await {
+                selection.hybrid = Plan::Ready(hash, hits);
+                return Ok((lookup(Some(selection))?, true));
+            }
+        }
+    }
+    Ok((standard, false))
+}
+
+impl crate::Runtime {
+    pub fn forget_vectors(&self, id: Uuid, project: bool) -> Result<()> {
+        self.embedding.forget(if project {
+            Scope::Project(id)
+        } else {
+            Scope::Chat(id)
+        })
+    }
+    pub async fn retrieve(
+        &self,
+        id: Uuid,
+        temporary: Option<bool>,
+        query: &str,
+        budget: usize,
+        selection: Option<SearchSelection>,
+    ) -> Result<Vec<Passage>> {
+        let scope = match temporary {
+            None => Scope::Project(id),
+            Some(true) => Scope::Temporary(id),
+            Some(false) => Scope::Chat(id),
+        };
+        let session = self.embedding.session(None);
+        let (results, _) = search(
+            session.as_ref(),
+            scope,
+            query,
+            selection,
+            |s| match temporary {
+                None => self
+                    .projects
+                    .search_selected(&self.history, id, query, budget, s),
+                Some(temp) => self.search_selected_attachments(id, temp, query, budget, s),
+            },
+        )
+        .await?;
+        Ok(results)
+    }
+}

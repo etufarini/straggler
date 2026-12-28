@@ -191,7 +191,30 @@ impl Runtime {
             }
         }
         let knowledge = bot.prepare_references(self).await?;
-        let knowledge_hash = knowledge.as_ref().map(|index| &index.fingerprint);
+        let session = self.embedding.session(bot.enhanced);
+        let scope = if trial {
+            crate::embedding::Scope::Temporary(Uuid::new_v4())
+        } else {
+            crate::embedding::Scope::Bot(bot.id)
+        };
+        bot.search_used = if knowledge.is_none() {
+            ""
+        } else if session.is_some() {
+            "Enhanced"
+        } else if self.embedding.requested(bot.enhanced) {
+            "Standard (embedding unavailable)"
+        } else {
+            "Standard"
+        }
+        .into();
+        let fingerprint = knowledge.as_ref().map(|index| {
+            format!(
+                "{}:{}",
+                index.fingerprint,
+                session.as_ref().map_or("standard", |s| &s.profile)
+            )
+        });
+        let knowledge_hash = fingerprint.as_ref();
         let count = inputs.len();
         self.bots.lock()?.job.as_mut().unwrap().total = count;
         bot.issue.clear();
@@ -254,13 +277,25 @@ impl Runtime {
                 if let Ok(data) = &bytes {
                     let result = extract(&input.name, data);
                     if let Ok(text) = &result {
-                        context = bot.context(index, text)?;
+                        let result = bot
+                            .context(index, text, &input.name, session.as_ref(), scope)
+                            .await;
+                        if trial {
+                            self.embedding.forget(scope)?
+                        }
+                        context = result?;
+                        if context.fallback {
+                            bot.search_used = "Standard fallback used".into();
+                        }
                     }
                     extracted = Some(result);
                 }
             }
-            let context_hash =
-                (!context.prompt.is_empty()).then(|| digest(context.prompt.as_bytes()));
+            let context_hash = context
+                .prompts
+                .iter()
+                .any(|p| !p.is_empty())
+                .then(|| digest(context.prompts.join("\0").as_bytes()));
             let changed = old.is_none_or(|r| r.hash != hash || r.context_hash != context_hash);
             if retry || all || changed || old.is_some_and(|r| r.incomplete) {
                 let badge = if !changed || first {
@@ -282,7 +317,7 @@ impl Runtime {
                 match extracted.unwrap_or_else(|| bytes.and_then(|b| extract(&input.name, &b))) {
                     Ok(text) => {
                         if let Err(reason) = self
-                            .analyze(bot, run, &text, &mut row, &input.name, &context.prompt)
+                            .analyze(bot, run, &text, &mut row, &input.name, &context.prompts)
                             .await
                         {
                             if trial || row.quote.is_empty() {
@@ -315,7 +350,7 @@ impl Runtime {
                     row,
                     hash,
                     context_hash,
-                    knowledge_hash: knowledge_hash.cloned(),
+                    knowledge_hash: knowledge_hash.filter(|_| !context.fallback).cloned(),
                     path: input.key,
                 };
                 if let Some(i) = index.filter(|_| !rebuilding) {
@@ -341,7 +376,7 @@ impl Runtime {
                 }
             } else if let Some(i) = index {
                 // A new reference that did not affect this result needs no model call.
-                bot.rows[i].knowledge_hash = knowledge_hash.cloned();
+                bot.rows[i].knowledge_hash = knowledge_hash.filter(|_| !context.fallback).cloned();
             }
             self.bots.lock()?.job.as_mut().unwrap().done += 1;
         }
