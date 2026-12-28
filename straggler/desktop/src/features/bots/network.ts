@@ -146,6 +146,50 @@ function filePosition(slot: number): Point {
       : -Math.PI / 2 + ((slot + (ring % 2 === 0 ? 0.5 : 0)) * 2 * Math.PI) / (8 * ring);
   return polar(angle, 80 + ring * 112);
 }
+// Relax new nodes towards their strongest neighbours. Constrain travel to
+// a fraction of a seat so streaming updates cannot displace existing nodes.
+function relax(nodes: Vertex[], links: Edge[], vertices: Map<string, Vertex>, previous?: Scene) {
+  const anchors = nodes.map(({ x, y }) => ({ x, y }));
+  for (const v of nodes) {
+    const old = previous?.vertices.get(v.key);
+    if (old) {
+      v.x = old.x;
+      v.y = old.y;
+    }
+  }
+  for (let pass = 0; pass < 10; pass++) {
+    const forces = new Map(nodes.map((v) => [v.key, { x: 0, y: 0 }]));
+    for (const link of links) {
+      const a = vertices.get(link.from)!;
+      const b = vertices.get(link.to)!;
+      const dx = b.x - a.x,
+        dy = b.y - a.y;
+      const length = Math.max(1, Math.hypot(dx, dy));
+      const strength =
+        ((length - 180) * Math.min(0.16, 0.04 * Math.log2(1 + link.shared))) / length;
+      for (const [v, sign] of [
+        [a, 1],
+        [b, -1],
+      ] as const) {
+        const force = forces.get(v.key);
+        if (force) {
+          force.x += sign * dx * strength;
+          force.y += sign * dy * strength;
+        }
+      }
+    }
+    nodes.forEach((v, i) => {
+      if (previous?.vertices.has(v.key)) return;
+      const f = forces.get(v.key)!;
+      const dx = v.x + f.x - anchors[i].x,
+        dy = v.y + f.y - anchors[i].y;
+      const fraction = Math.min(1, 38 / Math.max(1, Math.hypot(dx, dy)));
+      v.x = anchors[i].x + dx * fraction;
+      v.y = anchors[i].y + dy * fraction;
+    });
+  }
+}
+
 export function network(rows: Row[], active = '', previous?: Scene): Scene {
   const vertices = new Map<string, Vertex>();
   const links = new Map<string, Edge>();
@@ -279,5 +323,8 @@ export function network(rows: Row[], active = '', previous?: Scene): Scene {
       Object.assign(tag, polar((seat * 2 * Math.PI) / seats, outer));
     }
   }
-  return { vertices, edges: [...links.values()], center };
+  const edges = [...links.values()];
+  if (edges.length)
+    relax(satellites, edges, vertices, previous?.center === center ? previous : undefined);
+  return { vertices, edges, center };
 }

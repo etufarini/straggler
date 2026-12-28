@@ -1,3 +1,4 @@
+import { networkArc } from './networkArc';
 import { Plus, Minus, Scan } from 'lucide-react';
 import { useNetworkCamera, type CameraMemory } from './useNetworkCamera';
 import { useLayoutEffect, useMemo, type RefObject, useState } from 'react';
@@ -198,17 +199,14 @@ export function BotNetwork({
     }
   }
   const isolated = (['Unconnected', 'Untagged'] as const).filter((name) => buckets[name].length);
+  const obstacles = points
+    .filter((v) => !v.row)
+    .map((v) => ({ x: v.x, y: v.y, radius: center ? 16 : radiusFor(v) }));
   function connection(from: string, to: string, style: string, shared?: number) {
     const a = positions.get(from),
       b = positions.get(to);
     if (!a || !b) return null;
-    // Bend perpendicular to the chord. Keep the hit area and keyboard focus on the same arc.
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const bend = Math.min(dense ? 0.08 : 0.18, 72 / Math.max(1, Math.hypot(dx, dy)));
-    const mx = (a.x + b.x) / 2;
-    const my = (a.y + b.y) / 2;
-    const arc = `M${a.x} ${a.y} Q${mx - dy * bend} ${my + dx * bend} ${b.x} ${b.y}`;
+    const { path: arc, focus } = networkArc(a, b, obstacles, dense);
     const bright = target && (target.key === from || target.key === to);
     const weight = 1.5 + Math.min(4, Math.log2(shared ?? 1));
     const showShared = () => explore([a.label, b.label]);
@@ -235,7 +233,7 @@ export function BotNetwork({
             tabIndex={0}
             aria-label={a.label + ' and ' + b.label + ' · ' + shared + ' shared'}
             d={arc}
-            onFocus={() => reveal({ x: mx - (dy * bend) / 2, y: my + (dx * bend) / 2 })}
+            onFocus={() => reveal(focus)}
             onClick={showShared}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {

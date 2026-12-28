@@ -1,3 +1,4 @@
+import { networkArc } from '../src/features/bots/networkArc';
 import { fileLabels, fileParts } from '../src/features/bots/fileNames';
 import { test, expect } from 'vitest';
 import type { Row } from '../src/features/bots/domain';
@@ -97,4 +98,15 @@ test('file labels use the shortest unique suffix and preserve the extension', ()
     'lib.ts',
   ]);
   expect(fileParts('test/lib/index.ts')).toEqual({ folder: 'test/lib', name: 'index.ts' });
+});
+
+test('shared links bend away from obstacles and focus follows the visible arc', () => {
+  const { focus } = networkArc(
+    { x: 0, y: 0 },
+    { x: 200, y: 0 },
+    [{ x: 100, y: 18, radius: 16 }],
+    false,
+  );
+  expect(focus.x).toBe(100);
+  expect(focus.y).toBeLessThan(0);
 });
