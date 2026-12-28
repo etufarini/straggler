@@ -311,6 +311,8 @@ test('Direct search works without a key and identifies the engine and pages read
   await settingsSection(page, 'Web search');
   const service = page.getByRole('combobox', { name: 'Search service' });
   const limit = page.getByRole('group', { name: 'Searches per message' });
+  await expect(limit.locator('legend small')).toHaveText('Default: 3');
+  await expect(limit.getByRole('radio', { name: '3', exact: true })).toBeVisible();
   const directHint =
     'Maximum searches per message. Direct search counts a query and its fallback engines as one search.';
   await expect(limit).toHaveAccessibleDescription(directHint);

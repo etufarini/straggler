@@ -133,7 +133,7 @@ export function LocalModels({ controller }: { controller: SettingsController }) 
               {modelFolder(model) && <small>{modelFolder(model)}</small>}
               <small>
                 {[
-                  model.embedding && 'Embedding · File search',
+                  model.embedding ? 'Embedding · File search' : 'Chat model',
                   model.missingShard && 'Missing GGUF part',
                   model.mtp && 'MTP',
                   model.dspark && 'DSpark draft',

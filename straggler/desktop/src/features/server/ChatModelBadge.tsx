@@ -70,7 +70,10 @@ export default function ChatModelBadge({
         closeOnAction={!destination || running}
         onAction={destination ? toggleCloud : toggleLocal}
       >
-        <span>{destination ? destination.providerName + ' · Cloud' : 'Local'}</span>
+        <dl>
+          <dt>Source</dt>
+          <dd>{destination ? destination.providerName + ' · Cloud' : 'Local'}</dd>
+        </dl>
       </ModelPopover>
       {!destination && (
         <>

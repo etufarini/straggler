@@ -80,13 +80,20 @@ async function inspectControls(page: Page) {
             '.composer-footer .composer-chip, .composer-footer .send-button',
           ),
         ].map((node) => node.getBoundingClientRect());
-        const outside = boxes.some(
-          (box) =>
-            box.left < bounds.left ||
-            box.right > bounds.right ||
-            box.top < bounds.top ||
-            box.bottom > bounds.bottom,
-        );
+        const group = form.querySelector('.message-options')!;
+        const row = group.getBoundingClientRect();
+        const outside =
+          [...group.querySelectorAll('.composer-chip')].some((chip) => {
+            const box = chip.getBoundingClientRect();
+            return box.top < row.top + 3 || box.bottom > row.bottom - 3;
+          }) ||
+          boxes.some(
+            (box) =>
+              box.left < bounds.left ||
+              box.right > bounds.right ||
+              box.top < bounds.top ||
+              box.bottom > bounds.bottom,
+          );
         const overlaps = boxes.some((a, index) =>
           boxes
             .slice(index + 1)

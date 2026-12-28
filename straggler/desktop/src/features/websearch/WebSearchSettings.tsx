@@ -7,7 +7,7 @@ import Feedback from '../../components/Feedback';
 import { openWebUrl } from '../../services/desktop';
 import { errorDetail } from '../../domain/errors';
 import { searchEngineName, webSearchError } from '../../domain/webSearch';
-import type { WebSearchController } from './useWebSearch';
+import { defaultSearchLimit, type WebSearchController } from './useWebSearch';
 
 export default function WebSearchSettings({
   controller,
@@ -88,7 +88,9 @@ export default function WebSearchSettings({
           {provider?.planDescription && <small>{provider.planDescription}</small>}
         </div>
         <fieldset className="choice-group" aria-describedby="search-limit-help">
-          <legend>Searches per message</legend>
+          <legend>
+            Searches per message <small>Default: {defaultSearchLimit}</small>
+          </legend>
           <div className="segmented">
             {[1, 2, 3, 4, 5].map((n) => (
               <label key={n}>
@@ -99,10 +101,7 @@ export default function WebSearchSettings({
                   checked={maxSearches === n}
                   onChange={() => onPreferences({ webSearchMaxSearches: n })}
                 />
-                <span>
-                  {n}
-                  {n === 3 && <small>Default</small>}
-                </span>
+                <span>{n}</span>
               </label>
             ))}
           </div>
