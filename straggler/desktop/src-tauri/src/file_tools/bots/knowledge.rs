@@ -157,7 +157,10 @@ impl Bot {
                 .filter(|p| seen.insert((p.file_id, p.section)))
                 .take(3)
             {
-                let label = format!("{} · section {}", passage.name, passage.section);
+                let label = match passage.page {
+                    Some(page) => format!("{} · page {page}", passage.name),
+                    None => format!("{} · section {}", passage.name, passage.section),
+                };
                 let entry = json!({"reference":label,"text":passage.text}).to_string();
                 // The token estimate used by chat is only approximate. Bound the
                 // encoded bytes too, including JSON escapes and multibyte scripts.

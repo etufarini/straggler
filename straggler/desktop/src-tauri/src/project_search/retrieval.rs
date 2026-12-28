@@ -151,7 +151,20 @@ fn candidate(
             let raw = &passage.text[token.offset_from..token.offset_to];
             let normalized = raw.to_lowercase();
             let exact = words.contains(&normalized);
+            // Give short standalone entry headings priority on definition lookups.
+            if exact
+                && words.len() == 1
+                && passage.text[..token.offset_from]
+                    .rsplit('\n')
+                    .next()
+                    .is_some_and(|s| s.trim().is_empty())
+            {
+                consider(token.offset_from, token.offset_to, 10);
+            }
             if let Some((last, start, end)) = &previous {
+                if *last != normalized && token.offset_from.saturating_sub(*end) <= 96 {
+                    consider(*start, token.offset_to, 6);
+                }
                 let gap = token.offset_from.saturating_sub(*end);
                 if gap <= 40
                     && words
@@ -246,7 +259,7 @@ fn excerpt(text: &str, anchor: Option<(usize, usize)>, limit: usize) -> &str {
 }
 
 fn samples(document: &SearchDocument<'_>, count: usize) -> Vec<Candidate> {
-    let parts = sections(document.text, true).collect::<Vec<_>>();
+    let parts = page_sections(document.text, true).collect::<Vec<_>>();
     let n = parts.len().min(count);
     (0..n)
         .map(|i| {
@@ -256,7 +269,8 @@ fn samples(document: &SearchDocument<'_>, count: usize) -> Vec<Candidate> {
                     id: document.id,
                     section: section + 1,
                     language: String::new(),
-                    text: parts[section].to_owned(),
+                    page: parts[section].0,
+                    text: parts[section].1.to_owned(),
                 },
                 anchor: None,
                 score: 0.,
@@ -285,6 +299,40 @@ pub(super) fn ranked_passages(
     }
     let mut named = HashSet::new();
     let mut words = keywords(query);
+    // Remove conversational framing only in natural-language questions.
+    // In particular, "what does X mean?" should look up X, not "mean".
+    if mode == SearchMode::Lookup && lower.contains('?') && !lower.contains('"') {
+        let focused: Vec<_> = words
+            .iter()
+            .filter(|w| {
+                !matches!(
+                    String::as_str(w),
+                    "mi" | "dici"
+                        | "puoi"
+                        | "dire"
+                        | "fa"
+                        | "si"
+                        | "significa"
+                        | "significato"
+                        | "traduce"
+                        | "differenza"
+                        | "tra"
+                        | "fra"
+                        | "mean"
+                        | "meaning"
+                        | "tell"
+                        | "me"
+                        | "please"
+                        | "difference"
+                        | "between"
+                )
+            })
+            .cloned()
+            .collect();
+        if !focused.is_empty() {
+            words = focused;
+        }
+    }
     for doc in &selected {
         let name = files[&doc.id];
         if lower.contains(&name.to_lowercase()) {
@@ -555,7 +603,11 @@ fn pack(
     };
     for (_, _, c) in rounds {
         let IndexedPassage {
-            id, section, text, ..
+            id,
+            section,
+            text,
+            page,
+            ..
         } = c.passage;
         let name = files
             .get(&id)
@@ -594,6 +646,7 @@ fn pack(
         }
         remaining -= overhead + text.chars().count();
         result.push(Passage {
+            page,
             n,
             project_id,
             conversation_id,
@@ -654,10 +707,10 @@ impl hybrid::Plan {
                 c.score += score;
                 continue;
             }
-            if let Some(text) = docs
+            if let Some((page, text)) = docs
                 .iter()
                 .find(|d| d.id == id)
-                .and_then(|d| sections(d.text, true).nth(section - 1))
+                .and_then(|d| page_sections(d.text, true).nth(section - 1))
             {
                 if text.get(start..end).is_some() {
                     candidates.push(Candidate {
@@ -666,6 +719,7 @@ impl hybrid::Plan {
                         passage: IndexedPassage {
                             id,
                             section,
+                            page,
                             text: text.to_owned(),
                             language: String::new(),
                         },

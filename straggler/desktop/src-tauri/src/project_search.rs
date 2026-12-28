@@ -34,6 +34,8 @@ pub struct Passage {
     pub file_id: Uuid,
     pub name: String,
     pub section: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<usize>,
     pub text: String,
 }
 
@@ -110,7 +112,20 @@ fn register_analyzers(index: &Index) {
 }
 
 // Keep the sidebar's fixed windows independent of retrieval section numbering.
-fn sections(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
+fn sections(text: &str, structured: bool) -> impl Iterator<Item = &str> {
+    page_sections(text, structured).map(|(_, part)| part)
+}
+
+fn page_sections(text: &str, structured: bool) -> impl Iterator<Item = (Option<usize>, &str)> {
+    let paged = structured && text.contains('\x0c');
+    text.split(move |c| paged && c == '\x0c')
+        .enumerate()
+        .flat_map(move |(n, page)| {
+            windows(page, structured).map(move |part| (paged.then_some(n + 1), part))
+        })
+}
+
+fn windows(mut text: &str, structured: bool) -> impl Iterator<Item = &str> {
     std::iter::from_fn(move || {
         if text.is_empty() {
             return None;
@@ -189,6 +204,8 @@ struct SearchDocument<'a> {
 
 #[derive(Serialize, Deserialize)]
 struct IndexedPassage {
+    #[serde(default)]
+    page: Option<usize>,
     language: String,
     id: Uuid,
     section: usize,
@@ -210,7 +227,7 @@ impl PassageIndex {
     ) -> Result<Self> {
         let (schema, file, stored, fields) = schema();
         let (index, marker) = if let Some(directory) = directory {
-            let fingerprint = format!("v5:{:x}", fingerprint(documents)?);
+            let fingerprint = format!("page-sections:{:x}", fingerprint(documents)?);
             let path = directory.join("fingerprint");
             if let Ok(index) = Index::open_in_dir(directory) {
                 if index.schema() == schema {
@@ -262,8 +279,9 @@ impl PassageIndex {
                 .find(|(name, _)| *name == code)
                 .unwrap()
                 .1;
-            for (section, text) in sections(source.text, structured).enumerate() {
+            for (section, (page, text)) in page_sections(source.text, structured).enumerate() {
                 let passage = IndexedPassage {
+                    page,
                     language: code.into(),
                     id: source.id,
                     section: section + 1,
@@ -336,7 +354,11 @@ fn recreate_index(directory: &Path, schema: Schema) -> Result<Index> {
 
 fn fingerprint(documents: &[SearchDocument<'_>]) -> Result<Fingerprint> {
     let mut digest = Sha256::new();
-    serde_json::to_writer(&mut digest, documents).map_err(|e| e.to_string())?;
+    for doc in documents {
+        digest.update(doc.id.as_bytes());
+        digest.update((doc.text.len() as u64).to_le_bytes());
+        digest.update(doc.text.as_bytes());
+    }
     Ok(digest.finalize())
 }
 
@@ -429,7 +451,7 @@ impl ReferenceIndex {
         // Hash length-delimited fields without copying the corpus. Change the
         // version when selection rules change so old rankings are reconsidered.
         let mut hash = Sha256::new();
-        hash.update(b"bot-lookup-v5");
+        hash.update(b"bot-lookup-page-sections");
         for (_, name, text) in &files {
             for field in [name, text] {
                 hash.update((field.len() as u64).to_le_bytes());
@@ -715,6 +737,7 @@ pub fn validate(sources: &[Passage]) -> Result<()> {
         if source.project_id.is_some() == source.conversation_id.is_some()
             || source.n != index + 1
             || source.section == 0
+            || source.page == Some(0)
             || source.name.is_empty()
             || source.name.len() > 4096
             || source.text.chars().count() > 3200
@@ -801,6 +824,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn page_breaks_preserve_empty_pages_and_distinct_definition_lookups() {
+        let text="Una pagina di prova.\x0c\x0cLa storia del tasso.\x0ctasso\nMammifero della famiglia dei mustelidi.";
+        let file = crate::attachments::Attachment {
+            id: Uuid::new_v4(),
+            name: "manual.pdf".into(),
+            extension: "pdf".into(),
+            size: 100,
+            text: text.into(),
+            image: None,
+        };
+        let hits = AttachmentIndex::default()
+            .search(Uuid::new_v4(), &[file], "Cosa significa tasso?", 512)
+            .unwrap();
+        assert_eq!(hits[0].page, Some(4));
+        assert!(hits[0].text.contains("Mammifero"));
+        assert!(hits.iter().all(|hit| !hit.text.contains('\x0c')));
+    }
     #[test]
     fn attachment_index_is_memory_only_refreshes_content_and_preserves_scope() {
         let id = Uuid::new_v4();

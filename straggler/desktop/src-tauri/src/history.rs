@@ -1012,6 +1012,7 @@ mod tests {
             file_id: Uuid::new_v4(),
             name: "notes.txt".into(),
             section: 1,
+            page: None,
             text: "Saved excerpt".into(),
         }]);
         history.save(&chat).unwrap();
