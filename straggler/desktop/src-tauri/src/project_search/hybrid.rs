@@ -11,8 +11,16 @@ pub(super) enum Plan {
     Immutable(Vec<Hit>),
     Ready(Fingerprint, Vec<Hit>, std::sync::atomic::AtomicBool),
 }
+// Full-corpus embedding can exceed the vector budget on books. Keep
+// Standard exhaustive and rerank a bounded lexical shortlist on demand.
+pub(super) const FULL_INDEX_BYTES: usize = 2 * 1024 * 1024;
+
 impl Plan {
-    pub(super) fn prepare<'a>(&'a self, docs: &[&SearchDocument<'_>]) -> Result<&'a [Hit]> {
+    pub(super) fn prepare<'a>(
+        &'a self,
+        docs: &[&SearchDocument<'_>],
+        candidates: &[retrieval::Candidate],
+    ) -> Result<&'a [Hit]> {
         if let Self::Immutable(hits) = self {
             return Ok(hits);
         }
@@ -29,7 +37,16 @@ impl Plan {
         let hash = fingerprint(&selected)?;
         match self {
             Self::Collect(slot) => {
-                let chunks = chunks(docs);
+                let chunks = if docs.iter().map(|d| d.text.len()).sum::<usize>() > FULL_INDEX_BYTES
+                {
+                    candidates
+                        .iter()
+                        .take(16)
+                        .map(retrieval::Candidate::embedding_window)
+                        .collect()
+                } else {
+                    chunks(docs)
+                };
                 *slot.lock().map_err(|e| e.to_string())? = Some((hash, chunks));
             }
             Self::Ready(original, hits, used) if original == &hash => {

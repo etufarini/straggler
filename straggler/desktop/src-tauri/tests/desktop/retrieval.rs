@@ -22,6 +22,7 @@ async fn file_search_quality() {
     let runtime = f.runtime();
     let chat = stored_chat(&runtime);
     let mut ids = Vec::new();
+    let pdf = std::env::var_os("STRAGGLER_TEST_PDF").map(PathBuf::from);
     let paired = std::env::var("STRAGGLER_PAIRS").as_deref() == Ok("yes");
     let mut cases = Vec::new();
     let mut save = |source: &str| {
@@ -43,7 +44,10 @@ async fn file_search_quality() {
         ids.push(id);
         id
     };
-    if paired {
+    if let Some(path) = &pdf {
+        let saved = runtime.history.add_attachment(chat.id, path).unwrap();
+        ids.push(saved.attachments[0].id);
+    } else if paired {
         for (pair, block) in include_str!("retrieval-pairs.txt")
             .trim()
             .split("\n\n")
@@ -134,6 +138,28 @@ async fn file_search_quality() {
         };
         if enhanced {
             ready().await;
+        }
+        if pdf.is_some() {
+            for query in std::env::var("STRAGGLER_TEST_QUERY").unwrap().lines() {
+                for pass in 0..=usize::from(enhanced) {
+                    let now = std::time::Instant::now();
+                    let selection =
+                        serde_json::from_value(json!({"mode":"lookup","fileIds":ids})).unwrap();
+                    let (hits, used) = runtime
+                        .lookup_files(chat.id, Some(false), query, 1024, Some(selection))
+                        .await
+                        .unwrap();
+                    eprintln!(
+                        "enhanced={enhanced} pass={pass} used={used} lookup_ms={} pages={:?}",
+                        now.elapsed().as_millis(),
+                        hits.iter().map(|h| h.page).collect::<Vec<_>>()
+                    );
+                    if enhanced {
+                        ready().await;
+                    }
+                }
+            }
+            continue;
         }
         lookup("warmup", false).await.unwrap();
         if enhanced {

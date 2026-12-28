@@ -256,7 +256,13 @@ vision capabilities and are excluded from text search.
    separately. The chat status opens the server log.
 
 **Chat details** with attachments and the project files area provide shortcuts.
-With Enhanced selected and the embedding model running, adding files to a
+For selections over 2 MiB of extracted text, Enhanced first searches the
+whole selection by keyword. It then uses embeddings on demand to rerank
+up to 16 matching windows. Try a word from the file if a paraphrase alone
+returns no matches. Bot knowledge uses the same rule. Very large text
+previews use approximate counts to avoid transferring every token ID.
+
+For smaller selections with Enhanced selected and the embedding model running, adding files to a
 saved chat or project starts local preparation in the background. Temporary
 chats prepare on demand in memory. Adding files alone never launches the embedding server. The latest
 chat search shows Standard or Enhanced next to the excerpt count for each

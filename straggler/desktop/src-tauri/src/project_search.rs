@@ -494,6 +494,24 @@ impl ReferenceIndex {
         if let Some((_, hits)) = recent().iter().find(|(k, _)| k == &key) {
             return Ok((hits.clone(), session.is_some()));
         }
+        if session.is_some()
+            && self
+                .files
+                .iter()
+                .map(|(_, _, text)| text.len())
+                .sum::<usize>()
+                > hybrid::FULL_INDEX_BYTES
+        {
+            let selection = SearchSelection {
+                file_ids: self.files.iter().map(|f| f.0).collect(),
+                mode: SearchMode::Lookup,
+                hybrid: hybrid::Plan::Off,
+            };
+            return hybrid::search(session, scope, query, Some(selection), |selected| {
+                self.lookup(id, query, selected)
+            })
+            .await;
+        }
         // This private corpus is immutable for one run. Prepare it once, even for many files.
         let mut hits = None;
         if let Some(engine) = session {

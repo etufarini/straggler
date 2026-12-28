@@ -8,6 +8,21 @@ pub(super) struct Candidate {
     score: f32,
 }
 
+impl Candidate {
+    pub(super) fn embedding_window(&self) -> crate::embedding::Chunk {
+        let text = excerpt(&self.passage.text, self.anchor, 400);
+        crate::embedding::Chunk {
+            id: self.passage.id,
+            section: self.passage.section,
+            // excerpt returns a slice of this exact section, including when
+            // identical lines are repeated at several offsets.
+            start: text.as_ptr() as usize - self.passage.text.as_ptr() as usize,
+            text: text.to_owned(),
+            header: None,
+        }
+    }
+}
+
 fn keywords(query: &str) -> Vec<String> {
     let words = query
         .split(|c: char| !c.is_alphanumeric() && c != '_')
@@ -737,7 +752,7 @@ impl hybrid::Plan {
         candidates: &mut Vec<Candidate>,
         query: &str,
     ) -> Result<()> {
-        let hits = self.prepare(docs)?;
+        let hits = self.prepare(docs, candidates)?;
         if hits.is_empty() {
             return Ok(());
         }
@@ -842,6 +857,39 @@ mod tests {
             text,
             image: None,
         }
+    }
+
+    #[test]
+    fn large_corpora_embed_only_authorized_lexical_windows() {
+        let files = [
+            file(
+                1,
+                "large.txt",
+                "α ".repeat(hybrid::FULL_INDEX_BYTES / 3 + 1) + "targetword",
+            ),
+            file(2, "other.txt", "targetword excluded".into()),
+        ];
+        let selection = SearchSelection {
+            mode: SearchMode::Lookup,
+            hybrid: hybrid::Plan::Collect(Default::default()),
+            file_ids: HashSet::from([files[0].id]),
+        };
+        let hits = AttachmentIndex::default()
+            .search_selected(Uuid::new_v4(), &files, "targetword", 512, Some(&selection))
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        let hybrid::Plan::Collect(slot) = selection.hybrid else {
+            unreachable!()
+        };
+        let (_, chunks) = slot.into_inner().unwrap().unwrap();
+        assert_eq!(chunks.len(), 1);
+        let chunk = &chunks[0];
+        assert_eq!(chunk.id, files[0].id);
+        assert!(chunk.text.contains("targetword"));
+        let section = sections(&files[0].text, true)
+            .nth(chunk.section - 1)
+            .unwrap();
+        assert!(section[chunk.start..].starts_with(&chunk.text));
     }
 
     #[test]

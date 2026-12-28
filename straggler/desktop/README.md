@@ -1083,7 +1083,10 @@ PDF path and STRAGGLER_TEST_QUERY to newline-separated questions. Run
 `cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --lib local_pdf_lookup -- --ignored --nocapture`.
 It reports extraction time, text bytes and the first page containing each
 verbatim excerpt for Standard. Repeated text can occur on multiple pages.
-Keep user files out of fixtures and run the compiled test directly to measure
+With those same PDF variables, the file_search_quality command below tests
+a temporary chat instead of the synthetic corpus and reports actual page
+labels and whether the embedding pass ran. Unset the PDF variables to return
+to the synthetic benchmark. Keep user files out of fixtures and run the compiled test directly to measure
 memory without counting compilation. This diagnostic is outside required CI.
 
 Run `cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test desktop file_search_quality -- --ignored --nocapture` here for Standard. Set STRAGGLER_TEST_BACKEND to an absolute llama.cpp directory and STRAGGLER_TEST_EMBEDDING to an absolute local embedding GGUF to also run Enhanced on CPU. The isolated fixture starts no chat model and downloads nothing. This diagnostic adds no required CI time.
