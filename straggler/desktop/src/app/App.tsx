@@ -1,3 +1,4 @@
+import { EmbeddingBadge } from '../features/settings/FileSearchSettings';
 import { registry } from '../domain/settingsRegistry';
 import { fieldSection } from '../features/settings/sections';
 import useConfigurations from '../features/settings/useConfigurations';
@@ -351,6 +352,10 @@ export default function App() {
                   <span className="temporary-label">Temporary</span>
                 </button>
               ) : null)}
+            <EmbeddingBadge
+              search={controller.fileSearch}
+              open={() => controller.reviewSettings('file-search')}
+            />
             {cloudActive ? (
               <span className="local-badge cloud-badge">
                 <Cloud size={14} />
@@ -373,7 +378,7 @@ export default function App() {
                   }}
                 >
                   <span className={`status-dot ${server.phase}`} />
-                  {statusLabel[server.phase]}
+                  Chat · {statusLabel[server.phase]}
                   <Terminal size={14} />
                 </button>
                 {restartRequired && (

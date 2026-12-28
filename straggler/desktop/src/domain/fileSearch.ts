@@ -1,5 +1,10 @@
 export type SearchGroup = 'chats' | 'projects' | 'bots';
-export type SearchSettings = { enhanced: boolean; model: string; device: string };
+export type SearchSettings = {
+  startWithChat?: boolean;
+  enhanced: boolean;
+  model: string;
+  device: string;
+};
 export type SearchStatus = {
   settings: SearchSettings;
   phase: string;

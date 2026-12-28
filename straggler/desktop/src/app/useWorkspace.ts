@@ -634,6 +634,15 @@ export function useWorkspace() {
       await launchEdits.finish();
       if (revision) setConfig(await invoke<Configuration>('start_last_server', { revision }));
       else await invoke('start_server', { model: selected });
+      const search = fileSearch.status;
+      if (
+        search?.settings.startWithChat &&
+        search.settings.enhanced &&
+        !fileSearch.busy &&
+        ['stopped', 'error'].includes(search.phase)
+      ) {
+        void fileSearch.run({ action: 'start' });
+      }
       await cloud.reload();
       setServer(await invoke<ServerStatus>('server_status'));
       if (panel !== 'bots') setPanel(null);

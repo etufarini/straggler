@@ -26,6 +26,7 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await page.getByRole('option', { name: /second.gguf/ }).click();
   await button('Hide other models').click();
   await expect(choice('Embedding model')).toContainText('second.gguf');
+  await page.getByLabel('Start embedding model with chat server').check();
   await button('Save file search').click();
   await button('Start embedding model').click();
   await expect(page.getByText('In use · Enhanced')).toBeVisible();

@@ -1,4 +1,4 @@
-//! A second, independently supervised llama-server. No automatic model loading.
+//! A second, independently supervised llama-server. Optional startup is requested only by an explicit chat launch.
 mod vectors;
 use crate::{files::write_atomic, server::refresh_child, Result, Runtime, Server};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,8 @@ pub(crate) use vectors::{Chunk, Hit, Prepared, Scope};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    #[serde(default, rename = "startWithChat")]
+    start_with_chat: bool,
     enhanced: bool,
     model: String,
     device: String,
@@ -23,6 +25,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            start_with_chat: false,
             enhanced: false,
             model: String::new(),
             device: "CPU".into(),

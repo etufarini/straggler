@@ -58,6 +58,7 @@ export default function FileSearchSettings({
   const model = models.find((m) => m.path === settings.model);
   const changed =
     settings.model !== status.settings.model ||
+    !!settings.startWithChat !== !!status.settings.startWithChat ||
     settings.device !== status.settings.device ||
     settings.enhanced !== status.settings.enhanced;
   function manage(group: SearchGroup) {
@@ -180,9 +181,18 @@ export default function FileSearchSettings({
               />
             </div>
           </div>
-          <p className="field-help">
-            Start manually each session. Stop to change the model or device. Chat keeps running.
-          </p>
+          {settings.enhanced && (
+            <label>
+              <input
+                type="checkbox"
+                disabled={running || busy}
+                checked={!!settings.startWithChat}
+                onChange={(event) => setDraft({ ...settings, startWithChat: event.target.checked })}
+              />{' '}
+              Start embedding model with chat server
+            </label>
+          )}
+          <p className="field-help">Stop to change the model or device. Chat keeps running.</p>
         </section>
       )}
       <div className="file-search-actions">
@@ -243,5 +253,51 @@ export default function FileSearchSettings({
         ))}
       </details>
     </div>
+  );
+}
+
+export function EmbeddingBadge({ search, open }: { search: SearchController; open: () => void }) {
+  const { status, busy, run, error } = search;
+  if (!status || (!status.settings.model && !status.settings.enhanced)) return null;
+  const running = ['loading', 'ready'].includes(status.phase);
+  const phase = !running && (error || status.error) ? 'error' : status.phase;
+  const label =
+    phase === 'ready'
+      ? 'Online'
+      : phase === 'loading'
+        ? 'Starting'
+        : phase.charAt(0).toUpperCase() + phase.slice(1);
+  return (
+    <>
+      <button
+        className="local-badge"
+        popoverTarget="embedding-control"
+        title={'Embedding · ' + label}
+      >
+        <span className={'status-dot ' + phase} />
+        Embedding · {label}
+      </button>
+      <div popover="auto" id="embedding-control" className="embedding-control">
+        <strong>Embedding · {label}</strong>
+        <span>{status.settings.model.split(/[\\/]/).pop()}</span>
+        <button
+          className="text-button"
+          onClick={(event) => {
+            event.currentTarget.parentElement?.hidePopover();
+            open();
+          }}
+        >
+          File search · {searchLabel(status)}
+        </button>
+        <button
+          className="secondary-button"
+          disabled={busy || phase === 'stopping' || !status.settings.model}
+          onClick={() => void run({ action: running ? 'stop' : 'start' })}
+        >
+          {running ? 'Stop' : 'Start'} embedding model
+        </button>
+        {(error || status.error) && <p role="alert">{error || status.error}</p>}
+      </div>
+    </>
   );
 }
