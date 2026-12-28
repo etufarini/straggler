@@ -1,5 +1,6 @@
 # Straggler Bot
 
+[Add knowledge](#add-knowledge) ·
 [Run and review](#run-and-review) ·
 [Read the report](#read-the-report) ·
 [Explore the results](#explore-the-results) ·
@@ -41,12 +42,65 @@ to preview a supported file excluded from the folder sample list.
 HTML, HTM and XHTML are read as source text without rendering the page.
 **Save bot** is available without a model.
 
+## Add knowledge
+
+Use **Files** for the material you want to review and **Knowledge** for the
+references that help the bot interpret it. For example, choose a folder of
+drafts under **Files** and add your editorial guide under **Knowledge**.
+Keep the guide outside the folder of drafts if you want to exclude it from the
+report. Each bot has its own references, permissions and saved web excerpts.
+
+- **Add files** and **Add folder** use the same local file protections and
+  formats as the inputs. Keep the originals available. You can make up to
+  64 selections. The combined library supports 2,048 documents and 32 MiB
+  of extracted text, including online excerpts.
+- **Add URL** lets Straggler read up to ten public HTTPS pages directly.
+  Use the final page address without credentials, custom ports, query
+  parameters or fragments. Redirects must stay on the same origin. Straggler
+  keeps up to 8,192 characters of readable text per page.
+- **Web search** starts off for every bot. Choose a service in
+  [Settings → Web search](cloud-and-web-search.md#web-search), then enable it
+  here and enter up to five public topics, one per line. Each topic is a
+  search query of up to 512 bytes. Searches collect up to five result
+  snippets per topic. Use **Add URL** for a longer excerpt from a specific page.
+
+Search providers receive the topics you type. They may retain queries or
+charge credits. Websites receive requests for the pages you add. Keep private
+data out of both fields. Straggler never builds online requests from your task,
+files or model replies. The chat search toggle is independent. After changing
+search services or engines, review the recipients in **Edit** and approve
+the new selection before the bot can send queries there.
+
+### Refresh knowledge
+
+A manual **Run** updates missing or expired online sources once before file
+analysis, with 30 seconds for the whole network phase. Duplicate topics are
+combined. Results last a day and empty searches last 30 minutes. On failure,
+Straggler shows a warning and keeps available excerpts. **Update options**
+lets you restrict updates to **Refresh knowledge** or explicitly permit
+automatic online updates during scheduled runs. Previews and retries use
+local files and previously saved online excerpts without contacting the web.
+
+**Refresh knowledge** updates saved online sources without starting inference.
+Run the bot to apply the updated references. Straggler rereads local references
+and searches for words from the task and document. It supplies up to five
+matching passages per file. Different wording can miss a match. **Knowledge
+used** and **Reference passages** list the context supplied to the model.
+Check the original sources before relying on its interpretation. Quotes in
+results still come from the file being analyzed.
+
+Remove a reference in **Edit** and save to drop its grant or cached web
+content. Previous results, including reference labels, remain until the next
+analysis. Deleting the bot removes its stored knowledge. Original documents
+and existing notes remain.
+
 ## Run and review
 
 **Launch model** starts the selected local model only on request. The active
 context must be at least 64K. Review the memory warning before confirming a
-context change and restart. Choose a different model if necessary. A bot has
-no access to chat tools, web search or cloud providers.
+context change and restart. Choose a different model if necessary.
+Bots use the local model without chat tools or cloud inference. Only the
+separate knowledge update can contact approved online sources.
 
 The sidebar shows the next action under **Straggler Bot**, or the number of
 actions when there are several. The collapsed sidebar shows the count. Hover
@@ -112,7 +166,8 @@ you read it. Choose the **Needs review** count to see all flagged files.
 
 ### Update results
 
-Unchanged files keep their results. Open a file result to clear **New** or
+Unchanged files keep their results when their selected reference passages also
+stay the same. Open a file result to clear **New** or
 **Updated**. Removing a file from a folder removes its result on the next
 complete scan. If the folder becomes unavailable, previous results stay.
 **Run again on all files** requests confirmation and refreshes everything,
@@ -289,5 +344,6 @@ Use **Export** on the bot itself to share only the bot definition.
 **Export** saves a JSON definition with the name, task, suggested schedule and
 model name. Check the name and task for private details before sharing.
 **Import bot** previews these values and always starts with manual runs and no
-file access. It never launches the suggested model. **Delete** removes the bot
+file access, knowledge or online permissions. It never launches the suggested
+model. **Delete** removes the bot
 and its stored results after confirmation. Originals and notes stay in place.

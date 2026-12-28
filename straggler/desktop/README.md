@@ -136,6 +136,20 @@ across case variants and hidden pairs without a browser. These checks reuse
 the unit suites with no added jobs or server launches. Compare merge wait and
 runner minutes over ten comparable successful runs and track queue time separately.
 
+### Bot knowledge fixtures
+
+The knowledge case in `tests/e2e/bots.spec.ts` checks that adding and removing
+references preserves the analysis folder and its schedule controls after
+editing. Only a mounted editor can expose a picker replacing the wrong
+selection or a missing control on reopen. The case runs in the changed spec
+and full suite, outside baseline smoke. A local WebKit pass took about six
+seconds (0.10 worker minutes). The existing Rust desktop suite uses the
+loopback model fixture, `CountingSearch` and `MockProvider` to verify private
+grants, prompt contents, original-file verification, request counts, cache
+reuse and provider changes. These paths cross native persistence and IPC.
+No external site, key or model is required. The cases add no job or budget
+change. Local measurements do not establish a CI median or queue time.
+
 ## Build artifacts
 
 After final native validation, close development sessions and run from the

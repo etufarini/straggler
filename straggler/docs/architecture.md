@@ -92,6 +92,17 @@ server identity and handles pauses and cancellation. Inference validates
 evidence against extracted text. Numbered lines and logical table cells have
 separate recovery paths because a quoted cell can span physical lines.
 
+A draft selects knowledge through pending picker keys or reference IDs
+already saved on that bot. `online.rs` validates explicit pages and queries
+and binds searches to the approved provider and engines. It shares rate
+limits with chat while saving excerpts only in the bot’s atomic record.
+`knowledge.rs` combines these excerpts with local references and builds a
+run-scoped Tantivy index in memory on first lookup. Each row tracks the
+original file digest, reference collection fingerprint and selected context
+digest separately. This preserves source verification and partial checkpoints
+when the reference collection changes. The model receives untrusted excerpts
+without network tools. The list response omits reference bodies and paths.
+
 Overview facts come from the Rust rows. The optional saved report contains
 findings with source UUIDs and a private cache keyed by model, bot reasoning
 settings, prompt and ordered input data. The renderer receives only the final

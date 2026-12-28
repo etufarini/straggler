@@ -107,7 +107,9 @@ organizing projects, backing up data, and setting up optional cloud models or
 ## Straggler Bot in development builds
 
 Open **Straggler Bot** next to Settings. Choose a starter or **New bot**, describe
-what you want to learn and select a folder or attach files. **Try on one file**
+what you want to learn and select a folder or attach files. Under
+[Knowledge](straggler/docs/straggler-bot.md#add-knowledge), optionally add
+reference files, public pages or search topics for this bot. **Try on one file**
 and **Run** require a local model running with at least 65,536 tokens of context.
 After a run, open **Overview** for the report and its sources. Use **Graph**
 to explore shared topics or **List** to inspect individual results.
