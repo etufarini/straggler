@@ -465,22 +465,23 @@ impl Session {
             }
         }
         scores.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut sections = HashSet::new();
-        scores.retain(|(_, hit)| sections.insert((hit.0, hit.1)));
         Ok(relevant(scores))
     }
 }
 
-// Compare distinct parents. Overlapping children must not vote repeatedly.
+// Estimate background similarity before taking each parent's maximum. On long
+// documents those maxima alone can make a relevant child look ordinary.
 fn relevant(mut scores: Hits) -> Hits {
     let Some(&(best, _)) = scores.first() else {
         return scores;
     };
     let median = scores[scores.len() / 2].0;
+    let mut sections = HashSet::new();
+    scores.retain(|(_, hit)| sections.insert((hit.0, hit.1)));
     let spread = best - median;
     // A clear first-place gap can still be useful in a tight cluster.
     if scores.len() >= 5
-        && spread < (1.0 - median) * 0.12
+        && spread < (1.0 - median) * 0.09
         && best - scores[1].0 < (1.0 - median) * 0.035
     {
         return vec![];
@@ -509,6 +510,19 @@ mod tests {
         };
         assert!(relevant(hits([0.89, 0.889, 0.888, 0.887, 0.886])).is_empty());
         assert_eq!(relevant(hits([0.91, 0.89, 0.78, 0.77, 0.74])).len(), 2);
+    }
+    #[test]
+    fn background_uses_children_but_each_parent_has_one_vote() {
+        let mut scores = Vec::new();
+        for section in 1..=5 {
+            for value in [0.88, 0.87, 0.72, 0.71, 0.70] {
+                scores.push((value, (Uuid::nil(), section, 0, 10)));
+            }
+        }
+        scores.sort_by(|a: &Hit, b| b.0.total_cmp(&a.0));
+        let hits = relevant(scores);
+        assert_eq!(hits.len(), 5);
+        assert!(hits.iter().all(|(value, _)| *value == 0.88));
     }
     #[test]
     fn invalidation_rejects_late_writes_and_never_persists_temporary_data() {

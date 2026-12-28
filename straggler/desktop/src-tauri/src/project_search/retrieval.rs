@@ -422,7 +422,14 @@ fn pack(
         } else {
             remaining
         };
-        let text = excerpt(&text, c.anchor, allowance - overhead);
+        // Extra room is useful for nearby context, but filling it with unrelated
+        // paragraphs can bury a short answer in a long parent.
+        let limit = if mode == SearchMode::Lookup && c.anchor.is_some() {
+            (allowance - overhead).min(1024)
+        } else {
+            allowance - overhead
+        };
+        let text = excerpt(&text, c.anchor, limit);
         if text.is_empty() {
             continue;
         }

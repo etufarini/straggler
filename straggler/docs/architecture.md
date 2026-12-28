@@ -95,10 +95,11 @@ background. The second pass reads current permissions and checks the corpus
 fingerprint before combining lexical and cosine ranks. Short semantic
 windows respect paragraphs and lines inside the indexed parent. The best
 child anchors a verbatim excerpt. The ranker protects precise identifiers
-and quoted phrases, compares the leading similarity to the median across
-parents and can discard a flat semantic result. This is a heuristic.
-Lookup caps are 3, 4, 6 and 8 excerpts for budgets up to 512, 1,024, 2,048
-and above respectively, with room for explicitly named files. Comparison
+and quoted phrases, estimates background similarity across child windows
+and can discard a flat semantic result. Each parent contributes at most one
+semantic match. Focused excerpts are limited to 1,024 characters. Lookup
+caps are 1, 2, 3, 4, 6 and 8 excerpts for budgets up to 128, 256, 512, 1,024,
+2,048 and above respectively, with room for explicitly named files. Comparison
 and broad overview use separate coverage rules.
 
 Each saved owner has a separate cache of normalized vectors keyed by
