@@ -93,11 +93,17 @@ storage locks and makes bounded local embedding requests. Interactive lookups
 wait up to 650 ms for the vector task. Cold indexing can continue in the
 background. The second pass reads current permissions and checks the corpus
 fingerprint before combining lexical and cosine ranks. Short semantic
-windows respect paragraphs and lines inside the indexed parent. The best
-child anchors a verbatim excerpt. The ranker protects precise identifiers
+windows use heading, declaration, record, paragraph and page-break hints
+where available in extracted text. Consistent delimited tables can contribute
+a short header to the embedding input and its digest. The best child anchors
+a verbatim excerpt at the original byte offsets. Index version changes rebuild
+derived project passages on demand. The ranker protects precise identifiers
 and quoted phrases, estimates background similarity across child windows
-and can discard a flat semantic result. Each parent contributes at most one
-semantic match. Focused excerpts are limited to 1,024 characters. Lookup
+and can discard a flat semantic result. Short queries require stronger
+separation. Each parent contributes at most one semantic match. A bounded
+maximal marginal relevance pass penalizes close neighbors among up to
+24 semantic candidates. Focused lookups also discard weak results and
+repeated long excerpts before allocating the available budget. Focused excerpts are limited to 1,024 characters. Lookup
 caps are 1, 2, 3, 4, 6 and 8 excerpts for budgets up to 128, 256, 512, 1,024,
 2,048 and above respectively, with room for explicitly named files. Comparison
 and broad overview use separate coverage rules.
@@ -134,7 +140,10 @@ limits with chat while saving excerpts only in the bot’s atomic record.
 `knowledge.rs` combines these excerpts with local references and builds a
 run-scoped Tantivy index in memory on first lookup. Each part uses its own
 bounded prompt. An immutable bot corpus prepares semantic vectors once per run.
-Preview vectors use a temporary scope. Each row tracks the
+The last 32 successful sample lookups are held in memory with the run index,
+keyed by bot, scope, session generation and query digest. Standard fallback
+after a failed vector request is excluded from that cache. Preview vectors
+use a temporary scope. Each row tracks the
 original file digest, reference collection fingerprint and selected context
 digest separately. This preserves source verification and partial checkpoints
 when the reference collection changes. The model receives untrusted excerpts

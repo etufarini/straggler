@@ -53,7 +53,10 @@ report. Each bot has its own references, permissions and saved web excerpts.
 Under **Knowledge**, keep **Use global setting** or choose **Standard** or
 **Enhanced** for this bot. Bots can share a running [embedding model](files-and-projects.md#enhanced-file-search).
 Their references and saved vectors remain separate. The bot searches once for
-the task per run, once for each multipart document and once per part.
+the task per run and looks up samples of multipart documents and individual
+parts. Recent identical samples can reuse results within that run. Reuse
+does not cross bot or run boundaries. Different files can produce the same
+sample, so check the supporting passages when details matter.
 Up to three distinct passages per part provide untrusted background.
 Verifiable quotations must still come from the input itself. This local step makes no additional web requests.
 Check the method shown with the run’s knowledge details. If the embedding

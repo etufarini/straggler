@@ -191,10 +191,15 @@ with your message. If a question has no matches, try the exact words used in
 the document or include the filename.
 
 - Name a file to give it priority. Technical identifiers and numbers can help
-  narrow a search. Short follow-ups such as “What about exclusions?” can also
-  use the previous user question from the same chat.
+  narrow a search. A short lookup for a specific code can return no excerpts
+  if only similar codes occur. Try the full identifier, including punctuation.
+- Short follow-ups such as “What about exclusions?” can use up to two
+  linked user questions still in the chat context. Start a new subject with
+  a self-contained question or name a file to avoid carrying over a topic.
 - Ask for a summary to sample different sections. Name a topic to prioritize matching passages. Ask for a comparison to
-  spread the available space among files. Straggler recognizes common English
+  spread the available space among files. When multiple files match a topic,
+  a comparison prioritizes those matches. Say “compare all files” to request
+  broader coverage. Straggler recognizes common English
   and Italian requests for these tasks. An answer based on excerpts may miss
   details elsewhere, including exceptions to a general rule.
 
@@ -238,7 +243,9 @@ source group. The label describes how Straggler searched, not whether the
 answer is correct.
 
 Complete files still go directly into context when they fit. Enhanced search
-applies to the remaining text. It can miss relevant evidence. Check citations
+applies to the remaining text. It favors distinct passages and can skip weak
+semantic matches, especially for short queries. Try a complete question if a
+keyword search misses useful evidence. Check citations
 before relying on the answer. During initial indexing a chat can use Standard
 immediately. Ask again once indexing finishes to include semantic matches.
 
