@@ -75,7 +75,12 @@ compilation or tool installation.
 [Release notes](https://github.com/etufarini/Straggler/releases/tag/straggler-v1.4.0) ·
 [Update or remove the app](straggler/docs/server-and-data.md#update-or-remove-the-app)
 
-[<img src="straggler/docs/screenshots/desktop-chat.png" alt="New chat with the local test backend ready, Straggler Bot in the sidebar and message options expanded" width="960">](straggler/docs/screenshots/desktop-chat.png)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="straggler/site/assets/desktop-chat-light.png">
+  <img src="straggler/docs/screenshots/desktop-chat.png" alt="New chat with the local test backend ready, Straggler Bot in the sidebar and message options expanded" width="960">
+</picture>
+
+View full size in [Light](straggler/site/assets/desktop-chat-light.png) or [Dark](straggler/docs/screenshots/desktop-chat.png).
 
 *This development build shows [Straggler Bot](#straggler-bot-in-development-builds) in the sidebar. The local test backend reported Ready. No inference was run. Open Chat details at the top right for statistics, attachments and sources.*
 

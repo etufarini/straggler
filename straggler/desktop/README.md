@@ -971,13 +971,20 @@ an existing version. It opens the real app without a configured backend or model
 captures chat and settings, then closes the window. Use the first-launch capture
 for `desktop-settings.png` in the [settings reference](../docs/reference.md#model-settings).
 
-For the root README’s `desktop-chat.png`, use `test-results/native-ready.png`
-from a normal native test run at 2× scale. The fixture captures chat after the
-local test backend reports Ready and before the first message. Identify the
-test backend in the caption. Review both images at 2400 × 1640 pixels and preserve
-their 960-pixel display width. Keep `straggler/docs/screenshots/` flat with
-only those two files; temporary captures and historical design views stay under
-ignored test results. Keep the original dossier baseline immutable.
+For the root README and GitHub Pages, capture the same native chat at 2× scale
+in both appearances. Use the normal native test window once the local test
+backend reports Ready and before the first message. The default Dark capture
+is `test-results/native-ready.png`. For Light, choose **Appearance → Light**
+in the same window and wait for the palette to settle before capturing.
+Review both images at 2400 × 1640 pixels and keep the README display width at
+960 pixels. Identify the test backend in the caption.
+
+Store both captures under `straggler/site/assets/` as `desktop-chat.png` (Dark)
+and `desktop-chat-light.png` (Light). Keep an identical Dark copy in
+`straggler/docs/screenshots/` alongside `desktop-settings.png`. The README
+references the site's Light asset directly. Keep temporary captures and
+historical design views under ignored test results. Keep the original dossier
+baseline immutable.
 
 ## Performance diagnostics
 
