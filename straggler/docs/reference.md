@@ -22,7 +22,7 @@ layer count is saved.
 
 After Overview, Settings has five groups.
 
-- **Chat** includes chat defaults and System prompts.
+- **Conversations** includes Chat and System prompts.
 - **Models** includes Model library, Model settings, Configurations and Folders & downloads.
 - **Search** includes File search and Web search.
 - **Connections** includes Cloud providers.

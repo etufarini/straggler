@@ -37,7 +37,7 @@ export function focusSettingsTarget(id: string) {
 export const overviewEntry: Entry = { id: 'overview', label: 'Overview', icon: LayoutDashboard };
 const sectionGroups: { label: string; icon: LucideIcon; sections: Entry[] }[] = [
   {
-    label: 'Chat',
+    label: 'Conversations',
     icon: MessageSquare,
     sections: [
       { id: 'chat-defaults', label: 'Chat', icon: MessageSquare },

@@ -105,9 +105,9 @@ test('settings destination groups retain accessible names and the approved order
     await nav
       .getByRole('group')
       .evaluateAll((groups) => groups.map((group) => group.getAttribute('aria-label'))),
-  ).toEqual(['Chat', 'Models', 'Search', 'Connections', 'System']);
+  ).toEqual(['Conversations', 'Models', 'Search', 'Connections', 'System']);
   await expect(
-    nav.getByRole('group', { name: 'Chat', exact: true }).getByRole('button'),
+    nav.getByRole('group', { name: 'Conversations', exact: true }).getByRole('button'),
   ).toHaveText(['Chat', 'System prompts']);
   await expect(
     nav.getByRole('group', { name: 'Models', exact: true }).getByRole('button'),

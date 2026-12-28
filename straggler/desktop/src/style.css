@@ -5170,10 +5170,15 @@ body {
 .settings-nav-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 .settings-nav-group + .settings-nav-group {
-  margin-top: var(--ui-space-4);
+  margin-top: var(--ui-space-2);
+}
+@media (min-width: 961px) {
+  .settings-nav button {
+    padding-block: 5px;
+  }
 }
 .settings-nav-heading {
   display: flex;
