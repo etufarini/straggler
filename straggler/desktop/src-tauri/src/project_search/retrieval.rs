@@ -419,9 +419,10 @@ impl hybrid::Plan {
                 .and_then(|d| sections(d.text, true).nth(section - 1))
             {
                 if text.get(start..end).is_some() {
+                    let middle = text.floor_char_boundary(start + (end - start) / 2);
                     candidates.push(Candidate {
                         score,
-                        anchor: Some((start, end)),
+                        anchor: Some((middle, middle)),
                         passage: IndexedPassage {
                             id,
                             section,

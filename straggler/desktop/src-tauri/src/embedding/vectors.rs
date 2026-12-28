@@ -29,7 +29,7 @@ pub(crate) struct Chunk {
     pub start: usize,
 }
 type Map = HashMap<String, Vec<f32>>;
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 struct Index {
     profile: String,
     vectors: Map,
@@ -38,8 +38,16 @@ struct Index {
 struct Memory {
     temporary: HashMap<Scope, Index>,
     epoch: u64,
+    cleared: HashMap<Group, u64>,
+    removed: HashMap<Scope, u64>,
     busy: HashSet<Scope>,
     error: Option<String>,
+}
+impl Memory {
+    fn valid(&self, scope: Scope, epoch: u64) -> bool {
+        self.cleared.get(&scope.group()).is_none_or(|e| *e <= epoch)
+            && self.removed.get(&scope).is_none_or(|e| *e <= epoch)
+    }
 }
 pub(super) struct Cache {
     root: PathBuf,
@@ -113,6 +121,9 @@ impl Cache {
     pub fn clear(&self, group: Group) -> Result<()> {
         let mut state = self.lock();
         state.epoch += 1;
+        let epoch = state.epoch;
+        state.cleared.insert(group, epoch);
+        state.removed.retain(|s, _| s.group() != group);
         state.error = None;
         if group == Group::Chats {
             state.temporary.clear()
@@ -127,6 +138,8 @@ impl Cache {
     pub fn forget(&self, scope: Scope) -> Result<()> {
         let mut state = self.lock();
         state.epoch += 1;
+        let epoch = state.epoch;
+        state.removed.insert(scope, epoch);
         if matches!(scope, Scope::Temporary(_)) {
             state.temporary.remove(&scope);
         } else if self.directory()? {
@@ -154,13 +167,13 @@ impl Cache {
         }
         Ok(Index::default())
     }
-    fn save(&self, scope: Scope, index: Index, epoch: u64) -> Result<()> {
+    fn save(&self, scope: Scope, index: &Index, epoch: u64) -> Result<()> {
         let mut state = self.lock();
-        if state.epoch != epoch {
+        if !state.valid(scope, epoch) {
             return Ok(());
         }
         if matches!(scope, Scope::Temporary(_)) {
-            state.temporary.insert(scope, index);
+            state.temporary.insert(scope, index.clone());
             return Ok(());
         }
         if !self.directory()? {
@@ -173,7 +186,14 @@ impl Cache {
         write_atomic(&self.path(scope), &bytes)
     }
 }
-pub(crate) type Hits = Vec<(Uuid, usize, usize, usize)>;
+pub(crate) type Hit = (Uuid, usize, usize, usize);
+pub(crate) type Hits = Vec<Hit>;
+pub(crate) struct Prepared {
+    scope: Scope,
+    epoch: u64,
+    rows: Vec<(Hit, String)>,
+    vectors: Map,
+}
 struct Job {
     cache: Arc<Cache>,
     scope: Scope,
@@ -199,7 +219,7 @@ impl Session {
         }
         {
             let mut state = self.cache.lock();
-            if state.epoch != epoch || !state.busy.insert(scope) {
+            if !state.valid(scope, epoch) || !state.busy.insert(scope) {
                 return None;
             }
         }
@@ -217,15 +237,31 @@ impl Session {
             drop(job);
             result.ok()
         });
-        if matches!(scope, Scope::Bot(_)) {
-            task.await.ok().flatten()
-        } else {
-            // Cold indexing continues in the background. Keep interactive searches responsive.
-            tokio::time::timeout(Duration::from_millis(650), task)
-                .await
-                .ok()?
-                .ok()?
+        // Cold indexing continues in the background. Keep interactive searches responsive.
+        tokio::time::timeout(Duration::from_millis(650), task)
+            .await
+            .ok()?
+            .ok()?
+    }
+    pub(crate) async fn prepare_bot(&self, scope: Scope, chunks: Vec<Chunk>) -> Option<Prepared> {
+        let epoch = self.epoch();
+        if !self.cache.lock().busy.insert(scope) {
+            return None;
         }
+        let _job = Job {
+            cache: self.cache.clone(),
+            scope,
+        };
+        let result = self.prepare(scope, chunks, epoch).await;
+        self.cache.lock().error = result.as_ref().err().cloned();
+        result.ok()
+    }
+    pub(crate) async fn rank_bot(&self, prepared: &Prepared, query: &str) -> Option<Hits> {
+        let result = self.similar(prepared, query).await;
+        if let Err(e) = &result {
+            self.cache.lock().error = Some(e.clone());
+        }
+        result.ok()
     }
     async fn compute(
         &self,
@@ -234,6 +270,13 @@ impl Session {
         query: String,
         epoch: u64,
     ) -> Result<Hits> {
+        let prepared = self.prepare(scope, chunks, epoch).await?;
+        self.similar(&prepared, &query).await
+    }
+    async fn prepare(&self, scope: Scope, chunks: Vec<Chunk>, epoch: u64) -> Result<Prepared> {
+        if chunks.is_empty() {
+            return Err("No passages available for embedding.".into());
+        }
         let mut index = self.cache.load(scope, &mut self.cache.lock())?;
         let temporary = matches!(scope, Scope::Temporary(_));
         if index.profile != self.profile {
@@ -252,9 +295,9 @@ impl Session {
             .zip(&chunks)
             .filter(|(k, _)| !index.vectors.contains_key(*k) && seen.insert(*k))
             .collect();
-        let dirty = temporary || !missing.is_empty();
+        let mut dirty = temporary || !missing.is_empty();
         for batch in missing.chunks(4) {
-            if self.cancel.is_cancelled() || self.epoch() != epoch {
+            if self.cancel.is_cancelled() || !self.cache.lock().valid(scope, epoch) {
                 return Err("Indexing interrupted.".into());
             }
             let inputs = batch
@@ -262,36 +305,69 @@ impl Session {
                 .map(|(_, c)| c.text.as_str())
                 .collect::<Vec<_>>();
             for ((key, _), v) in batch.iter().zip(self.embed(&inputs).await?) {
-                if index.vectors.len().saturating_mul(v.len()) >= 8_000_000 {
+                if (index.vectors.len() + 1).saturating_mul(v.len()) > 8_000_000
+                    || keys.len().saturating_mul(v.len()) > 8_000_000
+                {
                     return Err("Vector limit reached. Select fewer files.".into());
                 }
                 index.vectors.insert((*key).clone(), v);
             }
         }
-        let q = self.embed(&[&query]).await?.remove(0);
+        if self.cancel.is_cancelled() || !self.cache.lock().valid(scope, epoch) {
+            return Err("Indexing interrupted.".into());
+        }
+        if matches!(scope, Scope::Bot(_)) {
+            let active: HashSet<_> = keys.iter().collect();
+            let before = index.vectors.len();
+            index.vectors.retain(|k, _| active.contains(k));
+            dirty |= before != index.vectors.len();
+        }
+        let rows = chunks
+            .iter()
+            .zip(keys)
+            .map(|(c, k)| ((c.id, c.section, c.start, c.start + c.text.len()), k))
+            .collect();
+        if dirty {
+            self.cache.save(scope, &index, epoch)?
+        }
+        Ok(Prepared {
+            scope,
+            epoch,
+            rows,
+            vectors: index.vectors,
+        })
+    }
+    async fn similar(&self, prepared: &Prepared, query: &str) -> Result<Hits> {
+        if !self.cache.lock().valid(prepared.scope, prepared.epoch) {
+            return Err("Search data changed.".into());
+        }
+        let q = self
+            .embed(&[&query.chars().take(400).collect::<String>()])
+            .await?
+            .remove(0);
+        if !self.cache.lock().valid(prepared.scope, prepared.epoch) || self.cancel.is_cancelled() {
+            return Err("Search interrupted.".into());
+        }
         let mut scores = Vec::new();
-        for (c, k) in chunks.iter().zip(keys) {
-            let v = &index.vectors[&k];
+        for (hit, key) in &prepared.rows {
+            let v = &prepared.vectors[key];
             if v.len() != q.len() {
-                self.cache.forget(scope)?;
+                self.cache.forget(prepared.scope)?;
                 return Err("Embedding dimensions changed. Retry to rebuild.".into());
             }
             let score = q.iter().zip(v).map(|(a, b)| a * b).sum::<f32>();
             if score.is_finite() && (0.25..=1.001).contains(&score) {
-                scores.push((score, c))
+                scores.push((score, *hit))
             }
         }
         scores.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut sections = HashSet::new();
         let hits = scores
             .into_iter()
-            .filter(|(_, c)| sections.insert((c.id, c.section)))
+            .map(|(_, hit)| hit)
+            .filter(|hit| sections.insert((hit.0, hit.1)))
             .take(24)
-            .map(|(_, c)| (c.id, c.section, c.start, c.start + c.text.len()))
             .collect();
-        if dirty && !self.cancel.is_cancelled() {
-            self.cache.save(scope, index, epoch)?
-        }
         Ok(hits)
     }
 }
@@ -305,14 +381,14 @@ mod tests {
         let cache = Cache::new(dir.path().into());
         let id = Uuid::new_v4();
         cache
-            .save(Scope::Temporary(id), Index::default(), 0)
+            .save(Scope::Temporary(id), &Index::default(), 0)
             .unwrap();
         assert!(!cache.root.exists());
         for scope in [Scope::Chat(id), Scope::Project(id), Scope::Bot(id)] {
-            cache.save(scope, Index::default(), 0).unwrap();
+            cache.save(scope, &Index::default(), 0).unwrap();
         }
         cache.clear(Group::Chats).unwrap();
-        cache.save(Scope::Chat(id), Index::default(), 0).unwrap();
+        cache.save(Scope::Chat(id), &Index::default(), 0).unwrap();
         assert!(!cache.path(Scope::Chat(id)).exists());
         assert!(cache.lock().temporary.is_empty());
         assert_eq!(cache.entries().unwrap().len(), 2);

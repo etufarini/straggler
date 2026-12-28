@@ -1011,6 +1011,11 @@ impl Runtime {
     }
 
     fn revoke_deleted_chat_grants(&self, mut result: ProjectMutation) -> ProjectMutation {
+        for id in result.deleted_project_ids.iter().flatten() {
+            if let Err(e) = self.forget_vectors(*id, true) {
+                result.warning = Some(format!("Project deleted. Vector cleanup failed: {e}"))
+            }
+        }
         for id in result.deleted_conversation_ids.iter().flatten() {
             if let Err(error) = self
                 .forget_file_tools(*id)

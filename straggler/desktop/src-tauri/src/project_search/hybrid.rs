@@ -2,16 +2,20 @@ use super::*;
 use crate::embedding::{Chunk, Scope, Session};
 use std::sync::Mutex;
 
-type Hit = (Uuid, usize, usize, usize);
+use crate::embedding::Hit;
 #[derive(Default)]
 pub(super) enum Plan {
     #[default]
     Off,
     Collect(Mutex<Option<(Fingerprint, Vec<Chunk>)>>),
+    Immutable(Vec<Hit>),
     Ready(Fingerprint, Vec<Hit>),
 }
 impl Plan {
     pub(super) fn prepare<'a>(&'a self, docs: &[&SearchDocument<'_>]) -> Result<&'a [Hit]> {
+        if let Self::Immutable(hits) = self {
+            return Ok(hits);
+        }
         if matches!(self, Self::Off) {
             return Ok(&[]);
         }
@@ -25,31 +29,7 @@ impl Plan {
         let hash = fingerprint(&selected)?;
         match self {
             Self::Collect(slot) => {
-                let mut chunks = Vec::new();
-                for doc in docs {
-                    for (i, section) in sections(doc.text, true).enumerate() {
-                        let mut start = 0;
-                        while start < section.len() {
-                            let end = section[start..]
-                                .char_indices()
-                                .nth(400)
-                                .map_or(section.len(), |(n, _)| start + n);
-                            chunks.push(Chunk {
-                                id: doc.id,
-                                section: i + 1,
-                                text: section[start..end].to_owned(),
-                                start,
-                            });
-                            if chunks.len() > 32768 {
-                                return Ok(&[]);
-                            }
-                            if end == section.len() {
-                                break;
-                            }
-                            start = section[..end].char_indices().rev().nth(47).unwrap().0;
-                        }
-                    }
-                }
+                let chunks = chunks(docs);
                 *slot.lock().map_err(|e| e.to_string())? = Some((hash, chunks));
             }
             Self::Ready(original, hits) if original == &hash => return Ok(hits),
@@ -121,4 +101,33 @@ impl crate::Runtime {
         .await?;
         Ok(results)
     }
+}
+
+pub(super) fn chunks(docs: &[&SearchDocument<'_>]) -> Vec<Chunk> {
+    let mut chunks = Vec::new();
+    for doc in docs {
+        for (i, section) in sections(doc.text, true).enumerate() {
+            let mut start = 0;
+            while start < section.len() {
+                let end = section[start..]
+                    .char_indices()
+                    .nth(400)
+                    .map_or(section.len(), |(n, _)| start + n);
+                chunks.push(Chunk {
+                    id: doc.id,
+                    section: i + 1,
+                    text: section[start..end].to_owned(),
+                    start,
+                });
+                if chunks.len() > 32768 {
+                    return vec![];
+                }
+                if end == section.len() {
+                    break;
+                }
+                start = section[..end].char_indices().rev().nth(47).unwrap().0;
+            }
+        }
+    }
+    chunks
 }

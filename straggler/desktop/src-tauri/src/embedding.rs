@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 use uuid::Uuid;
-pub(crate) use vectors::{Chunk, Scope};
+pub(crate) use vectors::{Chunk, Hit, Prepared, Scope};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -277,9 +277,13 @@ impl Runtime {
                 if let Ok(data) = &bytes {
                     let result = extract(&input.name, data);
                     if let Ok(text) = &result {
-                        let result = bot
-                            .context(index, text, &input.name, session.as_ref(), scope)
-                            .await;
+                        let result = loop {
+                            let token = self.ready_for_bot().await?;
+                            tokio::select! {biased;
+                            _=token.cancelled()=>continue,
+                            result=bot.context(index,text,&input.name,session.as_ref(),scope)=>break result
+                            }
+                        };
                         if trial {
                             self.embedding.forget(scope)?
                         }

@@ -408,6 +408,7 @@ enum SourceScope {
 
 /// A run-scoped index, independent of chat and project storage.
 pub(crate) struct ReferenceIndex {
+    vectors: tokio::sync::OnceCell<Option<crate::embedding::Prepared>>,
     index: std::sync::OnceLock<Result<PassageIndex>>,
     pub fingerprint: String,
     files: Vec<(Uuid, String, String)>,
@@ -433,6 +434,7 @@ impl ReferenceIndex {
             }
         }
         Some(Self {
+            vectors: Default::default(),
             index: Default::default(),
             fingerprint: format!("{:x}", hash.finalize()),
             files,
@@ -453,15 +455,28 @@ impl ReferenceIndex {
         session: Option<&crate::embedding::Session>,
         scope: crate::embedding::Scope,
     ) -> Result<(Vec<Passage>, bool)> {
-        let selection = SearchSelection {
+        // This private corpus is immutable for one run. Prepare it once, even for many files.
+        let mut hits = None;
+        if let Some(engine) = session {
+            let prepared = self
+                .vectors
+                .get_or_init(|| async {
+                    let docs = Self::documents(&self.files);
+                    let chunks = hybrid::chunks(&docs.iter().collect::<Vec<_>>());
+                    engine.prepare_bot(scope, chunks).await
+                })
+                .await;
+            if let Some(prepared) = prepared {
+                hits = engine.rank_bot(prepared, query).await;
+            }
+        }
+        let used = hits.is_some();
+        let selection = hits.map(|hits| SearchSelection {
             file_ids: self.files.iter().map(|f| f.0).collect(),
             mode: SearchMode::Lookup,
-            hybrid: Default::default(),
-        };
-        hybrid::search(session, scope, query, Some(selection), |selection| {
-            self.lookup(id, query, selection)
-        })
-        .await
+            hybrid: hybrid::Plan::Immutable(hits),
+        });
+        Ok((self.lookup(id, query, selection.as_ref())?, used))
     }
     fn lookup(
         &self,
