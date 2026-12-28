@@ -429,7 +429,7 @@ test('Retry from a bot card targets only failed files', async ({ page }) => {
 });
 
 test('Knowledge stays separate from analysis inputs and can be removed', async ({ page }) => {
-  await page.goto('/?scenario=file-tools');
+  await page.goto('/?scenario=web-normal');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Straggler Bot').click();
   await button('New bot').click();
@@ -438,6 +438,10 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   await button('Choose folder').click();
   const knowledge = page.getByRole('region', { name: 'Knowledge' });
   await expect(knowledge.getByRole('checkbox', { name: 'Web search' })).not.toBeChecked();
+  await knowledge.getByRole('checkbox', { name: 'Web search' }).check();
+  await expect(knowledge.getByText(/Only these topics go to Mock search/)).toBeVisible();
+  const topics = knowledge.getByLabel(/Public search topics/);
+  await topics.fill('Plain language guidelines');
   await button('Add files').click();
   await expect(knowledge.getByText('Test documents')).toBeVisible();
   await button('Add URL').click();
@@ -448,6 +452,8 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   await expect(button('Refresh knowledge')).toBeVisible();
   await button('Edit').click();
   await expect(page.getByLabel('Reference URL 1')).toHaveValue('https://example.org/guide');
+  await expect(topics).toHaveValue('Plain language guidelines');
+  await knowledge.getByRole('checkbox', { name: 'Web search' }).uncheck();
   await button('Remove URL 1').click();
   await button('Remove Test documents').click();
   await expect(page.getByLabel('Run frequency')).toBeVisible();

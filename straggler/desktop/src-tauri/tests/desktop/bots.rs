@@ -873,7 +873,7 @@ async fn bot_private_knowledge_refreshes_only_changed_context() {
     let manual = manuals.join("manual.md");
     fs::write(&manual, "Hardware reference amber").unwrap();
     let input = runtime.bot_pick(vec![folder], true).unwrap();
-    let reference = runtime.bot_pick(vec![manual.clone()], false).unwrap();
+    let reference = runtime.bot_pick(vec![manuals.clone()], true).unwrap();
     let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
     let mut draft = json!({"name":"Test","task":"Describe hardware","kind":"custom","source":input["key"],"references":[{"key":reference["key"],"source":reference["source"]}],"notes":false,"schedule":{"mode":"manual"}});
     let id = call(json!({"action":"save","draft":draft})).await.unwrap();
@@ -897,6 +897,9 @@ async fn bot_private_knowledge_refreshes_only_changed_context() {
             .unwrap(),
         "Hardware"
     );
+    call(run.clone()).await.unwrap();
+    assert_eq!(requests(), first);
+    fs::write(manuals.join("unrelated.md"), "Tropical rainfall").unwrap();
     call(run.clone()).await.unwrap();
     assert_eq!(requests(), first);
     fs::write(&manual, "Hardware reference indigo").unwrap();
@@ -984,5 +987,53 @@ async fn bot_online_consent_cache_isolation_and_limits() {
     assert_eq!(count(), 2);
     let saved = call(json!({"action":"list"})).await.unwrap();
     assert!(saved.to_string().contains("search settings changed"));
+    runtime.stop().unwrap();
+}
+
+#[tokio::test]
+async fn bot_page_refresh_preserves_private_cache_across_restart_and_failure() {
+    use serde_json::json;
+    use straggler_desktop::web_search::{providers::mock::MockProvider, WebSearchService};
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("TEST_CONTEXT".into(), "65536".into());
+    let folder = fixture._directory.path().join("inputs");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("input.md"), "Hardware lighthouse").unwrap();
+    let id = {
+        let mut runtime = Runtime::new(fixture.environment.clone(), fixture.data.clone()).unwrap();
+        runtime.web_search = WebSearchService::with_provider(Arc::new(MockProvider::default()));
+        let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+        let pick = runtime.bot_pick(vec![folder], true).unwrap();
+        let draft = json!({"name":"Pages","task":"Describe the lighthouse","kind":"custom","source":pick["key"],"notes":false,"schedule":{"mode":"manual"},
+            "online":{"urls":["https://example.org/source"],"queries":[],"provider":null,"engines":[],"scheduled":false,"manual":true}});
+        let id = call(json!({"action":"save","draft":draft})).await.unwrap();
+        call(json!({"action":"refreshKnowledge","id":id}))
+            .await
+            .unwrap();
+        let saved = call(json!({"action":"list"})).await.unwrap();
+        assert!(saved["bots"][0]["knowledgeStatus"]["updated"].is_number());
+        assert!(!saved.to_string().contains("cobalt"));
+        id
+    };
+    let mut runtime = Runtime::new(fixture.environment.clone(), fixture.data.clone()).unwrap();
+    runtime.web_search = WebSearchService::with_provider(Arc::new(CountingSearch::default()));
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    call(json!({"action":"refreshKnowledge","id":id}))
+        .await
+        .unwrap();
+    let saved = call(json!({"action":"list"})).await.unwrap();
+    assert!(saved["bots"][0]["knowledgeStatus"]["notice"]
+        .as_str()
+        .unwrap()
+        .contains("outdated"));
+    fixture.ready(&runtime).await;
+    call(json!({"action":"run","id":id,"all":false}))
+        .await
+        .unwrap();
+    let requests = fs::read_to_string(fixture.record.with_extension("json.turns")).unwrap();
+    assert!(requests.contains("painted cobalt"));
     runtime.stop().unwrap();
 }
