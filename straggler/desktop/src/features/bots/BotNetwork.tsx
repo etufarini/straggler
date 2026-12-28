@@ -39,15 +39,13 @@ function Cluster({ members, radius, slot }: { members: Row[]; radius: number; sl
         const distance = radius * 0.7 * Math.sqrt((i + 0.5) / members.length);
         const shared = row.groups.length > 1;
         return (
-          <g
+          <circle
             key={row.id}
-            transform={`translate(${Math.cos(angle) * distance} ${Math.sin(angle) * distance})`}
-          >
-            <circle
-              className={shared ? 'shared-dot' : 'file-dot'}
-              r={shared ? size * 1.35 : size}
-            />
-          </g>
+            cx={Math.cos(angle) * distance}
+            cy={Math.sin(angle) * distance}
+            className={shared ? 'shared-dot' : 'file-dot'}
+            r={shared ? size * 1.35 : size}
+          />
         );
       })}
     </>
@@ -86,10 +84,10 @@ export function BotNetwork({
   const list = [...vertices.values()];
   const bounds = list.flatMap((v) => {
     if (center) return [v, { x: -v.x, y: -v.y }];
-    const padding = v.row ? 0 : 70;
+    const padding = 70;
     return [
       { x: v.x - padding, y: v.y - padding },
-      { x: v.x + padding, y: v.y + padding + (!center ? 30 : 0) },
+      { x: v.x + padding, y: v.y + padding + 30 },
     ];
   });
   const { size, frame, zoom, reset, reveal, controls } = useNetworkCamera(
@@ -98,21 +96,15 @@ export function BotNetwork({
     memory,
     vertices.get(file),
   );
-  const points = list.map((v) => ({
-    ...v,
-    x: v.x * frame.sx + frame.x,
-    y: v.y * frame.sy + frame.y,
-  }));
-  const positions = new Map(points.map((v) => [v.key, v]));
-  const tags = list.filter((v) => !v.row).length;
+  function membership(v: Vertex) {
+    return center && v.key !== center ? v.members.length + ' shared' : count(v.members.length);
+  }
   function title(v: Vertex) {
     return v.row
       ? [v.label, v.row.status, v.row.badge, connected.has(v.key) ? 'Connected' : '']
           .filter(Boolean)
           .join(' · ')
-      : v.label +
-          ' · ' +
-          (center && v.key !== center ? v.members.length + ' shared' : count(v.members.length));
+      : v.label + ' · ' + membership(v);
   }
   const members = vertices.get(center)?.members ?? [];
   const names = fileLabels(members);
@@ -123,8 +115,7 @@ export function BotNetwork({
   if (selected && dense) {
     for (const { row, shared } of connections) {
       const key = fileKey(row.id);
-      if (positions.has(key) && shared.some((tag) => !active || tagKey(tag) !== tagKey(active)))
-        direct.add(key);
+      if (vertices.has(key) && shared.some((tag) => tagKey(tag) !== center)) direct.add(key);
       if (direct.size === 6) break;
     }
     if (connected.has(hover)) direct.add(hover);
@@ -145,20 +136,20 @@ export function BotNetwork({
     if (!v.row) return 3;
     return direct.has(v.key) || v.row.groups.length > 1 ? 4 : 5;
   }
+  // Project once for rendering, collision checks and edge routing.
+  const points = list.map((v) => ({
+    ...v,
+    x: v.x * frame.sx + frame.x,
+    y: v.y * frame.sy + frame.y,
+    radius: radiusFor(v),
+    priority: priority(v),
+    caption: v.row ? (names.get(v.row.id) ?? v.label) : v.label,
+  }));
+  const positions = new Map(points.map((v) => [v.key, v]));
+  const obstacles = points.filter((v) => !v.row);
   const measure = useMemo(() => document.createElement('canvas').getContext('2d')!, []);
-  const captions = networkLabels(
-    points,
-    size,
-    radiusFor,
-    (v) => (v.row ? (names.get(v.row.id) ?? v.label) : v.label),
-    priority,
-    measure,
-    dense ? frame.scale : 1,
-  );
+  const captions = networkLabels(points, size, measure, dense ? frame.scale : 1);
   const isolated = (['Unconnected', 'Untagged'] as const).filter((name) => buckets[name].length);
-  const obstacles = points
-    .filter((v) => !v.row)
-    .map((v) => ({ x: v.x, y: v.y, radius: radiusFor(v) }));
   function connection(from: string, to: string, style: string, shared?: number) {
     const a = positions.get(from),
       b = positions.get(to);
@@ -215,7 +206,7 @@ export function BotNetwork({
             ? title(target)
             : center
               ? title(vertices.get(center)!)
-              : count(rows.length) + ' · ' + count(tags, 'tag')}
+              : count(rows.length) + ' · ' + count(obstacles.length, 'tag')}
         </span>
         {!center && isolated.length > 0 && (
           <button
@@ -253,8 +244,7 @@ export function BotNetwork({
         {points.map((v) => {
           const isCenter = v.key === center;
           const current = v.key === file;
-          const cluster = !center && !v.row;
-          const radius = radiusFor(v);
+          const { radius } = v;
           const caption = captions.get(v.key);
           function activate() {
             inspect('');
@@ -262,8 +252,6 @@ export function BotNetwork({
             else enter(isCenter ? '' : v.label);
           }
 
-          const relatedCount =
-            center && !isCenter ? v.members.length + ' shared' : count(v.members.length);
           return (
             <g
               key={v.key}
@@ -297,7 +285,7 @@ export function BotNetwork({
                 }
               }}
             >
-              {cluster ? (
+              {!center ? (
                 <>
                   <Cluster slot={v.slot} members={v.members} radius={radius} />
                   {frame.scale > 2 &&
@@ -341,7 +329,7 @@ export function BotNetwork({
                   ))}
                   {!v.row && (
                     <tspan className="group-count" x={caption.x} dy="18">
-                      {relatedCount}
+                      {membership(v)}
                     </tspan>
                   )}
                 </text>

@@ -1,5 +1,6 @@
 import type { Vertex } from './network';
 
+type Projected = Vertex & { radius: number; priority: number; caption: string };
 type Caption = { x: number; y: number; lines: string[] };
 type Box = { x: number; y: number; half: number; height: number };
 
@@ -23,11 +24,8 @@ function variants(text: string, measure: (line: string) => number) {
 // Place whole words before sacrificing a label. The inspection bar always
 // exposes the full name, including when a single word exceeds the viewport.
 export function networkLabels(
-  points: Vertex[],
+  points: Projected[],
   size: { width: number; height: number },
-  radius: (v: Vertex) => number,
-  name: (v: Vertex) => string,
-  priority: (v: Vertex) => number,
   measure: CanvasRenderingContext2D,
   scale: number,
 ) {
@@ -35,17 +33,17 @@ export function networkLabels(
   const taken: Box[] = [];
   const font = getComputedStyle(document.body).fontFamily;
   const width = (line: string) => measure.measureText(line).width;
-  for (const v of [...points].sort((a, b) => priority(a) - priority(b))) {
+  for (const v of [...points].sort((a, b) => a.priority - b.priority)) {
     if (v.x < 0 || v.x > size.width || v.y < 0 || v.y > size.height) continue;
-    if (v.row && priority(v) === 5 && v.slot % Math.max(1, Math.ceil(1 / scale)) !== 0) continue;
+    if (v.row && v.priority === 5 && v.slot % Math.max(1, Math.ceil(1 / scale)) !== 0) continue;
     measure.font = v.row ? '13px ' + font : '600 15px ' + font;
-    const label = name(v);
+    const label = v.caption;
     for (const lines of v.row ? [[label]] : variants(label, width)) {
       const half = Math.max(v.row ? 0 : 68, ...lines.map(width)) / 2 + 7;
       const height = v.row ? 11 : lines.length * 9 + 12;
       if (half > 135 || half * 2 > size.width) continue;
       const x = Math.min(size.width - half, Math.max(half, v.x));
-      const gap = radius(v) + height + 5;
+      const gap = v.radius + height + 5;
       for (const y of [v.y + gap, v.y - gap]) {
         if (y < height || y + height > size.height) continue;
         if (
@@ -62,7 +60,7 @@ export function networkLabels(
                 Math.max(0, Math.abs(p.x - x) - half),
                 Math.max(0, Math.abs(p.y - y) - height),
               ) <
-                radius(p) + 2,
+                p.radius + 2,
           )
         )
           continue;
