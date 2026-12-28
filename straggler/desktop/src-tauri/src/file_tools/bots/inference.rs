@@ -346,13 +346,15 @@ impl Runtime {
         let table = table::batches(name, text, PART);
 
         let mut recovery_budget = 4;
-        let mut line = 1;
+        let mut next_line = 1;
         let chunks: Vec<_> = match &table {
             Some(Ok(batches)) => batches.iter().map(|batch| batch.text).collect(),
             _ => parts(text).collect(),
         };
         let total = chunks.len();
         for (i, part) in chunks.into_iter().enumerate() {
+            let line = next_line;
+            next_line += part.matches('\n').count();
             let mut stage = format!("Analyzing {}", row.name);
             if total > 1 {
                 stage.push_str(&format!(" · Part {} of {total}", i + 1));
@@ -375,69 +377,65 @@ Leave uncertain empty for supported results, including topic links, grouping and
             );
             // Repair only malformed or incomplete output. Never feed an untrusted
             // model reply back as instructions or retry an honest uncertainty.
-            let mut attempted_correction = false;
-            let result = match self.bot_completion(run, bot, prompt.clone()).await {
-                Ok(reply) => {
-                    let first = finding(&reply);
-                    let issue = match &first {
-                        Ok(f) => missing(&bot.kind, part, f, html),
-                        Err(message) => Some(message.as_str()),
-                    };
-                    if let Some(issue) = issue {
-                        attempted_correction = true;
-                        self.bot_stage(format!(
-                            "Checking response for {} · Part {} of {total}",
-                            row.name,
-                            i + 1
-                        ))?;
-                        if bot.kind != Kind::Privacy {
-                            if let Ok(f) = &first {
-                                collect_tags(
-                                    row,
-                                    f.groups.clone(),
-                                    part,
-                                    evidence(part, &f.quote, html).is_some(),
-                                );
-                            }
-                        }
-                        if let Some(Ok(batches)) = &table {
-                            self.bot_stage(format!(
-                                "Verifying table cell · Part {} of {total}",
-                                i + 1
-                            ))?;
-                            let shape = response_shape(&bot.kind, Citation::Cell);
-                            let instructions = format!("Task: {}\n{guidance} {tagging} Return only JSON shaped like {shape}. Replace the example coordinates. Preserve ambiguity in uncertain.",bot.task);
-                            self.recover_cell(bot, run, batches[i], line, &instructions)
-                                .await
-                        } else {
-                            let repair = format!("Correct this output error: {issue} Use the exact keys below and copy the quote from one line.\n{prompt}");
-                            let second = self
-                                .bot_completion(run, bot, repair)
-                                .await
-                                .and_then(|s| finding(&s));
-                            if second.is_err() {
-                                self.verify_bot_run(run).await?;
-                            }
-                            match second {
-                                Ok(f)
-                                    if missing(&bot.kind, part, &f, html).is_none()
-                                        || first.as_ref().ok().is_none_or(|old| {
-                                            evidence(part, &old.quote, html).is_none()
-                                        }) =>
-                                {
-                                    Ok(f)
-                                }
-                                _ => first,
-                            }
-                        }
-                    } else {
-                        first
-                    }
-                }
+            let reply = match self.bot_completion(run, bot, prompt.clone()).await {
+                Ok(reply) => reply,
                 Err(error) => {
                     self.verify_bot_run(run).await?;
-                    Err(error)
+                    failure(row, &error);
+                    continue;
                 }
+            };
+            let first = finding(&reply);
+            let issue = match &first {
+                Ok(f) => missing(&bot.kind, part, f, html),
+                Err(message) => Some(message.as_str()),
+            };
+            let attempted_correction = issue.is_some();
+            let result = if let Some(issue) = issue {
+                self.bot_stage(format!(
+                    "Checking response for {} · Part {} of {total}",
+                    row.name,
+                    i + 1
+                ))?;
+                if bot.kind != Kind::Privacy {
+                    if let Ok(f) = &first {
+                        collect_tags(
+                            row,
+                            f.groups.clone(),
+                            part,
+                            evidence(part, &f.quote, html).is_some(),
+                        );
+                    }
+                }
+                if let Some(Ok(batches)) = &table {
+                    self.bot_stage(format!("Verifying table cell · Part {} of {total}", i + 1))?;
+                    let shape = response_shape(&bot.kind, Citation::Cell);
+                    let instructions = format!("Task: {}\n{guidance} {tagging} Return only JSON shaped like {shape}. Replace the example coordinates. Preserve ambiguity in uncertain.",bot.task);
+                    self.recover_cell(bot, run, batches[i], line, &instructions)
+                        .await
+                } else {
+                    let repair = format!("Correct this output error: {issue} Use the exact keys below and copy the quote from one line.\n{prompt}");
+                    let second = self
+                        .bot_completion(run, bot, repair)
+                        .await
+                        .and_then(|s| finding(&s));
+                    if second.is_err() {
+                        self.verify_bot_run(run).await?;
+                    }
+                    match second {
+                        Ok(f)
+                            if missing(&bot.kind, part, &f, html).is_none()
+                                || first.as_ref().ok().is_none_or(|old| {
+                                    evidence(part, &old.quote, html).is_none()
+                                }) =>
+                        {
+                            Ok(f)
+                        }
+                        _ => first,
+                    }
+                }
+            } else {
+                first
             };
             // One bounded alternative after the normal correction. Accept it only
             // if every window is covered, so a good row cannot hide a failed one.
@@ -467,7 +465,6 @@ Leave uncertain empty for supported results, including topic links, grouping and
                             include(row, &bot.kind, original, number, finding, html);
                         }
                         vocabulary.resolve(bot, row);
-                        line += part.matches('\n').count();
                         continue;
                     }
                 }
@@ -482,7 +479,6 @@ Leave uncertain empty for supported results, including topic links, grouping and
                 }
                 Err(message) => failure(row, &message),
             }
-            line += part.matches('\n').count();
         }
         if total > 1 && bot.kind != Kind::Privacy && !row.answer.is_empty() {
             self.bot_stage(format!("Summarizing {}", row.name))?;
