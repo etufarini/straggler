@@ -765,6 +765,43 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Local PDF and optional search query"]
+    fn local_pdf_lookup() {
+        let path = std::env::var("STRAGGLER_TEST_PDF").unwrap();
+        let now = std::time::Instant::now();
+        let file = crate::attachments::extract(Path::new(&path))
+            .unwrap()
+            .attachment;
+        let pages: Vec<_> = file.text.split('\x0c').collect();
+        eprintln!(
+            "{} pages, {} bytes, extraction {:?}",
+            pages.len(),
+            file.text.len(),
+            now.elapsed()
+        );
+        let mut index = AttachmentIndex::default();
+        for query in std::env::var("STRAGGLER_TEST_QUERY")
+            .unwrap_or_default()
+            .lines()
+        {
+            let now = std::time::Instant::now();
+            let hits = index
+                .search(Uuid::new_v4(), std::slice::from_ref(&file), query, 3000)
+                .unwrap();
+            eprintln!(
+                "lookup {:?}, pages {:?}",
+                now.elapsed(),
+                hits.iter()
+                    .map(|hit| pages
+                        .iter()
+                        .position(|page| page.contains(&hit.text))
+                        .map(|i| i + 1))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
     fn attachment_index_is_memory_only_refreshes_content_and_preserves_scope() {
         let id = Uuid::new_v4();
         let mut files = vec![crate::attachments::Attachment {
