@@ -261,9 +261,9 @@ export function BotEditor({
           </div>
         )}
         <p>
-          Text, code, PDF, DOCX, PPTX and XLSX up to 10 MB. Images, scans without text and
-          unsupported formats are skipped. Folder scans exclude protected paths, links, Straggler
-          notes and .local-delegation.json.
+          Text, code, PDF, Office, OpenDocument, RTF and EPUB up to 10 MiB per work item. Images,
+          scans without text and unsupported formats are skipped. Folder scans exclude protected
+          paths, links, Straggler notes and .local-delegation.json.
         </p>
         {d.kind === 'brain' && source?.folder && (
           <label>

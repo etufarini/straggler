@@ -56,6 +56,27 @@ pub fn document_supported(extension: &str) -> bool {
     matches!(
         extension,
         "txt"
+            | "odt"
+            | "ods"
+            | "rtf"
+            | "epub"
+            | "htm"
+            | "xhtml"
+            | "tsx"
+            | "jsx"
+            | "css"
+            | "mjs"
+            | "rb"
+            | "swift"
+            | "kt"
+            | "php"
+            | "cs"
+            | "vue"
+            | "svelte"
+            | "scala"
+            | "lua"
+            | "r"
+            | "tex"
             | "md"
             | "docx"
             | "xlsx"
@@ -210,6 +231,8 @@ fn extract_text(
             }
             spreadsheet_text(reader)?
         }
+        "odt" | "ods" | "epub" => books::read(reader, extension == "epub")?,
+        "rtf" => rtf::read(original, cancel)?,
         "pdf" => pdf_text(original, cancel)?,
         _ => decode_text(original)?,
     };
@@ -302,8 +325,10 @@ fn decode_text(bytes: &[u8]) -> Result<String> {
     Ok(text)
 }
 
+mod books;
 mod pdf;
 pub mod progress;
+mod rtf;
 
 fn pdf_text(original: &[u8], cancel: Option<&CancellationToken>) -> Result<String> {
     std::panic::catch_unwind(|| pdf::read(original, cancel)).unwrap_or_else(|_| {
@@ -607,6 +632,64 @@ pub(crate) mod tests {
         document.trailer.set("Root", catalog);
         document.compress();
         document
+    }
+
+    #[test]
+    fn ebooks_follow_spine_and_never_resolve_external_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("book.epub");
+        for href in ["a.xhtml", "../a.xhtml", "https://invalid.example/a.xhtml"] {
+            let manifest = format!(
+                r#"<package><item id="a" href="{href}"/><item id="b" href="b.xhtml"/><itemref idref="b"/><itemref idref="a"/></package>"#
+            );
+            package(
+                &path,
+                &[
+                    (
+                        "META-INF/container.xml",
+                        r#"<rootfile full-path="Book/content.opf"/>"#,
+                    ),
+                    ("Book/content.opf", &manifest),
+                    ("Book/a.xhtml", "<body><p>Second</p></body>"),
+                    (
+                        "Book/b.xhtml",
+                        "<body><script>hidden</script><p>First</p></body>",
+                    ),
+                ],
+            );
+            if href == "a.xhtml" {
+                assert_eq!(
+                    extract(&path)
+                        .unwrap()
+                        .attachment
+                        .text
+                        .split_whitespace()
+                        .collect::<Vec<_>>(),
+                    ["First", "Second"]
+                );
+            } else {
+                assert!(extract(&path).unwrap_err().contains("member path"));
+            }
+        }
+        for ext in ["odt", "ods"] {
+            let path = dir.path().join(format!("sample.{ext}"));
+            package(
+                &path,
+                &[(
+                    "content.xml",
+                    "<office:body><text:p>Text &amp; number</text:p></office:body>",
+                )],
+            );
+            assert_eq!(
+                extract(&path).unwrap().attachment.text.trim(),
+                "Text & number"
+            );
+        }
+        assert_eq!(
+            import_text("rtf", br"{\rtf1\ansi{\fonttbl hidden}Caff\'e8 \u9731?}").unwrap(),
+            "Caffè ☃"
+        );
+        assert!(import_text("rtf", br"{\rtf1\bin3 abc}").is_err());
     }
 
     #[test]

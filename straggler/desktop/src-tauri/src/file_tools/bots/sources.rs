@@ -210,35 +210,11 @@ fn supported_extension(name: &str) -> Option<String> {
         .unwrap_or_default()
         .to_string_lossy()
         .to_ascii_lowercase();
-    if !attachments::document_supported(&ext)
-        && !matches!(
-            ext.as_str(),
-            "htm"
-                | "xhtml"
-                | "tsx"
-                | "jsx"
-                | "css"
-                | "mjs"
-                | "rb"
-                | "swift"
-                | "kt"
-                | "php"
-                | "cs"
-                | "vue"
-                | "svelte"
-                | "scala"
-                | "lua"
-                | "r"
-                | "tex"
-        )
-    {
-        return None;
-    }
-    Some(ext)
+    attachments::document_supported(&ext).then_some(ext)
 }
 pub(super) fn extract(name: &str, bytes: &[u8]) -> Result<String> {
     let ext = supported_extension(name)
-        .ok_or("Unsupported format. Choose text, code, PDF, DOCX, XLSX or PPTX.")?;
+        .ok_or("Unsupported format. Choose a readable text file, document or ebook.")?;
     let text =
         attachments::extract_linked_text(&ext, bytes, &CancellationToken::new()).map_err(|_| {
             "Cannot extract readable text. Check the format, document protection or size."

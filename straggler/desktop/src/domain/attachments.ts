@@ -30,10 +30,32 @@ export const documentTypes = [
   'xlsx',
   'pptx',
   'pdf',
+  'odt',
+  'ods',
+  'rtf',
+  'epub',
+  'htm',
+  'xhtml',
+  'tsx',
+  'jsx',
+  'css',
+  'mjs',
+  'rb',
+  'swift',
+  'kt',
+  'php',
+  'cs',
+  'vue',
+  'svelte',
+  'scala',
+  'lua',
+  'r',
+  'tex',
 ] as const;
 export const imageTypes = ['png', 'jpg', 'jpeg', 'webp', 'gif'] as const;
 export const attachmentTypes = [...documentTypes, ...imageTypes] as const;
-export const documentTypesLabel = '.txt · .md · .csv · .json · code · .docx · .xlsx · .pptx · .pdf';
+export const documentTypesLabel =
+  '.txt · .md · .csv · .json · code · .docx · .xlsx · .pptx · .pdf · .odt · .ods · .rtf · .epub';
 export const attachmentTypesLabel = `${documentTypesLabel} · images`;
 export type AttachmentRow = {
   id: string;
