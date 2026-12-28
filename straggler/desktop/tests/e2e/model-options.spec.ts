@@ -376,7 +376,7 @@ test('library search and manual files work without metadata matches', async ({ p
   await page.addInitScript(() => localStorage.setItem('straggler-fixture-second-model', 'true'));
   await page.goto('/?scenario=normal');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Local models');
+  await settingsSection(page, 'Model library');
   const search = page.getByRole('searchbox', { name: 'Search local models' });
   await search.fill('missing');
   await expect(page.getByText('No models match your search.')).toBeVisible();

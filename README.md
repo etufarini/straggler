@@ -85,18 +85,18 @@ It starts disabled. Ubuntu amd64 requires KVM access for this feature.
 
 ## Your first chat
 
-1. Open **Settings → Model files**. Select **Choose existing folder** for your
+1. Open **Settings → Folders & downloads**. Select **Choose existing folder** for your
    GGUFs or **Create models folder** to start with an empty folder in the app's
    data directory. To get a model, open **Models** and select **Download models…**.
-2. In **Models → Local models**, choose your model and review its settings. Changes
+2. In **Models → Model library**, choose your model and review its settings. Changes
    save automatically. Select **Back to chat**. Set reply preferences separately
-   in **General → Chat**.
+   in **Chat**.
 3. Select **Launch server** and wait for **Ready**. Type a message and select
    **Send message**. Select **Stop response** to keep the text received so far
    and end generation, or **Stop server** to shut down llama.cpp.
 
 File search works immediately. To add semantic matching, open **Settings →
-General → File search**, select **Enhanced** and [choose a local embedding
+Search → File search**, select **Enhanced** and [choose a local embedding
 model](straggler/docs/files-and-projects.md#enhanced-file-search).
 
 Open the status badge to read startup errors. See

@@ -37,38 +37,43 @@ export function focusSettingsTarget(id: string) {
 export const overviewEntry: Entry = { id: 'overview', label: 'Overview', icon: LayoutDashboard };
 const sectionGroups: { label: string; icon: LucideIcon; sections: Entry[] }[] = [
   {
-    label: 'General',
-    icon: Layers,
+    label: 'Chat',
+    icon: MessageSquare,
     sections: [
       { id: 'chat-defaults', label: 'Chat', icon: MessageSquare },
-      { id: 'file-search', label: 'File search', icon: FileSearch },
       { id: 'prompts', label: 'System prompts', icon: FileText },
-      { id: 'profiles', label: 'Configurations', icon: BookMarked },
     ],
   },
   {
     label: 'Models',
     icon: Cpu,
     sections: [
+      { id: 'models', label: 'Model library', icon: Cpu },
       { id: 'model', label: 'Model settings', icon: SlidersHorizontal },
-      { id: 'models', label: 'Local models', icon: Cpu },
-      { id: 'model-files', label: 'Model files', icon: Folder },
+      { id: 'profiles', label: 'Configurations', icon: BookMarked },
+      { id: 'model-files', label: 'Folders & downloads', icon: Folder },
     ],
   },
   {
-    label: 'This computer',
+    label: 'Search',
+    icon: FileSearch,
+    sections: [
+      { id: 'file-search', label: 'File search', icon: FileSearch },
+      { id: 'websearch', label: 'Web search', icon: Globe },
+    ],
+  },
+  {
+    label: 'Connections',
+    icon: Cloud,
+    sections: [{ id: 'cloud', label: 'Cloud providers', icon: Cloud }],
+  },
+  {
+    label: 'System',
     icon: HardDrive,
     sections: [
-      { id: 'llama', label: 'llama.cpp and hardware', icon: Server },
+      { id: 'llama', label: 'llama.cpp and hardware', icon: Layers },
+      { id: 'server', label: 'Server', icon: Server },
       { id: 'file-recovery', label: 'File recovery', icon: RotateCcw },
-    ],
-  },
-  {
-    label: 'Cloud and web',
-    icon: Cloud,
-    sections: [
-      { id: 'cloud', label: 'Cloud models', icon: Cloud },
-      { id: 'websearch', label: 'Web search', icon: Globe },
     ],
   },
 ];

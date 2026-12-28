@@ -29,7 +29,7 @@ export function settingsDestination(section: Section): { section: Section; targe
     case 'performance':
       return { section: 'llama', target: 'model-speed' };
     case 'server':
-      return { section: 'llama', target: 'model-server' };
+      return { section: 'server', target: 'model-server' };
     case 'folders':
     case 'huggingface':
       return {

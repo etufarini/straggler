@@ -6193,7 +6193,7 @@ body {
   gap: var(--ui-space-2);
   min-width: 0;
 }
-.file-search-fields {
+.search-methods {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
   gap: var(--ui-space-3);
@@ -6345,4 +6345,26 @@ body {
 }
 .section-tabs button:hover {
   background: var(--ui-chip-active);
+}
+
+.search-methods label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  cursor: pointer;
+}
+.search-methods label:has(:checked) {
+  border-color: var(--ui-accent-edge);
+  background: var(--ui-select-active);
+}
+.search-methods small {
+  display: block;
+  color: var(--ui-muted);
+}
+.file-search-settings details .setting-field {
+  margin-block: 12px;
 }

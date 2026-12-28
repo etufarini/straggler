@@ -244,14 +244,14 @@ vision capabilities and are excluded from text search.
 
 ### Enhanced file search
 
-1. Open **Settings → General → File search**. Select **Enhanced** to combine
+1. Open **Settings → Search → File search**. Select **Enhanced** to combine
    word matches with passages that have related meanings.
 2. Search the local embedding GGUF list. **Show other models** reveals
    unclassified files. Check compatibility before starting a model. **Download models…** opens the
    [Hugging Face browser](models-and-backends.md#hugging-face) with the
    **Embedding** filter. Return to File search after the download and choose
    the file. Check the languages supported by its publisher.
-3. Choose CPU or a device reported by llama.cpp. Select **Save file search**,
+3. Expand **Advanced settings** to choose CPU or a device reported by llama.cpp. Select **Save file search**,
    then **Start embedding model**. Check **In use**. After restarting Straggler,
    the selection remains saved. Optional **Start embedding model with chat server**
    also requests startup when you launch local chat with Enhanced enabled.

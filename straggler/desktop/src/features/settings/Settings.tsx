@@ -43,6 +43,7 @@ const scopes: Partial<Record<Section, string>> = {
   prompts: 'Link a preset in Configurations or insert a copy in Chat or a project.',
   models: 'Select a local GGUF to view its settings.',
   model: 'Changes save automatically for this model.',
+  server: 'Manage the local chat server port and check for other programs using it.',
   llama: 'Hardware settings save automatically. Stop the server before changing its build.',
   'model-files':
     'Model files on this computer. Folders are saved after you accept and validate them.',
@@ -295,11 +296,12 @@ export default function Settings({
                     <p className="field-help">Auto lets llama.cpp choose for your hardware.</p>
                     <PerformanceSettings controller={controller} />
                   </section>
-                  <section id="model-server" className="model-settings-block">
-                    <h3>Server</h3>
-                    <ServerSettings controller={controller} />
-                  </section>
                 </>
+              )}
+              {section === 'server' && (
+                <section id="model-server" className="model-settings-block">
+                  <ServerSettings controller={controller} />
+                </section>
               )}
               {section === 'websearch' && (
                 <WebSearchSettings

@@ -14,7 +14,7 @@ test('setup verifies explicitly, rejected replacement preserves the key and only
   expect(await requests(page)).toEqual([]);
   await page.getByRole('button', { name: 'Launch server', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'Cloud models');
+  await settingsSection(page, 'Cloud providers');
   const provider = page
     .locator('.cloud-provider')
     .filter({ has: page.getByText('OpenRouter', { exact: true }) });
@@ -85,7 +85,7 @@ test('unknown capabilities show Default and cancellation preserves cloud partial
   await toolButton.click();
   const tools = page.getByRole('dialog', { name: 'Tools', exact: true });
   await expect(tools.getByText(/current: unknown/)).toBeVisible();
-  await tools.getByRole('button', { name: 'Cloud models', exact: true }).click();
+  await tools.getByRole('button', { name: 'Cloud providers', exact: true }).click();
   await expect(page.locator('.cloud-provider').filter({ hasText: 'DeepSeek' })).toBeVisible();
   await page.goto('/?scenario=cloud-cancel');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A question');

@@ -75,7 +75,7 @@ export async function exerciseNativeCloud({
     'cloud settings navigation',
   );
   await evaluate(
-    'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Cloud models").click()',
+    'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Cloud providers").click()',
   );
   await evaluate('document.querySelector(".cloud-providers details:nth-child(2) summary").click()');
   await fillField(

@@ -99,14 +99,14 @@ test('settings destination groups retain accessible names and the approved order
     await nav
       .getByRole('group')
       .evaluateAll((groups) => groups.map((group) => group.getAttribute('aria-label'))),
-  ).toEqual(['General', 'Models', 'This computer', 'Cloud and web']);
+  ).toEqual(['Chat', 'Models', 'Search', 'Connections', 'System']);
   await expect(
-    nav.getByRole('group', { name: 'General', exact: true }).getByRole('button'),
-  ).toHaveText(['Chat', 'File search', 'System prompts', 'Configurations']);
+    nav.getByRole('group', { name: 'Chat', exact: true }).getByRole('button'),
+  ).toHaveText(['Chat', 'System prompts']);
   await expect(
     nav.getByRole('group', { name: 'Models', exact: true }).getByRole('button'),
-  ).toHaveText(['Model settings', 'Local models', 'Model files']);
+  ).toHaveText(['Model library', 'Model settings', 'Configurations', 'Folders & downloads']);
   await expect(
-    nav.getByRole('group', { name: 'This computer', exact: true }).getByRole('button'),
-  ).toHaveText(['llama.cpp and hardware']);
+    nav.getByRole('group', { name: 'System', exact: true }).getByRole('button'),
+  ).toHaveText(['llama.cpp and hardware', 'Server']);
 });

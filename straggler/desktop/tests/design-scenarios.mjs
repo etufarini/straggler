@@ -56,10 +56,10 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
     'R008-OVERVIEW': 'Overview',
     'R008-DEFAULTS': 'Chat',
     'R008-PROMPTS': 'System prompts',
-    'R008-MODEL': 'Local models',
+    'R008-MODEL': 'Model library',
     'R008-LLAMA': 'llama.cpp and hardware',
-    'R008-FILES': 'Model files',
-    'R008-CLOUD': 'Cloud models',
+    'R008-FILES': 'Folders & downloads',
+    'R008-CLOUD': 'Cloud providers',
     'R008-WEB': 'Web search',
   };
   if (settingsScreens[screen] || ['DS-FIRST', 'DS-OOM', 'DS-PROMPT'].includes(screen)) {
@@ -155,11 +155,11 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
       await button('Launch server').click();
       if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
       await button('Settings').click();
-      await button('Local models').click();
+      await button('Model library').click();
       await page.locator('.overview-card[aria-current]').click();
     }
     if (screen === 'DIALOG-05') {
-      await button('Local models').click();
+      await button('Model library').click();
       await page.locator('.overview-card[aria-current]').click();
       await page.getByRole('textbox', { name: 'Custom size (tokens)' }).fill('8192');
       await button('Update configuration').click();
@@ -288,19 +288,19 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
   const sections = {
     'CHAT-DEFAULTS': 'Chat',
     'CHAT-DEFAULTS-REPLIES': 'Chat',
-    'SET-01': 'Local models',
+    'SET-01': 'Model library',
     'SET-01B': 'Chat',
     'SET-02': 'llama.cpp and hardware',
     'SET-02B': 'llama.cpp and hardware',
-    'SET-03': 'llama.cpp and hardware',
-    'SET-03B': 'llama.cpp and hardware',
-    'DIALOG-03': 'llama.cpp and hardware',
-    'DIALOG-04': 'llama.cpp and hardware',
+    'SET-03': 'Server',
+    'SET-03B': 'Server',
+    'DIALOG-03': 'Server',
+    'DIALOG-04': 'Server',
     'SET-04': 'Configurations',
     'DIALOG-01': 'Configurations',
     'STATE-01': 'Configurations',
-    'SET-05': 'Model files',
-    'FOLDER-01': 'Model files',
+    'SET-05': 'Folders & downloads',
+    'FOLDER-01': 'Folders & downloads',
     'SET-06': 'llama.cpp and hardware',
     'BUILD-01': 'llama.cpp and hardware',
   };
@@ -308,7 +308,7 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
     if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
     await button('Settings').click();
     await button(sections[screen]).click();
-    if (sections[screen] === 'Local models')
+    if (sections[screen] === 'Model library')
       await page.locator('.overview-card[aria-current]').click();
     if (['SET-02', 'SET-02B', 'SET-03', 'SET-03B'].includes(screen))
       await page
@@ -345,7 +345,7 @@ export async function prepareDesignScreen(page, screen, baseUrl = 'http://127.0.
       await button('Launch server').click();
       if (page.viewportSize().width < 900) await page.locator('#open-navigation').click();
       await button('Settings').click();
-      await button('Local models').click();
+      await button('Model library').click();
       await page.locator('.overview-card[aria-current]').click();
       await page.getByRole('textbox', { name: 'Custom size (tokens)', exact: true }).fill('8192');
       await page.locator('.settings-section').evaluate((element) => {

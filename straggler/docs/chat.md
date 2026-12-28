@@ -159,12 +159,12 @@ numeric limit still applies. Estimates can change when files, images or web
 results are included. If the current question and included resources alone
 exceed capacity, shorten the draft or remove resources.
 
-To choose a starting mode for future chats, open **Settings → General → Chat →
+To choose a starting mode for future chats, open **Settings → Chat →
 Default chat history**. Existing chats keep their own choice.
 
 ## Compact a long chat
 
-Turn on **Summarize long chats automatically** under **Settings → General → Chat**.
+Turn on **Summarize long chats automatically** under **Settings → Chat**.
 The option is off by default. When you send at 75% of estimated context capacity
 or above, Straggler can summarize earlier turns before sending. This also applies
 to chats already above the threshold when you enable it. Capacity must be known.
@@ -356,7 +356,7 @@ name and an optional description. Straggler saves changes automatically in
 unreadable preset file and reports the error. Reload after resolving it.
 
 Choose a preset under **This chat** in the **System prompt** menu, or select
-**Insert preset** in **General → Chat** or **Project instructions**. These
+**Insert preset** in **Chat** or **Project instructions**. These
 actions copy the text so chats and projects keep their own instructions.
 To follow future edits, open **Settings → Configurations**, expand a configuration
 and choose a preset under **System prompt**. Confirm **Save prompt**.

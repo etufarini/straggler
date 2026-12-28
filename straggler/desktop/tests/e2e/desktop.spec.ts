@@ -273,7 +273,7 @@ test('empty setup gives a usable message and keeps launch disabled @smoke', asyn
   await expect(page.getByRole('heading', { name: 'Needs attention', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Select a llama.cpp build', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Choose external build…' })).toBeVisible();
-  await settingsSection(page, 'Local models');
+  await settingsSection(page, 'Model library');
   await expect(page.getByText('No GGUF models found', { exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Launch server', exact: true }).last(),
@@ -364,6 +364,7 @@ test('invalid settings preserve the draft and display validation feedback', asyn
     'true',
   );
   await expect(page.locator('.workspace-feedback')).toHaveCount(0);
+  await settingsSection(page, 'Server');
   const port = page.getByRole('textbox', { name: 'Port', exact: true });
   await port.fill('8123');
   await port.blur();
@@ -373,6 +374,7 @@ test('invalid settings preserve the draft and display validation feedback', asyn
       () => JSON.parse(localStorage.getItem('straggler-fixture-settings-v2-normal') ?? '{}').global,
     );
   expect(await saved()).toMatchObject({ port: '8123', threads: expect.not.stringMatching(/^0$/) });
+  await settingsSection(page, 'llama.cpp and hardware');
   await page.getByRole('textbox', { name: /^CPU threads/ }).fill('2');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect.poll(saved).toMatchObject({ threads: '2', port: '8123' });
@@ -562,7 +564,7 @@ test('occupying listeners require separate normal and force confirmations @smoke
 }) => {
   await page.goto('/?scenario=occupied');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settingsSection(page, 'llama.cpp and hardware');
+  await settingsSection(page, 'Server');
   await expect(page.getByRole('button', { name: 'Force quit', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Close programs using it', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toContainText('SIGTERM');

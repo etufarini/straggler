@@ -58,7 +58,7 @@ test('settings keep the server launch action visible and per-item pages have the
     'aria-current',
     'page',
   );
-  await settingsSection(page, 'Model files');
+  await settingsSection(page, 'Folders & downloads');
   await expect(
     page.getByText(
       'Model files on this computer. Folders are saved after you accept and validate them.',

@@ -26,7 +26,7 @@ Models focuses **Search models**, and Escape closes the panel.
 ### Reuse settings for a GGUF
 
 Open **Models → Model settings** for the selected GGUF, or search for another
-one in **Models → Local models**. Set its context, cache formats and GPU layers.
+one in **Models → Model library**. Set its context, cache formats and GPU layers.
 These save automatically. Both the model picker and Model settings
 restore saved values when you return. The [scope table](reference.md#which-settings-follow-a-model)
 lists the shared settings.
@@ -42,7 +42,7 @@ same path reuses its settings, so review them before launching.
 
 ## Model files and folders
 
-In **Model files**, the models folder precedes the optional Hugging Face token. **Create models folder** creates `models/` beneath Tauri’s app data
+In **Folders & downloads**, the models folder precedes the optional Hugging Face token. **Create models folder** creates `models/` beneath Tauri’s app data
 directory for bundle identifier `io.github.etufarini.straggler`. The UI shows the
 resolved path before creation. This is separate from conversation storage. The
 Linux path is `${XDG_DATA_HOME:-$HOME/.local/share}/io.github.etufarini.straggler/models`;
@@ -86,7 +86,7 @@ Downloading a candidate does not start it. Use [File search](files-and-projects.
 to start and stop the second model independently.
 
 
-A token is optional. In **Settings → Model files**, save or remove a read token
+A token is optional. In **Settings → Folders & downloads**, save or remove a read token
 in the operating system keychain: Secret Service on Linux, Keychain on macOS.
 It is never saved in settings, browser storage or the download journal. If the
 keychain is unavailable or locked, public access remains available and the UI

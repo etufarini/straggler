@@ -50,6 +50,7 @@ export default function SettingsOverview({
       value: config.models.length === 1 ? '1 local model' : `${config.models.length} local models`,
     },
     model: { value: 'Context, GPU, KV cache, MTP, DSpark and Engram' },
+    server: { value: 'Port ' + settings.port, detail: statusLabel[server.phase] },
     llama: {
       value: config.serverAvailable
         ? config.llamaDir

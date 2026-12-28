@@ -75,7 +75,7 @@ export default function ModelSettings({ controller }: { controller: SettingsCont
           <Folder size={18} />
           <div>
             <strong>No GGUF models found</strong>
-            <p>Choose a folder in Model files. Subfolders are included.</p>
+            <p>Choose a folder in Folders &amp; downloads. Subfolders are included.</p>
             <button onClick={() => setSection('folders')}>Choose models folder</button>
           </div>
         </div>

@@ -111,7 +111,7 @@ test('models folder is created only on request and native-picker cancellation pr
   page,
 }) => {
   await page.goto('/?scenario=empty');
-  await settingsSection(page, 'Model files');
+  await settingsSection(page, 'Folders & downloads');
   const folder = page.locator('.folder-setting').last();
   await expect(folder.locator(':scope > code')).toHaveText('Not configured');
   await page.getByRole('button', { name: 'Create models folder', exact: true }).click();

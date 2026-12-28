@@ -288,11 +288,11 @@ try {
     );
     await until(() => evaluate('!!document.querySelector(".settings-nav")'), 'settings page');
     await evaluate(
-      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Local models").click()',
+      'Array.from(document.querySelectorAll(".settings-nav button")).find(button => button.textContent === "Model library").click()',
     );
     await until(
       () =>
-        evaluate('document.querySelector(".settings-content h2")?.textContent === "Local models"'),
+        evaluate('document.querySelector(".settings-content h2")?.textContent === "Model library"'),
       'model settings',
     );
     await capture('desktop-settings.png');

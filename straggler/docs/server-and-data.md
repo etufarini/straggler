@@ -106,7 +106,7 @@ values. Included model and model settings save on confirmation.
 Loading never starts a server. Choosing **Model** alone keeps the current
 model settings.
 
-**Chat** applies temporarily. **General → Chat** links to the active configuration
+**Chat** applies temporarily. **Chat** links to the active configuration
 and lets you edit its temporary values. When included values change, **Update configuration** appears
 beside the configuration name in the Settings header. It stays visible as you
 scroll. Select it there or in chat and confirm to replace the saved values. You can also use **Update** in the top bar menu.

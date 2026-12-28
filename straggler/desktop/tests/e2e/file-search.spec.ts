@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { settingsSection } from './settings';
-import { selectValue } from './select';
 
 test('File search keeps downloads explicit and embedding controls independent', async ({
   page,
@@ -12,7 +11,8 @@ test('File search keeps downloads explicit and embedding controls independent', 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const choice = (name: string) => page.getByRole('combobox', { name, exact: true });
   await expect(page.getByText('In use · Standard')).toBeVisible();
-  await selectValue(choice('Search method'), 'Enhanced');
+  await page.getByRole('radio', { name: /Enhanced/ }).check();
+  await expect(page.getByText('In use · Standard')).toBeVisible();
   await button('Download models…').click();
   await expect(choice('Hugging Face model type')).toContainText('Embedding');
   await expect(page.getByRole('textbox', { name: 'Search Hugging Face' })).toHaveValue('embedding');
@@ -26,6 +26,7 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await page.getByRole('option', { name: /second.gguf/ }).click();
   await button('Hide other models').click();
   await expect(choice('Embedding model')).toContainText('second.gguf');
+  await page.getByText(/Advanced settings ·/).click();
   await page.getByLabel('Start embedding model with chat server').check();
   await button('Save file search').click();
   await button('Start embedding model').click();
@@ -50,7 +51,7 @@ test('File search keeps downloads explicit and embedding controls independent', 
   await expect(button('Stop server')).toBeVisible();
   await panel.getByRole('button', { name: 'Settings' }).click();
   await expect(panel).toBeHidden();
-  await expect(choice('Search method')).toHaveText('Enhanced');
+  await expect(page.getByRole('radio', { name: /Enhanced/ })).toBeChecked();
   await button('Embedding · Stopped').click();
   await expect(panel).toBeVisible();
   const chatBadge = page.locator('.header-controls button.local-badge:not(.embedding-badge)');

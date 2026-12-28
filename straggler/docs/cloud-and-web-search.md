@@ -8,7 +8,7 @@ activity and sources.
 
 Cloud service status chips distinguish **Not set up**, **Key saved** and **Couldn’t read key**. **Tested with Straggler** is a tooltip for built-in integrations, not verification of your account or its current connectivity.
 
-Local chat works offline. To use a cloud service, open **Settings → Cloud models**,
+Local chat works offline. To use a cloud service, open **Settings → Cloud providers**,
 enter your own API key and choose **Save and verify**. This explicitly requests the
 service’s model list. A rejected replacement keeps the previous key. Keys live only
 in the system keychain; provider addresses, cached model metadata and **Models to

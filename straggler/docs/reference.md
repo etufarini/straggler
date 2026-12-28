@@ -20,12 +20,13 @@ displaying the prompt. **Current setup** shows the GGUF filename, context
 and GPU layers. It includes the configuration name only when one is active. With **CPU only**, the summary shows that choice even if a
 layer count is saved.
 
-After Overview, Settings has four groups.
+After Overview, Settings has five groups.
 
-- **General** includes Chat, System prompts and Configurations.
-- **Models** includes Model settings, Local models and Model files.
-- **This computer** includes llama.cpp and hardware, plus File recovery where available.
-- **Cloud and web** includes Cloud models and Web search.
+- **Chat** includes chat defaults and System prompts.
+- **Models** includes Model library, Model settings, Configurations and Folders & downloads.
+- **Search** includes File search and Web search.
+- **Connections** includes Cloud providers.
+- **System** includes llama.cpp and hardware, Server and File recovery where available.
 
 See [Save settings and restart](server-and-data.md#apply-save-and-restart) for
 state labels and [Saved configurations](server-and-data.md#saved-configurations)
@@ -36,12 +37,12 @@ for configuration actions.
 [<img src="screenshots/desktop-settings.png" alt="Straggler 1.0.0 model settings before choosing a GGUF" width="960">](screenshots/desktop-settings.png)
 
 Open **Models → Model settings** to edit the selected GGUF directly.
-To switch models, use **Local models**. Search by filename or relative folder.
+To switch models, use **Model library**. Search by filename or relative folder.
 The selected model appears first when it matches the filter. Rows show detected
 features and any missing GGUF part. Filtering leaves the selection unchanged.
 
 **Context & GPU** shows context, GPU layers and [SSD offload](#ssd-offload). Default effort appears here
-and in **General → Chat** when the running server reports levels for that model.
+and in **Chat** when the running server reports levels for that model.
 Both controls edit the same model value. Expand **Memory & KV cache**,
 **Speculative decoding**, **Engram**, **Prompt processing** or **Chat template**
 to review each setting. A paired vision projector appears near the model selector.
@@ -56,8 +57,8 @@ An incompatible draft or table may prevent startup.
 inherited** removes the override immediately. **Changed · was ‹value›**
 compares the field with the active configuration. Choices save immediately.
 Typing saves on blur or after 600 ms of inactivity. The same rules cover
-device, threads, multi-device options and port under **This computer →
-llama.cpp and hardware**.
+device, threads and multi-device options under **System → llama.cpp and hardware**
+and the port under **System → Server**.
 
 Open **Model** or start typing with the control focused to filter local GGUFs.
 Each word must occur somewhere in the filename or relative folder path, in any
@@ -135,7 +136,7 @@ files if the collection exceeds these limits.
 
 ## Chat defaults
 
-Open **General → Chat**. [Default chat history](chat.md#choose-how-much-history-to-send)
+Open **Chat**. [Default chat history](chat.md#choose-how-much-history-to-send)
 applies only to new conversations. Automatic compaction, system prompt,
 reasoning, reply style, seven sampling values, seed and longest reply apply to
 models on this computer and in the cloud. New chats inherit the default system

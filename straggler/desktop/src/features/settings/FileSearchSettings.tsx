@@ -97,19 +97,30 @@ export default function FileSearchSettings({
           <h2>Search method</h2>
           <span role="status">In use · {searchLabel(status)}</span>
         </div>
-        <p className="field-help">
-          Standard matches words and phrases. Enhanced also finds related ideas using a second local
-          model.
-        </p>
-        <div className="setting-field">
-          <Select
-            aria-label="Search method"
-            disabled={running || busy}
-            value={settings.enhanced ? 'Enhanced' : 'Standard'}
-            options={['Standard', 'Enhanced'].map((value) => ({ value, label: value }))}
-            onChange={(value) => setDraft({ ...settings, enhanced: value === 'Enhanced' })}
-          />
+        <div className="search-methods" role="radiogroup" aria-label="Search method">
+          {[false, true].map((enhanced) => (
+            <label key={String(enhanced)}>
+              <input
+                type="radio"
+                name="search-method"
+                checked={settings.enhanced === enhanced}
+                disabled={running || busy}
+                onChange={() => setDraft({ ...settings, enhanced })}
+              />
+              <span>
+                <strong>{enhanced ? 'Enhanced' : 'Standard'}</strong>
+                <small>
+                  {enhanced
+                    ? 'Also find related ideas with a second local model.'
+                    : 'Match words and phrases.'}
+                </small>
+              </span>
+            </label>
+          ))}
         </div>
+        {changed && (
+          <p role="status">Unsaved changes · Search continues with the saved settings.</p>
+        )}
       </section>
       {(settings.enhanced || settings.model || running) && (
         <section className="model-settings-block">
@@ -119,52 +130,56 @@ export default function FileSearchSettings({
               Download models…
             </button>
           </div>
-          <div className="file-search-fields">
-            <div className="setting-field">
-              <label htmlFor="embedding-model">Local GGUF</label>
-              <Select
-                id="embedding-model"
-                searchPlaceholder="Search embedding models"
-                aria-label="Embedding model"
-                alwaysSearch
+          <div className="setting-field">
+            <label htmlFor="embedding-model">Local GGUF</label>
+            <Select
+              id="embedding-model"
+              searchPlaceholder="Search embedding models"
+              aria-label="Embedding model"
+              alwaysSearch
+              disabled={running || busy}
+              value={settings.model}
+              options={[
+                { value: '', label: 'Choose a model' },
+                ...models
+                  .filter((m) => m.embedding || showOthers || m.path === settings.model)
+                  .map((m) => ({
+                    value: m.path,
+                    label: m.label,
+                    description: [
+                      m.embedding ? 'Embedding candidate' : 'Unverified · Check compatibility',
+                      m.sizeBytes != null && formatBytes(m.sizeBytes),
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                  })),
+              ]}
+              onChange={(model) => setDraft({ ...settings, model })}
+            />
+            {models.some((m) => !m.embedding) && (
+              <button
+                className="text-button"
                 disabled={running || busy}
-                value={settings.model}
-                options={[
-                  { value: '', label: 'Choose a model' },
-                  ...models
-                    .filter((m) => m.embedding || showOthers || m.path === settings.model)
-                    .map((m) => ({
-                      value: m.path,
-                      label: m.label,
-                      description: [
-                        m.embedding ? 'Embedding candidate' : 'Unverified · Check compatibility',
-                        m.sizeBytes != null && formatBytes(m.sizeBytes),
-                      ]
-                        .filter(Boolean)
-                        .join(' · '),
-                    })),
-                ]}
-                onChange={(model) => setDraft({ ...settings, model })}
-              />
-              {models.some((m) => !m.embedding) && (
-                <button
-                  className="text-button"
-                  disabled={running || busy}
-                  aria-pressed={showOthers}
-                  onClick={() => setShowOthers(!showOthers)}
-                >
-                  {showOthers ? 'Hide other models' : 'Show other models'}
-                </button>
-              )}
-              {!models.some((m) => m.embedding) && !model && (
-                <p className="field-help">
-                  No embedding models detected. Download one or check other models.
-                </p>
-              )}
-              {model?.sizeBytes != null && (
-                <p className="field-help">File size · {formatBytes(model.sizeBytes)}</p>
-              )}
-            </div>
+                aria-pressed={showOthers}
+                onClick={() => setShowOthers(!showOthers)}
+              >
+                {showOthers ? 'Hide other models' : 'Show other models'}
+              </button>
+            )}
+            {!models.some((m) => m.embedding) && !model && (
+              <p className="field-help">
+                No embedding models detected. Download one or check other models.
+              </p>
+            )}
+            {model?.sizeBytes != null && (
+              <p className="field-help">File size · {formatBytes(model.sizeBytes)}</p>
+            )}
+          </div>
+          <details>
+            <summary>
+              Advanced settings · {settings.device}
+              {settings.enhanced && settings.startWithChat ? ' · Starts with chat' : ''}
+            </summary>
             <div className="setting-field">
               <label htmlFor="embedding-device">Device</label>
               <Select
@@ -181,19 +196,25 @@ export default function FileSearchSettings({
                 onChange={(device) => setDraft({ ...settings, device })}
               />
             </div>
-          </div>
-          {settings.enhanced && (
-            <label>
-              <input
-                type="checkbox"
-                disabled={running || busy}
-                checked={!!settings.startWithChat}
-                onChange={(event) => setDraft({ ...settings, startWithChat: event.target.checked })}
-              />{' '}
-              Start embedding model with chat server
-            </label>
+            {settings.enhanced && (
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={running || busy}
+                  checked={!!settings.startWithChat}
+                  onChange={(event) =>
+                    setDraft({ ...settings, startWithChat: event.target.checked })
+                  }
+                />{' '}
+                Start embedding model with chat server
+              </label>
+            )}
+          </details>
+          {running && (
+            <p className="field-help">
+              Stop the embedding model to change search settings. Chat keeps running.
+            </p>
           )}
-          <p className="field-help">Stop to change the model or device. Chat keeps running.</p>
         </section>
       )}
       <div className="file-search-actions">
