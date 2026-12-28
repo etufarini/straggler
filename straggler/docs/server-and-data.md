@@ -8,7 +8,10 @@ see [Troubleshooting](troubleshooting.md).
 
 From chat, select **Launch server** or choose a model and select **Use model**.
 Both start llama.cpp with the selected settings. **Ready** means the server is
-available for requests. Open the status badge to read the server log; it retains
+available for requests. Open the chat status badge for **Start model**,
+**Stop model** and model settings. The play and square icons give quick
+access to the same local actions. Select the terminal icon to read the
+server log. It retains
 the latest 300 lines and can include local file paths, so review it before sharing.
 
 **Stop response** cancels generation while preserving partial text. **Stop server**

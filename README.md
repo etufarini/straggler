@@ -91,7 +91,7 @@ It starts disabled. Ubuntu amd64 requires KVM access for this feature.
 2. In **Models → Model library**, choose your model and review its settings. Changes
    save automatically. Select **Back to chat**. Set reply preferences separately
    in **Chat**.
-3. Select **Launch server** and wait for **Ready**. Type a message and select
+3. Select **Launch server** (play icon) and wait for **Ready**. Type a message and select
    **Send message**. Select **Stop response** to keep the text received so far
    and end generation, or **Stop server** to shut down llama.cpp.
 
@@ -99,7 +99,7 @@ File search works immediately. To add semantic matching, open **Settings →
 Search → File search**, select **Enhanced** and [choose a local embedding
 model](straggler/docs/files-and-projects.md#enhanced-file-search).
 
-Open the status badge to read startup errors. See
+Open **Server log** (terminal icon) to read startup errors. See
 [Troubleshooting](straggler/docs/troubleshooting.md) for missing models, occupied
 ports, and backend failures. First launch moves focus to the composer when
 focus is still on the launch control.

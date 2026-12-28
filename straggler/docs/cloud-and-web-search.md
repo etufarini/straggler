@@ -27,6 +27,14 @@ In the model selector, select a model under **Cloud · ‹service›** and choos
 model**. This stops only the llama.cpp process owned by Straggler and frees its
 memory. Choose **On this computer → Use model** to return to local inference.
 Selection lasts for this app session; provider setup and visible models are saved.
+Open the **Cloud** badge to check the selected model. **Running** means
+Straggler is set to use it. It does not check the remote service. Finish or
+cancel any reply, then choose **Stop model** and confirm to disable sending.
+**Start model** enables the same selection again during this session.
+Neither action starts or stops a remote server or deletes saved credentials.
+Loading a local configuration alone keeps the cloud destination. Use the
+model selector to switch to a local model.
+
 Chat defaults also apply to cloud models; unsupported generation parameters are omitted.
 Capabilities and context capacity come from the service's model list and API
 documentation. DeepSeek Flash and V4 Pro support tool calling. If the catalog

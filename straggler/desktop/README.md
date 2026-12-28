@@ -56,6 +56,7 @@ with in-memory rows and no access to the filesystem or inference. Full reruns
 simulate 900 ms snapshots to exercise the 700 ms polling interval and ensure
 slow progress updates reach the UI. The existing navigation case checks
 the empty preview, first result and first shared tag before completion.
+The dense Paper Digest case checks a multiword tag at real SVG text widths.
 Only the rendered view can reveal stale graph state during polling. The test also follows a shared file
 from the tag overview to the radial detail and verifies card actions. Repeated,
 rare and long values check that extra details stay out of the four fixed columns. The
@@ -394,6 +395,13 @@ as literal text; unchanged message edits retain their original Markdown string.
 No CDN, remote editor service, inference backend or model weights are used.
 
 ## Test boundaries
+
+The composer cases compare the height of Options with Attach and Reasoning.
+The cloud model case checks that stopping and starting preserves the selected
+destination and issues no provider request. These checks need rendered
+controls and browser events. They run in changed specs and the full suite
+without adding a smoke case, job or budget. Track queue time separately
+and compare ten comparable runs before estimating CI impact.
 
 Tests use temporary user directories, tiny generated documents, fake executables
 and local HTTP/SSE fixtures. Native defaults in

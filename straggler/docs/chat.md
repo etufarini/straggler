@@ -10,7 +10,8 @@ start a chat with shared instructions and files, open a
 [project](files-and-projects.md#create-and-organize-projects) instead. Send with Enter or **Send
 message**; use Shift + Enter for a new line.
 
-Use **More message options** (sliders) to hide or show secondary controls.
+Select **Options** (sliders) beside **Attach** and **Reasoning** to expand
+or collapse formatting, system prompt, web search and file tools.
 Active web search, linked files, custom or project prompts and the toggle
 for a visible formatting toolbar remain accessible when collapsed.
 

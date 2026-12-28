@@ -72,8 +72,8 @@ setting, or work on the app and its packages.
 
 The top of chat keeps the model selector, server status and server controls
 accessible. Open the model selector to search, choose or refresh models; **Use model**
-starts the server with that selection. Select the server status badge to read its
-log. Use the sidebar for conversations, projects and Settings.
+starts the server with that selection. Open the chat badge for model controls or select the
+terminal icon for the local server log. Use the sidebar for conversations, projects and Settings.
 
 Open **Chat details** at the right of the top bar. A static colored bar beside
 the heading follows the status shown below it, from loading through reasoning

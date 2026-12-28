@@ -323,7 +323,9 @@ zoom and pan. Press **Esc** to step back one level.
 Drag the background to pan. With a node focused, use the arrow keys to pan,
 **+** and **−** to zoom, and **Enter** or **Space** to select. **Fit to view**
 or **Home** shows the whole filtered network without closing the detail.
-Dense views show fewer labels. Hover or focus a node to identify it.
+Dense views show fewer labels. Tag names can wrap onto two lines. Hover
+or focus a node to read its full name in the graph toolbar. Zoom in to
+reveal more file labels.
 
 ### Compare and merge tags
 
