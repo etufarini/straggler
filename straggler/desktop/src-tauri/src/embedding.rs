@@ -37,7 +37,6 @@ pub enum Action {
     Start,
     Stop,
     Clear { group: Group },
-    Rebuild { group: Group },
 }
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +52,7 @@ pub struct Status {
     phase: String,
     error: Option<String>,
     indexing: bool,
+    last_fallback: bool,
     sizes: std::collections::HashMap<Group, u64>,
 }
 
@@ -74,6 +74,8 @@ pub(crate) struct Session {
     server: Arc<Mutex<Server>>,
     run: Uuid,
     port: u16,
+    last_fallback: Arc<std::sync::atomic::AtomicBool>,
+    started: std::time::Instant,
     key: String,
     pub(crate) profile: String,
     cache: Arc<vectors::Cache>,
@@ -167,7 +169,7 @@ impl Runtime {
                 state.settings = settings;
                 state.error = None;
             }
-            Action::Clear { group } | Action::Rebuild { group } => svc.cache.clear(group)?,
+            Action::Clear { group } => svc.cache.clear(group)?,
             Action::Start => {
                 let config = self.inspect()?;
                 if !config
@@ -206,6 +208,8 @@ impl Runtime {
                     server: svc.server.clone(),
                     run,
                     port,
+                    last_fallback: Default::default(),
+                    started: std::time::Instant::now(),
                     key,
                     profile,
                     cache: svc.cache.clone(),
@@ -223,7 +227,12 @@ impl Runtime {
         if phase == "loading" && checking {
             let session = svc.state()?.session.clone();
             if let Some(session) = session {
-                if session.owns_port()? {
+                if session.started.elapsed() > Duration::from_secs(120) {
+                    svc.cancel();
+                    Self::stop_owned(&svc.server)?;
+                    svc.state()?.error=Some("The embedding server did not become ready within two minutes. Check the backend and model.".into());
+                    phase = "stopped".into();
+                } else if session.owns_port()? {
                     match session.embed(&["Search readiness"]).await {
                         Ok(_) => {
                             phase = "ready".into();
@@ -240,15 +249,24 @@ impl Runtime {
                 }
             }
         }
+        let (sizes, storage_error) = match svc.cache.sizes() {
+            Ok(sizes) => (sizes, None),
+            Err(e) => (Default::default(), Some(e)),
+        };
         let state = svc.state()?;
         Ok(Status {
             settings: state.settings.clone(),
             phase,
             error: error
                 .or_else(|| state.error.clone())
+                .or(storage_error)
                 .or_else(|| svc.cache.error()),
-            sizes: svc.cache.sizes()?,
+            sizes,
             indexing: svc.cache.busy(),
+            last_fallback: state
+                .session
+                .as_ref()
+                .is_some_and(|s| s.last_fallback.load(std::sync::atomic::Ordering::Relaxed)),
         })
     }
 }
@@ -274,6 +292,11 @@ fn profile(backend: &Path, model: &Path) -> Result<String> {
 }
 
 impl Session {
+    pub(crate) fn record_fallback(&self, value: bool) {
+        self.last_fallback
+            .store(value, std::sync::atomic::Ordering::Relaxed)
+    }
+
     fn owns_port(&self) -> Result<bool> {
         let mut server = self.server.lock().map_err(|e| e.to_string())?;
         refresh_child(&mut server)?;
@@ -334,7 +357,7 @@ fn decode(bytes: &[u8], count: usize) -> Result<Vec<Vec<f32>>> {
     let mut rows = serde_json::from_slice::<Response>(bytes)
         .map_err(|_| invalid)?
         .data;
-    if rows.len() != count {
+    if count == 0 || rows.len() != count {
         return Err(invalid.into());
     }
     rows.sort_by_key(|r| r.index);

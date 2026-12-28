@@ -5253,6 +5253,19 @@ async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
         || Some(serde_json::from_value(json!({"fileIds":[first],"mode":"lookup"})).unwrap());
     f.ready(&runtime).await;
     let run = runtime.status().await.unwrap().run_id;
+    for settings in [
+        json!({"enhanced":true,"model":path,"device":"CPU"}),
+        json!({"enhanced":true,"model":f.model,"device":"unknown"}),
+    ] {
+        runtime
+            .file_search(
+                serde_json::from_value(json!({"action":"configure","settings":settings})).unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(runtime.file_search(Action::Start).await.is_err());
+    }
+    assert_eq!(runtime.status().await.unwrap().run_id, run);
     let configure = || {
         serde_json::from_value(json!({"action":"configure","settings":{"enhanced":true,"model":f.model,"device":"CPU"}})).unwrap()
     };
@@ -5299,4 +5312,46 @@ async fn embedding_server_is_independent_and_reuses_only_selected_vectors() {
     assert_eq!(status["phase"], "stopped");
     assert_eq!(status["settings"]["enhanced"], true);
     assert!(status["sizes"]["chats"].as_u64().unwrap() > 0);
+    let cleared = serde_json::to_value(
+        reopened
+            .file_search(Action::Clear {
+                group: straggler_desktop::embedding::Group::Chats,
+            })
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(cleared["sizes"]["chats"].is_null());
+    assert_eq!(
+        reopened
+            .retrieve(chat.id, Some(false), "tickets", 256, selection())
+            .await
+            .unwrap()[0]
+            .text,
+        "train tickets"
+    );
+}
+
+#[test]
+fn pooled_gguf_is_distinct_from_engram_and_skipped_for_automatic_chat_selection() {
+    let f = Fixture::new();
+    let path = Path::new(&f.model).with_file_name("aaa.gguf");
+    let mut header = b"GGUF".to_vec();
+    header.extend(3u32.to_le_bytes());
+    header.extend(2u64.to_le_bytes());
+    header.extend(1u64.to_le_bytes());
+    let key = b"bert.pooling_type";
+    header.extend((key.len() as u64).to_le_bytes());
+    header.extend(key);
+    header.extend(4u32.to_le_bytes());
+    header.extend(1u32.to_le_bytes());
+    fs::write(&path, header).unwrap();
+    let config = f.runtime().inspect().unwrap();
+    let pooled = config
+        .models
+        .iter()
+        .find(|m| Path::new(&m.path) == path)
+        .unwrap();
+    assert!(pooled.embedding && !pooled.engram);
+    assert_eq!(config.settings.model, f.model);
 }

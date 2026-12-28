@@ -55,11 +55,18 @@ pub(super) async fn search(
     let standard = lookup(Some(selection))?;
     if let Plan::Collect(slot) = std::mem::take(&mut selection.hybrid) {
         if let Some((hash, chunks)) = slot.into_inner().map_err(|e| e.to_string())? {
-            if let Some(hits) = session.rank(scope, chunks, query, epoch).await {
+            let hits = session.rank(scope, chunks, query, epoch).await;
+            if !matches!(scope, Scope::Temporary(_)) {
+                session.record_fallback(hits.is_none())
+            }
+            if let Some(hits) = hits {
                 selection.hybrid = Plan::Ready(hash, hits);
                 return Ok((lookup(Some(selection))?, true));
             }
         }
+    }
+    if session.epoch() != epoch {
+        return Ok((lookup(Some(selection))?, false));
     }
     Ok((standard, false))
 }

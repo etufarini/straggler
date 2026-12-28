@@ -172,9 +172,11 @@ impl Runtime {
                     }
                     let id = bot.id;
                     let changed = state.find(id).is_ok_and(|old| {
-                        !old.references
-                            .iter()
-                            .all(|r| bot.references.iter().any(|b| r.public() == b.public()))
+                        old.online != bot.online
+                            || !old
+                                .references
+                                .iter()
+                                .all(|r| bot.references.iter().any(|b| r.public() == b.public()))
                     });
                     self.bots.save(&mut state, bot)?;
                     if changed {

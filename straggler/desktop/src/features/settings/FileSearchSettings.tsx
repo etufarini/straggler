@@ -55,17 +55,17 @@ export default function FileSearchSettings({
     .filter((m) => !m.engram && !m.missingShard)
     .sort((a, b) => Number(!!b.embedding) - Number(!!a.embedding));
   const model = models.find((m) => m.path === settings.model);
-  const changed = Object.keys(settings).some(
-    (k) => settings[k as keyof SearchSettings] !== status.settings[k as keyof SearchSettings],
-  );
-  function manage(group: SearchGroup, action: 'clear' | 'rebuild') {
-    const label = action === 'clear' ? 'Clear' : 'Rebuild';
+  const changed =
+    settings.model !== status.settings.model ||
+    settings.device !== status.settings.device ||
+    settings.enhanced !== status.settings.enhanced;
+  function manage(group: SearchGroup) {
     confirm({
-      title: label + ' vectors for ' + group + '?',
+      title: 'Clear search data for ' + group + '?',
       destructive: true,
-      actionLabel: label,
-      text: 'Saved vectors will be removed. Original files, chats and bot results are kept. Enhanced search recreates vectors on next use.',
-      action: () => run({ action, group }),
+      actionLabel: 'Clear search data',
+      text: 'Original files, chats and bot results are kept. Enhanced search rebuilds vectors on next use.',
+      action: () => run({ action: 'clear', group }),
     });
   }
   if (downloads)
@@ -86,11 +86,17 @@ export default function FileSearchSettings({
     );
   return (
     <div className="file-search-settings">
+      {!running && settings.model && !model && (
+        <p role="alert">Saved file unavailable. Choose another local GGUF.</p>
+      )}
       <section className="model-settings-block">
-        <h2>Search method</h2>
+        <div className="file-search-actions">
+          <h2>Search method</h2>
+          <span role="status">In use · {searchLabel(status)}</span>
+        </div>
         <p className="field-help">
-          Standard finds words, phrases and identifiers. Enhanced also finds related ideas using a
-          second local model. Each bot searches only its own references.
+          Standard matches words and phrases. Enhanced also finds related ideas using a second local
+          model.
         </p>
         <div className="setting-field">
           <Select
@@ -101,57 +107,59 @@ export default function FileSearchSettings({
             onChange={(value) => setDraft({ ...settings, enhanced: value === 'Enhanced' })}
           />
         </div>
-        <p role="status">In use · {searchLabel(status)}</p>
       </section>
       {(settings.enhanced || settings.model || running) && (
         <section className="model-settings-block">
-          <h2>Embedding model · {status.phase}</h2>
-          <div className="setting-field">
-            <label htmlFor="embedding-model">Local GGUF</label>
-            <Select
-              id="embedding-model"
-              aria-label="Embedding model"
-              alwaysSearch
-              disabled={running || busy}
-              value={settings.model}
-              options={[
-                { value: '', label: 'Choose a model' },
-                ...models.map((m) => ({
-                  value: m.path,
-                  label: m.label,
-                  description: m.embedding
-                    ? 'Embedding candidate'
-                    : 'Unverified · Check model compatibility',
-                })),
-              ]}
-              onChange={(model) => setDraft({ ...settings, model })}
-            />
-            {model?.sizeBytes != null && (
-              <p className="field-help">File size · {formatBytes(model.sizeBytes)}</p>
-            )}
+          <div className="file-search-actions">
+            <h2>Embedding model · {status.phase}</h2>
             <button className="text-button" onClick={() => setDownloads(true)}>
               Download models…
             </button>
           </div>
-          <div className="setting-field">
-            <label htmlFor="embedding-device">Device</label>
-            <Select
-              id="embedding-device"
-              aria-label="Embedding device"
-              disabled={running || busy}
-              value={settings.device}
-              options={[
-                { value: 'CPU', label: 'CPU' },
-                ...config.devices
-                  .filter((d) => d.name !== 'CPU')
-                  .map((d) => ({ value: d.name, label: d.label || d.name })),
-              ]}
-              onChange={(device) => setDraft({ ...settings, device })}
-            />
+          <div className="file-search-fields">
+            <div className="setting-field">
+              <label htmlFor="embedding-model">Local GGUF</label>
+              <Select
+                id="embedding-model"
+                aria-label="Embedding model"
+                alwaysSearch
+                disabled={running || busy}
+                value={settings.model}
+                options={[
+                  { value: '', label: 'Choose a model' },
+                  ...models.map((m) => ({
+                    value: m.path,
+                    label: m.label,
+                    description: m.embedding
+                      ? 'Embedding candidate'
+                      : 'Unverified · Check model compatibility',
+                  })),
+                ]}
+                onChange={(model) => setDraft({ ...settings, model })}
+              />
+              {model?.sizeBytes != null && (
+                <p className="field-help">File size · {formatBytes(model.sizeBytes)}</p>
+              )}
+            </div>
+            <div className="setting-field">
+              <label htmlFor="embedding-device">Device</label>
+              <Select
+                id="embedding-device"
+                aria-label="Embedding device"
+                disabled={running || busy}
+                value={settings.device}
+                options={[
+                  { value: 'CPU', label: 'CPU' },
+                  ...config.devices
+                    .filter((d) => d.name !== 'CPU')
+                    .map((d) => ({ value: d.name, label: d.label || d.name })),
+                ]}
+                onChange={(device) => setDraft({ ...settings, device })}
+              />
+            </div>
           </div>
           <p className="field-help">
-            Start manually after opening Straggler. Stop to change the model or device. Chat keeps
-            running. Standard stays available during indexing or if the model stops.
+            Start manually each session. Stop to change the model or device. Chat keeps running.
           </p>
         </section>
       )}
@@ -201,16 +209,14 @@ export default function FileSearchSettings({
             <strong>
               {group} · {formatBytes(status.sizes[group] ?? 0)}
             </strong>
-            {(['clear', 'rebuild'] as const).map((action) => (
-              <button
-                key={action}
-                className="text-button"
-                disabled={busy || !status.sizes[group]}
-                onClick={() => manage(group, action)}
-              >
-                {action === 'clear' ? 'Clear' : 'Rebuild'}
-              </button>
-            ))}
+            <button
+              className="text-button"
+              aria-label={'Clear and rebuild vectors for ' + group}
+              disabled={busy || !status.sizes[group]}
+              onClick={() => manage(group)}
+            >
+              Clear and rebuild
+            </button>
           </div>
         ))}
       </details>
