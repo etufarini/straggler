@@ -1,21 +1,22 @@
 :root {
   color-scheme: light dark;
-  /* Match the desktop chat palettes in style.css and appearance.css. */
-  --background: light-dark(#faf9f5, #121d2c);
-  --deep: light-dark(#f5f4ee, #0c131e);
-  --surface: light-dark(#f0efe9, #172435);
-  --raised: light-dark(#ffffff, #1c2b40);
-  --action-surface: light-dark(#dceee9, #223249);
-  --text: light-dark(#202c31, #f1f4fa);
-  --muted: light-dark(#516065, #bbc5d5);
-  --accent: light-dark(#106860, #82adff);
-  --focus: light-dark(#00645d, #7196ff);
-  --outline: light-dark(#798883, #4a607d);
-  --line: light-dark(#c9d1cc, #30435a);
-  --cyan: light-dark(#006889, #5fd6ff);
-  --primary: light-dark(#106860, #2f63f2);
-  --primary-hover: light-dark(#07534d, #2655d4);
-  --shadow: light-dark(#14281d22, #0c131e);
+  /* Match the local chat palette in desktop/src/appearance.css. */
+  --background: light-dark(#f3f6fb, #101b2b);
+  --deep: light-dark(#e6edf8, #101b2b);
+  --surface: light-dark(#e6edf8, #17283e);
+  --raised: light-dark(#ffffff, #1a2b41);
+  --action-surface: light-dark(#dce7fa, #233e62);
+  --text: light-dark(#243044, #e6ecf5);
+  --muted: light-dark(#4c5b70, #b6c2d3);
+  --accent: light-dark(#2855a5, #93bcff);
+  --focus: var(--accent);
+  --outline: light-dark(#6e8098, #708bac);
+  --line: color-mix(in srgb, var(--outline) 45%, var(--raised));
+  --cyan: light-dark(#006889, #64d5e8);
+  --primary: var(--accent);
+  --primary-hover: light-dark(#204689, #b1cfff);
+  --on-primary: light-dark(#ffffff, #101827);
+  --shadow: light-dark(#14203122, #0c131e);
   --side-padding: clamp(1.25rem, 4vw, 3rem);
   --section-padding: clamp(3rem, 7vw, 5.5rem);
   --space-small: 0.5rem;
@@ -304,7 +305,7 @@ h3 {
 
 a.button-primary {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 a.button-primary:hover {
@@ -372,7 +373,7 @@ a.button-secondary:hover {
 }
 
 .name-origin img {
-  background: light-dark(#121d2c, transparent);
+  background: light-dark(#101b2b, transparent);
   border-radius: 1rem;
 }
 
