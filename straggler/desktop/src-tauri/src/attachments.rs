@@ -13,7 +13,19 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use zip::ZipArchive;
 
+// Linked folder tools and bot work items retain their smaller read permission.
 pub const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
+const MIB: u64 = 1024 * 1024;
+pub(crate) fn import_limit(ext: &str) -> u64 {
+    let mib = match ext {
+        "pdf" => 250,
+        "docx" | "pptx" | "xlsx" | "odt" | "ods" | "epub" => 100,
+        ext if crate::image_attachments::supported(ext) => 25,
+        _ => 50,
+    };
+    mib * MIB
+}
+
 const MAX_ARCHIVE_EXPANSION: u64 = 64 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES: usize = 2048;
 const MAX_LINKED_SHEET_CELLS: u64 = 1_000_000;
@@ -108,15 +120,17 @@ pub fn extract(path: &Path) -> Result<ExtractedFile> {
     if !metadata.is_file() {
         return Err("Choose a regular file, not a directory.".into());
     }
-    if metadata.len() > MAX_FILE_BYTES {
-        return Err("This file is larger than the 10 MB limit.".into());
+    let limit = import_limit(&extension);
+    let oversize = || format!("This file exceeds the {} MiB import limit.", limit / MIB);
+    if metadata.len() > limit {
+        return Err(oversize());
     }
-    let mut original = Vec::new();
-    file.take(MAX_FILE_BYTES + 1)
+    let mut original = Vec::with_capacity(metadata.len() as usize);
+    file.take(limit + 1)
         .read_to_end(&mut original)
         .map_err(|e| format!("Cannot read {name}: {e}"))?;
-    if original.len() as u64 > MAX_FILE_BYTES {
-        return Err("This file is larger than the 10 MB limit.".into());
+    if original.len() as u64 > limit {
+        return Err(oversize());
     }
     let (text, image) = if crate::image_attachments::supported(&extension) {
         (
@@ -124,7 +138,7 @@ pub fn extract(path: &Path) -> Result<ExtractedFile> {
             Some(crate::image_attachments::prepare(&original)?.0),
         )
     } else {
-        (extract_text(&extension, &original, None)?, None)
+        (import_text(&extension, &original)?, None)
     };
     Ok(ExtractedFile {
         attachment: Attachment {
@@ -147,6 +161,13 @@ pub(crate) fn extract_linked_text(
     extract_text(extension, original, Some(cancel))
 }
 
+pub(crate) fn import_text(extension: &str, original: &[u8]) -> Result<String> {
+    if original.len() as u64 > import_limit(extension) {
+        return Err("Document exceeds the import limit.".into());
+    }
+    extract_text(extension, original, None)
+}
+
 fn extract_text(
     extension: &str,
     original: &[u8],
@@ -161,9 +182,7 @@ fn extract_text(
         "docx" => {
             let mut archive = ZipArchive::new(reader)
                 .map_err(|e| format!("Cannot open this Word document: {e}"))?;
-            if cancel.is_some() {
-                check_archive(&mut archive)?;
-            }
+            check_archive(&mut archive, cancel)?;
             document_text(
                 &read_part(&mut archive, "word/document.xml", cancel)?,
                 cancel,
@@ -171,13 +190,13 @@ fn extract_text(
         }
         "pptx" => presentation_text(reader)?,
         "xlsx" => {
-            if cancel.is_some() {
+            {
                 let mut archive = ZipArchive::new(DocumentReader {
                     contents: Cursor::new(original),
                     cancel,
                 })
                 .map_err(|error| format!("Cannot open this Excel workbook: {error}"))?;
-                check_archive(&mut archive)?;
+                check_archive(&mut archive, cancel)?;
             }
             spreadsheet_text(reader)?
         }
@@ -222,18 +241,29 @@ fn check_linked_extraction(cancel: Option<&CancellationToken>, text_bytes: usize
     Ok(())
 }
 
-fn check_archive(archive: &mut ZipArchive<DocumentReader<'_>>) -> Result<()> {
+fn check_archive(
+    archive: &mut ZipArchive<DocumentReader<'_>>,
+    cancel: Option<&CancellationToken>,
+) -> Result<()> {
     if archive.len() > MAX_ARCHIVE_ENTRIES {
         return Err("This document contains too many archive entries.".into());
     }
-    let mut remaining = MAX_ARCHIVE_EXPANSION;
+    let mut remaining = if cancel.is_some() {
+        MAX_ARCHIVE_EXPANSION
+    } else {
+        256 * MIB
+    };
     for index in 0..archive.len() {
         let part = archive
             .by_index_raw(index)
             .map_err(|error| format!("Cannot inspect this document’s archive: {error}"))?;
         remaining = remaining
             .checked_sub(part.size())
-            .ok_or("This document exceeds the 64 MiB expanded archive limit.")?;
+            .ok_or(if cancel.is_some() {
+                "This document exceeds the 64 MiB expanded archive limit."
+            } else {
+                "This document exceeds the 256 MiB expanded archive limit."
+            })?;
     }
     Ok(())
 }
@@ -275,21 +305,18 @@ fn read_part<R: Read + Seek>(
     name: &str,
     cancel: Option<&CancellationToken>,
 ) -> Result<String> {
-    let mut file = archive
+    let file = archive
         .by_name(name)
         .map_err(|e| format!("The document is missing {name}: {e}"))?;
     let mut xml = String::new();
-    if cancel.is_some() {
-        file.take(MAX_ARCHIVE_EXPANSION + 1)
-            .read_to_string(&mut xml)
-            .map_err(|e| format!("Cannot read document XML: {e}"))?;
-        if xml.len() as u64 > MAX_ARCHIVE_EXPANSION {
-            return Err("This document exceeds the 64 MiB expanded archive limit.".into());
-        }
-    } else {
-        file.read_to_string(&mut xml)
-            .map_err(|e| format!("Cannot read document XML: {e}"))?;
+    let limit = MAX_ARCHIVE_EXPANSION;
+    file.take(limit + 1)
+        .read_to_string(&mut xml)
+        .map_err(|e| format!("Cannot read document XML: {e}"))?;
+    if xml.len() as u64 > limit {
+        return Err("This document exceeds the 64 MiB expanded archive limit.".into());
     }
+    check_linked_extraction(cancel, 0)?;
     Ok(xml)
 }
 
@@ -361,9 +388,7 @@ fn presentation_text(reader: DocumentReader<'_>) -> Result<String> {
     let cancel = reader.cancel;
     let mut archive = ZipArchive::new(reader)
         .map_err(|e| format!("Cannot open this PowerPoint document: {e}"))?;
-    if cancel.is_some() {
-        check_archive(&mut archive)?;
-    }
+    check_archive(&mut archive, cancel)?;
     let presentation = read_part(&mut archive, "ppt/presentation.xml", cancel)?;
     let relationships = read_part(&mut archive, "ppt/_rels/presentation.xml.rels", cancel)?;
     let mut targets = HashMap::new();
@@ -436,27 +461,12 @@ fn spreadsheet_text(reader: DocumentReader<'_>) -> Result<String> {
     let mut bytes = 0;
     for name in workbook.sheet_names().to_owned() {
         check_linked_extraction(cancel, bytes)?;
-        let text = if let Some(cancel) = cancel {
-            let range = linked_sheet(&mut workbook, &name, cancel)?;
-            format_sheet(
-                &name,
-                range.rows(),
-                bytes,
-                Some(cancel),
-                |cell| match cell {
-                    DataRef::SharedString(value) => Cow::Borrowed(value),
-                    DataRef::String(value) => Cow::Borrowed(value.as_str()),
-                    value => Cow::Owned(calamine::Data::from(value.clone()).to_string()),
-                },
-            )?
-        } else {
-            let range = workbook
-                .worksheet_range(&name)
-                .map_err(|error| format!("Cannot read sheet {name}: {error}"))?;
-            format_sheet(&name, range.rows(), bytes, None, |cell| {
-                Cow::Owned(cell.to_string())
-            })?
-        };
+        let range = bounded_sheet(&mut workbook, &name, cancel)?;
+        let text = format_sheet(&name, range.rows(), bytes, cancel, |cell| match cell {
+            DataRef::SharedString(value) => Cow::Borrowed(value),
+            DataRef::String(value) => Cow::Borrowed(value.as_str()),
+            value => Cow::Owned(calamine::Data::from(value.clone()).to_string()),
+        })?;
         bytes += text.len();
         sheets.push(text);
     }
@@ -486,10 +496,10 @@ fn format_sheet<'a, T: 'a>(
     Ok(text)
 }
 
-fn linked_sheet<'a>(
+fn bounded_sheet<'a>(
     workbook: &'a mut Xlsx<DocumentReader<'_>>,
     name: &str,
-    cancel: &CancellationToken,
+    cancel: Option<&CancellationToken>,
 ) -> Result<Range<DataRef<'a>>> {
     let mut reader = match workbook.worksheet_cells_reader(name) {
         Ok(reader) => reader,
@@ -503,7 +513,7 @@ fn linked_sheet<'a>(
         .next_cell()
         .map_err(|error| format!("Cannot read sheet {name}: {error}"))?
     {
-        check_linked_extraction(Some(cancel), 0)?;
+        check_linked_extraction(cancel, 0)?;
         if matches!(cell.get_value(), DataRef::Empty) {
             continue;
         }
@@ -586,6 +596,18 @@ pub(crate) mod tests {
         document.trailer.set("Root", catalog);
         document.compress();
         document
+    }
+
+    #[test]
+    fn imports_allow_larger_text_without_changing_folder_tool_limits() {
+        let text = vec![b'x'; MAX_FILE_BYTES as usize + 1];
+        assert_eq!(import_text("txt", &text).unwrap().len(), text.len());
+        assert!(extract_linked_text("txt", &text, &CancellationToken::new())
+            .unwrap_err()
+            .contains("10 MiB"));
+        assert_eq!(import_limit("png"), 25 * MIB);
+        assert_eq!(import_limit("xlsx"), 100 * MIB);
+        assert!(check_linked_extraction(None, 50 * 1024 * 1024 + 1).is_err());
     }
 
     #[test]
@@ -710,12 +732,12 @@ pub(crate) mod tests {
             .contains("Cannot extract text"));
         File::create(&source)
             .unwrap()
-            .set_len(MAX_FILE_BYTES + 1)
+            .set_len(import_limit("pdf") + 1)
             .unwrap();
         assert!(history
             .add_attachment(chat.id, &source)
             .unwrap_err()
-            .contains("10 MB"));
+            .contains("250 MiB"));
         pdf_document(&[b""]).save(&source).unwrap();
         assert!(history
             .add_attachment(chat.id, &source)
@@ -790,9 +812,9 @@ pub(crate) mod tests {
         assert!(extract(&invalid).unwrap_err().contains("UTF-8"));
         File::create(&invalid)
             .unwrap()
-            .set_len(MAX_FILE_BYTES + 1)
+            .set_len(import_limit("txt") + 1)
             .unwrap();
-        assert!(extract(&invalid).unwrap_err().contains("10 MB"));
+        assert!(extract(&invalid).unwrap_err().contains("50 MiB"));
         for extension in ["doc", "xls", "ppt"] {
             let error = extract(&directory.path().join(format!("legacy.{extension}"))).unwrap_err();
             assert!(error.contains("97–2003"));

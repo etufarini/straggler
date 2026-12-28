@@ -335,9 +335,9 @@ fn recreate_index(directory: &Path, schema: Schema) -> Result<Index> {
 }
 
 fn fingerprint(documents: &[SearchDocument<'_>]) -> Result<Fingerprint> {
-    Ok(Sha256::digest(
-        serde_json::to_vec(documents).map_err(|e| e.to_string())?,
-    ))
+    let mut digest = Sha256::new();
+    serde_json::to_writer(&mut digest, documents).map_err(|e| e.to_string())?;
+    Ok(digest.finalize())
 }
 
 pub fn search(

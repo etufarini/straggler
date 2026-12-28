@@ -2,7 +2,6 @@
 //! index in RAM so previews and removed references leave no local text cache.
 use super::*;
 use crate::project_search::ReferenceIndex;
-use sources::extract;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Reference {
@@ -97,16 +96,13 @@ impl Bot {
             inputs.sort_by(|a, b| a.key.cmp(&b.key));
             for input in inputs {
                 runtime.ready_for_bot().await?;
-                let Ok(text) = source
-                    .bytes(runtime, &input)
-                    .and_then(|bytes| extract(&input.name, &bytes))
-                else {
+                let Ok(text) = source.reference_text(runtime, &input) else {
                     self.skipped_references += 1;
                     continue;
                 };
                 size += text.len();
-                if size > 32 * 1024 * 1024 || documents.len() >= 2048 {
-                    return Err("Knowledge exceeds 32 MiB of text or 2,048 documents. Choose fewer references.".into());
+                if size > 64 * 1024 * 1024 || documents.len() >= 2048 {
+                    return Err("Knowledge exceeds 64 MiB of text or 2,048 documents. Choose fewer references.".into());
                 }
                 let name = if self.kind == Kind::Privacy {
                     format!("Reference {}", documents.len() + 1)

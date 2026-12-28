@@ -479,6 +479,16 @@ impl History {
         self.recover()?;
         let mut conversation = self.read_one(id)?;
         self.ensure_writable(&conversation)?;
+        if conversation
+            .attachments
+            .iter()
+            .map(|file| file.text.len())
+            .sum::<usize>()
+            + extracted.attachment.text.len()
+            > 128 * 1024 * 1024
+        {
+            return Err("Chat attachments exceed 128 MiB of extracted text. Remove files or use another chat.".into());
+        }
         let original_path = self.original_path(id, &extracted.attachment);
         let parent = original_path
             .parent()
@@ -748,7 +758,7 @@ pub(crate) fn validate(conversation: &Conversation) -> Result<()> {
             }
         }
         if !attachments::supported(&attachment.extension)
-            || attachment.size > attachments::MAX_FILE_BYTES
+            || attachment.size > attachments::import_limit(&attachment.extension)
             || attachment.name.is_empty()
             || !identifiers.insert(attachment.id)
         {

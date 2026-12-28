@@ -448,6 +448,17 @@ impl Projects {
                     .ok_or("This file is no longer in the project.")
             })
             .transpose()?;
+        if project
+            .files
+            .iter()
+            .filter(|file| Some(file.id) != replace_file_id)
+            .map(|file| file.text.len())
+            .sum::<usize>()
+            + extracted.attachment.text.len()
+            > 128 * 1024 * 1024
+        {
+            return Err("Project files exceed 128 MiB of extracted text. Remove files or use another project.".into());
+        }
         let attachment = extracted.attachment;
         let approximate_tokens = attachment
             .text
@@ -837,7 +848,7 @@ fn validate(project: &Project) -> Result<()> {
         if !ids.insert(file.id)
             || file.name.is_empty()
             || !attachments::document_supported(&file.extension)
-            || file.size > attachments::MAX_FILE_BYTES
+            || file.size > attachments::import_limit(&file.extension)
             || file
                 .token_source
                 .as_deref()

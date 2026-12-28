@@ -17,7 +17,10 @@ export function projectConversationReserve(nCtx: number): number {
 }
 
 export function estimateProjectTokens(text: string): number {
-  return Math.ceil(Array.from(text).length / projectTokenEstimateCharacters);
+  // Count code points without allocating one array entry per character.
+  let length = text.length;
+  for (const _pair of text.matchAll(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g)) length--;
+  return Math.ceil(length / projectTokenEstimateCharacters);
 }
 
 export interface ProjectContextState {

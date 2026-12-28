@@ -93,6 +93,16 @@ impl Runtime {
         {
             return Err("Temporary attachments exceed the 100 MB memory limit.".into());
         }
+        if chat
+            .originals
+            .values()
+            .map(|file| file.attachment.text.len())
+            .sum::<usize>()
+            + file.attachment.text.len()
+            > 128 * 1024 * 1024
+        {
+            return Err("Temporary attachments exceed 128 MiB of extracted text.".into());
+        }
         let attachment = file.attachment.clone();
         chat.originals.insert(attachment.id, file);
         Ok(attachment)

@@ -180,6 +180,17 @@ impl Source {
         }
         Err("No readable sample found. Choose another source or attach a supported file.".into())
     }
+    pub(super) fn reference_text(&self, runtime: &Runtime, input: &Input) -> Result<String> {
+        let ext = supported_extension(&input.name).ok_or("Unsupported reference format.")?;
+        let source = self
+            .root(runtime, input.root)?
+            .read_bytes(&input.name, attachments::import_limit(&ext))?;
+        let text = attachments::import_text(&ext, &source.bytes)?;
+        if text.trim().is_empty() || text.contains('\0') {
+            return Err("No readable reference text.".into());
+        }
+        Ok(text)
+    }
     pub fn bytes(&self, runtime: &Runtime, input: &Input) -> Result<Vec<u8>> {
         let root = self.root(runtime, input.root)?;
         Ok(root
