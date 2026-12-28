@@ -110,10 +110,7 @@ impl Runtime {
             let response = self
                 .structured_completion(run, bot, prompt.clone(), (attempt == 0).then_some(&schema))
                 .await;
-            self.ready_for_bot().await?;
-            if self.bot_model().await?.0.run_id != run {
-                return Err("The local model changed.".into());
-            }
+            self.verify_bot_run(run).await?;
             match response {
                 Ok(reply) => match checked_cell(&reply, &rows, batch, line, &bot.kind) {
                     Err(issue) if attempt == 0 => prompt.push_str(&format!(

@@ -203,10 +203,7 @@ impl Runtime {
             let reply = self
                 .structured_completion(run, bot, request, (attempt == 0).then_some(&schema))
                 .await;
-            self.ready_for_bot().await?;
-            if self.bot_model().await?.0.run_id != run {
-                return Err("The local model changed.".into());
-            }
+            self.verify_bot_run(run).await?;
             let text = match reply {
                 Ok(text) => text,
                 Err(reason)

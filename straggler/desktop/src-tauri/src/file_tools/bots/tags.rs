@@ -228,10 +228,7 @@ impl Runtime {
                 let reply = self
                     .structured_completion(run, bot, prompt, constrained.then_some(&schema))
                     .await;
-                self.ready_for_bot().await?;
-                if self.bot_model().await?.0.run_id != run {
-                    return Err("The local model changed.".into());
-                }
+                self.verify_bot_run(run).await?;
                 let recoverable = match reply {
                     Ok(text) => match suggestions(&text, names) {
                         Ok(pairs) => {
