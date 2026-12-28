@@ -12,6 +12,9 @@ pub enum Action {
     Delete {
         id: Uuid,
     },
+    RefreshKnowledge {
+        id: Uuid,
+    },
     Summarize {
         id: Uuid,
     },
@@ -111,6 +114,8 @@ impl Runtime {
     }
     pub async fn bot_action(&self, action: Action) -> Result<Value> {
         use Action::*;
+        let refresh = matches!(action, RefreshKnowledge { .. });
+        let scheduled = matches!(action, Tick);
         let mut report_only = matches!(action, Summarize { .. });
         let retry = matches!(action, Retry { .. });
         let sample = match &action {
@@ -241,6 +246,7 @@ impl Runtime {
                     }
                     (bot.clone(), false, false)
                 }
+                RefreshKnowledge { id } => (state.find(id)?.clone(), false, false),
                 Retry { id } => (state.find(id)?.clone(), false, false),
                 Run { id, all } => (state.find(id)?.clone(), all, false),
                 Samples {
@@ -349,7 +355,7 @@ impl Runtime {
             if state.job.is_some() {
                 return Err("Another bot is running. Wait for it or stop it first.".into());
             }
-            if bot.stale && !all {
+            if bot.stale && !all && !refresh {
                 return Err("The task changed. Confirm Run again on all files.".into());
             }
             if all && !trial {
@@ -368,6 +374,10 @@ impl Runtime {
                 self.bots.save(&mut state, bot.clone())?;
             }
             state.job = Some(Job {
+                network: !trial
+                    && !retry
+                    && !bot.online.manual
+                    && (!scheduled || bot.online.scheduled),
                 report_only,
                 started: std::time::Instant::now(),
                 stage: "Checking model".into(),
@@ -382,6 +392,20 @@ impl Runtime {
             });
             (bot, all, trial)
         };
+        if refresh {
+            let mut bot = bot;
+            let result = bot.update_online(self, true).await;
+            let mut state = self.bots.lock()?;
+            let stopped = state.job.take().is_some_and(|job| job.stop);
+            if stopped {
+                return Err(STOPPED.into());
+            }
+            result?;
+            let mut saved = state.find(bot.id)?.clone();
+            saved.cache = bot.cache;
+            self.bots.save(&mut state, saved)?;
+            return Ok(Value::Null);
+        }
         if report_only {
             return self.refresh_report(bot).await;
         }

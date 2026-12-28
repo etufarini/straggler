@@ -2,7 +2,7 @@
 //! index in RAM so previews and removed references leave no local text cache.
 use super::*;
 use crate::project_search::ReferenceIndex;
-use sources::{digest, extract};
+use sources::extract;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Reference {
@@ -62,28 +62,32 @@ pub(super) struct Context {
     pub labels: Vec<String>,
 }
 
-impl Context {
-    pub fn fingerprint(&self, hash: String) -> String {
-        if self.prompt.is_empty() {
-            hash
-        } else {
-            digest(format!("{hash}{}", self.prompt).as_bytes())
-        }
-    }
-}
-
 impl Bot {
     pub(super) async fn prepare_references(
         &mut self,
         runtime: &Runtime,
     ) -> Result<Option<ReferenceIndex>> {
         self.skipped_references = 0;
-        if self.references.is_empty() {
+        let network = runtime
+            .bots
+            .lock()?
+            .job
+            .as_ref()
+            .is_some_and(|job| job.network);
+        if network {
+            self.update_online(runtime, false).await?;
+        }
+        let mut documents = self.cache.documents();
+        if self.kind == Kind::Privacy {
+            for (i, (label, _)) in documents.iter_mut().enumerate() {
+                *label = format!("Online reference {}", i + 1);
+            }
+        }
+        if self.references.is_empty() && documents.is_empty() {
             return Ok(None);
         }
         runtime.bot_stage("Preparing knowledge")?;
-        let mut documents = Vec::new();
-        let mut size = 0;
+        let mut size: usize = documents.iter().map(|(_, text)| text.len()).sum();
         for reference in &self.references {
             let source = &reference.source;
             let mut inputs = source

@@ -52,6 +52,7 @@ impl Store {
                     if let Some(source) = &bot.source {
                         source.validate()?;
                     }
+                    bot.configure_online(bot.online.clone())?;
                     for reference in &bot.references {
                         reference.validate()?;
                     }

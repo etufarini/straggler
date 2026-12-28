@@ -301,6 +301,7 @@ mod tests {
         bot.rows.push(Record {
             path: String::new(),
             hash: String::new(),
+            context_hash: None,
             incomplete: false,
             row: Row {
                 quote: "A quote".into(),

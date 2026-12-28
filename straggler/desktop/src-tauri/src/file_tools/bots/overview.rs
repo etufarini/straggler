@@ -192,6 +192,7 @@ mod tests {
         Record {
             path: String::new(),
             hash: String::new(),
+            context_hash: None,
             incomplete: false,
             row: Row {
                 id: Uuid::new_v4(),

@@ -3,6 +3,7 @@ mod actions;
 mod inference;
 mod knowledge;
 mod model;
+mod online;
 mod overview;
 mod report;
 mod runner;
@@ -57,6 +58,7 @@ pub struct Draft {
     kind: Kind,
     source: Option<Uuid>,
     references: Option<Vec<knowledge::Selection>>,
+    online: Option<online::Online>,
     schedule: Schedule,
     notes: bool,
     reasoning: Option<String>,
@@ -90,6 +92,8 @@ struct Row {
 struct Record {
     path: String,
     hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    context_hash: Option<String>,
     #[serde(default)]
     incomplete: bool,
     row: Row,
@@ -105,6 +109,10 @@ struct Bot {
     references: Vec<knowledge::Reference>,
     #[serde(default)]
     skipped_references: usize,
+    #[serde(default)]
+    online: online::Online,
+    #[serde(default)]
+    cache: online::Cache,
     schedule: Schedule,
     notes: bool,
     reasoning: Option<String>,
@@ -147,6 +155,7 @@ impl Bot {
         json!({
             "comparisonPending":self.comparison_pending, "overview":self.overview(), "report":self.public_report(), "next":self.next, "issueKind":issue_kind,
             "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
+            "online":self.online,"knowledgeStatus":self.cache.public(),
             "references":self.references.iter().map(knowledge::Reference::public).collect::<Vec<_>>(), "skippedReferences":self.skipped_references,
             "source":self.source.as_ref().map(Source::label),
             "reasoning":self.reasoning,"effort":self.effort,"schedule":self.schedule, "notes":self.notes, "model":self.model,
@@ -158,6 +167,7 @@ impl Bot {
 }
 
 struct Job {
+    network: bool,
     report_only: bool,
     started: std::time::Instant,
     all: bool,
@@ -213,6 +223,8 @@ impl State {
                 source: None,
                 references: vec![],
                 skipped_references: 0,
+                online: Default::default(),
+                cache: Default::default(),
                 schedule: Schedule::Manual,
                 notes: false,
                 reasoning: None,
@@ -259,6 +271,9 @@ impl State {
             }
             bot.source = Some(source);
             bot.issue.clear();
+        }
+        if let Some(online) = d.online {
+            bot.configure_online(online)?;
         }
         if let Some(selected) = d.references {
             bot.references = self.references(&bot, selected)?;

@@ -891,6 +891,12 @@ async fn bot_private_knowledge_refreshes_only_changed_context() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["quote"], "Hardware");
     assert_eq!(rows[0]["references"][0], "manual.md · section 1");
+    assert_eq!(
+        call(json!({"action":"open","id":id,"file":rows[0]["id"]}))
+            .await
+            .unwrap(),
+        "Hardware"
+    );
     call(run.clone()).await.unwrap();
     assert_eq!(requests(), first);
     fs::write(&manual, "Hardware reference indigo").unwrap();
@@ -906,5 +912,77 @@ async fn bot_private_knowledge_refreshes_only_changed_context() {
     assert!(!after[previous.len()..].contains("indigo"));
     call(json!({"action":"delete","id":id})).await.unwrap();
     assert!(manual.exists());
+    runtime.stop().unwrap();
+}
+
+#[tokio::test]
+async fn bot_online_consent_cache_isolation_and_limits() {
+    use serde_json::json;
+    use straggler_desktop::web_search::{registry, types::SearchEngine, WebSearchService};
+    let mut fixture = Fixture::new();
+    fixture
+        .environment
+        .variables
+        .insert("TEST_CONTEXT".into(), "65536".into());
+    let mut runtime = Runtime::new(fixture.environment.clone(), fixture.data.clone()).unwrap();
+    let provider = Arc::new(CountingSearch::default());
+    runtime.web_search = WebSearchService::with_provider(provider.clone());
+    let mut prefs = runtime.preferences.read().unwrap();
+    prefs.web_search_provider = registry::default_provider();
+    prefs.direct_search_engines = Some(vec![SearchEngine::Parallel]);
+    runtime.preferences.save(&prefs).unwrap();
+    let folder = fixture._directory.path().join("inputs");
+    fs::create_dir(&folder).unwrap();
+    for name in ["one.md", "two.md"] {
+        fs::write(folder.join(name), "Hardware recorded").unwrap();
+    }
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    let pick = runtime.bot_pick(vec![folder.clone()], true).unwrap();
+    let mut draft = json!({"name":"Research","task":"Describe recorded facts","kind":"custom","source":pick["key"],"notes":false,"schedule":{"mode":"manual"},
+    "online":{"urls":[],"queries":["Public topic","public   TOPIC"],"provider":"direct","engines":["parallel"],"scheduled":false,"manual":false}});
+    for url in [
+        "file:///tmp/a",
+        "https://127.0.0.1/",
+        "https://user@example.org",
+        "https://example.org/?token=test",
+    ] {
+        let mut bad = draft.clone();
+        bad["online"]["urls"] = json!([url]);
+        assert!(call(json!({"action":"save","draft":bad})).await.is_err());
+    }
+    let mut excess = draft.clone();
+    excess["online"]["queries"] = json!(["a", "b", "c", "d", "e", "f"]);
+    assert!(call(json!({"action":"save","draft":excess})).await.is_err());
+    fixture.ready(&runtime).await;
+    call(json!({"action":"try","draft":draft})).await.unwrap();
+    let id = call(json!({"action":"save","draft":draft})).await.unwrap();
+    let count = || provider.calls.load(Ordering::SeqCst);
+    assert_eq!(count(), 0);
+    let run = json!({"action":"run","id":id,"all":false});
+    call(run.clone()).await.unwrap();
+    assert_eq!(count(), 1);
+    let saved = call(json!({"action":"list"})).await.unwrap();
+    assert_eq!(saved["bots"][0]["rows"].as_array().unwrap().len(), 2);
+    assert!(saved["bots"][0]["rows"][0]["references"][0]
+        .as_str()
+        .unwrap()
+        .contains("example.org/source"));
+    assert!(!saved.to_string().contains("A recorded snippet."));
+    call(run).await.unwrap();
+    assert_eq!(count(), 1);
+    draft["source"] = runtime.bot_pick(vec![folder], true).unwrap()["key"].clone();
+    let other = call(json!({"action":"save","draft":draft})).await.unwrap();
+    call(json!({"action":"refreshKnowledge","id":other}))
+        .await
+        .unwrap();
+    assert_eq!(count(), 2);
+    prefs.direct_search_engines = Some(vec![SearchEngine::Keenable]);
+    runtime.preferences.save(&prefs).unwrap();
+    call(json!({"action":"refreshKnowledge","id":id}))
+        .await
+        .unwrap();
+    assert_eq!(count(), 2);
+    let saved = call(json!({"action":"list"})).await.unwrap();
+    assert!(saved.to_string().contains("search settings changed"));
     runtime.stop().unwrap();
 }

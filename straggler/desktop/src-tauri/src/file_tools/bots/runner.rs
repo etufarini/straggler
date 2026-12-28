@@ -87,7 +87,7 @@ fn merge_preferences(old: &Bot, bot: &mut Bot) {
     for record in &mut bot.rows {
         if let Some(previous) = previous
             .get(&record.row.id)
-            .filter(|r| r.hash == record.hash)
+            .filter(|r| r.hash == record.hash && r.context_hash == record.context_hash)
         {
             record.row.badge.clone_from(&previous.row.badge);
             // Reading an unchanged result during a run must survive the next checkpoint.
@@ -247,8 +247,9 @@ impl Runtime {
                     extracted = Some(result);
                 }
             }
-            let hash = context.fingerprint(hash);
-            let changed = old.is_none_or(|r| r.hash != hash);
+            let context_hash =
+                (!context.prompt.is_empty()).then(|| digest(context.prompt.as_bytes()));
+            let changed = old.is_none_or(|r| r.hash != hash || r.context_hash != context_hash);
             if retry || all || changed || old.is_some_and(|r| r.incomplete) {
                 let badge = if !changed || first {
                     String::new()
@@ -301,6 +302,7 @@ impl Runtime {
                     incomplete: interrupted.is_some(),
                     row,
                     hash,
+                    context_hash,
                     path: input.key,
                 };
                 if let Some(i) = index.filter(|_| !rebuilding) {
