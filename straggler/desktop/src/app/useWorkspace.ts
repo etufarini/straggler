@@ -589,6 +589,17 @@ export function useWorkspace() {
     setServer(await invoke<ServerStatus>('server_status'));
   }
 
+  function requestCloudStop() {
+    const model = cloud.active;
+    if (!model || generating || editingBusy || cloud.busy || cloud.notice) return;
+    setConfirmation({
+      title: 'Stop model?',
+      text: `Disable ${model.providerName} for chat until you start a model again. Your chats and saved connection are kept.`,
+      actionLabel: 'Stop model',
+      action: () => cloud.stopModel(model),
+    });
+  }
+
   function requestStop() {
     setConfirmation({
       title: 'Stop server?',
@@ -643,6 +654,7 @@ export function useWorkspace() {
       ) {
         void fileSearch.run({ action: 'start' });
       }
+      cloud.forgetStopped();
       await cloud.reload();
       setServer(await invoke<ServerStatus>('server_status'));
       if (panel !== 'bots') setPanel(null);
@@ -930,6 +942,7 @@ export function useWorkspace() {
     confirmError,
     confirmBusy,
     requestStop,
+    requestCloudStop,
     reviewSettings,
     settingsSection,
     settingsTarget,

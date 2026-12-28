@@ -15,6 +15,8 @@ export function useCloudModels(
     error: null,
     generationParameters: {},
   });
+  // Keep the destination for a deliberate restart, without authorizing sends.
+  const [stopped, setStopped] = useState<ActiveCloud | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<(ActiveCloud & { linkedFiles: boolean }) | null>(null);
@@ -48,6 +50,20 @@ export function useCloudModels(
       setStatus(value);
       setError(value.error ?? '');
       return value;
+    } catch (failure) {
+      setError(errorDetail(failure).message);
+      throw failure;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function stopModel(model: ActiveCloud) {
+    setBusy(true);
+    setError('');
+    try {
+      await invoke('cloud_stop_model', { selection: model.selection });
+      setStopped(model);
+      setStatus((previous) => ({ ...previous, active: null }));
     } catch (failure) {
       setError(errorDetail(failure).message);
       throw failure;
@@ -115,6 +131,9 @@ export function useCloudModels(
   return {
     status,
     active: status.active,
+    selected: status.active ?? stopped,
+    stopModel,
+    forgetStopped: () => setStopped(null),
     busy,
     error,
     reload,
@@ -129,7 +148,11 @@ export function useCloudModels(
     refresh: (providerId: string) => run('cloud_models_refresh', { providerId }),
     showModels: (providerId: string, shown: string[]) =>
       run('cloud_models_show', { providerId, shown }),
-    useModel: (selection: CloudSelection) => run('cloud_use_model', { selection }),
+    async useModel(selection: CloudSelection) {
+      const value = await run('cloud_use_model', { selection });
+      setStopped(null);
+      return value;
+    },
   };
 }
 export type CloudController = ReturnType<typeof useCloudModels>;

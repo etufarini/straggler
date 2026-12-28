@@ -116,7 +116,18 @@ export function createCloudFixture(scenario: string, stopLocal: () => void) {
         throw new Error('Review the first-send notice before sending.');
       request(selection.providerId, 'POST', '/chat/completions');
     },
-    invoke(command: string, args: Record<string, unknown>): CloudStatus {
+    invoke(command: string, args: Record<string, unknown>): CloudStatus | void {
+      if (command === 'cloud_stop_model') {
+        const selection = args.selection as CloudSelection;
+        if (
+          !active ||
+          active.selection.providerId !== selection.providerId ||
+          active.selection.modelId !== selection.modelId
+        )
+          throw new Error('The selected cloud model has changed.');
+        active = null;
+        return;
+      }
       if (command === 'cloud_status') return status();
       if (command === 'cloud_use_model') select(args.selection as CloudSelection);
       else if (command === 'cloud_add_provider') {

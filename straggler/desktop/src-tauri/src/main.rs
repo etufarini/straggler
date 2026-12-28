@@ -329,6 +329,14 @@ async fn cloud_models_refresh(
 }
 
 #[tauri::command]
+fn cloud_stop_model(
+    selection: straggler_desktop::cloud::Selection,
+    state: State<'_, Application>,
+) -> Result<()> {
+    runtime(&state)?.stop_cloud_model(selection)
+}
+
+#[tauri::command]
 async fn cloud_use_model(
     selection: straggler_desktop::cloud::Selection,
     state: State<'_, Application>,
@@ -1661,6 +1669,7 @@ fn main() {
             cloud_key_save,
             cloud_models_refresh,
             cloud_use_model,
+            cloud_stop_model,
             web_search_status,
             web_search_key_save,
             open_web_url,

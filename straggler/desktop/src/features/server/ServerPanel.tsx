@@ -32,7 +32,7 @@ export default function ServerPanel({ controller }: { controller: WorkspaceContr
   const [query, setQuery] = useState('');
   const [modelChoice, setModelChoice] = useState<CloudSelection | 'local'>();
   const cloudSelection =
-    modelChoice === 'local' ? null : (modelChoice ?? controller.cloud.active?.selection ?? null);
+    modelChoice === 'local' ? null : (modelChoice ?? controller.cloud.selected?.selection ?? null);
   const download = useRef<HTMLButtonElement>(null);
   const downloadTitle = useRef<HTMLHeadingElement>(null);
   const modelPanel = useRef<HTMLElement>(null);

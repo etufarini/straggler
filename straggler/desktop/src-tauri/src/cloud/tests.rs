@@ -1256,6 +1256,7 @@ async fn cancellation_keeps_partial_text_and_cloud_selection_only_stops_owned_pr
         runtime
             .generate(turn, |delta| {
                 text.push_str(&delta.content);
+                assert!(runtime.stop_cloud_model(selection.clone()).is_err());
                 assert!(runtime.choose_cloud_model(selection.clone()).is_err());
                 runtime.cancel(id)?;
                 Ok(())
@@ -1264,6 +1265,14 @@ async fn cancellation_keeps_partial_text_and_cloud_selection_only_stops_owned_pr
             .unwrap(),
         "stopped"
     );
+    let mut stale = selection.clone();
+    stale.model_id.push_str("-stale");
+    assert!(runtime.stop_cloud_model(stale).is_err());
+    runtime.stop_cloud_model(selection.clone()).unwrap();
+    assert!(runtime.cloud.active().unwrap().is_none());
+    assert!(runtime.stop_cloud_model(selection.clone()).is_err());
+    runtime.choose_cloud_model(selection).unwrap();
+    assert!(runtime.cloud.active().unwrap().is_some());
     assert_eq!(text, "Partial");
 }
 

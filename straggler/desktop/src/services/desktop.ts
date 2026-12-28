@@ -68,6 +68,7 @@ export type DesktopCommand =
   | 'cloud_key_save'
   | 'cloud_models_refresh'
   | 'cloud_use_model'
+  | 'cloud_stop_model'
   | 'system_prompts_export'
   | 'system_prompts_list'
   | 'system_prompt_save'

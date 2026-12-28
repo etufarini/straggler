@@ -307,7 +307,13 @@ export default function ChatPanel({
         {!hasMessages ? (
           <div className="welcome">
             <h1>{controller.temporary ? 'Temporary chat' : 'What’s on your mind?'}</h1>
-            {controller.temporary ? (
+            {controller.cloud.selected && !controller.cloud.active ? (
+              <p>
+                {controller.temporary && 'Not saved. '}
+                {controller.cloud.selected.providerName} is stopped. Open the cloud badge to start
+                the model.
+              </p>
+            ) : controller.temporary ? (
               <p>
                 {controller.cloud.active
                   ? `Not saved on this computer. Messages are still sent to ${controller.cloud.active.providerName}.`

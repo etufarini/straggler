@@ -577,6 +577,20 @@ impl CloudService {
 }
 
 impl crate::Runtime {
+    pub fn stop_cloud_model(&self, selection: Selection) -> Result<()> {
+        // A stale popup must never disable a different destination or an active turn.
+        let requests = self.active.lock().map_err(|e| e.to_string())?;
+        if requests.current.is_some() {
+            return Err("Stop the response before stopping the model.".into());
+        }
+        let mut active = self.cloud.active.lock().map_err(|e| e.to_string())?;
+        if active.as_ref().map(|model| &model.selection) != Some(&selection) {
+            return Err("The selected cloud model has changed.".into());
+        }
+        *active = None;
+        Ok(())
+    }
+
     pub fn choose_cloud_model(&self, selection: Selection) -> Result<CloudStatus> {
         if self
             .active
