@@ -115,7 +115,7 @@ scrolling up.
 ## Temporary chats
 
 On an empty chat outside a project, choose **Temporary** or press Ctrl/⌘+Shift+N.
-The empty-sky appearance marks the session. Messages and attachment originals
+A plum background and the **Temporary** label mark the session, even with a cloud model. Messages and attachment originals
 stay in memory: no conversation history, search entries, project association or
 draft is written. Exports and attachment downloads are available after saving.
 **Save chat** creates a normal conversation, including its attachment originals.

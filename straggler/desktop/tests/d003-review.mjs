@@ -211,11 +211,7 @@ try {
         .locator('.sidebar, .workspace')
         .evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundImage));
       assert.equal(layers[0].includes('.svg'), false, `No sidebar stars in ${name}`);
-      assert.equal(
-        layers[1].includes('starfield'),
-        area !== 'temporary',
-        `Workspace sky in ${name}`,
-      );
+      assert.equal(layers[1].includes('starfield'), false, `No workspace stars in ${name}`);
       if (area === 'settings' || screen === 'CHAT-01') {
         const palette = await page.locator('body').evaluate((node) => {
           const style = getComputedStyle(node);

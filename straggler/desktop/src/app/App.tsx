@@ -325,7 +325,9 @@ export default function App() {
                     title="Temporary · not saved (Ctrl/⌘ + Shift + N)"
                   >
                     <Eclipse aria-hidden="true" />
-                    <span className="temporary-label">Temporary · not saved</span>
+                    <span className="temporary-label">
+                      Temporary<span className="temp-detail"> · not saved</span>
+                    </span>
                   </button>
                   <button
                     disabled={busy || controller.chatOptionsDisabled}

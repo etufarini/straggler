@@ -143,6 +143,7 @@ test(
     ).toBeGreaterThan(0);
     await page.keyboard.press('Enter');
     await expect(temporary).toHaveAttribute('aria-pressed', 'true');
+    await expect(temporary.locator('.temporary-label')).toBeVisible();
     await expect(temporary).toHaveAttribute('aria-disabled', 'true');
     await expect(temporary).toHaveAttribute('data-density', 'icon');
     await expect(temporary).toHaveAttribute('title', 'Temporary · not saved (Ctrl/⌘ + Shift + N)');
