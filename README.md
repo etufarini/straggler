@@ -77,7 +77,7 @@ compilation or tool installation.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="straggler/site/assets/desktop-chat-light.png">
-  <img src="straggler/docs/screenshots/desktop-chat.png" alt="New chat with the local test backend ready, Straggler Bot in the sidebar and message options expanded" width="960">
+  <img src="straggler/docs/screenshots/desktop-chat.png" alt="New chat with the local test backend ready and three draft suggestions to explore an idea, understand a topic or write something" width="960">
 </picture>
 
 View full size in [Light](straggler/site/assets/desktop-chat-light.png) or [Dark](straggler/docs/screenshots/desktop-chat.png).
