@@ -88,9 +88,6 @@
   }
 }
 
-.bot-switch button:not(:first-child, :last-child) {
-  border-radius: 0;
-}
 .result-actions {
   display: flex;
   gap: 12px;

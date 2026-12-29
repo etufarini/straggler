@@ -314,7 +314,7 @@
   min-height: min-content;
 }
 .bot-workspace > .bot-filters {
-  margin-bottom: 4px;
+  margin: 6px 0 12px;
 }
 .bot-explore {
   display: flex;
@@ -323,18 +323,11 @@
   min-height: 340px;
 }
 .bot-path.bot-tools {
-  flex-wrap: nowrap;
+  margin: 4px 0 10px;
+}
+.bot-path button {
   min-width: 0;
-}
-.bot-path > span,
-.bot-path > button:not(:first-child) {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bot-path > button:first-child {
-  flex: none;
+  overflow-wrap: anywhere;
 }
 .bot-table-layout {
   height: 100%;
@@ -396,8 +389,7 @@
   scrollbar-gutter: stable;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .bot-list,
-  .bot-data .bot-network {
+  .bot-list {
     animation: bot-view-in 150ms ease-out;
   }
   @keyframes bot-view-in {
@@ -433,6 +425,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+.bot-detail > strong {
+  display: block;
+  margin-top: 12px;
 }
 .bot-detail-heading h3 {
   flex: 1;
@@ -591,7 +587,7 @@
 }
 .bot-source button,
 .bot-counts > span,
-.bot-filters > .bot-tools {
+.bot-navigation > .bot-tools {
   margin-left: auto;
 }
 .bot-preview {
@@ -633,7 +629,7 @@
 .bot-management,
 .bot-run,
 .bot-heading > .bot-tools,
-.bot-filters > .bot-tools {
+.bot-navigation > .bot-tools {
   margin-block: 0;
 }
 .bot-management button,
@@ -662,7 +658,7 @@
 }
 .bot-counts {
   gap: 6px;
-  margin: 22px 0 16px;
+  margin: 8px 0;
   border-bottom: 1px solid var(--ui-border);
   padding-bottom: 12px;
 }
@@ -675,24 +671,15 @@
 }
 .bot-filters {
   gap: 12px;
-  margin-bottom: 18px;
 }
 .bot-filters input[type='search'] {
   flex: 1 1 220px;
   min-width: 0;
 }
-.bot-filters > label,
-.bot-filters > .ss {
-  min-width: 0;
-  max-width: min(240px, 100%);
+.bot-navigation {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ui-border);
 }
-.bot-filters > label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-
 .bot-switch {
   gap: 0;
 }

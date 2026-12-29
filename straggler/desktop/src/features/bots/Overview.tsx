@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { reportLayout } from './report';
-import { TriangleAlert, BookOpen, Network, Sparkles } from 'lucide-react';
+import { TriangleAlert, BookOpen, PanelsTopLeft, Sparkles } from 'lucide-react';
 import type { Bot, ReportItem, Row } from './domain';
 import { countLabel } from '../../domain/text';
 
@@ -11,7 +11,7 @@ type Props = {
   refreshing: boolean;
   refresh: () => void;
   open: (row: Row) => void;
-  graph: (topic: string) => void;
+  explore: (topic: string) => void;
 };
 
 function Sources({
@@ -42,7 +42,7 @@ function Sources({
   );
 }
 
-export function Overview({ bot, isolated, canRun, refreshing, refresh, open, graph }: Props) {
+export function Overview({ bot, isolated, canRun, refreshing, refresh, open, explore }: Props) {
   const { report, overview } = bot;
   const { groups, coverage } = reportLayout(bot);
   const byId = new Map(bot.rows.map((row) => [row.id, row]));
@@ -72,13 +72,13 @@ export function Overview({ bot, isolated, canRun, refreshing, refresh, open, gra
           <span>{item.label}</span>
           {sources(item)}
         </div>
-        {item.sources.length > 1 && bot.kind !== 'privacy' && (
+        {item.sources.length > 0 && bot.kind !== 'privacy' && (
           <button
-            aria-label={'Explore ' + item.label + ' in Graph'}
-            title="Explore in Graph"
-            onClick={() => graph(item.label)}
+            aria-label={'Explore ' + item.label}
+            title="Explore topic"
+            onClick={() => explore(item.label)}
           >
-            <Network size={16} />
+            <PanelsTopLeft size={16} />
           </button>
         )}
       </div>
@@ -156,7 +156,7 @@ export function Overview({ bot, isolated, canRun, refreshing, refresh, open, gra
         {facts('Shared topics', overview?.connections ?? [])}
         {bot.kind !== 'privacy' && isolated.length > 0 && (
           <section>
-            <h3>Outside the connected graph</h3>
+            <h3>Files without connections</h3>
             <details>
               <summary>{countLabel(isolated.length, 'file')}</summary>
               {isolated.map((r) => (

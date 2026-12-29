@@ -12,7 +12,8 @@ type Props = {
   list: RefObject<HTMLDivElement | null>;
   rows: Row[];
   file: string;
-  active?: string;
+  topics: string[];
+  matchingTopics: ReadonlySet<string>;
   fields: string[];
   onScroll: (top: number) => void;
   open: (row: Row, edit?: boolean) => void;
@@ -27,7 +28,8 @@ export function ResultTable({
   list,
   rows,
   file,
-  active,
+  topics,
+  matchingTopics,
   fields,
   onScroll,
   open,
@@ -287,10 +289,11 @@ export function ResultTable({
                   <td>
                     <div className="bot-tags">
                       {r.groups.length
-                        ? [...rowTags(r).values()].map((tag) => (
+                        ? [...rowTags(r)].map(([key, tag]) => (
                             <button
-                              key={tag}
-                              aria-pressed={!!active && tagKey(active) === tagKey(tag)}
+                              key={key}
+                              disabled={!matchingTopics.has(key)}
+                              aria-pressed={topics.some((topic) => tagKey(topic) === key)}
                               onClick={() => onTag(tag)}
                             >
                               {tag}
@@ -320,12 +323,7 @@ export function ResultTable({
 }
 
 // Keep scroll memory in the parent when changing views unmounts the table.
-export function useTableScroll(
-  listKey: string,
-  file: string,
-  mapVisible: boolean,
-  reportVisible: boolean,
-) {
+export function useTableScroll(listKey: string, file: string, reportVisible: boolean) {
   const list = useRef<HTMLDivElement>(null);
   const previousFile = useRef('');
   const position = useRef({ key: '', top: 0 });
@@ -351,9 +349,18 @@ export function useTableScroll(
       if (rect.top < top || rect.height > bottom - top) panel.scrollTop += rect.top - top;
       else if (rect.bottom > bottom) panel.scrollTop += rect.bottom - bottom;
     }
-    revealRow(panel, row);
+    // On return from Overview the outer page may have scrolled to the toolbar.
+    // Preserve the saved list offset until selection or panel dimensions change.
+    if (previous !== file || saved.key !== listKey) revealRow(panel, row);
     if (!file) return;
-    const observer = new ResizeObserver(() => revealRow(panel, row));
+    let width = panel.clientWidth;
+    let height = panel.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (width === panel.clientWidth && height === panel.clientHeight) return;
+      width = panel.clientWidth;
+      height = panel.clientHeight;
+      revealRow(panel, row);
+    });
     observer.observe(panel);
     const onResize = () => {
       // Stacking the detail pane above the list can push the entire list below
@@ -366,7 +373,7 @@ export function useTableScroll(
       window.removeEventListener('resize', onResize);
       observer.disconnect();
     };
-  }, [mapVisible, listKey, file, reportVisible]);
+  }, [listKey, file, reportVisible]);
   return {
     list,
     onScroll: (top: number) => {

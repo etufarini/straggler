@@ -1,0 +1,131 @@
+.topic-browser {
+  flex: 0 0 clamp(220px, 23%, 280px);
+  min-width: 0;
+  min-height: 0;
+  background: var(--ui-deep);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  padding: 12px;
+  overflow: auto;
+}
+.topic-browser h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 2px 12px;
+}
+.topic-browser h3 span,
+.topic-browser p,
+.topic-coverage small {
+  color: var(--ui-muted);
+  font-size: var(--ui-fs-meta);
+}
+.topic-browser input[type='search'] {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.topic-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.topic-row {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.bots .topic-choice,
+.bots .topic-coverage button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.bots .topic-choice {
+  flex: 1;
+  min-height: 48px;
+  position: relative;
+  overflow: hidden;
+  padding: 10px;
+  justify-content: space-between;
+}
+.topic-choice span,
+.topic-coverage button span {
+  flex: 1;
+  min-width: 0;
+}
+.topic-choice i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: var(--ui-list-focus);
+}
+.topic-choice[aria-pressed='true'] i {
+  height: 100%;
+  opacity: 0.09;
+}
+.bots .topic-more {
+  padding: 6px;
+  min-width: 30px;
+  background: transparent;
+  border-color: transparent;
+}
+.topic-management {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-block: 6px;
+}
+.topic-management > .ss {
+  width: 100%;
+}
+.topic-coverage {
+  margin-top: 16px;
+  border-top: 1px solid var(--ui-border);
+  padding-top: 12px;
+}
+.topic-coverage summary {
+  cursor: pointer;
+  padding: 5px 0;
+}
+.topic-strip {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  margin-bottom: 10px;
+}
+.topic-coverage .tone-0 {
+  background: var(--ui-list-focus);
+}
+.topic-coverage .tone-1 {
+  background: #b194ed;
+}
+.topic-coverage .tone-2 {
+  background: #db9b51;
+}
+.bots .topic-coverage button {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 8px 5px;
+}
+.topic-coverage button i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.topic-coverage button:last-of-type {
+  margin-top: 14px;
+}
+@container (max-width:800px) {
+  .bot-explore:has(.topic-browser) {
+    flex-direction: column;
+  }
+  .topic-browser {
+    flex: 0 1 auto;
+    max-height: 42%;
+  }
+}
