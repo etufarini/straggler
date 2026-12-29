@@ -1,3 +1,4 @@
+import { Avatar, defaultProfile } from '../features/bots/AssistantProfile';
 import { useMultiSelection } from './useMultiSelection';
 import SelectionActions from './SelectionActions';
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +16,6 @@ import {
   Plus,
   Search,
   X,
-  Bot,
   Settings2,
   Import,
   Folder,
@@ -77,6 +77,7 @@ export default function Sidebar({
 
   const compact = !drawer && preferences.sidebarCollapsed;
   const [projectsOpen, setProjectsOpen] = useState(true);
+  const profile = preferences.botProfile ?? defaultProfile;
   const [chatsOpen, setChatsOpen] = useState(true);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -439,18 +440,18 @@ export default function Sidebar({
         <button
           className={`nav-item ${panel === 'bots' ? 'selected' : ''}`}
           aria-current={panel === 'bots' ? 'page' : undefined}
-          aria-label="Straggler Bot"
+          aria-label={profile.name}
           aria-description={botAttention.description || undefined}
-          title={botAttention.description || 'Straggler Bot'}
+          title={botAttention.description || profile.name}
           data-control-id="button-bots"
           onClick={() => {
             onClose();
             openBots();
           }}
         >
-          <Bot size={17} />
+          <Avatar profile={profile} size={24} />
           <span className="sidebar-label">
-            Straggler Bot
+            {profile.name}
             {botAttention.label && <small className="bot-caption">{botAttention.label}</small>}
           </span>
           {compact && botAttention.count > 0 && (

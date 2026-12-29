@@ -926,3 +926,56 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+.assistant-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.assistant-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.sidebar .nav-item .assistant-avatar svg {
+  color: inherit;
+}
+.sidebar [data-control-id='button-bots'] .sidebar-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assistant-profile {
+  width: 410px;
+  padding: 22px;
+}
+.assistant-profile .assistant-heading {
+  font-size: 1.4em;
+  margin-bottom: 20px;
+}
+.assistant-profile input {
+  display: block;
+  width: 100%;
+  margin: 6px 0 16px;
+}
+.assistant-profile fieldset {
+  padding: 0;
+  border: none;
+  min-width: 0;
+  margin: 0;
+}
+.assistant-profile fieldset button,
+.bots .assistant-heading button {
+  padding: 8px;
+  min-height: 40px;
+  min-width: 40px;
+}
+.assistant-profile fieldset [aria-pressed='true'] {
+  border-color: var(--ui-accent-text);
+}
+.assistant-profile form > .bot-tools {
+  justify-content: flex-end;
+  margin-bottom: 0;
+}

@@ -1,3 +1,4 @@
+import { AssistantProfile, defaultProfile } from './AssistantProfile';
 import { KnowledgeSummary } from './Knowledge';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -38,6 +39,7 @@ export default function BotsPage({
   state: BotsState;
 }) {
   const { bots, job, editor, edit, select, perform, ready, context } = s;
+  const profile = c.preferences.botProfile ?? defaultProfile;
   const bot = bots.find((b) => b.id === s.id);
   const [scheduledOnly, setScheduledOnly] = useState(false);
   const scheduled = bots.filter((item) => item.schedule.mode !== 'manual');
@@ -155,7 +157,7 @@ export default function BotsPage({
       ) : context ? (
         <>
           <span>
-            Straggler Bot needs a {required} context. Your model is running with{' '}
+            {profile.name} needs a {required} context. Your model is running with{' '}
             {context % 1024 === 0 ? context / 1024 + 'K' : context + ' tokens'}.
           </span>
           <button
@@ -339,7 +341,7 @@ export default function BotsPage({
       <div className="bot-wrap">
         {(editor || bot) && (
           <button className="bot-back" onClick={home}>
-            <ArrowLeft size={16} /> Straggler Bot
+            <ArrowLeft size={16} /> {profile.name}
           </button>
         )}
         {s.error && (editor || bot?.issue !== s.error) && (
@@ -437,10 +439,7 @@ export default function BotsPage({
         ) : (
           <>
             <div className="bot-heading">
-              <div>
-                <h1>Straggler Bot</h1>
-                <p>Analyze files and review the findings together. Private, on this computer.</p>
-              </div>
+              <AssistantProfile controller={c} />
               <div className="bot-tools">
                 <button onClick={importBot}>
                   <Import size={16} /> Import bot

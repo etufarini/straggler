@@ -562,3 +562,32 @@ test('Batch review applies tags and excludes or reopens only selected results', 
   await apply('Reviewed');
   await expect(button('Reviewed 2')).toBeVisible();
 });
+
+test('Assistant profile previews, cancels and resets independently of bots', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  const sidebar = page.locator('[data-control-id="button-bots"]');
+  await sidebar.click();
+  const edit = page.getByRole('button', { name: 'Edit assistant profile' });
+  const dialog = page.getByRole('dialog', { name: 'Assistant profile' });
+  await edit.click();
+  await dialog.getByLabel('Assistant name').fill('Luna');
+  await dialog.getByLabel('Orbit').click();
+  await dialog.getByLabel('Mint').click();
+  await expect(dialog.locator('strong')).toHaveText('Luna');
+  await expect(sidebar).toHaveAccessibleName('Straggler Bot');
+  await dialog.getByText('Save profile').click();
+  await expect(sidebar).toHaveAccessibleName('Luna');
+  await expect(sidebar.locator('.assistant-avatar')).toHaveCSS(
+    'background-color',
+    'rgb(128, 231, 196)',
+  );
+  await edit.click();
+  await expect(dialog.getByLabel('Orbit')).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByText('Reset to default').click();
+  await dialog.getByText('Cancel').click();
+  await expect(sidebar).toHaveAccessibleName('Luna');
+  await edit.click();
+  await dialog.getByText('Reset to default').click();
+  await dialog.getByText('Save profile').click();
+  await expect(sidebar).toHaveAccessibleName('Straggler Bot');
+});
