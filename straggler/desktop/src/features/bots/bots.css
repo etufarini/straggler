@@ -915,10 +915,6 @@
   color: var(--ui-accent-text);
 }
 
-.bot-editor {
-  max-width: 980px;
-  margin-inline: auto;
-}
 .bot-editor summary {
   cursor: pointer;
   color: var(--ui-muted);

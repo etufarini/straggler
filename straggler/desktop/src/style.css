@@ -2917,9 +2917,10 @@ input:focus-visible {
   font-size: var(--ui-fs-meta);
   color: var(--ui-muted);
 }
+.project-toolbar .project-search input,
 .project-sort .ss-button {
-  font-size: var(--ui-fs-meta);
-  padding: 7px 9px;
+  min-height: 40px;
+  font-size: var(--ui-fs-label);
 }
 
 /* Project cards: the name button covers the card; star and menu stay above it. */
@@ -4513,7 +4514,18 @@ input:focus-visible {
   left: 10px;
 }
 
-.chat-search,
+.sidebar-search,
+.chat-search {
+  flex: none;
+  height: max(42px, 2.8rem);
+}
+.chat-search {
+  display: grid;
+  padding: 2px 4px;
+}
+.chat-search-field input {
+  height: 100%;
+}
 .chat-rename {
   min-width: 0;
   padding: 6px;
@@ -4523,7 +4535,7 @@ input:focus-visible {
   width: 100%;
   min-width: 0;
 }
-.chat-search p,
+.chat-search-status,
 .chat-rename .field-help {
   font-size: var(--ui-fs-badge);
   color: var(--ui-muted);
@@ -4545,8 +4557,11 @@ input:focus-visible {
   padding: 7px 30px;
   font-size: var(--ui-fs-label);
 }
-.chat-search p {
-  margin: 4px 4px 0;
+.chat-search-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .chat-search-field button {
   position: absolute;
@@ -6028,7 +6043,6 @@ body[data-model='cloud'] .cloud-badge {
 .file-search-settings {
   display: grid;
   gap: var(--ui-space-3);
-  max-width: 760px;
   min-width: 0;
 }
 .file-search-settings .model-settings-block {

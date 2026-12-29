@@ -148,14 +148,19 @@ test('D011 finds saved message text alongside title matches and keeps titles usa
     );
   });
   await page.goto('/?scenario=normal');
+  const projectsTop = () =>
+    page.locator('.sidebar-projects').evaluate((el) => el.getBoundingClientRect().top);
+  const before = await projectsTop();
   await page.getByRole('button', { name: 'Search chats', exact: true }).click();
   const search = page.getByRole('textbox', { name: 'Search chats', exact: true });
+  await expect(search).toBeFocused();
+  expect(await projectsTop()).toBe(before);
   await search.fill('Research');
   await expect(page.locator('.conversation-row mark')).toHaveText('Research');
   await expect(
     page.getByRole('button', { name: 'Unrelated title Match in chat text' }),
   ).toBeVisible();
-  await expect(page.locator('.chat-search').getByRole('status')).toHaveText('2 chats');
+  await expect(page.locator('.sidebar-heading').getByRole('status')).toHaveText('2 chats');
   await page.evaluate(() => localStorage.setItem('straggler-fixture-chat-text-error', 'true'));
   await search.fill('Research notebook');
   await expect(page.getByRole('alert')).toContainText('Couldn’t search chat text.');

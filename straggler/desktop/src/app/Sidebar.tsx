@@ -260,11 +260,6 @@ export default function Sidebar({
               </button>
             )}
           </div>
-          {(!selection.active || searchingMessages) && (
-            <p role="status">
-              {searchingMessages ? 'Searching chat text…' : countLabel(filtered.length, 'chat')}
-            </p>
-          )}
         </div>
       )}
       <div className="sidebar-projects">
@@ -358,6 +353,11 @@ export default function Sidebar({
         >
           {chatsOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Chats
         </button>
+        {searching && !compact && (!selection.active || searchingMessages) && (
+          <span className="chat-search-status" role="status">
+            {searchingMessages ? 'Searching chat text…' : countLabel(filtered.length, 'chat')}
+          </span>
+        )}
         {!selection.active && (
           <ActionMenu
             label="Chat actions"
