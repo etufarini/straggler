@@ -1,3 +1,4 @@
+import Select from '../../components/Select';
 import { BotIconPicker, icons } from './BotIcon';
 import { SectionTabs } from '../../components/SectionTabs';
 import { Knowledge } from './Knowledge';
@@ -15,23 +16,24 @@ function Timing({ value, change }: { value: Schedule; change: (s: Schedule) => v
   return (
     <>
       <div className="bot-tools">
-        <select
+        <Select
           aria-label="Run frequency"
           value={value.mode}
-          onChange={(e) =>
+          options={[
+            { value: 'manual', label: 'Only when I choose' },
+            { value: 'hours', label: 'Every few hours' },
+            { value: 'days', label: 'On chosen days' },
+          ]}
+          onChange={(mode) =>
             change(
-              e.target.value === 'days'
-                ? { mode: 'days', days: [1], time: '09:00' }
-                : e.target.value === 'hours'
-                  ? { mode: 'hours', hours: 4 }
+              mode === 'days'
+                ? { mode, days: [1], time: '09:00' }
+                : mode === 'hours'
+                  ? { mode, hours: 4 }
                   : { mode: 'manual' },
             )
           }
-        >
-          <option value="manual">Only when I choose</option>
-          <option value="hours">Every few hours</option>
-          <option value="days">On chosen days</option>
-        </select>
+        />
         {value.mode === 'hours' && (
           <label>
             Hours{' '}
@@ -332,20 +334,17 @@ export function BotEditor({
                       ) : samples.length ? (
                         <label>
                           Sample file
-                          <select
+                          <Select
+                            aria-label="Sample file"
                             disabled={trying}
                             value={sampleKey}
-                            onChange={(event) => {
-                              chooseSample(event.target.value);
+                            searchPlaceholder="Find a sample file"
+                            options={samples.map((item) => ({ value: item.key, label: item.name }))}
+                            onChange={(key) => {
+                              chooseSample(key);
                               edit({ draft: d, source });
                             }}
-                          >
-                            {samples.map((item) => (
-                              <option key={item.key} value={item.key}>
-                                {item.name}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </label>
                       ) : (
                         <p>Looking for a readable file…</p>

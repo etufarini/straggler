@@ -173,16 +173,15 @@ export function Knowledge({
               <>
                 <label>
                   Searches per update{' '}
-                  <select
-                    value={online.limit ?? 5}
-                    onChange={(event) => update({ limit: Number(event.target.value) })}
-                  >
-                    {[1, 2, 3, 4, 5].map((count) => (
-                      <option key={count} value={count}>
-                        {count}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    aria-label="Searches per update"
+                    value={String(online.limit ?? 5)}
+                    options={[1, 2, 3, 4, 5].map((count) => ({
+                      value: count,
+                      label: String(count),
+                    }))}
+                    onChange={(value) => update({ limit: Number(value) })}
+                  />
                 </label>
                 <label>
                   Allowed search results · one host per line

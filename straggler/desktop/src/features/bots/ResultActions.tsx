@@ -1,3 +1,4 @@
+import Select from '../../components/Select';
 import { useState } from 'react';
 import { AlertCircle, GitMerge, RotateCw, ScanText, Undo2 } from 'lucide-react';
 import type { Bot, Row } from './domain';
@@ -46,11 +47,12 @@ function PairReview({
       <div className="bot-tools">
         <label>
           Keep name{' '}
-          <select value={keep} onChange={(e) => setKeep(e.target.value)}>
-            {pair.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
+          <Select
+            aria-label="Keep name"
+            value={keep}
+            options={pair.map((name) => ({ value: name, label: name }))}
+            onChange={setKeep}
+          />
         </label>
         <button onClick={() => merge(from, keep)}>Review merge</button>
         <button onClick={() => decide(pair, false)}>Keep separate</button>

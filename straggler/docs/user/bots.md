@@ -212,7 +212,8 @@ you read it. Choose the **Needs review** count to include previously viewed find
 
 Open a file in **List** or **Graph**. Choose **Mark as reviewed** to accept
 the result, or **Edit result** to correct the answer, tags and available
-fields. A saved edit defaults to **Reviewed**. Choose **Needs review** to
+fields. In **List**, the pencil beside a file opens the editor directly.
+Type over a tag to rename it, then choose **Save changes**. A saved edit defaults to **Reviewed**. Choose **Needs review** to
 keep it open. The source passage and location stay read-only. **Original
 model result** shows the saved analysis. **Restore original** asks for
 confirmation before discarding your changes.
@@ -223,7 +224,10 @@ Privacy Check keeps masked text and fixed categories read-only. Failed and
 skipped results keep their technical state.
 
 In List, check files and open the selection menu to change their status,
-add or remove a tag, or restore originals. Changes apply together. Tags
+add, rename or remove a tag, or restore originals. For **Rename tag**, choose
+the existing tag, type the new name and choose **Apply**. Only selected files
+with that tag change. This does not create a merge rule for future runs.
+Changes apply together. Tags
 are limited to 12 per result and 100 UTF-8 bytes each. A report refresh
 can run when a local model is available. Editing does not rewrite files
 or previously generated notes.

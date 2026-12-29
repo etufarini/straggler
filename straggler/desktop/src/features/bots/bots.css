@@ -72,7 +72,6 @@
 }
 .bots button,
 .bots input:where(:not([type='radio'], [type='checkbox'])),
-.bots select,
 .bots textarea {
   font: inherit;
   max-width: 100%;
@@ -357,7 +356,7 @@
 }
 .bot-table-layout:has(.bot-review-tools) .bot-file-label {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr) auto;
 }
 .bot-file-label .bot-filename {
   grid-column: 2;
@@ -520,17 +519,6 @@
   }
 }
 
-.bots select {
-  appearance: none;
-  padding-right: 28px;
-  background:
-    linear-gradient(45deg, transparent 50%, currentColor 50%) right 15px center/5px 5px no-repeat,
-    linear-gradient(135deg, currentColor 50%, transparent 50%) right 10px center/5px 5px no-repeat,
-    var(--ui-surface);
-}
-.bots select option {
-  background: var(--ui-surface);
-}
 .bot-card span {
   margin-bottom: 0;
 }
@@ -599,7 +587,7 @@
   flex: 1 1 270px;
   min-width: 0;
 }
-.bot-preview select {
+.bot-preview .ss {
   flex: 1;
   min-width: min(165px, 100%);
 }
@@ -668,7 +656,7 @@
   min-width: 0;
 }
 .bot-filters > label,
-.bot-filters > select {
+.bot-filters > .ss {
   min-width: 0;
   max-width: min(240px, 100%);
 }
@@ -678,10 +666,7 @@
   gap: 8px;
   white-space: nowrap;
 }
-.bot-filters select {
-  min-width: 0;
-  text-overflow: ellipsis;
-}
+
 .bot-switch {
   gap: 0;
 }
@@ -856,6 +841,7 @@
 }
 .review-controls,
 .review-add {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -863,7 +849,7 @@
 }
 .review-add input {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 155px;
 }
 .review-fields,
 .review-form label {
@@ -898,7 +884,7 @@
     flex: 1;
   }
 }
-.review-form :is(textarea, input, select) {
+.review-form :is(textarea, input, .ss) {
   width: 100%;
   min-width: 0;
 }
@@ -978,4 +964,31 @@
 .assistant-profile form > .bot-tools {
   justify-content: flex-end;
   margin-bottom: 0;
+}
+
+.bots :where(.ss) {
+  max-width: 100%;
+}
+.bots .ss-button {
+  justify-content: space-between;
+  white-space: nowrap;
+}
+.bots .ss-button,
+.bots .bot-tools > button,
+.bots .bot-review-tools button,
+.bots .review-controls button,
+.bots .bot-switch button,
+.bots .review-add input,
+.bots .bot-filters > input {
+  min-height: 40px;
+}
+.bots td .edit-result {
+  padding: 6px;
+  color: var(--ui-accent-text);
+}
+.review-tag {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 155px;
+  gap: 4px;
 }
