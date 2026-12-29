@@ -145,16 +145,26 @@ The `Straggler merge checks` status requires every selected suite to pass on
 GitHub's test merge commit. The workflow always checks the shared fixtures and
 tracked screenshots. It selects further suites from the diff with the PR base.
 
-| Change | Additional suites |
+Pull requests and nightly runs use Linux runners. The nightly run executes the
+full Linux suite on `main`. Neither waits for a hosted Mac.
+
+| Change | Additional Linux suites |
 | --- | --- |
 | Documentation, documentation screenshots and the local delegation ignore rule | Shared checks only |
-| Renderer, frontend tests or changed browser specs | Frontend and Linux WebKit smoke. Changed browser specs also run in full. Renderer logic and changed specs tagged `@platform` also run the platform cases on Linux and macOS |
-| Shared Playwright setup | Frontend, full Linux WebKit and macOS platform cases |
-| Isolated Rust logic or Rust tests | Runtime on Linux. Rust test changes also run the macOS runtime suite |
-| Linux-only or macOS-only native modules | Runtime and native checks on the affected platform |
-| Native fixtures | Both native platforms. Backend fixtures used by Rust tests also run the runtime suites |
-| Shared native and IPC paths, dependencies, packaging or unclassified paths | Frontend and smoke, runtime and native on both platforms, and platform browser cases |
-| CI workflow and runner changes | Full checks on both platforms |
+| Renderer, frontend tests or changed browser specs | Frontend and WebKit smoke. Changed specs run in full. Renderer logic, browser fixtures and specs tagged `@platform` also run keyboard, focus and IME cases |
+| Shared Playwright setup | Frontend and full WebKit |
+| Isolated Rust logic or Rust tests | Runtime, plus frontend for generation settings |
+| Linux-only native modules | Runtime and native window |
+| macOS-only platform modules | Linux runtime including Rust formatting. This cannot compile or exercise macOS-only code |
+| Native fixtures | Native window, plus runtime for backend fixtures |
+| Shared native and IPC paths, dependencies, packaging or unclassified paths | Frontend, smoke, platform browser cases, runtime and native window |
+| CI workflow and runner changes | Full Linux suite |
+
+The [scope selector](../../tests/ci_scope.py) lists the development-only services
+that simulate browser data. Other services, including the desktop IPC bridge,
+retain native checks. Mixed changes accumulate all applicable checks.
+The Git fixtures in `test_ci_scope.py` verify these combinations and keep the
+automatic plans separate from manual Mac checks without adding jobs or launches.
 
 The root `.gitignore` exception covers only adding or removing
 `/.local-delegation.json` alone or with its standard comment and blank line.
@@ -164,11 +174,17 @@ the CI budget. Documentation-only PRs avoid the browser and native runners.
 
 Preview the scope of committed changes from the repository root with
 `python3 -I straggler/tests/ci_scope.py --base origin/main`. Run the listed
-suites locally or use the workflow's manual `all`, `browser`, `native-linux`, or
-`native-macos` selection when the change affects more than the diff identifies.
-Run packaging and performance diagnostics when the affected boundary requires
-them. The full check runs nightly on `main` and populates the default branch's
-Rust cache. Use `all` on the release candidate itself before publication.
+suites locally or use **Straggler checks** with `browser` or `native-linux`.
+
+For Mac-specific changes, verify the affected behavior on an Apple Silicon Mac
+or manually dispatch `native-macos` on the branch under review. This runs the
+macOS runtime, native window and platform browser tests. Manual `all` includes
+both platforms. A green PR alone does not establish Mac compatibility.
+
+Before publishing, run the full suite on the exact release candidate, verify it
+on an Apple Silicon Mac and run applicable packaging and performance checks.
+Use `bash straggler/tests/run.sh` on the Mac for local validation. The separate
+backend packaging workflow remains manual.
 
 #### CI timing and runner budgets
 
