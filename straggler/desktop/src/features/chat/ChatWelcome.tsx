@@ -6,6 +6,7 @@ import {
   HardDrive,
   Lightbulb,
   PenLine,
+  VenetianMask,
   Play,
 } from 'lucide-react';
 import type { WorkspaceController } from '../../app/useWorkspace';
@@ -70,6 +71,7 @@ export default function ChatWelcome({
 
   return (
     <div className="welcome">
+      {temporary && <VenetianMask className="temporary-emblem" size={44} aria-hidden="true" />}
       <h1>{temporary ? 'Temporary chat' : 'What’s on your mind?'}</h1>
       {privacy && <p>{privacy}</p>}
       {ready ? (
@@ -129,9 +131,19 @@ export default function ChatWelcome({
                 </div>
                 <span role="status">
                   <i className={'status-dot ' + phase} />
-                  {phase === 'loading' ? 'Starting' : statusLabel[phase]}
+                  {phase === 'loading'
+                    ? temporary
+                      ? 'Preparing'
+                      : 'Starting'
+                    : statusLabel[phase]}
                 </span>
               </div>
+              {temporary && phase === 'loading' && !destination && (
+                <p role="status">
+                  Preparing private session… The local model restarts with backend logging and the
+                  RAM prompt cache disabled.
+                </p>
+              )}
               {transitioning && <progress aria-label={statusLabel[phase]} />}
               {canLaunch && (
                 <div className="launch-actions">
