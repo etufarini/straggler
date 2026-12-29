@@ -566,27 +566,36 @@ test('Batch review applies tags and excludes or reopens only selected results', 
   const all = page.getByLabel('Select all editable results in this list');
   await page.locator('tbody').getByRole('checkbox').first().check();
   await expect(all).toBeChecked({ indeterminate: true });
-  async function apply(value: string) {
+  const actions = page.getByRole('group', { name: 'Selected results' });
+  const tags = actions.getByRole('combobox', { name: 'Tags' });
+  await expect(actions).toContainText('1 selected');
+  async function selectAll() {
     await all.check();
     await expect(all).toBeChecked();
-    await selectValue(page.getByRole('combobox', { name: 'Selected results', exact: true }), value);
+    await expect(actions).toContainText('2 selected');
   }
-  await apply('add');
+  await selectAll();
+  await selectValue(tags, 'add');
   await page.getByLabel('Tag to add').fill('Test tag');
   await button('Apply').click();
   await expect(page.locator('tbody').getByText('Test tag')).toHaveCount(2);
-  await apply('rename');
+  await selectAll();
+  await selectValue(tags, 'rename');
   await selectValue(page.getByRole('combobox', { name: 'Tag to rename', exact: true }), 'Software');
   await page.getByLabel('New tag name').fill('Tools');
   await button('Apply').click();
   await expect(page.locator('tbody').getByText('Tools')).toHaveCount(1);
   await expect(page.locator('tbody').getByText('Software')).toHaveCount(0);
   await expect(page.locator('tbody').getByText('Test tag')).toHaveCount(2);
-  await apply('Excluded');
+  await selectAll();
+  await button('Exclude').click();
   await expect(button('Excluded 2')).toBeVisible();
-  await apply('Needs review');
+  await selectAll();
+  await button('More selection actions').click();
+  await page.getByRole('menuitem', { name: 'Move to review' }).click();
   await expect(button('Needs review 2')).toBeVisible();
-  await apply('Reviewed');
+  await selectAll();
+  await button('Reviewed').click();
   await expect(button('Reviewed 2')).toBeVisible();
 });
 

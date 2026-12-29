@@ -223,8 +223,10 @@ omits it from the graph and report. **Reinclude** sends it back to review.
 Privacy Check keeps masked text and fixed categories read-only. Failed and
 skipped results keep their technical state.
 
-In List, check files and open the selection menu to change their status,
-add, rename or remove a tag, or restore originals. For **Rename tag**, choose
+In **List**, check files to show the selection bar. Use **Reviewed** or
+**Exclude** directly. **More selection actions** lets you move files back to
+review, restore originals or clear the selection. Under **Tags**, add or
+remove a tag. For **Rename in selection**, choose
 the existing tag, type the new name and choose **Apply**. Only selected files
 with that tag change. This does not create a merge rule for future runs.
 Changes apply together. Tags

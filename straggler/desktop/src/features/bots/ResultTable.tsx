@@ -1,4 +1,5 @@
-import { Pencil } from 'lucide-react';
+import ActionMenu from '../../components/ActionMenu';
+import { Pencil, Check, CircleMinus, RotateCcw, Undo2, X, Tags } from 'lucide-react';
 import Select from '../../components/Select';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { fileParts } from './fileNames';
@@ -67,25 +68,13 @@ export function ResultTable({
     check(next);
     if (!next.size) setOperation('');
   }
-  function apply(action: string) {
-    if (!saveReview || !selected.length) return;
-    switch (action) {
-      case 'Reviewed':
-      case 'Excluded':
-      case 'Needs review':
-        saveReview(selected, { type: 'status', status: action }, clear);
-        break;
-      case 'reset':
-        saveReview(selected, { type: 'reset' }, clear);
-        break;
-      case 'rename':
-      case 'add':
-      case 'remove':
-        setTag('');
-        setOriginal('');
-        setOperation(action);
-        break;
-    }
+  function chooseTagAction(action: string) {
+    setTag('');
+    setOriginal('');
+    setOperation(action);
+  }
+  function status(status: 'Reviewed' | 'Excluded' | 'Needs review') {
+    saveReview?.(selected, { type: 'status', status }, clear);
   }
   return (
     <div className="bot-table-layout">
@@ -123,30 +112,67 @@ export function ResultTable({
           )}
           {!!selected.length && (
             <>
-              <Select
-                aria-label="Selected results"
-                value=""
-                onChange={apply}
-                options={[
-                  { value: '', label: selected.length + ' selected', disabled: true },
-                  { value: 'Reviewed', label: 'Mark as reviewed' },
-                  { value: 'Needs review', label: 'Move to review' },
-                  { value: 'Excluded', label: 'Exclude' },
-                  ...(privacy
-                    ? []
-                    : [
-                        { value: 'add', label: 'Add tag' },
-                        { value: 'rename', label: 'Rename tag', disabled: !selectedTags.size },
-                        { value: 'remove', label: 'Remove tag', disabled: !selectedTags.size },
-                      ]),
-                  {
-                    value: 'reset',
-                    label: 'Restore originals',
-                    disabled: !selected.every((r) => r.original),
-                  },
-                ]}
-              />
-              {operation && (
+              <div role="group" aria-label="Selected results" className="batch-actions">
+                <strong>{selected.length} selected</strong>
+                <button onClick={() => status('Reviewed')}>
+                  <Check size={16} />
+                  Reviewed
+                </button>
+                {!privacy && (
+                  <Select
+                    aria-label="Tags"
+                    value={operation}
+                    allowReselect
+                    displayValue={
+                      <>
+                        <Tags size={15} /> Tags
+                      </>
+                    }
+                    onChange={chooseTagAction}
+                    options={[
+                      { value: 'add', label: 'Add tag' },
+                      {
+                        value: 'rename',
+                        label: 'Rename in selection',
+                        disabled: !selectedTags.size,
+                      },
+                      { value: 'remove', label: 'Remove tag', disabled: !selectedTags.size },
+                    ]}
+                  />
+                )}
+                <button onClick={() => status('Excluded')}>
+                  <CircleMinus size={16} />
+                  Exclude
+                </button>
+                <ActionMenu
+                  label="More selection actions"
+                  title="More selection actions"
+                  controlId="button-result-actions"
+                  className="batch-more"
+                  items={[
+                    {
+                      label: 'Move to review',
+                      controlId: 'review-selected',
+                      icon: <Undo2 size={16} />,
+                      onSelect: () => status('Needs review'),
+                    },
+                    {
+                      label: 'Restore originals',
+                      controlId: 'restore-selected',
+                      icon: <RotateCcw size={16} />,
+                      disabled: !selected.every((row) => row.original),
+                      onSelect: () => saveReview?.(selected, { type: 'reset' }, clear),
+                    },
+                    {
+                      label: 'Clear selection',
+                      controlId: 'clear-selected',
+                      icon: <X size={16} />,
+                      onSelect: clear,
+                    },
+                  ]}
+                />
+              </div>
+              {operation && !privacy && (
                 <form
                   className="review-add"
                   onSubmit={(e) => {
@@ -187,7 +213,9 @@ export function ResultTable({
                       set={setTag}
                     />
                   )}
-                  <button disabled={!canApply}>Apply</button>
+                  <button className="primary-button" disabled={!canApply}>
+                    Apply
+                  </button>
                   <button type="button" onClick={() => setOperation('')}>
                     Cancel
                   </button>

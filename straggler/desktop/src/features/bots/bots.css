@@ -354,6 +354,32 @@
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
+.batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px;
+  background: var(--ui-elev-1);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+}
+.batch-actions strong {
+  padding-inline: 8px;
+  font-size: var(--ui-fs-label);
+}
+.batch-actions .ss-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bot-review-tools > .review-add {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+.bot-review-tools .review-add input {
+  max-width: 320px;
+}
 .bot-table-layout:has(.bot-review-tools) .bot-file-label {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;
