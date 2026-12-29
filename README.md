@@ -131,3 +131,8 @@ Start with [desktop setup](straggler/desktop/README.md#setup-and-commands) and
 [local checks](straggler/docs/development/testing.md#test-suites).
 [Architecture](straggler/docs/development/architecture.md) explains the responsibilities of
 the desktop interface, Rust runtime, and llama.cpp backend.
+
+Use the [minimum effective checks](AGENTS.md#verification) for each change and its
+dependencies. Expand mandatory testing only for a concrete regression that cheaper
+checks would miss. All required CI checks still apply. Before release, run the full
+suite and verify the candidate on an Apple Silicon Mac.
