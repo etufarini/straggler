@@ -123,6 +123,10 @@ remain platform integration checks; mocks do not establish those permissions.
 
 ## Straggler Bot fixtures
 
+The profile test sets `straggler-fixture-pause-next-preferences-save` in local storage.
+The fixture removes the key when the write starts and waits for the
+`straggler-fixture-resume-preferences-save` window event before persisting the profile.
+
 Run `npm run test:e2e -- bots.spec.ts` for the WebKit editor, context gate
 and result navigation checks. Development scenarios use `botFixtures.ts`
 with in-memory rows and no access to the filesystem or inference. Full reruns

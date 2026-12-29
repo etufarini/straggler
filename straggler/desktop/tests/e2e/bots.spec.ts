@@ -624,7 +624,16 @@ test('Assistant profile previews, cancels and resets independently of bots', asy
   await dialog.getByLabel('Mint').click();
   await expect(dialog.locator('strong')).toHaveText('Luna');
   await expect(sidebar).toHaveAccessibleName('Straggler Bot');
+  const pause = 'straggler-fixture-pause-next-preferences-save';
+  await page.evaluate((key) => localStorage.setItem(key, 'true'), pause);
   await dialog.getByText('Save profile').click();
+  await page.waitForFunction((key) => !localStorage.getItem(key), pause);
+  for (const label of ['Assistant name', 'Orbit', 'Mint']) {
+    await expect(dialog.getByLabel(label)).toBeDisabled();
+  }
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('straggler-fixture-resume-preferences-save')),
+  );
   await expect(sidebar).toHaveAccessibleName('Luna');
   await expect(sidebar.locator('.assistant-avatar')).toHaveCSS(
     'background-color',
