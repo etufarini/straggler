@@ -15,7 +15,7 @@ import { fileLabels } from './fileNames';
 import { ResultTable, useTableScroll } from './ResultTable';
 import { clusters, connectionsFor, rowTags, tagKey, coverage } from './network';
 import { countLabel } from '../../domain/text';
-import { Explore } from './Explore';
+import { Explore, ExploreSearch } from './Explore';
 import { explore, type Category } from './topicSummary';
 
 type Props = {
@@ -176,7 +176,13 @@ export default function Results({
   }
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || e.defaultPrevented || c.confirmation || dialog.current?.open)
+      if (
+        e.key !== 'Escape' ||
+        e.isComposing ||
+        e.defaultPrevented ||
+        c.confirmation ||
+        dialog.current?.open
+      )
         return;
       if (category && e.target instanceof Element && e.target.closest('.topic-coverage')) {
         narrow(undefined);
@@ -226,6 +232,7 @@ export default function Results({
     return (
       <div className="bot-tools">
         <button
+          disabled={!items.length}
           onClick={() =>
             void perform(async () => {
               await navigator.clipboard.writeText(
@@ -566,13 +573,11 @@ export default function Results({
           >
             <PanelLeft size={16} /> Topics
           </button>
-          <input
-            type="search"
-            aria-label="Search files and results"
-            placeholder="Search files and results…"
+          <ExploreSearch
+            label="Search files and results"
             value={query}
-            onChange={(e) => {
-              search(e.target.value);
+            search={(value) => {
+              search(value);
               select('');
             }}
           />

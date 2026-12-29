@@ -324,7 +324,8 @@ tagged files without visible links to other files in the run. Searching for
 one file does not remove links to files outside the search. Hiding a link
 changes connectivity without changing topic membership.
 
-Open a file to read its details. **Esc** closes the detail, clears a coverage
+Open a file to read its details. In either search box, **Esc** clears the
+search text first. Otherwise, **Esc** closes the detail, clears a coverage
 filter or removes the last topic, one step at a time. Switch to **Overview**
 and back to resume browsing with the same filters and selected file.
 

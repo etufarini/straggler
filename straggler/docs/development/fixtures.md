@@ -134,8 +134,12 @@ simulate 900 ms snapshots to exercise the 700 ms polling interval and ensure
 slow progress updates reach the UI. The existing navigation case checks
 the empty preview, first result and first shared tag before completion.
 The Paper Digest case checks a multiword topic in the collapsible panel,
-horizontal overflow on narrow windows and table scroll restoration. The
-Second Brain case compares navigation positions across views. Batch review
+horizontal overflow on narrow windows and table scroll restoration. More
+than ten topics expose both search boxes so WebKit can verify that Escape
+clears only the focused search before removing a topic. Second Brain checks
+navigation positions across views and disables copy and export for empty
+results. These checks exercise browser event propagation and button state
+within existing cases, adding no jobs or launches. Batch review
 checks that the final file remains visible after three topic selections and
 that removing a middle filter preserves the other two. Only the rendered
 workspace exposes layout shifts or stale results across these interactions. Repeated,

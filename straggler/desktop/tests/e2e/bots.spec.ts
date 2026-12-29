@@ -166,6 +166,8 @@ test('Second Brain keeps linked results in sync across topic filters and tag mer
   await page.keyboard.press('Escape');
   await button('Skipped 0').click();
   await expect(page.getByText('No matching files')).toBeVisible();
+  await expect(button('Copy')).toBeDisabled();
+  await expect(button('Export Markdown')).toBeDisabled();
   await button('All files 3').click();
   await page.setViewportSize({ width: 540, height: 750 });
   await expect
@@ -280,7 +282,16 @@ test('Dense topics retain selection and export the filtered list', async ({ page
   await button('Research · 48 files').click();
   const related = button('Inventory Management · 6 files');
   await expect(related).toBeVisible();
+  const topicSearch = page.getByRole('searchbox', { name: 'Find a topic' });
+  await topicSearch.fill('Inventory');
+  await topicSearch.press('Escape');
+  await expect(topicSearch).toHaveValue('');
+  await expect(button('Remove topic Research')).toBeVisible();
   await related.click();
+  const fileSearch = page.getByRole('searchbox', { name: 'Search files and results' });
+  await fileSearch.fill('no matching paper');
+  await fileSearch.press('Escape');
+  await expect(fileSearch).toHaveValue('');
 
   await expect(page.locator('tbody tr')).toHaveCount(6);
   await page.keyboard.press('Escape');

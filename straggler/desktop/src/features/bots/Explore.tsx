@@ -21,6 +21,32 @@ type Props = {
   running: boolean;
 };
 
+export function ExploreSearch({
+  label,
+  value,
+  search,
+}: {
+  label: string;
+  value: string;
+  search: (value: string) => void;
+}) {
+  return (
+    <input
+      type="search"
+      aria-label={label}
+      placeholder={label + '…'}
+      value={value}
+      onChange={(event) => search(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !value || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        search('');
+      }}
+    />
+  );
+}
+
 export function Explore({
   bot,
   summary,
@@ -47,13 +73,7 @@ export function Explore({
         Topics <span>{options.length}</span>
       </h3>
       {(options.length > 10 || query) && (
-        <input
-          type="search"
-          aria-label="Find a topic"
-          placeholder="Find a topic…"
-          value={query}
-          onChange={(event) => search(event.target.value)}
-        />
+        <ExploreSearch label="Find a topic" value={query} search={search} />
       )}
       <div className="topic-options">
         {!visible.length && <p>No matching topics</p>}
