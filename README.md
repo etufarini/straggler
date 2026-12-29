@@ -121,7 +121,7 @@ what you want to learn and select a folder or attach files. Under
 reference files, public pages or search topics for this bot. **Try on one file**
 and **Run** require a local model running with at least 65,536 tokens of context.
 After a run, open **Overview** for the report and its sources. Use **Explore**
-to compare topics and their intersections or **List** to inspect individual results.
+to filter files by topic, read results and review individual documents.
 See [Straggler Bot](straggler/docs/user/bots.md) for
 scheduling, notes and privacy. The published 1.4.0 installers predate this feature.
 

@@ -129,10 +129,12 @@ with in-memory rows and no access to the filesystem or inference. Full reruns
 simulate 900 ms snapshots to exercise the 700 ms polling interval and ensure
 slow progress updates reach the UI. The existing navigation case checks
 the empty preview, first result and first shared tag before completion.
-The Paper Digest case checks a multiword topic in an uneven treemap and
-horizontal overflow on narrow windows. Only the rendered view can reveal
-stale topic counts during polling or a lost filter when opening an intersection
-in List. The test follows shared files into List and verifies file actions. Repeated,
+The Paper Digest case checks a multiword topic in the collapsible panel,
+horizontal overflow on narrow windows and table scroll restoration. The
+Second Brain case compares navigation positions across views. Batch review
+checks that the final file remains visible after three topic selections and
+that removing a middle filter preserves the other two. Only the rendered
+workspace exposes layout shifts or stale results across these interactions. Repeated,
 rare and long values check that extra details stay out of the four fixed columns. The
 existing navigation case checks both the table and page widths because a
 nested scrollbar can hide overflow from the page measurement. The native

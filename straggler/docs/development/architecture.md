@@ -129,8 +129,8 @@ owns preview selection. Results keeps selection and scroll memory across
 views. `network.ts` identifies tags consistently for Explore, the table and
 file details. Connection coverage uses the whole run before applying filters.
 `topicSummary.ts` computes topic intersections and coverage from filtered results.
-Explore keeps the stored `Graph` value and the desktop `graph` flag so existing
-view preferences work without a migration.
+The unified Explore workspace reads both legacy `List` and `Graph` preferences
+and saves `Graph` through the existing desktop `graph` flag. No migration is needed.
 
 Native code lives in `src-tauri/src/file_tools/bots`. The action dispatcher
 validates requests against saved state and picker grants. The runner publishes

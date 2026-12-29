@@ -211,20 +211,20 @@ you read it. Choose the **Needs review** count to include previously viewed find
 
 ### Correct a result
 
-Open a file in **List**. Choose **Mark as reviewed** to accept
+Open a file in **Explore**. Choose **Mark as reviewed** to accept
 the result, or **Edit result** to correct the answer, tags and available
-fields. In **List**, the pencil beside a file opens the editor directly.
+fields. In **Explore**, the pencil beside a file opens the editor directly.
 Type over a tag to rename it, then choose **Save changes**. A saved edit defaults to **Reviewed**. Choose **Needs review** to
 keep it open. The source passage and location stay read-only. **Original
 model result** shows the saved analysis. **Restore original** asks for
 confirmation before discarding your changes.
 
-**Exclude** keeps the row in List, including filtered table exports, and
-omits it from Explore and the report. **Reinclude** sends it back to review.
+**Exclude** keeps the row in the table and matching exports, and
+omits it from topic counts and the report. **Reinclude** sends it back to review.
 Privacy Check keeps masked text and fixed categories read-only. Failed and
 skipped results keep their technical state.
 
-In **List**, check files to show the selection bar. Use **Reviewed** or
+In **Explore**, check files to show the selection bar. Use **Reviewed** or
 **Exclude** directly. **More selection actions** lets you move files back to
 review, restore originals or clear the selection. Under **Tags**, add or
 remove a tag. For **Rename in selection**, choose
@@ -264,8 +264,8 @@ full rebuild. The final report counts unchanged files too.
 ## Read the report
 
 **Overview** opens by default after processing. Straggler remembers an explicit
-choice of Overview, Explore or List for each bot. During a run you can follow
-the incoming files in Explore or List.
+choice of Overview or Explore for each bot. During a run you can follow
+incoming files in Explore. Older Graph and List preferences both open Explore.
 
 The header distinguishes files with supporting passages from distinct files
 cited by the final report. One document can support multiple observations.
@@ -275,7 +275,7 @@ when present. Repeated text in a section shares a single list of sources.
 Copy and Markdown use the same groups and counts.
 
 Expand the source count below a finding to inspect saved passages and locations.
-Select a file name to open the result in List. Use the Explore button beside
+Select a file name to open the result in Explore. Use the Explore button beside
 a shared topic to open that group. Topic counts overlap. A shared topic
 describes a classification, not proof that two documents refer to the same event.
 
@@ -298,34 +298,36 @@ again. Unchanged batches can reuse cached findings. Full rebuilds start fresh.
 
 ## Explore the results
 
-Use **Explore** to see how topics overlap. **List** lets you read, compare
-and edit individual results. Search and status filters apply across both views.
-Choosing a status resets the topic path. Failed, skipped and excluded status
-buttons open List directly.
+**Explore** shows files and their results alongside topic filters. Search
+file names and results or choose a status to narrow the table. Choosing a
+status clears topic and coverage filters. Use **All files** and clear the
+search to see every result, including skipped, failed and excluded files.
 
-**Topics** shows the ten most frequent tags as tiles. Larger tiles represent
-more files, with space reserved for readable labels. Narrow windows stack the
-tiles. Expand **More topics** for the rest. A file can appear under several
-topics, but the file total counts it once.
+Select a topic in the side panel or a tag in the table. The table immediately
+shows files with that topic. Add more topics to find files that have all of
+them. For example, selecting Design, Maintenance and SVG leaves only files
+with all three tags. Even when a single file remains, its name opens the
+result directly. Use **×** to remove any topic or **Clear topics** to remove
+all topic and coverage filters while keeping the search and status.
 
-Select a tile to see **Related topics**. Each bar shows how many files in
-the current selection also have that tag. Select a bar to add another tag.
-For example, choosing Contracts, then Suppliers, then Invoices finds files
-with all three tags. Choose an earlier topic in the path to go back, or
-**All tags** to start over. **Esc** closes the file detail, clears a coverage
-filter or removes the last topic, one step at a time.
+Topic counts and bars show how many analyzed files in the current selection
+have each tag. A file can appear under several topics. The order stays fixed
+while you add or remove topics. With more than ten topics, **Find a topic**
+searches the panel without filtering files. **Topics** hides or restores
+the panel. On narrow windows, open it to select a topic and return to the files.
 
-**Topic coverage** counts files with multiple topics, one topic or no topics
-in the current topic path. Select a category to filter and select it again
-to clear it. **Unconnected** is a separate filter for tagged files without
-visible links to other files in the run. Searching for one file does not
-remove links to files outside the search. Hiding a link changes connectivity
-without changing topic membership. Explore omits excluded and skipped files
-and failures without usable results.
+Expand **Topic coverage** to filter by the number of topics assigned to
+each file. **Analyzed** includes untagged results and omits skipped and
+excluded files and failures without usable results. **Unconnected** finds
+tagged files without visible links to other files in the run. Searching for
+one file does not remove links to files outside the search. Hiding a link
+changes connectivity without changing topic membership.
 
-Choose **View … in List** to open the matching files. Switch back to
-**Explore** to continue with the same filters. In List, **Files**, **Status**,
-**Tags** and **Results** stay in a consistent order. Invoice and contract
+Open a file to read its details. **Esc** closes the detail, clears a coverage
+filter or removes the last topic, one step at a time. Switch to **Overview**
+and back to resume browsing with the same filters and selected file.
+
+**Files**, **Status**, **Tags** and **Results** stay in a consistent order. Invoice and contract
 values appear in **Results**. Open a file to see all saved values. A dash in
 **Select all** or **Select all unread** means that some of the eligible files
 are selected. The table scrolls independently. Use **Copy relative path**
@@ -333,7 +335,7 @@ beside the folder name to copy the path shown by the bot.
 
 ### Rename a group
 
-Select a tag in **Explore** and choose **Rename group**. The dialog
+In **Explore**, open **…** beside the topic and choose **Rename group**. The dialog
 counts every file with that tag in this bot, including excluded and filtered
 files. Confirm to update the group and reuse its new name in future runs for
 this source. The report refreshes as it does after a merge. Existing notes
@@ -357,7 +359,7 @@ Under **Possible synonyms**, choose **Review** and expand either label
 to compare the files. **Keep separate** hides that pair across future
 runs, even if its order changes. Expand **Kept separate** to restore it.
 Choose **Keep name** and **Review merge** to check the direction before
-confirming. For a manual merge, select a tag in Explore and choose
+confirming. For a manual merge, open **…** beside the topic in Explore and choose
 **Merge tag into…**.
 
 Confirmed merges update the topic counts immediately. Further merges within
@@ -372,16 +374,16 @@ clears group renames, merges and dismissed suggestions. Privacy Check uses fixed
 
 ### Hide or restore connections
 
-Open a file in **List**. **Connected to** orders related files by the
+Open a file in **Explore**. **Connected to** orders related files by the
 number of shared tags. Choose **Show all** to see more than five matches.
 Open a related file or use the broken chain icon to hide the connection in
 both directions.
 **Undo** reverses the last hide while that file is open. The files and
-their results stay in **List**, even if the last link is hidden.
+their results stay in **Explore**, even if the last link is hidden.
 
 To recover an older connection, open either file and expand **Hidden
 connections**, then choose **Restore**. To clear all hidden links for this
-bot, select **Restore all connections** at the right of the results path
+bot, select **Restore all connections** beside the topic filters
 and confirm. Narrow windows show a curved arrow there. This includes links
 outside the current filters. Only files that still share a tag will appear
 connected. Neither action requires a model or another run.
@@ -396,10 +398,10 @@ independent copies and can contain private information.
 
 Use **Copy** for plain text or **Export Markdown** to save a report. In
 Overview both include the whole report and numbered sources, regardless
-of Explore or List filters. In Explore and List the toolbar exports the
+of Explore filters. In Explore the toolbar exports the
 full set of filtered results, including matches outside the visible area.
 In the detail panel, both actions apply only to the selected file.
-The Explore and List Markdown report
+The Explore Markdown report
 includes a summary, a comparison table and file details with available
 source passages and locations. Privacy Check keeps the displayed masking.
 Choose a new file name. Existing files are protected from replacement.
