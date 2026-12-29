@@ -598,6 +598,10 @@ test('Assistant profile previews, cancels and resets independently of bots', asy
   const dialog = page.getByRole('dialog', { name: 'Assistant profile' });
   await edit.click();
   await dialog.getByLabel('Assistant name').fill('Luna');
+  await expect(dialog.locator('.avatar-options button')).toHaveCount(30);
+  await expect(dialog.locator('.color-options button')).toHaveCount(16);
+  await dialog.getByLabel('Fox').click();
+  await expect(dialog.locator('.profile-preview')).toContainText('🦊');
   await dialog.getByLabel('Orbit').click();
   await dialog.getByLabel('Mint').click();
   await expect(dialog.locator('strong')).toHaveText('Luna');

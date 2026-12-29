@@ -933,37 +933,88 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.assistant-profile {
-  width: 410px;
-  padding: 22px;
-}
-.assistant-profile .assistant-heading {
-  font-size: 1.4em;
-  margin-bottom: 20px;
-}
-.assistant-profile input {
-  display: block;
-  width: 100%;
-  margin: 6px 0 16px;
-}
-.assistant-profile fieldset {
-  padding: 0;
-  border: none;
-  min-width: 0;
-  margin: 0;
-}
-.assistant-profile fieldset button,
 .bots .assistant-heading button {
   padding: 8px;
   min-height: 40px;
   min-width: 40px;
 }
-.assistant-profile fieldset [aria-pressed='true'] {
+.bots .assistant-heading .edit-avatar {
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+.bots .edit-avatar:hover {
+  box-shadow: 0 0 0 3px var(--ui-border);
+}
+.bots .assistant-profile {
+  width: 492px;
+  padding: 0;
+  border-radius: var(--ui-radius-xl);
+  max-height: 90vh;
+}
+.assistant-profile form {
+  padding: 0 22px 18px;
+}
+.profile-preview {
+  margin: 0 -22px;
+  padding: 20px 24px 12px;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  font-size: 1.35em;
+}
+.assistant-profile input {
+  display: block;
+  width: 100%;
+  margin: 6px 0 0;
+}
+.assistant-profile fieldset {
+  padding: 0;
+  border: none;
+  min-width: 0;
+  margin: 16px 0 0;
+}
+.assistant-profile legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+.avatar-options,
+.color-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(38px, 1fr));
+  gap: 6px;
+}
+.color-options {
+  grid-template-columns: repeat(auto-fit, minmax(46px, 1fr));
+}
+.bots .assistant-profile fieldset button {
+  padding: 0;
+  height: 38px;
+  color: var(--ui-text);
+  border-color: transparent;
+  background: var(--ui-elev-1);
+}
+.assistant-profile .color-options .assistant-avatar {
+  width: 26px;
+  height: 26px;
+}
+.bots .assistant-profile fieldset button:hover,
+.bots .assistant-profile fieldset [aria-pressed='true'] {
   border-color: var(--ui-accent-text);
+  background: var(--ui-chip-active);
 }
 .assistant-profile form > .bot-tools {
   justify-content: flex-end;
-  margin-bottom: 0;
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-border);
+}
+.assistant-profile form > .bot-tools button:first-child {
+  margin-right: auto;
+  border-color: transparent;
+  background: transparent;
 }
 
 .bots :where(.ss) {
