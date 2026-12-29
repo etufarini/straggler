@@ -339,6 +339,15 @@ Dense views show fewer labels. Tag names can wrap onto two lines. Hover
 or focus a node to read its full name in the graph toolbar. Zoom in to
 reveal more file labels.
 
+### Rename a group
+
+Select a tag in **List** or **Graph** and choose **Rename group**. The dialog
+counts every file with that tag in this bot, including excluded and filtered
+files. Confirm to update the group and reuse its new name in future runs for
+this source. The report refreshes as it does after a merge. Existing notes
+stay unchanged. To combine two existing groups, use **Merge tag into…**.
+Privacy Check categories are fixed.
+
 ### Compare and merge tags
 
 The model can reuse up to 20 suggested tags from this bot, ranked by matching
@@ -367,7 +376,7 @@ merge cancels a summary in progress and queues the updated one. Use **Build
 report** if a refresh was stopped or failed. The merge applies to existing
 results and future runs for this source.
 It cannot be undone. It leaves existing notes alone. Changing the source
-clears merges and dismissed suggestions. Privacy Check uses fixed categories.
+clears group renames, merges and dismissed suggestions. Privacy Check uses fixed categories.
 
 ### Hide or restore connections
 

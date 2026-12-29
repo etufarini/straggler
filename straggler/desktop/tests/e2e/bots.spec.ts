@@ -626,3 +626,29 @@ test('Assistant profile previews, cancels and resets independently of bots', asy
   await dialog.getByText('Save profile').click();
   await expect(sidebar).toHaveAccessibleName('Straggler Bot');
 });
+
+test('Rename group counts hidden files and keeps the renamed filter selected', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-bot-actions', 'true'));
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Straggler Bot').click();
+  await button('Review results').click();
+  await page.locator('tbody').getByRole('button', { name: 'Hardware' }).click();
+  await button('Rename group').click();
+  const dialog = page.getByRole('dialog', { name: 'Rename group' });
+  await expect(dialog).toContainText('2 files');
+  const input = dialog.getByLabel('New group name');
+  await input.fill('Software');
+  const submit = dialog.getByRole('button', { name: 'Rename group' });
+  await expect(submit).toBeDisabled();
+  await input.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await button('Rename group').click();
+  await expect(input).toHaveValue('Hardware');
+  await input.fill('Devices');
+  await submit.click();
+  await expect(page.getByRole('combobox', { name: 'Filter by tag' })).toHaveText('Devices · 1');
+  await button('All files 2').click();
+  await expect(page.locator('tbody').getByText('Devices')).toHaveCount(2);
+  await expect(page.locator('tbody').getByText('Hardware')).toHaveCount(0);
+});
