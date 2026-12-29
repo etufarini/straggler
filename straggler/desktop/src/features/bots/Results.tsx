@@ -531,92 +531,70 @@ export default function Results({
   );
   const workspace = (
     <div className={reportVisible ? 'bot-overview-workspace' : 'bot-workspace'}>
-      <div className="bot-tools bot-filters">
-        {!reportVisible && (
-          <>
-            <input
-              type="search"
-              aria-label="Search files and results"
-              placeholder="Search files and results…"
-              value={query}
-              onChange={(e) => {
-                search(e.target.value);
+      {!reportVisible && (
+        <div className="bot-tools bot-filters">
+          <input
+            type="search"
+            aria-label="Search files and results"
+            placeholder="Search files and results…"
+            value={query}
+            onChange={(e) => {
+              search(e.target.value);
+              select('');
+            }}
+          />
+          {groups.length > 0 && (
+            <Select
+              aria-label="Filter by tag"
+              value={active?.name ?? ''}
+              searchPlaceholder="Find a tag"
+              onChange={(name) => {
+                enter(name);
                 select('');
               }}
+              options={[
+                { value: '', label: 'All tags' },
+                ...groups.map((g) => ({ value: g.name, label: g.name + ' · ' + g.files.length })),
+              ]}
             />
-            {groups.length > 0 && (
-              <Select
-                aria-label="Filter by tag"
-                value={active?.name ?? ''}
-                searchPlaceholder="Find a tag"
-                onChange={(name) => {
-                  enter(name);
-                  select('');
-                }}
-                options={[
-                  { value: '', label: 'All tags' },
-                  ...groups.map((g) => ({ value: g.name, label: g.name + ' · ' + g.files.length })),
-                ]}
-              />
-            )}
-            {exploring && active && b.kind !== 'privacy' && !running && !b.stale && (
-              <RenameGroup
-                key={active.name}
-                bot={b}
-                name={active.name}
-                rename={async (into, count) => {
-                  await botService.request({
-                    action: 'renameGroup',
-                    id,
-                    from: active.name,
-                    into,
-                    count,
-                  });
-                  await perform(async () => {
-                    enter(into);
-                    notify('Group renamed');
-                  });
-                }}
-              />
-            )}
-            {exploring && active && b.kind !== 'privacy' && allGroups.length > 1 && (
-              <Select
-                aria-label="Merge selected tag into"
-                disabled={running}
-                value=""
-                searchPlaceholder="Find a tag"
-                onChange={(into) => merge(active.name, into)}
-                options={[
-                  { value: '', label: 'Merge tag into…', disabled: true },
-                  ...allGroups
-                    .filter((g) => g.name !== active.name)
-                    .map((g) => ({ value: g.name, label: g.name })),
-                ]}
-              />
-            )}
-          </>
-        )}
-        <div className="bot-switch">
-          <button
-            aria-pressed={reportVisible}
-            disabled={running}
-            onClick={() => {
-              setReviewIds(null);
-              void perform(() => botService.request({ action: 'overview', id }));
-            }}
-          >
-            <BookOpen size={16} /> Overview
-          </button>
-          <button aria-pressed={exploring} onClick={() => view(true)}>
-            <PanelsTopLeft size={16} /> Explore
-          </button>
-          <button aria-pressed={!reportVisible && !exploring} onClick={() => view(false)}>
-            <List size={16} /> List
-          </button>
+          )}
+          {exploring && active && b.kind !== 'privacy' && !running && !b.stale && (
+            <RenameGroup
+              key={active.name}
+              bot={b}
+              name={active.name}
+              rename={async (into, count) => {
+                await botService.request({
+                  action: 'renameGroup',
+                  id,
+                  from: active.name,
+                  into,
+                  count,
+                });
+                await perform(async () => {
+                  enter(into);
+                  notify('Group renamed');
+                });
+              }}
+            />
+          )}
+          {exploring && active && b.kind !== 'privacy' && allGroups.length > 1 && (
+            <Select
+              aria-label="Merge selected tag into"
+              disabled={running}
+              value=""
+              searchPlaceholder="Find a tag"
+              onChange={(into) => merge(active.name, into)}
+              options={[
+                { value: '', label: 'Merge tag into…', disabled: true },
+                ...allGroups
+                  .filter((g) => g.name !== active.name)
+                  .map((g) => ({ value: g.name, label: g.name })),
+              ]}
+            />
+          )}
         </div>
-        {output(reportVisible ? b.rows : rows, reportVisible)}
-        <span role="status">{notice}</span>
-      </div>
+      )}
       {reportVisible ? (
         <Overview
           bot={b}
@@ -654,6 +632,28 @@ export default function Results({
   );
   return (
     <>
+      <div className="bot-tools bot-navigation">
+        <div className="bot-switch">
+          <button
+            aria-pressed={reportVisible}
+            disabled={running}
+            onClick={() => {
+              setReviewIds(null);
+              void perform(() => botService.request({ action: 'overview', id }));
+            }}
+          >
+            <BookOpen size={16} /> Overview
+          </button>
+          <button aria-pressed={exploring} onClick={() => view(true)}>
+            <PanelsTopLeft size={16} /> Explore
+          </button>
+          <button aria-pressed={!reportVisible && !exploring} onClick={() => view(false)}>
+            <List size={16} /> List
+          </button>
+        </div>
+        {output(reportVisible ? b.rows : rows, reportVisible)}
+      </div>
+      {notice && <span role="status">{notice}</span>}
       {overview}
       {workspace}
     </>
