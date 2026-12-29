@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { countLabel } from '../../domain/text';
-import { categories, type Category, type explore } from './explore';
+import { categories, type Category, type explore } from './topicSummary';
 import './explore.css';
 
 type Summary = ReturnType<typeof explore>;

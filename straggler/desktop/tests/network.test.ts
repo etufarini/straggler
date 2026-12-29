@@ -1,4 +1,4 @@
-import { explore } from '../src/features/bots/explore';
+import { explore } from '../src/features/bots/topicSummary';
 import { fileLabels, fileParts } from '../src/features/bots/fileNames';
 import { test, expect } from 'vitest';
 import type { Row } from '../src/features/bots/domain';

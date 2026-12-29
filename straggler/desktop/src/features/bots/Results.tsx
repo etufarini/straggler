@@ -17,7 +17,7 @@ import { fileLabels, fileParts } from './fileNames';
 import { ResultTable, useTableScroll } from './ResultTable';
 import { clusters, connectionsFor, rowTags, tagKey, coverage } from './network';
 import { Explore } from './Explore';
-import { explore, type Category } from './explore';
+import { explore, type Category } from './topicSummary';
 
 type Props = {
   running: boolean;

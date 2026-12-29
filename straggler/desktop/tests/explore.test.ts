@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import type { Row } from '../src/features/bots/domain';
-import { explore } from '../src/features/bots/explore';
+import { explore } from '../src/features/bots/topicSummary';
 import { coverage } from '../src/features/bots/network';
 
 const row = (id: string, ...groups: string[]) => ({ id, groups }) as Row;
