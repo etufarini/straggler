@@ -68,13 +68,14 @@ export default function Results({
       (!status || resultStatus(r) === status) &&
       describe(r).toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const allGroups = clusters(b.rows);
+  const groupNames = clusters(b.rows).map((group) => group.name);
   const linked = coverage(b.rows, b.hidden);
-  const reportVisible = !running && !reviewList && (!b.view || b.view === 'Overview');
   // Both legacy List and Graph preferences open the same workspace.
+  const reportVisible = !running && !reviewList && (!b.view || b.view === 'Overview');
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [panelOverride, setPanelOverride] = useState<boolean>();
+  const [compactOpen, setCompactOpen] = useState(false);
   const hasResults = b.rows.length > 0;
   useLayoutEffect(() => {
     const element = workspaceRef.current;
@@ -83,7 +84,8 @@ export default function Results({
     observer.observe(element);
     return () => observer.disconnect();
   }, [hasResults]);
-  const showTopics = panelOverride ?? width >= (selected ? 1080 : 720);
+  const compact = width < 720;
+  const showTopics = compact ? compactOpen : (panelOverride ?? (!selected || width >= 1080));
   function toggleTopic(name: string) {
     const key = tagKey(name);
     setTopics((current) =>
@@ -92,7 +94,7 @@ export default function Results({
         : [...current, name],
     );
     select('');
-    if (width < 720) setPanelOverride(false);
+    setCompactOpen(false);
   }
   function replaceTopic(from: string, into: string) {
     setTopics((current) => {
@@ -154,7 +156,7 @@ export default function Results({
     });
   }
   function open(r: Row, edit = false) {
-    if (width < 720) setPanelOverride(false);
+    setCompactOpen(false);
     if (edit || file !== r.id) setEditResult(edit);
     setLastHidden(undefined);
     expand(false);
@@ -176,6 +178,10 @@ export default function Results({
     function escape(e: KeyboardEvent) {
       if (e.key !== 'Escape' || e.defaultPrevented || c.confirmation || dialog.current?.open)
         return;
+      if (category && e.target instanceof Element && e.target.closest('.topic-coverage')) {
+        narrow(undefined);
+        return;
+      }
       if (e.target instanceof Element && e.target.closest('details[open]')) {
         e.target.closest('details')?.removeAttribute('open');
         return;
@@ -373,7 +379,7 @@ export default function Results({
           <Explore
             bot={b}
             summary={summary}
-            groups={allGroups.map((group) => group.name)}
+            groups={groupNames}
             topics={topics}
             category={category}
             toggle={toggleTopic}
@@ -382,7 +388,7 @@ export default function Results({
             narrow={(value) => {
               narrow(value);
               select('');
-              if (width < 720) setPanelOverride(false);
+              setCompactOpen(false);
             }}
             rename={async (from, into, count) => {
               await botService.request({ action: 'renameGroup', id, from, into, count });
@@ -405,7 +411,7 @@ export default function Results({
               topics={topics}
               saveReview={saveReview}
               privacy={b.kind === 'privacy'}
-              tags={allGroups.map((g) => g.name)}
+              tags={groupNames}
               markRead={
                 status === 'Needs review' && !running && !b.stale
                   ? (files) =>
@@ -437,7 +443,7 @@ export default function Results({
                   row={selected}
                   bot={b}
                   save={saveReview}
-                  options={allGroups.map((g) => g.name)}
+                  options={groupNames}
                 />
               </FileDetails>
               {hidden.length > 0 && (
@@ -547,7 +553,10 @@ export default function Results({
     <div ref={workspaceRef} className={reportVisible ? 'bot-overview-workspace' : 'bot-workspace'}>
       {!reportVisible && (
         <div className="bot-tools bot-filters">
-          <button aria-expanded={showTopics} onClick={() => setPanelOverride(!showTopics)}>
+          <button
+            aria-expanded={showTopics}
+            onClick={() => (compact ? setCompactOpen(!showTopics) : setPanelOverride(!showTopics))}
+          >
             <PanelLeft size={16} /> Topics
           </button>
           <input

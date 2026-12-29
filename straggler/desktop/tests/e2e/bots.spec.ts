@@ -49,15 +49,17 @@ test('Bot authoring, local context gate, source navigation and full rebuild', as
   await expect(page.locator('.topic-browser')).toHaveCount(0);
   await expect(page.locator('.bot-progress')).toContainText('Reprocessing all files · 1 / 3');
   await expect(page.locator('tbody tr')).toHaveCount(1);
-  await expect(page.getByText('2 files · 2 topics')).toBeVisible();
-  await expect(page.locator('.bot-counts')).toContainText('3 files reprocessed');
+  await expect(page.locator('.bot-filters strong')).toHaveText('2 files');
+  await expect(page.locator('.topic-choice')).toHaveCount(2);
+  await expect(page.getByText('3 files reprocessed', { exact: false }).first()).toBeVisible();
+
   await button('Explore').click();
-  await expect(page.locator('.topic-tile')).toHaveCount(2);
+  await expect(page.locator('.topic-choice')).toHaveCount(2);
   await expect(button('Hardware · 2 files')).toBeVisible();
   await expect(button('Software · 2 files')).toBeVisible();
 });
 
-test('Second Brain keeps linked results in sync across Explore, list and tag merges', async ({
+test('Second Brain keeps linked results in sync across topic filters and tag merges', async ({
   page,
 }) => {
   await page.goto('/?scenario=file-tools');
@@ -68,39 +70,47 @@ test('Second Brain keeps linked results in sync across Explore, list and tag mer
   await button('Launch model').click();
   await button('Save bot').click();
   await button('Run').click();
+  const nav = page.locator('.bot-switch');
+  const initial = await nav.boundingBox();
   await button('Explore').click();
+  await expect(button('List')).toHaveCount(0);
   await button('Hardware · 2 files').press('Enter');
-  await button('Software · 1 shared').click();
-  await expect(page.locator('tbody,.bot-detail')).toHaveCount(0);
-  await button('View 1 file in List').click();
+  await button('Software · 1 file').click();
+  await expect(page.locator('.bot-detail')).toHaveCount(0);
 
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await expect(page.locator('tbody tr')).toContainText('Driver.md');
+  await button('Overview').click();
+  await expect(page.locator('.bot-counts')).toHaveCount(0);
+  expect(await nav.boundingBox()).toEqual(initial);
   await button('Explore').click();
-  await expect(button('View 1 file in List')).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  expect(await nav.boundingBox()).toEqual(initial);
+
   await page.keyboard.press('Escape');
-  await expect(button('Software · 1 shared')).toBeVisible();
+  await expect(button('Software · 1 file')).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Escape');
   await expect(button('Hardware · 2 files')).toBeVisible();
 
   const workspace = page.locator('.bot-explore');
   const before = await workspace.boundingBox();
-  await button('List').click();
+  await button('Topics').click();
   await expect(page.locator('.bot-list')).toBeVisible();
   const result = page.locator('.bot-text').first();
   await expect(result).toHaveCSS('font-weight', '400');
   await expect(result).toHaveCSS('line-height', '22px');
   expect(await workspace.boundingBox()).toEqual(before);
-  await button('Explore').click();
-  await expect(button('View 3 files in List')).toBeVisible();
+  await button('Topics').click();
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+
   expect(await workspace.boundingBox()).toEqual(before);
   const search = page.getByRole('searchbox', { name: 'Search files and results' });
   await search.fill('Board.md');
   await expect(button('Hardware · 1 file')).toBeInViewport();
-  await expect(page.locator('.topic-tile')).toHaveCount(1);
+  await expect(page.locator('.topic-choice')).toHaveCount(1);
   await search.clear();
   await button('Hardware · 2 files').click();
-  await button('View 2 files in List').click();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
   await button('Board.md').press('Enter');
   await expect(page.locator('.bot-detail h3').first()).toHaveText('Board.md');
   await button('Close file detail').click();
@@ -111,7 +121,7 @@ test('Second Brain keeps linked results in sync across Explore, list and tag mer
   await page.getByRole('button', { name: 'Driver.md · Both in Hardware' }).click();
   await page.getByRole('button', { name: 'Design.md · Both in Software' }).click();
   await expect(page.locator('.bot-detail h3').first()).toHaveText('Design.md');
-  await button('List').click();
+
   await expect(page.locator('tr[aria-selected=true]')).toContainText('Design.md');
   await page.getByRole('button', { name: 'Driver.md · Both in Software' }).click();
   await page.getByRole('button', { name: 'Board.md · Both in Hardware' }).click();
@@ -133,27 +143,25 @@ test('Second Brain keeps linked results in sync across Explore, list and tag mer
   await expect(page.locator('tbody tr')).toHaveCount(2);
   const merge = page.getByRole('combobox', { name: 'Merge selected tag into', exact: true });
   await expect(merge).toHaveCount(0);
-  await button('Explore').click();
+  await button('Manage Hardware').click();
   await selectValue(merge, 'Software');
   await button('Cancel').click();
-  await expect(button('View 2 files in List')).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
   await selectValue(merge, 'Software');
   await button('Merge tags').click();
   await expect(page.getByText(/Tags saved/)).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Filter by tag', exact: true })).toHaveText(
-    'Software · 3',
-  );
-  await button('List').click();
+  await expect(button('Software · 3 files')).toHaveAttribute('aria-pressed', 'true');
+
   await expect(page.locator('tbody tr')).toHaveCount(3);
   await expect(page.locator('tbody').getByRole('button', { name: 'Software' })).toHaveCount(3);
-  await selectValue(page.getByRole('combobox', { name: 'Filter by tag', exact: true }), '');
+  await button('Remove topic Software').click();
   await button('Board.md').click();
   await expect(page.locator('.bot-detail')).toContainText('Only here');
-  await button('Explore').click();
-  await expect(page.locator('.bot-detail, tbody')).toHaveCount(0);
   await expect(button('Software · 3 files')).toBeVisible();
+  await button('Overview').click();
+  await expect(page.locator('.bot-detail, tbody')).toHaveCount(0);
+  await button('Explore').click();
 
-  await button('List').click();
   await expect(page.locator('tr[aria-selected=true]')).toContainText('Board.md');
   await page.keyboard.press('Escape');
   await button('Skipped 0').click();
@@ -199,9 +207,7 @@ test('Bot can be saved below 64K without restarting automatically', async ({ pag
   await expect(page.getByRole('heading', { name: 'Example' })).toBeVisible();
 });
 
-test('Isolated files and technical failures remain accessible through Explore and List', async ({
-  page,
-}) => {
+test('Isolated files and technical failures remain accessible in Explore', async ({ page }) => {
   await page.goto('/?scenario=file-tools');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Straggler Bot').click();
@@ -212,8 +218,10 @@ test('Isolated files and technical failures remain accessible through Explore an
   await button('Run').click();
   await button('Explore').click();
   const coverage = page.locator('.topic-coverage');
-  await expect(coverage).toContainText('5 total');
-  await button('View 5 files in List').click();
+  await coverage.locator('summary').click();
+  await expect(coverage).toContainText('5 analyzed');
+  await expect(page.locator('tbody tr')).toHaveCount(7);
+  await coverage.getByRole('button', { name: /Analyzed/ }).click();
   await expect(page.locator('tbody tr')).toHaveCount(5);
   await page.keyboard.press('Escape');
 
@@ -221,9 +229,8 @@ test('Isolated files and technical failures remain accessible through Explore an
     ['Unconnected', 'Unique.md'],
     ['Untagged', 'Empty.md'],
   ]) {
-    await button('Explore').click();
     await coverage.getByRole('button', { name: new RegExp(name) }).press('Enter');
-    await button('View 1 file in List').click();
+
     await expect(page.locator('tbody tr')).toHaveCount(1);
     await expect(button(file)).toBeVisible();
     await page.keyboard.press('Escape');
@@ -244,7 +251,7 @@ test('Isolated files and technical failures remain accessible through Explore an
   await expect(button('Needs review 0')).toBeVisible();
   await button('Retry 1 file').click();
   await button('Explore').click();
-  await expect(coverage).toContainText('6 total');
+  await expect(coverage).toContainText('6 analyzed');
   await expect(button('Retry 1 file')).toHaveCount(0);
   await button('Skipped 1').click();
   await expect(button('Skipped.bin')).toBeVisible();
@@ -264,15 +271,17 @@ test('Dense topics retain selection and export the filtered list', async ({ page
   await expect(inventory).toBeVisible();
   expect((await inventory.boundingBox())!.width).toBeGreaterThan(120);
   await page.setViewportSize({ width: 540, height: 750 });
+  await expect(page.locator('.topic-browser')).toHaveCount(0);
+  await button('Topics').click();
   await expect
     .poll(() => page.locator('.topic-browser').evaluate((el) => el.scrollWidth - el.clientWidth))
     .toBe(0);
   await page.setViewportSize({ width: 1200, height: 820 });
   await button('Research · 48 files').click();
-  const related = button('Inventory Management · 6 shared');
+  const related = button('Inventory Management · 6 files');
   await expect(related).toBeVisible();
   await related.click();
-  await button('View 6 files in List').click();
+
   await expect(page.locator('tbody tr')).toHaveCount(6);
   await page.keyboard.press('Escape');
   await expect(page.locator('tbody tr')).toHaveCount(48);
@@ -290,18 +299,18 @@ test('Dense topics retain selection and export the filtered list', async ({ page
     el.scrollTop = el.scrollHeight;
   });
   const top = await workspace.evaluate((el) => el.scrollTop);
-  await button('List').click();
+
   const list = page.locator('.bot-list');
   const selected = page.locator('tr[aria-selected=true]');
   await expect(selected).toBeInViewport({ ratio: 0.9 });
   expect(await workspace.evaluate((el) => el.scrollTop)).toBe(top);
   const listTop = await list.evaluate((el) => el.scrollTop);
   expect(listTop).toBeGreaterThan(0);
-  await button('Explore').click();
-  await expect(button('View 48 files in List')).toBeVisible();
+  await button('Overview').click();
   await expect(page.locator('.bot-detail')).toHaveCount(0);
+  await button('Explore').click();
+  await expect(page.locator('tbody tr')).toHaveCount(48);
 
-  await button('List').click();
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(listTop);
   await page.setViewportSize({ width: 540, height: 750 });
   await expect(selected).toBeInViewport({ ratio: 0.9 });
@@ -335,7 +344,7 @@ test('Hidden links can be recovered from either file even when all links are hid
   await button('Launch model').click();
   await button('Save bot').click();
   await button('Run').click();
-  await button('List').click();
+  await button('Explore').click();
   await button('Driver.md').click();
   await button('Hide connection to Board.md').click();
   await expect(button('Undo')).toBeFocused();
@@ -347,11 +356,12 @@ test('Hidden links can be recovered from either file even when all links are hid
   await expect(button('Restore all connections')).toHaveCount(0);
   await button('Hide connection to Board.md').click();
   await button('Hide connection to Design.md').click();
-  await button('Explore').click();
+  await button('Topics').click();
+  await page.locator('.topic-coverage summary').click();
   await expect(
     page.locator('.topic-coverage').getByRole('button', { name: /Unconnected 3/ }),
   ).toBeVisible();
-  await button('List').click();
+  await button('Topics').click();
   await expect(page.locator('tbody tr')).toHaveCount(3);
   await expect(page.locator('.bot-hidden summary')).toHaveText('Hidden connections · 2');
   await button('Close file detail').click();
@@ -427,6 +437,7 @@ test('Retry from a bot card targets only failed files', async ({ page }) => {
     '7 files · 5 done · 1 incomplete · 1 skipped',
   );
   await button('Retry 1 file').click();
+  await button('Explore').click();
   await expect(button('Skipped 1')).toBeVisible();
   await expect(button('Needs review 0')).toBeVisible();
   await expect(nav.locator('.bot-caption')).toHaveCount(0);
@@ -564,6 +575,16 @@ test('Batch review applies tags and excludes or reopens only selected results', 
   await page.getByLabel('Tag to add').fill('Test tag');
   await button('Apply').click();
   await expect(page.locator('tbody').getByText('Test tag')).toHaveCount(2);
+  await button('Hardware · 2 files').click();
+  await button('Test tag · 2 files').click();
+  await button('Software · 1 file').click();
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(button('Driver.md')).toBeVisible();
+  await button('Remove topic Test tag').click();
+  await expect(button('Remove topic Hardware')).toBeVisible();
+  await expect(button('Remove topic Software')).toBeVisible();
+  await button('Clear topics').click();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
   await selectAll();
   await selectValue(tags, 'rename');
   await selectValue(page.getByRole('combobox', { name: 'Tag to rename', exact: true }), 'Software');
@@ -632,7 +653,7 @@ test('Rename group counts hidden files and keeps the renamed filter selected', a
   await button('Review results').click();
   await page.locator('tbody').getByRole('button', { name: 'Hardware' }).click();
   await expect(button('Rename group')).toHaveCount(0);
-  await button('Explore').click();
+  await button('Manage Hardware').click();
   await button('Rename group').click();
   const dialog = page.getByRole('dialog', { name: 'Rename group' });
   await expect(dialog).toContainText('2 files');
@@ -646,8 +667,8 @@ test('Rename group counts hidden files and keeps the renamed filter selected', a
   await expect(input).toHaveValue('Hardware');
   await input.fill('Devices');
   await submit.click();
-  await expect(page.getByRole('combobox', { name: 'Filter by tag' })).toHaveText('Devices · 1');
-  await button('List').click();
+  await expect(button('Devices · 1 file')).toHaveAttribute('aria-pressed', 'true');
+
   await button('All files 2').click();
   await expect(page.locator('tbody').getByText('Devices')).toHaveCount(2);
   await expect(page.locator('tbody').getByText('Hardware')).toHaveCount(0);

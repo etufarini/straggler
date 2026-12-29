@@ -10,9 +10,12 @@ const rows = [
   row('c', 'foo', 'Foo'),
   row('d'),
 ];
-test('intersections count files once and offer only additional topics', () => {
+test('intersections count files once and preserve topic order', () => {
   const links = coverage(rows);
   const pair = explore(rows, ['foo', 'BAR'], undefined, links);
+  expect(pair.options.map((o) => o.name)).toEqual(
+    explore(rows, [], undefined, links).options.map((o) => o.name),
+  );
   expect(pair.matches).toEqual(rows.slice(0, 2));
   expect(pair.options).toEqual([
     { name: 'Foo', count: 2 },

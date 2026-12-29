@@ -346,9 +346,18 @@ export function useTableScroll(listKey: string, file: string, reportVisible: boo
       if (rect.top < top || rect.height > bottom - top) panel.scrollTop += rect.top - top;
       else if (rect.bottom > bottom) panel.scrollTop += rect.bottom - bottom;
     }
-    revealRow(panel, row);
+    // On return from Overview the outer page may have scrolled to the toolbar.
+    // Preserve the saved list offset until selection or panel dimensions change.
+    if (previous !== file || saved.key !== listKey) revealRow(panel, row);
     if (!file) return;
-    const observer = new ResizeObserver(() => revealRow(panel, row));
+    let width = panel.clientWidth;
+    let height = panel.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (width === panel.clientWidth && height === panel.clientHeight) return;
+      width = panel.clientWidth;
+      height = panel.clientHeight;
+      revealRow(panel, row);
+    });
     observer.observe(panel);
     const onResize = () => {
       // Stacking the detail pane above the list can push the entire list below

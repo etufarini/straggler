@@ -426,6 +426,10 @@
   align-items: center;
   gap: 10px;
 }
+.bot-detail > strong {
+  display: block;
+  margin-top: 12px;
+}
 .bot-detail-heading h3 {
   flex: 1;
   min-width: 0;
@@ -667,7 +671,6 @@
 }
 .bot-filters {
   gap: 12px;
-  margin-bottom: 18px;
 }
 .bot-filters input[type='search'] {
   flex: 1 1 220px;
