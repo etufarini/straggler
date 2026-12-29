@@ -1,50 +1,75 @@
 import { useRef, useState } from 'react';
-import { Bird, Bot, Cat, Check, Ghost, Orbit, Sprout } from 'lucide-react';
+import {
+  Bird,
+  BookOpen,
+  Bot,
+  Bug,
+  Castle,
+  Cat,
+  Check,
+  Coffee,
+  Compass,
+  Dog,
+  Earth,
+  Fish,
+  Flame,
+  Flower2,
+  Gem,
+  Ghost,
+  Glasses,
+  Moon,
+  Orbit,
+  Origami,
+  PawPrint,
+  Rabbit,
+  Rainbow,
+  Rocket,
+  Shell,
+  Sprout,
+  Squirrel,
+  Star,
+  Sun,
+  Turtle,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { BotProfile } from '../../domain/types';
 
-const avatars = {
-  Robot: Bot,
-  Cat,
-  Bird,
-  Ghost,
-  Orbit,
-  Sprout,
-  Fox: '🦊',
-  Panda: '🐼',
-  Owl: '🦉',
-  Whale: '🐳',
-  Octopus: '🐙',
-  Penguin: '🐧',
-  Frog: '🐸',
-  Tiger: '🐯',
-  Unicorn: '🦄',
-  Dragon: '🐉',
-  Bee: '🐝',
-  Butterfly: '🦋',
-  Rocket: '🚀',
-  Planet: '🪐',
-  Star: '⭐',
-  Moon: '🌙',
-  Sun: '🌞',
-  Rainbow: '🌈',
-  Fire: '🔥',
-  Bolt: '⚡',
-  Gem: '💎',
-  Compass: '🧭',
-  Coffee: '☕',
-  Books: '📚',
+// Keys are stored in desktop preferences, including the original emoji names.
+const avatars: Record<BotProfile['avatar'], { icon: LucideIcon; label: string }> = {
+  Robot: { icon: Bot, label: 'Robot' },
+  Cat: { icon: Cat, label: 'Cat' },
+  Bird: { icon: Bird, label: 'Bird' },
+  Ghost: { icon: Ghost, label: 'Ghost' },
+  Orbit: { icon: Orbit, label: 'Orbit' },
+  Sprout: { icon: Sprout, label: 'Sprout' },
+  Fox: { icon: Dog, label: 'Dog' },
+  Panda: { icon: PawPrint, label: 'Paw print' },
+  Owl: { icon: Glasses, label: 'Glasses' },
+  Whale: { icon: Fish, label: 'Fish' },
+  Octopus: { icon: Shell, label: 'Shell' },
+  Penguin: { icon: Origami, label: 'Origami' },
+  Frog: { icon: Turtle, label: 'Turtle' },
+  Tiger: { icon: Squirrel, label: 'Squirrel' },
+  Unicorn: { icon: Rabbit, label: 'Rabbit' },
+  Dragon: { icon: Castle, label: 'Castle' },
+  Bee: { icon: Bug, label: 'Bug' },
+  Butterfly: { icon: Flower2, label: 'Flower' },
+  Rocket: { icon: Rocket, label: 'Rocket' },
+  Planet: { icon: Earth, label: 'Earth' },
+  Star: { icon: Star, label: 'Star' },
+  Moon: { icon: Moon, label: 'Moon' },
+  Sun: { icon: Sun, label: 'Sun' },
+  Rainbow: { icon: Rainbow, label: 'Rainbow' },
+  Fire: { icon: Flame, label: 'Flame' },
+  Bolt: { icon: Zap, label: 'Lightning' },
+  Gem: { icon: Gem, label: 'Gem' },
+  Compass: { icon: Compass, label: 'Compass' },
+  Coffee: { icon: Coffee, label: 'Coffee' },
+  Books: { icon: BookOpen, label: 'Book' },
 };
-function AvatarSymbol({ name, size }: { name: BotProfile['avatar']; size: number }) {
-  const Icon = avatars[name];
-  return typeof Icon === 'string' ? (
-    <span aria-hidden="true" style={{ fontSize: size, lineHeight: 1 }}>
-      {Icon}
-    </span>
-  ) : (
-    <Icon size={size} aria-hidden="true" />
-  );
-}
+
 const colors = {
   Theme: 'var(--ui-primary)',
   Blue: '#92c5ff',
@@ -71,6 +96,7 @@ export const defaultProfile: BotProfile = {
 };
 
 export function Avatar({ profile, size }: { profile: BotProfile; size: number }) {
+  const Icon = avatars[profile.avatar].icon;
   return (
     <span
       aria-hidden="true"
@@ -82,7 +108,7 @@ export function Avatar({ profile, size }: { profile: BotProfile; size: number })
         height: size,
       }}
     >
-      <AvatarSymbol name={profile.avatar} size={Math.round(size * 0.66)} />
+      <Icon size={Math.round(size * 0.66)} />
     </span>
   );
 }
@@ -173,16 +199,17 @@ export function AssistantProfile({ controller }: { controller: WorkspaceControll
             <legend>Avatar</legend>
             <div className="avatar-options">
               {(Object.keys(avatars) as BotProfile['avatar'][]).map((name) => {
+                const { icon: Icon, label } = avatars[name];
                 return (
                   <button
                     type="button"
                     key={name}
-                    title={name}
-                    aria-label={name}
+                    title={label}
+                    aria-label={label}
                     aria-pressed={draft.avatar === name}
                     onClick={() => setDraft({ ...draft, avatar: name })}
                   >
-                    <AvatarSymbol name={name} size={22} />
+                    <Icon size={22} aria-hidden="true" />
                   </button>
                 );
               })}

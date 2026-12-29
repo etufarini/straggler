@@ -609,8 +609,11 @@ test('Assistant profile previews, cancels and resets independently of bots', asy
   await dialog.getByLabel('Assistant name').fill('Luna');
   await expect(dialog.locator('.avatar-options button')).toHaveCount(30);
   await expect(dialog.locator('.color-options button')).toHaveCount(16);
-  await dialog.getByLabel('Fox').click();
-  await expect(dialog.locator('.profile-preview')).toContainText('🦊');
+  await expect(dialog.locator('.avatar-options button > svg[stroke="currentColor"]')).toHaveCount(
+    30,
+  );
+  await dialog.getByRole('button', { name: 'Dog', exact: true }).click();
+  await expect(dialog.locator('.profile-preview .lucide-dog')).toBeVisible();
   await dialog.getByLabel('Orbit').click();
   await dialog.getByLabel('Mint').click();
   await expect(dialog.locator('strong')).toHaveText('Luna');
@@ -669,4 +672,42 @@ test('Rename group counts hidden files and keeps the renamed filter selected', a
   await button('All files 2').click();
   await expect(page.locator('tbody').getByText('Devices')).toHaveCount(2);
   await expect(page.locator('tbody').getByText('Hardware')).toHaveCount(0);
+});
+
+test('Saved emoji profiles keep their icon selection and color during a name edit', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const key = 'straggler-fixture-ui-preferences';
+    if (!localStorage.getItem(key))
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          sidebarCollapsed: false,
+          presenceExpanded: null,
+          botProfile: { name: 'Stray', avatar: 'Fox', color: 'Mint' },
+        }),
+      );
+  });
+  await page.goto('/?scenario=file-tools');
+  const sidebar = page.locator('[data-control-id="button-bots"]');
+  await expect(sidebar).toHaveAccessibleName('Stray');
+  await expect(sidebar.locator('.lucide-dog')).toBeVisible();
+  await sidebar.click();
+  await page.getByRole('button', { name: 'Edit assistant profile' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Assistant profile' });
+  for (const name of ['Dog', 'Mint']) {
+    await expect(dialog.getByRole('button', { name, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  }
+  await dialog.getByLabel('Assistant name').fill('Scout');
+  await dialog.getByRole('button', { name: 'Save profile' }).click();
+  await expect(sidebar).toHaveAccessibleName('Scout');
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('straggler-fixture-ui-preferences')!).botProfile,
+    ),
+  ).toEqual({ name: 'Scout', avatar: 'Fox', color: 'Mint' });
 });
