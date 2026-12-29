@@ -133,15 +133,17 @@ rebuilds or deleting caches, user data, prepared backends, release candidates or
 
 ## Verification
 
-Test behavior, compatibility and regressions with the cheapest effective checks. Prefer focused
-unit and integration tests. Use browser, end-to-end, native, device or platform checks where
-simpler tests cannot validate a boundary. Preserve accessibility, contrast, reduced motion,
-usable controls and clear errors. Separate visual review from behavioral assertions.
+Use the smallest set of checks that covers the changed behavior and affected dependencies.
+For documentation, check accuracy and links. For code, run applicable formatting, lint and
+type checks and focused tests. Prefer unit or integration tests. Use browser, native, device
+or platform tests when a cheaper check cannot detect the regression. Preserve accessibility,
+contrast, reduced motion, usable controls and clear errors. Review visuals separately.
 
-Run documented formatting, linting, type checks, and affected tests, then run
-required checks before handoff. Keep tests deterministic and isolated. Wait for
-observable readiness. Never weaken assertions, remove unique coverage, bypass
-failures, or retry blindly. Explain skipped checks and what remains unverified.
+When touching a suite, reassess its cost and coverage. Extend existing tests where practical
+and consolidate duplicates only when all distinct assertions and scenarios remain covered.
+Keep tests deterministic and isolated. Wait for observable readiness. Run all required checks
+before handoff. Never weaken assertions, bypass failures or retry blindly. Explain skipped
+checks and residual risks.
 
 Review PRs against agreed scope, supported behavior, and repository rules. Block merge on
 evidenced violations, material regressions or compatibility breaks, or new or increased material
@@ -159,13 +161,14 @@ resolve failures from scheduled checks on `main`. When CI itself changes, verify
 on `main`. Summarize failures and fixes in the PR and preserve run history under normal
 retention.
 
-Keep the required path within the budgets in the desktop development guide. When adding or
-expanding a required check, document the uncovered regression, why a cheaper check cannot detect
-it, and the effect on merge wait and runner minutes. Replace equivalent coverage or move
-lower-priority cases to the scheduled suite to stay within budget. Require explicit approval for
-increasing a budget. Compare timings over ten comparable successful runs and track runner queue
-time separately. Use the full suite on release candidates and run any additional platform or
-packaging checks required by the affected boundary.
+Add or expand a required check only for a concrete regression that existing or cheaper checks
+would miss. Document that gap and the effect on merge wait and runner minutes. Keep lower-risk
+coverage in scheduled or release checks. Require explicit approval to increase a documented
+budget. Compare ten comparable successful runs and track queue time separately.
+
+Run the full suite on release candidates and verify the candidate on an Apple Silicon Mac
+before release. Run targeted Mac checks earlier for platform-specific risks or when required
+by CI. Include packaging checks for affected distribution paths.
 
 Keep required checks runnable locally. Never use GitHub Actions for private repos.
 Report conflicting workflows and obtain approval for specific changes.
