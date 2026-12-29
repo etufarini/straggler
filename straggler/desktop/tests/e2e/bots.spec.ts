@@ -609,8 +609,11 @@ test('Assistant profile previews, cancels and resets independently of bots', asy
   await dialog.getByLabel('Assistant name').fill('Luna');
   await expect(dialog.locator('.avatar-options button')).toHaveCount(30);
   await expect(dialog.locator('.color-options button')).toHaveCount(16);
-  await dialog.getByLabel('Fox').click();
-  await expect(dialog.locator('.profile-preview')).toContainText('🦊');
+  await expect(dialog.locator('.avatar-options button > svg[stroke="currentColor"]')).toHaveCount(
+    30,
+  );
+  await dialog.getByRole('button', { name: 'Dog', exact: true }).click();
+  await expect(dialog.locator('.profile-preview .lucide-dog')).toBeVisible();
   await dialog.getByLabel('Orbit').click();
   await dialog.getByLabel('Mint').click();
   await expect(dialog.locator('strong')).toHaveText('Luna');

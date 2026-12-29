@@ -9,7 +9,8 @@
 [Starter behavior and sharing](#starter-behavior-and-sharing) ·
 [Troubleshooting](troubleshooting.md#resolve-bot-issues)
 
-Select the avatar beside the assistant name to set the assistant name, avatar and color.
+Select the assistant’s avatar to edit the name and choose from 30 monochrome icons
+and 16 background colors. Saved emoji choices now display as line icons.
 Preview changes before choosing **Save profile**. **Reset to default** restores the
 original appearance when saved. The profile stays on this device and does not change
 individual bots or their exports.
