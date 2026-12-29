@@ -35,6 +35,7 @@ export type Online = {
   manual: boolean;
 };
 export type Draft = {
+  icon?: Kind | null;
   enhanced?: boolean | null;
   online?: Online;
   references?: { key: string; source: Source }[];

@@ -1,28 +1,8 @@
+import { icons } from './BotIcon';
 import type { ReactNode } from 'react';
-import {
-  Bot as BotIcon,
-  Brain,
-  BookOpen,
-  CalendarClock,
-  FileText,
-  ShieldCheck,
-  ScanEye,
-  Folder,
-  Paperclip,
-  Clock,
-  Info,
-} from 'lucide-react';
+import { Folder, Paperclip, Clock, Info } from 'lucide-react';
 import { frequency, type Bot } from './domain';
 import type { BotCard, BotsState } from './useBots';
-
-export const icons = {
-  brain: Brain,
-  paper: BookOpen,
-  invoice: FileText,
-  contract: CalendarClock,
-  privacy: ScanEye,
-  security: ShieldCheck,
-};
 
 export function SavedBot({
   card,
@@ -37,7 +17,7 @@ export function SavedBot({
 }) {
   const { job, select } = state;
   const { bot: b, status, notice } = card;
-  const Icon = b.kind === 'custom' ? BotIcon : icons[b.kind];
+  const Icon = icons[b.icon ?? b.kind];
   const busy = job?.id === b.id;
   return (
     <article className="saved-bot">

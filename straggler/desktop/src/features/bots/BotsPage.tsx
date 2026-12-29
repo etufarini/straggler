@@ -22,7 +22,8 @@ import { templates, frequency, share, imported, warning } from './domain';
 import type { Bot, Kind } from './domain';
 import Results from './Results';
 import type { BotsState, BotCard as Card } from './useBots';
-import { SavedBot, icons } from './SavedBot';
+import { icons } from './BotIcon';
+import { SavedBot } from './SavedBot';
 import './bots.css';
 import './report.css';
 
@@ -41,6 +42,7 @@ export default function BotsPage({
   const { bots, job, editor, edit, select, perform, ready, context } = s;
   const profile = c.preferences.botProfile ?? defaultProfile;
   const bot = bots.find((b) => b.id === s.id);
+  const Icon = bot && icons[bot.icon ?? bot.kind];
   const [scheduledOnly, setScheduledOnly] = useState(false);
   const scheduled = bots.filter((item) => item.schedule.mode !== 'manual');
   const filtering = scheduledOnly && scheduled.length > 0;
@@ -67,6 +69,7 @@ export default function BotsPage({
       draft: {
         id: old?.id ?? null,
         name: old?.name ?? name,
+        icon: old?.icon,
         reasoning: old?.reasoning,
         effort: old?.effort,
         references: old?.references,
@@ -359,7 +362,10 @@ export default function BotsPage({
           <>
             <div className="bot-heading">
               <div>
-                <h1>{bot.name}</h1>
+                <h1 className="assistant-heading">
+                  {Icon && <Icon aria-hidden="true" size={26} />}
+                  {bot.name}
+                </h1>
                 <p>{bot.task}</p>
               </div>
               {management(bot)}

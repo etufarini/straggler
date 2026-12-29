@@ -15,7 +15,8 @@ original appearance when saved. The profile stays on this device and does not ch
 individual bots or their exports.
 
 Filter saved bots by **Scheduled** or expand **Templates** to see six starters.
-Choose **New bot** or a starter. In **Overview**, select the files and preview a
+Choose **New bot** or a starter. For a custom bot, select the icon beside its name
+to choose a local icon. This does not change its behavior or exported template. In **Overview**, select the files and preview a
 sample. Use **Knowledge** for references and **Schedule** for folder runs.
 Switching tabs keeps your draft. **Save bot** applies all tabs together.
 The bot detail shows the last run and the next planned run when available.

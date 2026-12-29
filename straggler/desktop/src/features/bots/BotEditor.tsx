@@ -1,3 +1,4 @@
+import { BotIconPicker, icons } from './BotIcon';
 import { SectionTabs } from '../../components/SectionTabs';
 import { Knowledge } from './Knowledge';
 import { ReasoningControl } from '../chat/ReasoningMenu';
@@ -91,6 +92,7 @@ export function BotEditor({
 }) {
   const { bots, edit, select, perform, job } = s;
   const { draft: d, source, sample, attempted } = editor;
+  const [choosingIcon, setChoosingIcon] = useState(false);
   const [picking, setPicking] = useState(false);
   const [trying, setTrying] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -194,20 +196,35 @@ export function BotEditor({
     edit(null);
     select(id);
   }
+  const Icon = icons[d.icon ?? d.kind];
   return (
     <div className="bot-editor">
       <div className="bot-heading">
-        <label className="bot-title">
-          <input
-            id="bot-name"
-            aria-label="Bot name"
-            placeholder="New bot"
-            maxLength={100}
-            value={d.name}
-            onChange={(e) => change({ name: e.target.value })}
-          />
-          <Pencil size={16} aria-hidden="true" />
-        </label>
+        <div className="assistant-heading">
+          {d.kind === 'custom' ? (
+            <button
+              aria-label="Choose bot icon"
+              title="Choose bot icon"
+              aria-expanded={choosingIcon}
+              onClick={() => setChoosingIcon(!choosingIcon)}
+            >
+              <Icon size={23} />
+            </button>
+          ) : (
+            <Icon size={24} aria-hidden="true" />
+          )}
+          <label className="bot-title">
+            <input
+              id="bot-name"
+              aria-label="Bot name"
+              placeholder="New bot"
+              maxLength={100}
+              value={d.name}
+              onChange={(e) => change({ name: e.target.value })}
+            />
+            <Pencil size={16} aria-hidden="true" />
+          </label>
+        </div>
         <div className="bot-tools">
           <button
             className="primary-button"
@@ -228,6 +245,15 @@ export function BotEditor({
           </button>
         </div>
       </div>
+      {choosingIcon && d.kind === 'custom' && (
+        <BotIconPicker
+          value={d.icon ?? 'custom'}
+          choose={(icon) => {
+            change({ icon });
+            setChoosingIcon(false);
+          }}
+        />
+      )}
       {trying && job && (
         <div role="status">
           Reading sample…{' '}

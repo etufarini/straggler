@@ -448,6 +448,8 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Straggler Bot').click();
   await button('New bot').click();
+  await button('Choose bot icon').click();
+  await button('Book').click();
   await page.locator('#bot-name').fill('Editorial review');
   await page.locator('#bot-task').fill('Compare terminology');
   await button('Choose folder').click();
@@ -469,6 +471,9 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   await button('Save bot').click();
   await expect(button('Refresh knowledge')).toBeVisible();
   await button('Edit').click();
+  await button('Choose bot icon').click();
+  await expect(button('Book')).toHaveAttribute('aria-pressed', 'true');
+  await button('Choose bot icon').click();
   await page.getByRole('tab', { name: 'Knowledge' }).click();
   await expect(page.getByLabel('Reference URL 1')).toHaveValue('https://example.org/guide');
   await expect(topics).toHaveValue('Plain language guidelines');
