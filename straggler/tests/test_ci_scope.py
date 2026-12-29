@@ -79,6 +79,23 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
     assert with_paths(desktop + "src/components/Select.tsx") == {
         "frontend": "smoke", "extra_grep": "@platform", "desktop": [mac_browser],
     }
+    renderer = {"frontend": "smoke", "extra_grep": "@platform", "desktop": []}
+    assert with_paths(desktop + "src/features/bots/Results.tsx") == renderer
+    for path in (
+        "chat/composer/commands.ts", "chat/useMessageScroll.ts", "settings/Settings.tsx",
+        "projects/ProjectDetail.tsx", "server/ServerPanel.tsx", "example/macOS.ts",
+    ):
+        assert with_paths(desktop + "src/features/" + path) == {**renderer, "desktop": [mac_browser]}
+    services = desktop + "src/services/"
+    for name in (
+        "fixtures", "botFixtures", "cloudFixtures", "huggingFaceFixtures",
+        "projectFixtures", "webSearchFixtures",
+    ):
+        assert with_paths(services + name + ".ts") == renderer
+    bot_fixture = services + "botFixtures.ts"
+    assert with_paths(bot_fixture, desktop + "src/features/bots/Results.tsx", e2e + "bots.spec.ts") == {
+        **renderer, "extra_grep": r"(^| )bots\.spec\.ts( |$)|@platform",
+    }
     assert with_paths(e2e + "changed-test.spec.ts") == {
         "frontend": "smoke", "extra_grep": r"(^| )changed-test\.spec\.ts( |$)", "desktop": [],
     }
@@ -102,6 +119,10 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
         "frontend": "smoke", "extra_grep": "@platform", "desktop": [linux, macos],
     }
     assert with_paths(desktop + "src/services/desktop.ts") == shared
+    assert with_paths(services + "unknownFixtures.ts") == shared
+    assert with_paths(bot_fixture, services + "desktop.ts") == shared
+    assert with_paths(bot_fixture, native + "src/preferences.rs") == shared
+    assert with_paths(bot_fixture, platform_spec)["desktop"] == [mac_browser]
     assert with_paths(desktop + "package-lock.json") == shared
     assert with_paths("unknown\npath|@smoke") == shared
     assert with_paths(desktop + "tests/fixtures/server.py") == {

@@ -148,13 +148,25 @@ tracked screenshots. It selects further suites from the diff with the PR base.
 | Change | Additional suites |
 | --- | --- |
 | Documentation, documentation screenshots and the local delegation ignore rule | Shared checks only |
-| Renderer, frontend tests or changed browser specs | Frontend and Linux WebKit smoke. Changed browser specs also run in full. Renderer logic and changed specs tagged `@platform` also run the platform cases on Linux and macOS |
+| Renderer, frontend tests or changed browser specs | Frontend and Linux WebKit smoke. Changed specs run in full. Renderer logic and development-only browser fixtures also run Linux `@platform` cases |
+| Shared controls, platform-sensitive renderer paths or changed specs tagged `@platform` | Also run the platform cases on macOS and Linux |
 | Shared Playwright setup | Frontend, full Linux WebKit and macOS platform cases |
 | Isolated Rust logic or Rust tests | Runtime on Linux. Rust test changes also run the macOS runtime suite |
 | Linux-only or macOS-only native modules | Runtime and native checks on the affected platform |
 | Native fixtures | Both native platforms. Backend fixtures used by Rust tests also run the runtime suites |
 | Shared native and IPC paths, dependencies, packaging or unclassified paths | Frontend and smoke, runtime and native on both platforms, and platform browser cases |
 | CI workflow and runner changes | Full checks on both platforms |
+
+The [scope selector](../../tests/ci_scope.py) lists the renderer paths covered by
+macOS keyboard, focus and IME tests. Update that list when moving those controls.
+Keep fixture exceptions limited to modules loaded only by the development server.
+Other services, including the desktop IPC bridge, still trigger both native suites.
+For mixed changes the checks accumulate. A fixture edit cannot suppress a native check.
+
+The Git fixtures in `test_ci_scope.py` exercise these decisions without launching
+a browser or desktop. They prevent browser fixture changes from triggering native
+builds and check that mixed changes retain platform coverage. No job or smoke
+case is added. The nightly and manual `all` plans still cover both platforms.
 
 The root `.gitignore` exception covers only adding or removing
 `/.local-delegation.json` alone or with its standard comment and blank line.

@@ -17,6 +17,26 @@ NATIVE_AND_RUNTIME = NATIVE_GUI | {"linux-runtime", "macos-runtime"}
 PLATFORM_BROWSER = {"linux-platform", "macos-browser"}
 SHARED_NATIVE = NATIVE_AND_RUNTIME | PLATFORM_BROWSER | {"frontend"}
 FULL = SHARED_NATIVE | {"browser"}
+# Only these services are behind the development-only fixture import in desktop.ts.
+BROWSER_FIXTURES = {
+    "src/services/fixtures.ts",
+    "src/services/botFixtures.ts",
+    "src/services/cloudFixtures.ts",
+    "src/services/huggingFaceFixtures.ts",
+    "src/services/projectFixtures.ts",
+    "src/services/webSearchFixtures.ts",
+}
+# Shared controls and the keyboard, focus and IME paths exercised by @platform.
+PLATFORM_RENDERER = (
+    "src/components/",
+    "src/features/chat/composer/",
+    "src/features/chat/ChatPanel.tsx",
+    "src/features/chat/useComposerDensity.ts",
+    "src/features/chat/useMessageScroll.ts",
+    "src/features/projects/",
+    "src/features/server/ServerPanel.tsx",
+    "src/features/settings/",
+)
 
 
 def git(*args):
@@ -80,13 +100,16 @@ def checks_for(path):
         if re.fullmatch(r"tests/[^/]+\.test\.ts", relative):
             return {"frontend"}
         if relative.startswith("src/"):
-            if relative in ("src/main.tsx", "src/domain/types.ts", "src/domain/storageQueue.ts") or (
-                relative.startswith(("src/app/", "src/services/"))
+            if relative.startswith("src/services/") and relative not in BROWSER_FIXTURES:
+                return SHARED_NATIVE
+            if relative.startswith("src/app/") or relative in (
+                "src/main.tsx", "src/domain/types.ts", "src/domain/storageQueue.ts"
             ):
                 return SHARED_NATIVE
             if relative.endswith((".ts", ".tsx", ".js")):
-                # Renderer logic can affect focus, keyboard navigation or IME.
-                return {"frontend"} | PLATFORM_BROWSER
+                if relative.startswith(PLATFORM_RENDERER) or "macos" in relative.lower():
+                    return {"frontend"} | PLATFORM_BROWSER
+                return {"frontend", "linux-platform"}
             if relative.endswith((".css", ".svg", ".png", ".webp")):
                 return {"frontend"}
     # Keep both platforms for unclassified changes. The full browser suite is
