@@ -397,7 +397,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .bot-list,
-  .bot-data .bot-network {
+  .bot-data .topic-browser {
     animation: bot-view-in 150ms ease-out;
   }
   @keyframes bot-view-in {

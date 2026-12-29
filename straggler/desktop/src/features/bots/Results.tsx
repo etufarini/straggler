@@ -1,7 +1,7 @@
 import { RenameGroup } from './RenameGroup';
 import Select from '../../components/Select';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, Network, List, Unlink, Undo2 } from 'lucide-react';
+import { BookOpen, PanelsTopLeft, List, Unlink, Undo2 } from 'lucide-react';
 import { botService } from '../../services/desktop';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
@@ -15,8 +15,9 @@ import { Review, type SaveReview } from './Review';
 import { FileDetails } from './FileDetails';
 import { fileLabels, fileParts } from './fileNames';
 import { ResultTable, useTableScroll } from './ResultTable';
-import { clusters, connectionsFor, rowTags, tagKey, coverage, partition } from './network';
-import { BotNetwork, type NetworkMemory } from './BotNetwork';
+import { clusters, connectionsFor, rowTags, tagKey, coverage } from './network';
+import { Explore } from './Explore';
+import { explore, type Category } from './explore';
 
 type Props = {
   running: boolean;
@@ -44,15 +45,14 @@ export default function Results({
     review ? new Set(b.rows.filter(unreadReview).map((r) => r.id)) : null,
   );
   const reviewList = reviewIds !== null;
-  const [group, setGroup] = useState('');
-  const [scope, focus] = useState<'Unconnected' | 'Untagged' | [string, string]>();
+  const [topics, setTopics] = useState<string[]>([]);
+  const [category, narrow] = useState<Category>();
   function enter(name: string) {
-    focus(undefined);
-    setGroup(name);
+    narrow(undefined);
+    setTopics(name ? [name] : []);
   }
   const [file, select] = useState('');
   const [editResult, setEditResult] = useState(false);
-  const [detailsHidden, setDetailsHidden] = useState(false);
   const [lastHidden, setLastHidden] = useState<[string, string]>();
   const [expanded, expand] = useState(false);
   const [original, show] = useState('');
@@ -70,37 +70,19 @@ export default function Results({
       describe(r).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const groups = clusters(filtered);
-  const active = groups.find((g) => g.name === group);
+  const active = groups.find((g) => tagKey(g.name) === tagKey(topics.at(-1) ?? ''));
   const allGroups = clusters(b.rows);
   const linked = coverage(b.rows, b.hidden);
-  const buckets = partition(filtered, linked);
-  const graphAvailable = linked.size > 0;
   const reportVisible = !running && !reviewList && (!b.view || b.view === 'Overview');
-  const subset =
-    typeof scope === 'string'
-      ? buckets[scope]
-      : scope
-        ? filtered.filter((r) => {
-            const tags = rowTags(r);
-            return scope.every((name) => tags.has(tagKey(name)));
-          })
-        : undefined;
-  const scopeName = typeof scope === 'string' ? scope : scope?.join(' ∩ ');
-  const graph =
-    !(reviewList && status === 'Needs review') &&
+  // Keep the existing desktop view identifier for saved bots.
+  const exploring =
+    !reviewList &&
     !reportVisible &&
-    graphAvailable &&
     (b.view && b.view !== 'Overview'
       ? b.view === 'Graph'
-      : !['invoice', 'contract'].includes(b.kind));
-  const mapVisible = graph && !subset && (!!active || buckets.connected.length > 0);
-  // A file selected in All tags needs a branch in Graph, without narrowing List.
-  const branch =
-    active?.name ??
-    (selected && linked.has(selected.id)
-      ? groups.find((g) => g.files.includes(selected))?.name
-      : undefined);
-  const rows = subset ?? active?.files ?? filtered;
+      : !['invoice', 'contract'].includes(b.kind) && linked.size > 0);
+  const summary = explore(filtered, topics, category, linked);
+  const rows = exploring || topics.length || category ? summary.matches : filtered;
   const id = b.id;
   const saveReview: SaveReview | undefined =
     running || b.stale
@@ -156,21 +138,18 @@ export default function Results({
     if (edit || file !== r.id) setEditResult(edit);
     setLastHidden(undefined);
     expand(false);
-    setDetailsHidden(false);
     select(r.id);
     if (!filtered.includes(r)) {
       search('');
       filterStatus('');
     }
-    if (!subset?.includes(r) && (graph || active || scope) && !active?.files.includes(r))
-      enter(allGroups.find((g) => g.files.includes(r))?.name || '');
+    if (!rows.includes(r)) enter('');
     if (r.badge || unreadReview(r))
       void perform(() => botService.request({ action: 'seen', id, file: r.id }));
   }
   function view(graph: boolean) {
     setReviewIds(null);
-    setDetailsHidden(false);
-    if (graph && scope) focus(undefined);
+
     void perform(() => botService.request({ action: 'view', id, graph }));
   }
   useEffect(() => {
@@ -181,21 +160,21 @@ export default function Results({
         e.target.closest('details')?.removeAttribute('open');
         return;
       }
-      if (file) select('');
-      else enter('');
+      if (file && !exploring) select('');
+      else if (category) narrow(undefined);
+      else setTopics((current) => current.slice(0, -1));
     }
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [file, c.confirmation]);
+  }, [file, exploring, category, c.confirmation]);
   const undoButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (undoTarget) undoButton.current?.focus({ preventScroll: true });
   }, [undoTarget?.id]);
-  const networkMemory = useRef<NetworkMemory>({});
   const tableScroll = useTableScroll(
-    JSON.stringify([status, query, group, scope]),
+    JSON.stringify([status, query, topics, category]),
     file,
-    mapVisible,
+    exploring,
     reportVisible,
   );
   if (!b.rows.length && rebuilding)
@@ -270,8 +249,7 @@ export default function Results({
                 if (
                   reportVisible ||
                   reviewList ||
-                  (mapVisible &&
-                    (value === 'Needs review' || value === 'Failed' || value === 'Excluded'))
+                  (exploring && (value === 'Skipped' || value === 'Failed' || value === 'Excluded'))
                 )
                   view(false);
                 filterStatus(value);
@@ -328,89 +306,77 @@ export default function Results({
   );
   const explorer = (
     <>
-      {!graphAvailable && (
-        <p>Graph needs at least two files with a shared tag. Showing the list.</p>
-      )}
-      {graphAvailable && !active && !scope && (
-        <>
-          <p className="network-coverage">
-            {buckets.connected.length} connected · {buckets.Unconnected.length} unconnected ·{' '}
-            {buckets.Untagged.length} untagged · {buckets.excluded.length} excluded from graph
-          </p>
-          {!buckets.connected.length && rows.length > 0 && (
-            <p>No connected files in this selection. Showing the list.</p>
-          )}
-        </>
-      )}
-      {(graphAvailable || b.hidden.length > 0 || active || selected || scope) && (
-        <nav className="bot-tools bot-path" aria-label="Results path">
+      <nav className="bot-tools bot-path" aria-label="Results path">
+        <button
+          onClick={() => {
+            enter('');
+            select('');
+          }}
+        >
+          All tags
+        </button>
+        {topics.map((name, index) => (
           <button
+            key={tagKey(name)}
+            title={name}
             onClick={() => {
-              enter('');
+              setTopics(topics.slice(0, index + 1));
+              narrow(undefined);
               select('');
             }}
           >
-            All tags
+            › {name}
           </button>
-          {active && (
-            <>
-              {' '}
-              / <button onClick={() => select('')}>{active.name}</button>
-            </>
-          )}
-          {scopeName && (
-            <>
-              {' '}
-              /{' '}
-              <button onClick={() => select('')}>
-                {scopeName} · {rows.length}
-              </button>
-            </>
-          )}
-          {selected && (
-            <>
-              {' '}
-              / <span title={selected.name}>{fileParts(selected.name).name}</span>
-            </>
-          )}
-          {b.hidden.length > 0 && (
-            <button
-              className="bot-restore-all"
-              aria-label="Restore all connections"
-              title="Restore all connections"
-              onClick={restoreAll}
-            >
-              <Undo2 size={15} />
-              <span>Restore all connections</span>
-            </button>
-          )}
-        </nav>
-      )}
+        ))}
+        {category && (
+          <button
+            onClick={() => {
+              narrow(undefined);
+              select('');
+            }}
+          >
+            {category} · {rows.length} ×
+          </button>
+        )}
+        {!exploring && selected && (
+          <span title={selected.name}>/ {fileParts(selected.name).name}</span>
+        )}
+        {b.hidden.length > 0 && (
+          <button
+            className="bot-restore-all"
+            aria-label="Restore all connections"
+            title="Restore all connections"
+            onClick={restoreAll}
+          >
+            <Undo2 size={15} />
+            <span>Restore all connections</span>
+          </button>
+        )}
+      </nav>
       <div className="bot-explore">
         <div className="bot-data">
-          {!rows.length ? (
-            <p>No matching files</p>
-          ) : mapVisible ? (
-            <BotNetwork
-              memory={networkMemory}
-              rows={active ? filtered.filter((r) => r.status !== 'Excluded') : buckets.connected}
-              buckets={buckets}
-              explore={(next) => {
+          {exploring ? (
+            <Explore
+              summary={summary}
+              drill={topics.length > 0}
+              category={category}
+              narrow={(value) => {
+                narrow(value);
                 select('');
-                setGroup('');
-                focus(next);
               }}
-              filterKey={JSON.stringify([status, query])}
-              active={branch}
-              selected={selected}
-              showDetails={selected && detailsHidden ? () => setDetailsHidden(false) : undefined}
-              connections={connections}
-              open={open}
-              enter={(name) => {
-                enter(name);
+              choose={(name) => {
+                setTopics([...topics, name]);
                 select('');
+              }}
+              show={() => {
+                if (!topics.length && !category && rows.length !== filtered.length)
+                  narrow('Analyzed');
+                select('');
+                view(false);
               }}
             />
+          ) : !rows.length ? (
+            <p>No matching files</p>
           ) : (
             <ResultTable
               rows={rows}
@@ -436,15 +402,12 @@ export default function Results({
             />
           )}
         </div>
-        {selected && selectedTags && !(mapVisible && detailsHidden) && (
+        {!exploring && selected && selectedTags && (
           <aside key={file} className="bot-file-panel" aria-label="File details">
             <div className="bot-detail">
               <FileDetails
                 selected={selected}
-                close={() => {
-                  if (mapVisible) setDetailsHidden(true);
-                  else select('');
-                }}
+                close={() => select('')}
                 copyPath={() =>
                   void perform(async () => {
                     await navigator.clipboard.writeText(selected.name);
@@ -592,7 +555,7 @@ export default function Results({
                 ]}
               />
             )}
-            {active && b.kind !== 'privacy' && !running && !b.stale && (
+            {exploring && active && b.kind !== 'privacy' && !running && !b.stale && (
               <RenameGroup
                 key={active.name}
                 bot={b}
@@ -612,7 +575,7 @@ export default function Results({
                 }}
               />
             )}
-            {active && b.kind !== 'privacy' && allGroups.length > 1 && (
+            {exploring && active && b.kind !== 'privacy' && allGroups.length > 1 && (
               <Select
                 aria-label="Merge selected tag into"
                 disabled={running}
@@ -640,15 +603,10 @@ export default function Results({
           >
             <BookOpen size={16} /> Overview
           </button>
-          <button
-            aria-pressed={!!mapVisible}
-            disabled={!graphAvailable}
-            title={graphAvailable ? 'Graph' : 'Requires files with a shared group'}
-            onClick={() => view(true)}
-          >
-            <Network size={16} /> Graph
+          <button aria-pressed={exploring} onClick={() => view(true)}>
+            <PanelsTopLeft size={16} /> Explore
           </button>
-          <button aria-pressed={!reportVisible && !mapVisible} onClick={() => view(false)}>
+          <button aria-pressed={!reportVisible && !exploring} onClick={() => view(false)}>
             <List size={16} /> List
           </button>
         </div>
@@ -672,7 +630,7 @@ export default function Results({
             open(r);
             view(false);
           }}
-          graph={(topic) => {
+          explore={(topic) => {
             search('');
             filterStatus('');
             enter(topic);

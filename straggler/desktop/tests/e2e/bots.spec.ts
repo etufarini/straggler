@@ -46,19 +46,18 @@ test('Bot authoring, local context gate, source navigation and full rebuild', as
   await button('Run again').click();
   await expect(page.locator('.bot-progress')).toContainText('Analyzing Board.md · Part 1 of 2');
   await expect(page.getByText('Rebuilding results. Waiting for the first file…')).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Bot network' })).toHaveCount(0);
+  await expect(page.locator('.topic-browser')).toHaveCount(0);
   await expect(page.locator('.bot-progress')).toContainText('Reprocessing all files · 1 / 3');
   await expect(page.locator('tbody tr')).toHaveCount(1);
-  await expect(page.getByText('2 files · 2 tags')).toBeVisible();
+  await expect(page.getByText('2 files · 2 topics')).toBeVisible();
   await expect(page.locator('.bot-counts')).toContainText('3 files reprocessed');
-  await button('Graph').click();
-  const graph = page.getByRole('group', { name: 'Bot network' });
-  await expect(graph.locator('.file-dot,.shared-dot')).toHaveCount(4);
-  await expect(graph.locator('.bot-hub')).toHaveCount(2);
-  await expect(graph.locator('.group-edge')).toHaveCount(1);
+  await button('Explore').click();
+  await expect(page.locator('.topic-tile')).toHaveCount(2);
+  await expect(button('Hardware · 2 files')).toBeVisible();
+  await expect(button('Software · 2 files')).toBeVisible();
 });
 
-test('Second Brain keeps linked results in sync across graph, list and tag merges', async ({
+test('Second Brain keeps linked results in sync across Explore, list and tag merges', async ({
   page,
 }) => {
   await page.goto('/?scenario=file-tools');
@@ -69,28 +68,21 @@ test('Second Brain keeps linked results in sync across graph, list and tag merge
   await button('Launch model').click();
   await button('Save bot').click();
   await button('Run').click();
-  await button('Graph').click();
-  const graph = page.getByRole('group', { name: 'Bot network' });
-  await graph.getByRole('link', { name: /1 shared/ }).press('Enter');
+  await button('Explore').click();
+  await button('Hardware · 2 files').press('Enter');
+  await button('Software · 1 shared').click();
+  await expect(page.locator('tbody,.bot-detail')).toHaveCount(0);
+  await button('View 1 file in List').click();
+
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await expect(page.locator('tbody tr')).toContainText('Driver.md');
+  await button('Explore').click();
+  await expect(button('View 1 file in List')).toBeVisible();
   await page.keyboard.press('Escape');
-  const core = graph.locator('.bot-hub').first();
-  const start = await core.getAttribute('transform');
-  await button('Zoom in').click();
-  await expect(core).not.toHaveAttribute('transform', start!);
-  await button('Fit to view').click();
-  await expect(core).toHaveAttribute('transform', start!);
-  const box = await graph.boundingBox();
-  await page.mouse.move(box!.x + 15, box!.y + 15);
-  await page.mouse.down();
-  await page.mouse.move(box!.x + 65, box!.y + 35);
-  await page.mouse.up();
-  await expect(core).not.toHaveAttribute('transform', start!);
-  await core.press('Home');
-  await expect(core).toHaveAttribute('transform', start!);
-  await button('Zoom in').click();
-  const zoomed = await core.getAttribute('transform');
+  await expect(button('Software · 1 shared')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button('Hardware · 2 files')).toBeVisible();
+
   const workspace = page.locator('.bot-explore');
   const before = await workspace.boundingBox();
   await button('List').click();
@@ -99,41 +91,22 @@ test('Second Brain keeps linked results in sync across graph, list and tag merge
   await expect(result).toHaveCSS('font-weight', '400');
   await expect(result).toHaveCSS('line-height', '22px');
   expect(await workspace.boundingBox()).toEqual(before);
-  await button('Graph').click();
-  await expect(core).toHaveAttribute('transform', zoomed!);
+  await button('Explore').click();
+  await expect(button('View 3 files in List')).toBeVisible();
   expect(await workspace.boundingBox()).toEqual(before);
   const search = page.getByRole('searchbox', { name: 'Search files and results' });
   await search.fill('Board.md');
-  await expect(graph.locator('.file-dot')).toHaveCount(1);
-  await graph.scrollIntoViewIfNeeded();
-  await expect(graph.locator('.file-dot')).toBeInViewport();
-  await expect(graph.locator('.bot-hub').first()).toBeInViewport();
-  await expect(graph.locator('.group-edge')).toHaveCount(0);
+  await expect(button('Hardware · 1 file')).toBeInViewport();
+  await expect(page.locator('.topic-tile')).toHaveCount(1);
   await search.clear();
-  await expect(graph.locator('.file-dot,.shared-dot')).toHaveCount(4);
-  await graph.getByRole('button', { name: /Hardware/ }).click();
-  await expect(graph.locator('.bot-leaf')).toHaveCount(2);
-  await expect(graph.locator('.tag-edge')).toHaveCount(3);
-  await expect(graph.getByRole('button', { name: 'Software · 1 shared' })).toBeVisible();
-  const board = graph.getByRole('button', { name: /Board.md/ });
-  await board.press('Enter');
-  await expect(graph.locator('.file-edge')).toHaveCount(1);
-  await button('Fit to view').click();
-  await expect(board).toHaveAttribute('aria-pressed', 'true');
-  const details = button('Show details');
-  await expect(details).toHaveCount(0);
-  await button('Zoom in').click();
-  await board.press('ArrowRight');
-  const position = await board.getAttribute('transform');
-  await button('Close file detail').click();
-  await expect(page.locator('.bot-detail')).toHaveCount(0);
-  await expect(board).toHaveAttribute('aria-pressed', 'true');
-  await details.click();
-  await expect(details).toHaveCount(0);
-  await expect(board).toHaveAttribute('transform', position!);
+  await button('Hardware · 2 files').click();
+  await button('View 2 files in List').click();
+  await button('Board.md').press('Enter');
   await expect(page.locator('.bot-detail h3').first()).toHaveText('Board.md');
   await button('Close file detail').click();
-  await board.press('Enter');
+  await expect(page.locator('.bot-detail')).toHaveCount(0);
+  await button('Board.md').press('Enter');
+
   await expect(page.locator('.bot-detail')).toContainText('Both in Hardware');
   await page.getByRole('button', { name: 'Driver.md · Both in Hardware' }).click();
   await page.getByRole('button', { name: 'Design.md · Both in Software' }).click();
@@ -159,29 +132,27 @@ test('Second Brain keeps linked results in sync across graph, list and tag merge
   await page.locator('tbody').getByRole('button', { name: 'Hardware' }).first().click();
   await expect(page.locator('tbody tr')).toHaveCount(2);
   const merge = page.getByRole('combobox', { name: 'Merge selected tag into', exact: true });
+  await expect(merge).toHaveCount(0);
+  await button('Explore').click();
   await selectValue(merge, 'Software');
   await button('Cancel').click();
-  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await expect(button('View 2 files in List')).toBeVisible();
   await selectValue(merge, 'Software');
   await button('Merge tags').click();
   await expect(page.getByText(/Tags saved/)).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Filter by tag', exact: true })).toHaveText(
     'Software · 3',
   );
+  await button('List').click();
   await expect(page.locator('tbody tr')).toHaveCount(3);
   await expect(page.locator('tbody').getByRole('button', { name: 'Software' })).toHaveCount(3);
   await selectValue(page.getByRole('combobox', { name: 'Filter by tag', exact: true }), '');
   await button('Board.md').click();
   await expect(page.locator('.bot-detail')).toContainText('Only here');
-  await button('Graph').click();
-  await expect(graph.getByRole('button', { name: /Board.md/ })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(graph.locator('.file-edge')).toHaveCount(1);
-  await expect(graph.getByRole('button', { name: /Driver.md/ })).not.toHaveAccessibleName(
-    /Connected/,
-  );
+  await button('Explore').click();
+  await expect(page.locator('.bot-detail, tbody')).toHaveCount(0);
+  await expect(button('Software · 3 files')).toBeVisible();
+
   await button('List').click();
   await expect(page.locator('tr[aria-selected=true]')).toContainText('Board.md');
   await page.keyboard.press('Escape');
@@ -228,7 +199,7 @@ test('Bot can be saved below 64K without restarting automatically', async ({ pag
   await expect(page.getByRole('heading', { name: 'Example' })).toBeVisible();
 });
 
-test('Isolated files and technical failures remain accessible outside the connected graph', async ({
+test('Isolated files and technical failures remain accessible through Explore and List', async ({
   page,
 }) => {
   await page.goto('/?scenario=file-tools');
@@ -239,19 +210,20 @@ test('Isolated files and technical failures remain accessible outside the connec
   await button('Launch model').click();
   await button('Save bot').click();
   await button('Run').click();
-  await button('Graph').click();
-  const coverage = page.locator('.network-coverage');
-  await expect(coverage).toHaveText(
-    '3 connected · 1 unconnected · 1 untagged · 2 excluded from graph',
-  );
-  await button('Hide isolated files').click();
-  await expect(page.locator('.network-isolates')).toHaveCount(0);
-  await button('Show isolated files').click();
+  await button('Explore').click();
+  const coverage = page.locator('.topic-coverage');
+  await expect(coverage).toContainText('5 files');
+  await button('View 5 files in List').click();
+  await expect(page.locator('tbody tr')).toHaveCount(5);
+  await page.keyboard.press('Escape');
+
   for (const [name, file] of [
     ['Unconnected', 'Unique.md'],
     ['Untagged', 'Empty.md'],
   ]) {
-    await page.locator('.network-isolates button').filter({ hasText: name }).press('Enter');
+    await button('Explore').click();
+    await coverage.getByRole('button', { name: new RegExp(name) }).press('Enter');
+    await button('View 1 file in List').click();
     await expect(page.locator('tbody tr')).toHaveCount(1);
     await expect(button(file)).toBeVisible();
     await page.keyboard.press('Escape');
@@ -271,13 +243,14 @@ test('Isolated files and technical failures remain accessible outside the connec
   await expect(button('Failed 1')).toBeVisible();
   await expect(button('Needs review 0')).toBeVisible();
   await button('Retry 1 file').click();
-  await expect(coverage).toContainText('4 connected');
+  await button('Explore').click();
+  await expect(coverage).toContainText('6 files');
   await expect(button('Retry 1 file')).toHaveCount(0);
   await button('Skipped 1').click();
   await expect(button('Skipped.bin')).toBeVisible();
 });
 
-test('Dense branches retain orientation and export the filtered list', async ({ page }) => {
+test('Dense topics retain selection and export the filtered list', async ({ page }) => {
   await page.goto('/?scenario=file-tools');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Straggler Bot').click();
@@ -286,21 +259,20 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
   await button('Launch model').click();
   await button('Save bot').click();
   await button('Run').click();
-  await button('Graph').click();
-  const graph = page.getByRole('group', { name: 'Bot network' });
-  await graph.getByRole('button', { name: 'Research · 48 files' }).click();
-  await expect(graph.locator('.bot-leaf')).toHaveCount(48);
-  const related = graph.getByRole('button', { name: 'Inventory Management · 6 shared' });
-  await expect(related.locator('.group-label')).toContainText('Inventory Management');
-  const labels = graph.locator('.bot-leaf text');
-  const initial = await labels.count();
-  expect(initial).toBeLessThan(48);
-  await button('Zoom in').click();
-  await expect.poll(() => labels.count()).toBeGreaterThan(initial);
-  await button('Fit to view').click();
-  const leaf = graph.getByRole('button', { name: /research-paper-40\.md/ });
-  await leaf.press('Enter');
-  await expect(graph.locator('.file-edge')).toHaveCount(5);
+  await button('Explore').click();
+  await button('Research · 48 files').click();
+  const related = button('Inventory Management · 6 shared');
+  await expect(related).toBeVisible();
+  await related.click();
+  await button('View 6 files in List').click();
+  await expect(page.locator('tbody tr')).toHaveCount(6);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('tbody tr')).toHaveCount(48);
+  await page
+    .getByRole('button', { name: /research-paper-40\.md/ })
+    .first()
+    .click();
+
   await expect(page.locator('.bot-detail h3').first()).toHaveText('research-paper-40.md');
   await expect(page.locator('.bot-folder')).toContainText('papers/volume-0');
   await button('Show all 47 connections').click();
@@ -317,9 +289,10 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
   expect(await workspace.evaluate((el) => el.scrollTop)).toBe(top);
   const listTop = await list.evaluate((el) => el.scrollTop);
   expect(listTop).toBeGreaterThan(0);
-  await button('Graph').click();
-  await expect(leaf).toHaveAttribute('aria-pressed', 'true');
-  await expect(leaf).toBeInViewport();
+  await button('Explore').click();
+  await expect(button('View 48 files in List')).toBeVisible();
+  await expect(page.locator('.bot-detail')).toHaveCount(0);
+
   await button('List').click();
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(listTop);
   await page.setViewportSize({ width: 540, height: 750 });
@@ -343,7 +316,7 @@ test('Dense branches retain orientation and export the filtered list', async ({ 
   expect(report.contents).not.toContain('research-paper-41.md');
 });
 
-test('Hidden links can be recovered from either file even when Graph is unavailable', async ({
+test('Hidden links can be recovered from either file even when all links are hidden', async ({
   page,
 }) => {
   await page.goto('/?scenario=file-tools');
@@ -366,7 +339,11 @@ test('Hidden links can be recovered from either file even when Graph is unavaila
   await expect(button('Restore all connections')).toHaveCount(0);
   await button('Hide connection to Board.md').click();
   await button('Hide connection to Design.md').click();
-  await expect(button('Graph')).toBeDisabled();
+  await button('Explore').click();
+  await expect(
+    page.locator('.topic-coverage').getByRole('button', { name: /Unconnected 3/ }),
+  ).toBeVisible();
+  await button('List').click();
   await expect(page.locator('tbody tr')).toHaveCount(3);
   await expect(page.locator('.bot-hidden summary')).toHaveText('Hidden connections · 2');
   await button('Close file detail').click();
@@ -374,7 +351,7 @@ test('Hidden links can be recovered from either file even when Graph is unavaila
   await expect(button('Undo')).toHaveCount(0);
   await page.locator('.bot-hidden summary').click();
   await button('Restore connection to Driver.md').click();
-  await expect(button('Graph')).toBeEnabled();
+  await expect(button('Explore')).toBeEnabled();
   await expect(button('Hide connection to Driver.md')).toBeVisible();
   await button('Driver.md').click();
   await expect(page.locator('.bot-hidden summary')).toHaveText('Hidden connections · 1');
@@ -646,6 +623,8 @@ test('Rename group counts hidden files and keeps the renamed filter selected', a
   await button('Straggler Bot').click();
   await button('Review results').click();
   await page.locator('tbody').getByRole('button', { name: 'Hardware' }).click();
+  await expect(button('Rename group')).toHaveCount(0);
+  await button('Explore').click();
   await button('Rename group').click();
   const dialog = page.getByRole('dialog', { name: 'Rename group' });
   await expect(dialog).toContainText('2 files');
@@ -660,6 +639,7 @@ test('Rename group counts hidden files and keeps the renamed filter selected', a
   await input.fill('Devices');
   await submit.click();
   await expect(page.getByRole('combobox', { name: 'Filter by tag' })).toHaveText('Devices · 1');
+  await button('List').click();
   await button('All files 2').click();
   await expect(page.locator('tbody').getByText('Devices')).toHaveCount(2);
   await expect(page.locator('tbody').getByText('Hardware')).toHaveCount(0);

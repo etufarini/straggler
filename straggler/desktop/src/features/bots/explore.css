@@ -1,0 +1,150 @@
+.topic-browser {
+  height: 100%;
+  overflow: auto;
+  padding: 18px;
+  background: var(--ui-deep);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+}
+.topic-heading,
+.topic-coverage button,
+.topic-bars button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.topic-heading {
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.topic-browser h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.topic-browser p {
+  color: var(--ui-muted);
+  margin: 8px 0 16px;
+}
+.topic-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(255px, 30%);
+  gap: 24px;
+  margin-top: 20px;
+}
+.topic-map {
+  min-height: 290px;
+  display: flex;
+  margin-bottom: 12px;
+}
+.topic-split,
+.topic-split > div {
+  display: flex;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.tone-0 {
+  --tone: var(--ui-list-focus);
+}
+.tone-1 {
+  --tone: #b194ed;
+}
+.tone-2 {
+  --tone: #db9b51;
+}
+.tone-3 {
+  --tone: #51bd9c;
+}
+.bots button.topic-tile {
+  flex: 1;
+  min-width: 0;
+  min-height: 76px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  background: color-mix(in srgb, var(--tone) 15%, var(--ui-elev-1));
+  border-color: color-mix(in srgb, var(--tone) 48%, var(--ui-border));
+  color: var(--ui-text);
+}
+.bots button.topic-tile:hover {
+  background: color-mix(in srgb, var(--tone) 26%, var(--ui-elev-1));
+}
+.topic-tile strong {
+  font-size: 1.45rem;
+}
+.topic-tile span,
+.topic-bars span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  max-width: 100%;
+}
+.topic-strip {
+  display: flex;
+  height: 12px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.topic-strip i,
+.topic-coverage button i {
+  background: var(--tone);
+}
+.topic-coverage button i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.topic-coverage button,
+.topic-bars button {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 10px;
+  white-space: normal;
+}
+.topic-coverage button span {
+  flex: 1;
+  text-align: left;
+}
+.topic-coverage small {
+  min-width: 4ch;
+  text-align: right;
+}
+.topic-coverage button:last-of-type {
+  margin-top: 22px;
+}
+.topic-bars button {
+  position: relative;
+  overflow: hidden;
+}
+.topic-bars button i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--ui-list-focus);
+}
+@container (max-width:760px) {
+  .topic-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .topic-browser {
+    padding: 10px;
+  }
+}
+@container (max-width:520px) {
+  .topic-map,
+  .topic-split,
+  .topic-split > div {
+    flex-direction: column !important;
+    min-height: 0;
+  }
+  .bots button.topic-tile {
+    flex-direction: row;
+    min-height: 44px;
+  }
+}
