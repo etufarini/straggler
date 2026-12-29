@@ -48,6 +48,8 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             plan=$(python3 -I straggler/tests/ci_scope.py \
               --base "$BASE_SHA" --head "$HEAD_SHA" --merge-commit "$GITHUB_SHA")
+          elif [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            plan=$(python3 -I straggler/tests/ci_scope.py --suite nightly)
           else
             plan=$(python3 -I straggler/tests/ci_scope.py --suite "$SUITE")
           fi

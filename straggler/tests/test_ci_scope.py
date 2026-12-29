@@ -14,7 +14,6 @@ e2e = desktop + "tests/e2e/"
 native = desktop + "src-tauri/"
 linux = {"os": "ubuntu-24.04", "runtime": True, "native": True, "browser": False}
 macos = {"os": "macos-15", "runtime": True, "native": True, "browser": True}
-mac_browser = {**macos, "runtime": False, "native": False}
 environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
 
@@ -61,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
     common = {"frontend": "none", "extra_grep": "", "desktop": []}
     assert with_paths("README.md") == common
     broad = with_paths(".gitignore")
-    assert broad["frontend"] == "smoke" and broad["desktop"] == [linux, macos]
+    assert broad["frontend"] == "smoke" and broad["desktop"] == [linux]
     rule = "/.local-delegation.json\n"
     write(".gitignore", "# Local delegation preferences\n" + rule + "\ntarget/\n")
     write("AGENTS.md", "Local delegation\n")
@@ -76,16 +75,8 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
     assert with_paths(desktop + "src/style.css") == {
         "frontend": "smoke", "extra_grep": "", "desktop": [],
     }
-    assert with_paths(desktop + "src/components/Select.tsx") == {
-        "frontend": "smoke", "extra_grep": "@platform", "desktop": [mac_browser],
-    }
     renderer = {"frontend": "smoke", "extra_grep": "@platform", "desktop": []}
-    assert with_paths(desktop + "src/features/bots/Results.tsx") == renderer
-    for path in (
-        "chat/composer/commands.ts", "chat/useMessageScroll.ts", "settings/Settings.tsx",
-        "projects/ProjectDetail.tsx", "server/ServerPanel.tsx", "example/macOS.ts",
-    ):
-        assert with_paths(desktop + "src/features/" + path) == {**renderer, "desktop": [mac_browser]}
+    assert with_paths(desktop + "src/components/Select.tsx") == renderer
     services = desktop + "src/services/"
     for name in (
         "fixtures", "botFixtures", "cloudFixtures", "huggingFaceFixtures",
@@ -99,12 +90,13 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
     assert with_paths(e2e + "changed-test.spec.ts") == {
         "frontend": "smoke", "extra_grep": r"(^| )changed-test\.spec\.ts( |$)", "desktop": [],
     }
-    assert with_paths(platform_spec) == {
+    platform_plan = {
         "frontend": "smoke", "extra_grep": r"(^| )keyboard\.spec\.ts( |$)|@platform",
-        "desktop": [mac_browser],
+        "desktop": [],
     }
+    assert with_paths(platform_spec) == platform_plan
     assert with_paths(e2e + "fixtures.ts") == {
-        "frontend": "full", "extra_grep": "", "desktop": [mac_browser],
+        "frontend": "full", "extra_grep": "", "desktop": [],
     }
     assert with_paths(native + "src/web_search/rate_limit.rs") == {
         "frontend": "none", "extra_grep": "", "desktop": [{**linux, "native": False}],
@@ -112,29 +104,34 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
     assert with_paths(native + "src/platform/linux/memory.rs", "README.md") == {
         "frontend": "none", "extra_grep": "", "desktop": [linux],
     }
+    assert with_paths(native + "tests/platform.rs") == {
+        "frontend": "none", "extra_grep": "", "desktop": [{**linux, "native": False}],
+    }
     assert with_paths(native + "src/platform/macos.rs") == {
-        "frontend": "none", "extra_grep": "", "desktop": [{**macos, "browser": False}],
+        "frontend": "none", "extra_grep": "", "desktop": [{**linux, "native": False}],
     }
     shared = {
-        "frontend": "smoke", "extra_grep": "@platform", "desktop": [linux, macos],
+        "frontend": "smoke", "extra_grep": "@platform", "desktop": [linux],
     }
     assert with_paths(desktop + "src/services/desktop.ts") == shared
     assert with_paths(services + "unknownFixtures.ts") == shared
     assert with_paths(bot_fixture, services + "desktop.ts") == shared
     assert with_paths(bot_fixture, native + "src/preferences.rs") == shared
-    assert with_paths(bot_fixture, platform_spec)["desktop"] == [mac_browser]
+    assert with_paths(bot_fixture, platform_spec) == platform_plan
     assert with_paths(desktop + "package-lock.json") == shared
     assert with_paths("unknown\npath|@smoke") == shared
     assert with_paths(desktop + "tests/fixtures/server.py") == {
-        "frontend": "none", "extra_grep": "", "desktop": [linux, {**macos, "browser": False}],
+        "frontend": "none", "extra_grep": "", "desktop": [linux],
     }
     assert with_paths(desktop + "tests/native-smoke.mjs") == {
         "frontend": "none", "extra_grep": "",
-        "desktop": [{**linux, "runtime": False}, {**macos, "runtime": False, "browser": False}],
+        "desktop": [{**linux, "runtime": False}],
     }
-    full = {"frontend": "full", "extra_grep": "", "desktop": [linux, macos]}
+    full = {"frontend": "full", "extra_grep": "", "desktop": [linux]}
     assert with_paths(".github/workflows/check.yml") == full
-    assert select("--suite", "all") == full
+    assert with_paths("straggler/tests/ci_scope.py") == full
+    assert select("--suite", "nightly") == full
+    assert select("--suite", "all") == {**full, "desktop": [linux, macos]}
     assert select("--suite", "native-linux")["desktop"] == [linux]
     assert select("--suite", "native-macos")["desktop"] == [macos]
     assert select("--suite", "browser") == {"frontend": "full", "extra_grep": "", "desktop": []}
@@ -143,7 +140,7 @@ with tempfile.TemporaryDirectory(prefix="straggler-ci-scope-") as directory:
     (root / "straggler/docs").mkdir(parents=True)
     git("mv", platform_spec, "straggler/docs/browser.md")
     moved = select("--base", base, "--head", commit())
-    assert moved == {"frontend": "smoke", "extra_grep": "@platform", "desktop": [mac_browser]}
+    assert moved == {"frontend": "smoke", "extra_grep": "@platform", "desktop": []}
 
     git("reset", "--hard", base)
     write(desktop + "src/style.css", "Candidate change\n")
