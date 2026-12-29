@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { countLabel } from '../../domain/text';
 import { categories, type Category, type explore } from './explore';
@@ -36,8 +37,10 @@ function tiles(
   let left = topics[0].files.length;
   while (split < topics.length - 1 && 2 * left + topics[split].files.length < total)
     left += topics[split++].files.length;
+  // A thin column would split even short words. Stack uneven groups instead.
+  const horizontal = aspect >= 1 && Math.min(left, total - left) / total >= 0.25;
   return (
-    <div className="topic-split" style={{ flexDirection: aspect >= 1 ? 'row' : 'column' }}>
+    <div className="topic-split" style={{ flexDirection: horizontal ? 'row' : 'column' }}>
       {[topics.slice(0, split), topics.slice(split)].map((part, i) => {
         const share = weight(part) / total;
         return (
@@ -45,7 +48,7 @@ function tiles(
             {tiles(
               part,
               choose,
-              aspect >= 1 ? aspect * share : aspect / share,
+              horizontal ? aspect * share : aspect / share,
               offset + (i ? split : 0),
             )}
           </div>
@@ -70,13 +73,18 @@ export function Explore({
   drill: boolean;
   show: () => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  function openTopic(name: string) {
+    choose(name);
+    heading.current?.focus();
+  }
   const { matches, related, buckets } = summary;
   const total = buckets.Analyzed.length;
   const count = matches.length;
   return (
     <section className="topic-browser" aria-label="Explore topics">
       <div className="topic-heading">
-        <h3 aria-live="polite">
+        <h3 ref={heading} tabIndex={-1} aria-live="polite">
           {countLabel(count, 'file')} · {related.length} {drill ? 'related ' : ''}
           {related.length === 1 ? 'topic' : 'topics'}
         </h3>
@@ -107,7 +115,7 @@ export function Explore({
                 {related.map(({ name, files }) => (
                   <button
                     key={name}
-                    onClick={() => choose(name)}
+                    onClick={() => openTopic(name)}
                     aria-label={name + ' · ' + files.length + ' shared'}
                   >
                     <span>{name}</span>
@@ -118,13 +126,13 @@ export function Explore({
               </div>
             ) : (
               <>
-                <div className="topic-map">{tiles(related.slice(0, 10), choose)}</div>
+                <div className="topic-map">{tiles(related.slice(0, 10), openTopic)}</div>
                 {related.length > 10 && (
                   <details>
                     <summary>More topics ({related.length - 10})</summary>
                     <div className="topic-bars">
                       {related.slice(10).map(({ name, files }) => (
-                        <button key={name} onClick={() => choose(name)}>
+                        <button key={name} onClick={() => openTopic(name)}>
                           <span>{name}</span>
                           <strong>{files.length}</strong>
                         </button>
@@ -137,7 +145,7 @@ export function Explore({
           </section>
           <section className="topic-coverage">
             <h3>Topic coverage</h3>
-            <p>Each of the {total} files counts once.</p>
+            <p>Each file counts once ({total} total).</p>
             <div className="topic-strip" aria-hidden="true">
               {categories.map((name, i) => (
                 <i className={'tone-' + i} key={name} style={{ flex: buckets[name].length }} />
@@ -155,7 +163,7 @@ export function Explore({
                   {name !== 'Unconnected' && <i className={'tone-' + i} />}
                   <span>{name}</span>
                   <strong>{size}</strong>
-                  <small>{Math.round((100 * size) / total)}%</small>
+                  <small>{Math.round((1000 * size) / total) / 10}%</small>
                 </button>
               );
             })}

@@ -212,7 +212,7 @@ test('Isolated files and technical failures remain accessible through Explore an
   await button('Run').click();
   await button('Explore').click();
   const coverage = page.locator('.topic-coverage');
-  await expect(coverage).toContainText('5 files');
+  await expect(coverage).toContainText('5 total');
   await button('View 5 files in List').click();
   await expect(page.locator('tbody tr')).toHaveCount(5);
   await page.keyboard.press('Escape');
@@ -244,7 +244,7 @@ test('Isolated files and technical failures remain accessible through Explore an
   await expect(button('Needs review 0')).toBeVisible();
   await button('Retry 1 file').click();
   await button('Explore').click();
-  await expect(coverage).toContainText('6 files');
+  await expect(coverage).toContainText('6 total');
   await expect(button('Retry 1 file')).toHaveCount(0);
   await button('Skipped 1').click();
   await expect(button('Skipped.bin')).toBeVisible();
@@ -260,6 +260,14 @@ test('Dense topics retain selection and export the filtered list', async ({ page
   await button('Save bot').click();
   await button('Run').click();
   await button('Explore').click();
+  const inventory = button('Inventory Management · 6 files');
+  await expect(inventory).toBeVisible();
+  expect((await inventory.boundingBox())!.width).toBeGreaterThan(120);
+  await page.setViewportSize({ width: 540, height: 750 });
+  await expect
+    .poll(() => page.locator('.topic-browser').evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBe(0);
+  await page.setViewportSize({ width: 1200, height: 820 });
   await button('Research · 48 files').click();
   const related = button('Inventory Management · 6 shared');
   await expect(related).toBeVisible();

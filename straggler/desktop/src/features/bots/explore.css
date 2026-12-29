@@ -35,6 +35,7 @@
 }
 .topic-map {
   min-height: 290px;
+  aspect-ratio: 1.6;
   display: flex;
   margin-bottom: 12px;
 }
@@ -45,16 +46,16 @@
   flex: 1;
   min-width: 0;
 }
-.tone-0 {
+.topic-browser .tone-0 {
   --tone: var(--ui-list-focus);
 }
-.tone-1 {
+.topic-browser .tone-1 {
   --tone: #b194ed;
 }
-.tone-2 {
+.topic-browser .tone-2 {
   --tone: #db9b51;
 }
-.tone-3 {
+.topic-browser .tone-3 {
   --tone: #51bd9c;
 }
 .bots button.topic-tile {
@@ -117,7 +118,8 @@
 .topic-coverage button:last-of-type {
   margin-top: 22px;
 }
-.topic-bars button {
+.bots .topic-bars button {
+  justify-content: space-between;
   position: relative;
   overflow: hidden;
 }
@@ -140,6 +142,7 @@
   .topic-map,
   .topic-split,
   .topic-split > div {
+    aspect-ratio: auto;
     flex-direction: column !important;
     min-height: 0;
   }

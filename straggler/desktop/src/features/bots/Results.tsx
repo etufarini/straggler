@@ -149,7 +149,6 @@ export default function Results({
   }
   function view(graph: boolean) {
     setReviewIds(null);
-
     void perform(() => botService.request({ action: 'view', id, graph }));
   }
   useEffect(() => {
@@ -306,53 +305,55 @@ export default function Results({
   );
   const explorer = (
     <>
-      <nav className="bot-tools bot-path" aria-label="Results path">
-        <button
-          onClick={() => {
-            enter('');
-            select('');
-          }}
-        >
-          All tags
-        </button>
-        {topics.map((name, index) => (
+      {(topics.length > 0 || category || (!exploring && selected) || b.hidden.length > 0) && (
+        <nav className="bot-tools bot-path" aria-label="Results path">
           <button
-            key={tagKey(name)}
-            title={name}
             onClick={() => {
-              setTopics(topics.slice(0, index + 1));
-              narrow(undefined);
+              enter('');
               select('');
             }}
           >
-            › {name}
+            All tags
           </button>
-        ))}
-        {category && (
-          <button
-            onClick={() => {
-              narrow(undefined);
-              select('');
-            }}
-          >
-            {category} · {rows.length} ×
-          </button>
-        )}
-        {!exploring && selected && (
-          <span title={selected.name}>/ {fileParts(selected.name).name}</span>
-        )}
-        {b.hidden.length > 0 && (
-          <button
-            className="bot-restore-all"
-            aria-label="Restore all connections"
-            title="Restore all connections"
-            onClick={restoreAll}
-          >
-            <Undo2 size={15} />
-            <span>Restore all connections</span>
-          </button>
-        )}
-      </nav>
+          {topics.map((name, index) => (
+            <button
+              key={tagKey(name)}
+              title={name}
+              onClick={() => {
+                setTopics(topics.slice(0, index + 1));
+                narrow(undefined);
+                select('');
+              }}
+            >
+              › {name}
+            </button>
+          ))}
+          {category && (
+            <button
+              onClick={() => {
+                narrow(undefined);
+                select('');
+              }}
+            >
+              {category} · {rows.length} ×
+            </button>
+          )}
+          {!exploring && selected && (
+            <span title={selected.name}>/ {fileParts(selected.name).name}</span>
+          )}
+          {b.hidden.length > 0 && (
+            <button
+              className="bot-restore-all"
+              aria-label="Restore all connections"
+              title="Restore all connections"
+              onClick={restoreAll}
+            >
+              <Undo2 size={15} />
+              <span>Restore all connections</span>
+            </button>
+          )}
+        </nav>
+      )}
       <div className="bot-explore">
         <div className="bot-data">
           {exploring ? (
@@ -538,7 +539,10 @@ export default function Results({
               aria-label="Search files and results"
               placeholder="Search files and results…"
               value={query}
-              onChange={(e) => search(e.target.value)}
+              onChange={(e) => {
+                search(e.target.value);
+                select('');
+              }}
             />
             {groups.length > 0 && (
               <Select
