@@ -9,7 +9,7 @@
 [Starter behavior and sharing](#starter-behavior-and-sharing) ·
 [Troubleshooting](troubleshooting.md#resolve-bot-issues)
 
-Choose the pencil beside **Straggler Bot** to set the assistant name, avatar and color.
+Select the avatar beside the assistant name to set the assistant name, avatar and color.
 Preview changes before choosing **Save profile**. **Reset to default** restores the
 original appearance when saved. The profile stays on this device and does not change
 individual bots or their exports.
@@ -223,8 +223,10 @@ omits it from the graph and report. **Reinclude** sends it back to review.
 Privacy Check keeps masked text and fixed categories read-only. Failed and
 skipped results keep their technical state.
 
-In List, check files and open the selection menu to change their status,
-add, rename or remove a tag, or restore originals. For **Rename tag**, choose
+In **List**, check files to show the selection bar. Use **Reviewed** or
+**Exclude** directly. **More selection actions** lets you move files back to
+review, restore originals or clear the selection. Under **Tags**, add or
+remove a tag. For **Rename in selection**, choose
 the existing tag, type the new name and choose **Apply**. Only selected files
 with that tag change. This does not create a merge rule for future runs.
 Changes apply together. Tags
@@ -339,6 +341,15 @@ Dense views show fewer labels. Tag names can wrap onto two lines. Hover
 or focus a node to read its full name in the graph toolbar. Zoom in to
 reveal more file labels.
 
+### Rename a group
+
+Select a tag in **List** or **Graph** and choose **Rename group**. The dialog
+counts every file with that tag in this bot, including excluded and filtered
+files. Confirm to update the group and reuse its new name in future runs for
+this source. The report refreshes as it does after a merge. Existing notes
+stay unchanged. To combine two existing groups, use **Merge tag into…**.
+Privacy Check categories are fixed.
+
 ### Compare and merge tags
 
 The model can reuse up to 20 suggested tags from this bot, ranked by matching
@@ -367,7 +378,7 @@ merge cancels a summary in progress and queues the updated one. Use **Build
 report** if a refresh was stopped or failed. The merge applies to existing
 results and future runs for this source.
 It cannot be undone. It leaves existing notes alone. Changing the source
-clears merges and dismissed suggestions. Privacy Check uses fixed categories.
+clears group renames, merges and dismissed suggestions. Privacy Check uses fixed categories.
 
 ### Hide or restore connections
 

@@ -1,9 +1,50 @@
 import { useRef, useState } from 'react';
-import { Bird, Bot, Cat, Check, Ghost, Orbit, Pencil, Sprout } from 'lucide-react';
+import { Bird, Bot, Cat, Check, Ghost, Orbit, Sprout } from 'lucide-react';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { BotProfile } from '../../domain/types';
 
-const avatars = { Robot: Bot, Cat, Bird, Ghost, Orbit, Sprout };
+const avatars = {
+  Robot: Bot,
+  Cat,
+  Bird,
+  Ghost,
+  Orbit,
+  Sprout,
+  Fox: '🦊',
+  Panda: '🐼',
+  Owl: '🦉',
+  Whale: '🐳',
+  Octopus: '🐙',
+  Penguin: '🐧',
+  Frog: '🐸',
+  Tiger: '🐯',
+  Unicorn: '🦄',
+  Dragon: '🐉',
+  Bee: '🐝',
+  Butterfly: '🦋',
+  Rocket: '🚀',
+  Planet: '🪐',
+  Star: '⭐',
+  Moon: '🌙',
+  Sun: '🌞',
+  Rainbow: '🌈',
+  Fire: '🔥',
+  Bolt: '⚡',
+  Gem: '💎',
+  Compass: '🧭',
+  Coffee: '☕',
+  Books: '📚',
+};
+function AvatarSymbol({ name, size }: { name: BotProfile['avatar']; size: number }) {
+  const Icon = avatars[name];
+  return typeof Icon === 'string' ? (
+    <span aria-hidden="true" style={{ fontSize: size, lineHeight: 1 }}>
+      {Icon}
+    </span>
+  ) : (
+    <Icon size={size} aria-hidden="true" />
+  );
+}
 const colors = {
   Theme: 'var(--ui-primary)',
   Blue: '#92c5ff',
@@ -11,6 +52,16 @@ const colors = {
   Violet: '#c4afff',
   Rose: '#ffaac4',
   Amber: '#ffcf80',
+  Sky: '#91e1ff',
+  Teal: '#55d0cd',
+  Lime: '#b6e97a',
+  Lemon: '#ffe980',
+  Peach: '#ffb987',
+  Coral: '#ff9284',
+  Pink: '#ff9aeb',
+  Lilac: '#dfa4fa',
+  Lavender: '#acaaff',
+  Silver: '#d1dce8',
 };
 
 export const defaultProfile: BotProfile = {
@@ -20,7 +71,6 @@ export const defaultProfile: BotProfile = {
 };
 
 export function Avatar({ profile, size }: { profile: BotProfile; size: number }) {
-  const Icon = avatars[profile.avatar];
   return (
     <span
       aria-hidden="true"
@@ -32,7 +82,7 @@ export function Avatar({ profile, size }: { profile: BotProfile; size: number })
         height: size,
       }}
     >
-      <Icon size={Math.round(size * 0.66)} />
+      <AvatarSymbol name={profile.avatar} size={Math.round(size * 0.66)} />
     </span>
   );
 }
@@ -66,9 +116,9 @@ export function AssistantProfile({ controller }: { controller: WorkspaceControll
   return (
     <div>
       <div className="assistant-heading">
-        <Avatar profile={profile} size={42} />
-        <h1>{profile.name}</h1>
         <button
+          className="edit-avatar"
+          aria-haspopup="dialog"
           aria-label="Edit assistant profile"
           title="Edit assistant profile"
           disabled={!controller.preferencesReady}
@@ -78,8 +128,9 @@ export function AssistantProfile({ controller }: { controller: WorkspaceControll
             dialog.current?.showModal();
           }}
         >
-          <Pencil size={16} />
+          <Avatar profile={profile} size={46} />
         </button>
+        <h1>{profile.name}</h1>
       </div>
       <p>Analyze files and review the findings together. Private, on this computer.</p>
       <dialog
@@ -96,8 +147,16 @@ export function AssistantProfile({ controller }: { controller: WorkspaceControll
             void save();
           }}
         >
-          <div className="assistant-heading">
-            <Avatar profile={draft} size={52} />
+          <div
+            className="profile-preview"
+            style={{
+              background:
+                'linear-gradient(180deg, color-mix(in srgb, ' +
+                colors[draft.color] +
+                ' 18%, transparent), transparent)',
+            }}
+          >
+            <Avatar profile={draft} size={72} />
             <strong>{draft.name.trim() || defaultProfile.name}</strong>
           </div>
           <label>
@@ -112,9 +171,8 @@ export function AssistantProfile({ controller }: { controller: WorkspaceControll
           </label>
           <fieldset disabled={saving}>
             <legend>Avatar</legend>
-            <div className="bot-tools">
+            <div className="avatar-options">
               {(Object.keys(avatars) as BotProfile['avatar'][]).map((name) => {
-                const Icon = avatars[name];
                 return (
                   <button
                     type="button"
@@ -124,7 +182,7 @@ export function AssistantProfile({ controller }: { controller: WorkspaceControll
                     aria-pressed={draft.avatar === name}
                     onClick={() => setDraft({ ...draft, avatar: name })}
                   >
-                    <Icon size={22} />
+                    <AvatarSymbol name={name} size={22} />
                   </button>
                 );
               })}
@@ -132,7 +190,7 @@ export function AssistantProfile({ controller }: { controller: WorkspaceControll
           </fieldset>
           <fieldset disabled={saving}>
             <legend>Color</legend>
-            <div className="bot-tools">
+            <div className="color-options">
               {(Object.keys(colors) as BotProfile['color'][]).map((color) => (
                 <button
                   type="button"

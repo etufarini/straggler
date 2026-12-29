@@ -148,13 +148,18 @@ impl Row {
     }
 }
 
+pub(super) fn validate_tag(tag: &str) -> Result<()> {
+    if tag.trim().is_empty() || tag.len() > 100 || tag.chars().any(char::is_control) {
+        return Err("Use nonempty tags of up to 100 bytes each.".into());
+    }
+    Ok(())
+}
+
 fn checked_tags(input: &[String]) -> Result<Vec<String>> {
     let mut seen = BTreeSet::new();
     let mut groups = Vec::new();
     for tag in input {
-        if tag.trim().is_empty() || tag.len() > 100 || tag.chars().any(char::is_control) {
-            return Err("Use nonempty tags of up to 100 bytes each.".into());
-        }
+        validate_tag(tag)?;
         if seen.insert(tags::key(tag)) {
             groups.push(tag.trim().into());
         }

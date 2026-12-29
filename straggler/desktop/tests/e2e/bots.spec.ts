@@ -566,27 +566,36 @@ test('Batch review applies tags and excludes or reopens only selected results', 
   const all = page.getByLabel('Select all editable results in this list');
   await page.locator('tbody').getByRole('checkbox').first().check();
   await expect(all).toBeChecked({ indeterminate: true });
-  async function apply(value: string) {
+  const actions = page.getByRole('group', { name: 'Selected results' });
+  const tags = actions.getByRole('combobox', { name: 'Tags' });
+  await expect(actions).toContainText('1 selected');
+  async function selectAll() {
     await all.check();
     await expect(all).toBeChecked();
-    await selectValue(page.getByRole('combobox', { name: 'Selected results', exact: true }), value);
+    await expect(actions).toContainText('2 selected');
   }
-  await apply('add');
+  await selectAll();
+  await selectValue(tags, 'add');
   await page.getByLabel('Tag to add').fill('Test tag');
   await button('Apply').click();
   await expect(page.locator('tbody').getByText('Test tag')).toHaveCount(2);
-  await apply('rename');
+  await selectAll();
+  await selectValue(tags, 'rename');
   await selectValue(page.getByRole('combobox', { name: 'Tag to rename', exact: true }), 'Software');
   await page.getByLabel('New tag name').fill('Tools');
   await button('Apply').click();
   await expect(page.locator('tbody').getByText('Tools')).toHaveCount(1);
   await expect(page.locator('tbody').getByText('Software')).toHaveCount(0);
   await expect(page.locator('tbody').getByText('Test tag')).toHaveCount(2);
-  await apply('Excluded');
+  await selectAll();
+  await button('Exclude').click();
   await expect(button('Excluded 2')).toBeVisible();
-  await apply('Needs review');
+  await selectAll();
+  await button('More selection actions').click();
+  await page.getByRole('menuitem', { name: 'Move to review' }).click();
   await expect(button('Needs review 2')).toBeVisible();
-  await apply('Reviewed');
+  await selectAll();
+  await button('Reviewed').click();
   await expect(button('Reviewed 2')).toBeVisible();
 });
 
@@ -598,6 +607,10 @@ test('Assistant profile previews, cancels and resets independently of bots', asy
   const dialog = page.getByRole('dialog', { name: 'Assistant profile' });
   await edit.click();
   await dialog.getByLabel('Assistant name').fill('Luna');
+  await expect(dialog.locator('.avatar-options button')).toHaveCount(30);
+  await expect(dialog.locator('.color-options button')).toHaveCount(16);
+  await dialog.getByLabel('Fox').click();
+  await expect(dialog.locator('.profile-preview')).toContainText('🦊');
   await dialog.getByLabel('Orbit').click();
   await dialog.getByLabel('Mint').click();
   await expect(dialog.locator('strong')).toHaveText('Luna');
@@ -630,4 +643,30 @@ test('Assistant profile previews, cancels and resets independently of bots', asy
   await dialog.getByText('Reset to default').click();
   await dialog.getByText('Save profile').click();
   await expect(sidebar).toHaveAccessibleName('Straggler Bot');
+});
+
+test('Rename group counts hidden files and keeps the renamed filter selected', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('straggler-fixture-bot-actions', 'true'));
+  await page.goto('/?scenario=file-tools');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Straggler Bot').click();
+  await button('Review results').click();
+  await page.locator('tbody').getByRole('button', { name: 'Hardware' }).click();
+  await button('Rename group').click();
+  const dialog = page.getByRole('dialog', { name: 'Rename group' });
+  await expect(dialog).toContainText('2 files');
+  const input = dialog.getByLabel('New group name');
+  await input.fill('Software');
+  const submit = dialog.getByRole('button', { name: 'Rename group' });
+  await expect(submit).toBeDisabled();
+  await input.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await button('Rename group').click();
+  await expect(input).toHaveValue('Hardware');
+  await input.fill('Devices');
+  await submit.click();
+  await expect(page.getByRole('combobox', { name: 'Filter by tag' })).toHaveText('Devices · 1');
+  await button('All files 2').click();
+  await expect(page.locator('tbody').getByText('Devices')).toHaveCount(2);
+  await expect(page.locator('tbody').getByText('Hardware')).toHaveCount(0);
 });

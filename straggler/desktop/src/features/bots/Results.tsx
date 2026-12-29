@@ -1,3 +1,4 @@
+import { RenameGroup } from './RenameGroup';
 import Select from '../../components/Select';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BookOpen, Network, List, Unlink, Undo2 } from 'lucide-react';
@@ -589,6 +590,26 @@ export default function Results({
                   { value: '', label: 'All tags' },
                   ...groups.map((g) => ({ value: g.name, label: g.name + ' · ' + g.files.length })),
                 ]}
+              />
+            )}
+            {active && b.kind !== 'privacy' && !running && !b.stale && (
+              <RenameGroup
+                key={active.name}
+                bot={b}
+                name={active.name}
+                rename={async (into, count) => {
+                  await botService.request({
+                    action: 'renameGroup',
+                    id,
+                    from: active.name,
+                    into,
+                    count,
+                  });
+                  await perform(async () => {
+                    enter(into);
+                    notify('Group renamed');
+                  });
+                }}
               />
             )}
             {active && b.kind !== 'privacy' && allGroups.length > 1 && (

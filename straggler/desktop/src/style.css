@@ -3852,11 +3852,37 @@ input:focus-visible {
   display: none;
 }
 .workspace.is-temporary {
-  --ui-composer-surface: var(--ui-background);
-  background: linear-gradient(var(--ui-panel), var(--ui-surface));
+  --temporary-accent: #d3baff;
+  --temporary-tint: color-mix(in srgb, #8854e6 19%, var(--ui-background));
+  --ui-composer-surface: color-mix(in srgb, #8854e6 12%, var(--ui-surface));
+  background:
+    radial-gradient(ellipse at top, color-mix(in srgb, #8952db 22%, transparent), transparent 70%),
+    var(--temporary-tint);
+}
+:root[data-theme='light'] .workspace.is-temporary {
+  --temporary-accent: #59329c;
+  --temporary-tint: #f3edff;
 }
 .workspace.is-temporary .topbar {
-  border-top: 2px dashed var(--ui-accent);
+  background: var(--temporary-tint);
+  border-bottom-color: color-mix(in srgb, var(--temporary-accent) 50%, transparent);
+}
+.workspace.is-temporary .temporary-emblem,
+.workspace.is-temporary .welcome h1,
+.workspace.is-temporary .suggestions svg {
+  color: var(--temporary-accent);
+}
+.workspace.is-temporary .temp-status[aria-pressed='true'] {
+  color: var(--temporary-tint);
+  background: var(--temporary-accent);
+  border-color: var(--temporary-accent);
+}
+.workspace.is-temporary .composer {
+  border-color: var(--temporary-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--temporary-accent) 14%, transparent);
+}
+.workspace.is-temporary .composer:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--temporary-accent) 35%, transparent);
 }
 
 /* Hugging Face catalogue and download controls. */

@@ -18,6 +18,7 @@ import {
   HardDrive,
   ChevronDown,
   Eclipse,
+  VenetianMask,
   Cloud,
 } from 'lucide-react';
 import { fileName } from '../domain/types';
@@ -314,7 +315,7 @@ export default function App() {
                     aria-disabled="true"
                     title="Temporary · not saved (Ctrl/⌘ + Shift + N)"
                   >
-                    <Eclipse aria-hidden="true" />
+                    <VenetianMask aria-hidden="true" />
                     <span className="temporary-label">
                       Temporary<span className="temp-detail"> · not saved</span>
                     </span>

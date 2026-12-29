@@ -41,6 +41,12 @@ pub enum Action {
     Overview {
         id: Uuid,
     },
+    RenameGroup {
+        id: Uuid,
+        from: String,
+        into: String,
+        count: usize,
+    },
     MergeTags {
         id: Uuid,
         from: String,
@@ -367,16 +373,22 @@ impl Runtime {
                     }
                     return Ok(Value::Null);
                 }
-                MergeTags { id, from, into } => {
+                MergeTags { id, .. } | RenameGroup { id, .. } => {
                     if state
                         .job
                         .as_ref()
                         .is_some_and(|job| job.id == id && !job.report_only)
                     {
-                        return Err("Wait for this run to finish before merging tags.".into());
+                        return Err("Wait for this run to finish before changing tags.".into());
                     }
                     let mut bot = state.find(id)?.clone();
-                    bot.merge_tags(&from, &into)?;
+                    match action {
+                        MergeTags { from, into, .. } => bot.merge_tags(&from, &into)?,
+                        RenameGroup {
+                            from, into, count, ..
+                        } => bot.rename_group(&from, &into, count)?,
+                        _ => unreachable!(),
+                    }
                     self.bots.save(&mut state, bot)?;
                     if let Some(job) = state.job.as_mut().filter(|j| j.id == id) {
                         job.stop = true;
