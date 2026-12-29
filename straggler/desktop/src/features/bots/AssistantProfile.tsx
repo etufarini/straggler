@@ -104,12 +104,13 @@ export function AssistantProfile({ controller }: { controller: WorkspaceControll
             Assistant name
             <input
               maxLength={40}
+              disabled={saving}
               required
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </label>
-          <fieldset>
+          <fieldset disabled={saving}>
             <legend>Avatar</legend>
             <div className="bot-tools">
               {(Object.keys(avatars) as BotProfile['avatar'][]).map((name) => {
@@ -129,7 +130,7 @@ export function AssistantProfile({ controller }: { controller: WorkspaceControll
               })}
             </div>
           </fieldset>
-          <fieldset>
+          <fieldset disabled={saving}>
             <legend>Color</legend>
             <div className="bot-tools">
               {(Object.keys(colors) as BotProfile['color'][]).map((color) => (
