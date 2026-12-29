@@ -1,3 +1,4 @@
+import Select from '../../components/Select';
 import { useId, useState, useLayoutEffect, useRef } from 'react';
 import { Pencil, Check, X } from 'lucide-react';
 import {
@@ -70,17 +71,26 @@ function edit(text: ReviewText) {
 }
 
 export function Review({
+  startEditing,
+  setEditing,
   bot,
   row,
   save,
   options,
 }: {
+  startEditing: boolean;
+  setEditing: (editing: boolean) => void;
   bot: Bot;
   row: Row;
   save?: SaveReview;
   options: string[];
 }) {
-  const [draft, setDraft] = useState<ReturnType<typeof edit>>();
+  const [draft, setDraft] = useState<ReturnType<typeof edit> | undefined>(() =>
+    startEditing && bot.kind !== 'privacy' ? edit(row) : undefined,
+  );
+  function close() {
+    setEditing(false);
+  }
   const [tag, setTag] = useState('');
   const form = useRef<HTMLFormElement>(null);
   const editing = !!draft && !!save;
@@ -119,12 +129,7 @@ export function Review({
             </button>
           )}
           {!privacy && (
-            <button
-              onClick={() => {
-                setTag('');
-                setDraft(edit(row));
-              }}
-            >
+            <button onClick={() => setEditing(true)}>
               <Pencil size={14} />
               Edit result
             </button>
@@ -165,25 +170,26 @@ export function Review({
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopPropagation();
-          setDraft(undefined);
+          close();
         }
       }}
       onSubmit={(e) => {
         e.preventDefault();
-        save([row], { type: 'edit', ...draft, groups }, () => setDraft(undefined));
+        save([row], { type: 'edit', ...draft, groups }, close);
       }}
     >
       <div className="review-fields">
         <label>
           Status
-          <select
+          <Select
+            aria-label="Status"
             value={draft.status}
-            onChange={(e) => setDraft({ ...draft, status: e.target.value as ReviewStatus })}
-          >
-            <option>Reviewed</option>
-            <option>Needs review</option>
-            <option>Excluded</option>
-          </select>
+            options={['Reviewed', 'Needs review', 'Excluded'].map((status) => ({
+              value: status,
+              label: status,
+            }))}
+            onChange={(status) => setDraft({ ...draft, status: status as ReviewStatus })}
+          />
         </label>
         <label>
           Result
@@ -195,17 +201,30 @@ export function Review({
         </label>
         <strong>Tags</strong>
         <div className="bot-tags">
-          {draft.groups.map((group) => (
-            <button
-              type="button"
-              key={group}
-              aria-label={'Remove tag ' + group}
-              onClick={() =>
-                setDraft({ ...draft, groups: draft.groups.filter((g) => g !== group) })
-              }
-            >
-              {group} <X size={12} />
-            </button>
+          {draft.groups.map((group, index) => (
+            <div className="review-tag" key={index}>
+              <input
+                aria-label={'Rename tag ' + (index + 1)}
+                required
+                maxLength={100}
+                value={group}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    groups: draft.groups.map((name, i) => (i === index ? e.target.value : name)),
+                  })
+                }
+              />
+              <button
+                type="button"
+                aria-label={'Remove tag ' + group}
+                onClick={() =>
+                  setDraft({ ...draft, groups: draft.groups.filter((_, i) => i !== index) })
+                }
+              >
+                <X size={14} />
+              </button>
+            </div>
           ))}
         </div>
         <div
@@ -254,7 +273,7 @@ export function Review({
         )}
       </div>
       <div className="review-controls">
-        <button type="button" onClick={() => setDraft(undefined)}>
+        <button type="button" onClick={close}>
           Cancel
         </button>
         <button type="submit" className="primary-button">

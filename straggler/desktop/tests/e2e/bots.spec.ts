@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { selectValue } from './select';
+
 test('Bot authoring, local context gate, source navigation and full rebuild', async ({ page }) => {
   await page.goto('/?scenario=file-tools');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -18,12 +20,12 @@ test('Bot authoring, local context gate, source navigation and full rebuild', as
   await expect(button('Reasoning')).toContainText('High');
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(title).toHaveValue('Library');
-  const sample = page.getByLabel('Sample file');
-  await expect(sample).toHaveValue('Board');
-  await sample.selectOption('Driver');
+  const sample = page.getByRole('combobox', { name: 'Sample file', exact: true });
+  await expect(sample).toHaveText('Board.md');
+  await selectValue(sample, 'Driver');
   await button('Try on one file').click();
   await expect(page.getByText('Fixture result for Driver')).toBeVisible();
-  await sample.selectOption('Board');
+  await selectValue(sample, 'Board');
   await button('Try on one file').click();
   await expect(page.getByText('Fixture result for Board')).toBeVisible();
   await button('Save bot').click();
@@ -156,17 +158,19 @@ test('Second Brain keeps linked results in sync across graph, list and tag merge
   expect(widths[3]).toBeGreaterThan(widths[1] * 2);
   await page.locator('tbody').getByRole('button', { name: 'Hardware' }).first().click();
   await expect(page.locator('tbody tr')).toHaveCount(2);
-  const merge = page.getByLabel('Merge selected tag into');
-  await merge.selectOption('Software');
+  const merge = page.getByRole('combobox', { name: 'Merge selected tag into', exact: true });
+  await selectValue(merge, 'Software');
   await button('Cancel').click();
   await expect(page.locator('tbody tr')).toHaveCount(2);
-  await merge.selectOption('Software');
+  await selectValue(merge, 'Software');
   await button('Merge tags').click();
   await expect(page.getByText(/Tags saved/)).toBeVisible();
-  await expect(page.getByLabel('Filter by tag')).toHaveValue('Software');
+  await expect(page.getByRole('combobox', { name: 'Filter by tag', exact: true })).toHaveText(
+    'Software · 3',
+  );
   await expect(page.locator('tbody tr')).toHaveCount(3);
   await expect(page.locator('tbody').getByRole('button', { name: 'Software' })).toHaveCount(3);
-  await page.getByLabel('Filter by tag').selectOption('');
+  await selectValue(page.getByRole('combobox', { name: 'Filter by tag', exact: true }), '');
   await button('Board.md').click();
   await expect(page.locator('.bot-detail')).toContainText('Only here');
   await button('Graph').click();
@@ -255,12 +259,12 @@ test('Isolated files and technical failures remain accessible outside the connec
   await button('Review 1 suggestion').click();
   await page.getByText('Writing · 1 file', { exact: true }).click();
   await expect(page.locator('.pair-sources')).toContainText('Unique.md');
-  await page.getByLabel('Keep name').selectOption('Writing');
+  await selectValue(page.getByRole('combobox', { name: 'Keep name', exact: true }), 'Writing');
   await button('Keep separate').click();
   await expect(button('Review 1 suggestion')).toHaveCount(0);
   await page.getByText('Kept separate · 1').click();
   await button('Restore suggestion').click();
-  await page.getByLabel('Keep name').selectOption('Writing');
+  await selectValue(page.getByRole('combobox', { name: 'Keep name', exact: true }), 'Writing');
   await button('Review merge').click();
   await expect(page.getByText(/Replace “Software” with “Writing”/)).toBeVisible();
   await button('Cancel').click();
@@ -448,6 +452,8 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Straggler Bot').click();
   await button('New bot').click();
+  await button('Choose bot icon').click();
+  await button('Book').click();
   await page.locator('#bot-name').fill('Editorial review');
   await page.locator('#bot-task').fill('Compare terminology');
   await button('Choose folder').click();
@@ -463,17 +469,25 @@ test('Knowledge stays separate from analysis inputs and can be removed', async (
   await button('Add URL').click();
   await page.getByLabel('Reference URL 1').fill('https://example.org/guide');
   await knowledge.getByText('Update options').click();
-  await knowledge.getByLabel('Searches per update').selectOption('2');
+  await selectValue(
+    knowledge.getByRole('combobox', { name: 'Searches per update', exact: true }),
+    '2',
+  );
   await knowledge.getByLabel(/Allowed search results/).fill('docs.example.org');
   await expect(knowledge.getByLabel('Allow online updates on scheduled runs')).not.toBeChecked();
   await button('Save bot').click();
   await expect(button('Refresh knowledge')).toBeVisible();
   await button('Edit').click();
+  await button('Choose bot icon').click();
+  await expect(button('Book')).toHaveAttribute('aria-pressed', 'true');
+  await button('Choose bot icon').click();
   await page.getByRole('tab', { name: 'Knowledge' }).click();
   await expect(page.getByLabel('Reference URL 1')).toHaveValue('https://example.org/guide');
   await expect(topics).toHaveValue('Plain language guidelines');
   await knowledge.getByText('Update options').click();
-  await expect(knowledge.getByLabel('Searches per update')).toHaveValue('2');
+  await expect(
+    knowledge.getByRole('combobox', { name: 'Searches per update', exact: true }),
+  ).toHaveText('2');
   await expect(knowledge.getByLabel(/Allowed search results/)).toHaveValue('docs.example.org');
   await knowledge.getByRole('checkbox', { name: 'Web search' }).uncheck();
   await button('Remove URL 1').click();
@@ -532,6 +546,12 @@ test('Review edits results, fields and tags while preserving evidence and the or
   await expect(button('Needs review 1')).toBeVisible();
   await button('Needs review 1').click();
   await expect(table).toContainText('Fixture result for Driver');
+  await button('Edit result for Driver.md').click();
+  await page.getByLabel('Rename tag 1').fill('Components');
+  await button('Save changes').click();
+  await button('Reviewed 1').click();
+  await expect(table).toContainText('Components');
+  await expect(table).toContainText('Software');
 });
 
 test('Batch review applies tags and excludes or reopens only selected results', async ({
@@ -549,11 +569,18 @@ test('Batch review applies tags and excludes or reopens only selected results', 
   async function apply(value: string) {
     await all.check();
     await expect(all).toBeChecked();
-    await page.getByLabel('Selected results', { exact: true }).selectOption(value);
+    await selectValue(page.getByRole('combobox', { name: 'Selected results', exact: true }), value);
   }
   await apply('add');
   await page.getByLabel('Tag to add').fill('Test tag');
   await button('Apply').click();
+  await expect(page.locator('tbody').getByText('Test tag')).toHaveCount(2);
+  await apply('rename');
+  await selectValue(page.getByRole('combobox', { name: 'Tag to rename', exact: true }), 'Software');
+  await page.getByLabel('New tag name').fill('Tools');
+  await button('Apply').click();
+  await expect(page.locator('tbody').getByText('Tools')).toHaveCount(1);
+  await expect(page.locator('tbody').getByText('Software')).toHaveCount(0);
   await expect(page.locator('tbody').getByText('Test tag')).toHaveCount(2);
   await apply('Excluded');
   await expect(button('Excluded 2')).toBeVisible();
@@ -561,4 +588,46 @@ test('Batch review applies tags and excludes or reopens only selected results', 
   await expect(button('Needs review 2')).toBeVisible();
   await apply('Reviewed');
   await expect(button('Reviewed 2')).toBeVisible();
+});
+
+test('Assistant profile previews, cancels and resets independently of bots', async ({ page }) => {
+  await page.goto('/?scenario=file-tools');
+  const sidebar = page.locator('[data-control-id="button-bots"]');
+  await sidebar.click();
+  const edit = page.getByRole('button', { name: 'Edit assistant profile' });
+  const dialog = page.getByRole('dialog', { name: 'Assistant profile' });
+  await edit.click();
+  await dialog.getByLabel('Assistant name').fill('Luna');
+  await dialog.getByLabel('Orbit').click();
+  await dialog.getByLabel('Mint').click();
+  await expect(dialog.locator('strong')).toHaveText('Luna');
+  await expect(sidebar).toHaveAccessibleName('Straggler Bot');
+  const pause = 'straggler-fixture-pause-next-preferences-save';
+  await page.evaluate((key) => localStorage.setItem(key, 'true'), pause);
+  await dialog.getByText('Save profile').click();
+  await page.waitForFunction((key) => !localStorage.getItem(key), pause);
+  for (const label of ['Assistant name', 'Orbit', 'Mint']) {
+    await expect(dialog.getByLabel(label)).toBeDisabled();
+  }
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('straggler-fixture-resume-preferences-save')),
+  );
+  await expect(sidebar).toHaveAccessibleName('Luna');
+  await expect(sidebar.locator('.assistant-avatar')).toHaveCSS(
+    'background-color',
+    'rgb(128, 231, 196)',
+  );
+  await page.reload();
+  await expect(sidebar).toHaveAccessibleName('Luna');
+  await sidebar.click();
+  await expect(page.getByRole('heading', { name: 'Luna' })).toBeVisible();
+  await edit.click();
+  await expect(dialog.getByLabel('Orbit')).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByText('Reset to default').click();
+  await dialog.getByText('Cancel').click();
+  await expect(sidebar).toHaveAccessibleName('Luna');
+  await edit.click();
+  await dialog.getByText('Reset to default').click();
+  await dialog.getByText('Save profile').click();
+  await expect(sidebar).toHaveAccessibleName('Straggler Bot');
 });

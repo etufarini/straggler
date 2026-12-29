@@ -1,3 +1,4 @@
+import Select from '../../components/Select';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BookOpen, Network, List, Unlink, Undo2 } from 'lucide-react';
 import { botService } from '../../services/desktop';
@@ -49,6 +50,7 @@ export default function Results({
     setGroup(name);
   }
   const [file, select] = useState('');
+  const [editResult, setEditResult] = useState(false);
   const [detailsHidden, setDetailsHidden] = useState(false);
   const [lastHidden, setLastHidden] = useState<[string, string]>();
   const [expanded, expand] = useState(false);
@@ -149,7 +151,8 @@ export default function Results({
         }),
     });
   }
-  function open(r: Row) {
+  function open(r: Row, edit = false) {
+    if (edit || file !== r.id) setEditResult(edit);
     setLastHidden(undefined);
     expand(false);
     setDetailsHidden(false);
@@ -449,7 +452,9 @@ export default function Results({
                 }
               >
                 <Review
-                  key={selected.version}
+                  key={selected.version + (editResult ? '-edit' : '-view')}
+                  startEditing={editResult}
+                  setEditing={setEditResult}
                   row={selected}
                   bot={b}
                   save={saveReview}
@@ -572,43 +577,34 @@ export default function Results({
               onChange={(e) => search(e.target.value)}
             />
             {groups.length > 0 && (
-              <select
+              <Select
                 aria-label="Filter by tag"
                 value={active?.name ?? ''}
-                onChange={(e) => {
-                  enter(e.target.value);
+                searchPlaceholder="Find a tag"
+                onChange={(name) => {
+                  enter(name);
                   select('');
                 }}
-              >
-                <option value="">All tags</option>
-                {groups.map((g) => (
-                  <option key={g.name} value={g.name}>
-                    {g.name} · {g.files.length}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: 'All tags' },
+                  ...groups.map((g) => ({ value: g.name, label: g.name + ' · ' + g.files.length })),
+                ]}
+              />
             )}
             {active && b.kind !== 'privacy' && allGroups.length > 1 && (
-              <select
+              <Select
                 aria-label="Merge selected tag into"
                 disabled={running}
                 value=""
-                onChange={(event) => {
-                  const into = event.target.value;
-                  const from = active.name;
-                  if (!into) return;
-                  merge(from, into);
-                }}
-              >
-                <option value="">Merge tag into…</option>
-                {allGroups
-                  .filter((g) => g.name !== active.name)
-                  .map((g) => (
-                    <option key={g.name} value={g.name}>
-                      {g.name}
-                    </option>
-                  ))}
-              </select>
+                searchPlaceholder="Find a tag"
+                onChange={(into) => merge(active.name, into)}
+                options={[
+                  { value: '', label: 'Merge tag into…', disabled: true },
+                  ...allGroups
+                    .filter((g) => g.name !== active.name)
+                    .map((g) => ({ value: g.name, label: g.name })),
+                ]}
+              />
             )}
           </>
         )}

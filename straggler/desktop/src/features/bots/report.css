@@ -21,7 +21,7 @@
 .bot-report .report-summary p {
   color: var(--ui-text);
   line-height: 1.6;
-  max-width: 80ch;
+  overflow-wrap: anywhere;
 }
 .report-summary > div + div,
 .report-summary > small {
@@ -161,8 +161,5 @@
 }
 .pair-review label {
   min-width: 0;
-  max-width: 100%;
-}
-.pair-review select {
   max-width: 100%;
 }

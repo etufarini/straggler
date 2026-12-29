@@ -328,7 +328,13 @@ export function requestMessages(messages: Message[], reasoningProviderId?: strin
   return result;
 }
 
+export interface BotProfile {
+  name: string;
+  avatar: 'Robot' | 'Cat' | 'Bird' | 'Ghost' | 'Orbit' | 'Sprout';
+  color: 'Theme' | 'Blue' | 'Mint' | 'Violet' | 'Rose' | 'Amber';
+}
 export interface UiPreferences {
+  botProfile?: BotProfile | null;
   appearance?: 'dark' | 'light' | 'system';
   formattingToolbarVisible?: boolean;
   sidebarCollapsed: boolean;

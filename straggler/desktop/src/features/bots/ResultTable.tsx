@@ -1,3 +1,5 @@
+import { Pencil } from 'lucide-react';
+import Select from '../../components/Select';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { fileParts } from './fileNames';
 import { resultStatus, type Row } from './domain';
@@ -12,7 +14,7 @@ type Props = {
   active?: string;
   fields: string[];
   onScroll: (top: number) => void;
-  open: (row: Row) => void;
+  open: (row: Row, edit?: boolean) => void;
   saveReview?: SaveReview;
   privacy: boolean;
   tags: string[];
@@ -37,9 +39,18 @@ export function ResultTable({
   const [checked, check] = useState(new Set<string>());
   const unread = markRead ? rows.filter(unreadReview).map((r) => r.id) : [];
   const [operation, setOperation] = useState('');
+  const [original, setOriginal] = useState('');
   const [tag, setTag] = useState('');
   const available = saveReview ? rows.filter((r) => !r.failure && r.status !== 'Skipped') : [];
   const selected = available.filter((r) => checked.has(r.id));
+  const selectedTags = new Map(selected.flatMap((row) => [...rowTags(row)]));
+  const renaming = operation === 'rename';
+  const sourceTag = renaming ? original : tag;
+  const targets =
+    operation === 'rename' || operation === 'remove'
+      ? selected.filter((row) => rowTags(row).has(tagKey(sourceTag)))
+      : selected;
+  const canApply = !!tag.trim() && targets.length > 0 && (!renaming || tag.trim() !== original);
   const selectUnread = unread.length > 0;
   const ids = selectUnread ? unread : available.map((r) => r.id);
   const unreadSelected = selected.filter(unreadReview).map((r) => r.id);
@@ -54,6 +65,7 @@ export function ResultTable({
     const next = new Set(selected.map((r) => r.id));
     if (!next.delete(id)) next.add(id);
     check(next);
+    if (!next.size) setOperation('');
   }
   function apply(action: string) {
     if (!saveReview || !selected.length) return;
@@ -66,9 +78,11 @@ export function ResultTable({
       case 'reset':
         saveReview(selected, { type: 'reset' }, clear);
         break;
+      case 'rename':
       case 'add':
       case 'remove':
         setTag('');
+        setOriginal('');
         setOperation(action);
         break;
     }
@@ -109,51 +123,71 @@ export function ResultTable({
           )}
           {!!selected.length && (
             <>
-              <select
+              <Select
                 aria-label="Selected results"
                 value=""
-                onChange={(e) => apply(e.target.value)}
-              >
-                <option value="" disabled>
-                  {selected.length} selected
-                </option>
-                <option value="Reviewed">Mark as reviewed</option>
-                <option value="Needs review">Move to review</option>
-                <option value="Excluded">Exclude</option>
-                {!privacy && (
-                  <>
-                    <option value="add">Add tag</option>
-                    <option value="remove">Remove tag</option>
-                  </>
-                )}
-                <option value="reset" disabled={!selected.every((r) => r.original)}>
-                  Restore originals
-                </option>
-              </select>
+                onChange={apply}
+                options={[
+                  { value: '', label: selected.length + ' selected', disabled: true },
+                  { value: 'Reviewed', label: 'Mark as reviewed' },
+                  { value: 'Needs review', label: 'Move to review' },
+                  { value: 'Excluded', label: 'Exclude' },
+                  ...(privacy
+                    ? []
+                    : [
+                        { value: 'add', label: 'Add tag' },
+                        { value: 'rename', label: 'Rename tag', disabled: !selectedTags.size },
+                        { value: 'remove', label: 'Remove tag', disabled: !selectedTags.size },
+                      ]),
+                  {
+                    value: 'reset',
+                    label: 'Restore originals',
+                    disabled: !selected.every((r) => r.original),
+                  },
+                ]}
+              />
               {operation && (
                 <form
                   className="review-add"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (tag.trim())
+                    if (canApply)
                       saveReview?.(
-                        selected,
+                        targets,
                         {
                           type: 'tags',
-                          add: operation === 'add' ? [tag] : [],
-                          remove: operation === 'remove' ? [tag] : [],
+                          add: operation === 'remove' ? [] : [tag.trim()],
+                          remove: operation === 'add' ? [] : [sourceTag],
                         },
                         clear,
                       );
                   }}
                 >
-                  <TagInput
-                    label={operation === 'add' ? 'Tag to add' : 'Tag to remove'}
-                    options={tags}
-                    value={tag}
-                    set={setTag}
-                  />
-                  <button disabled={!tag.trim()}>Apply</button>
+                  {operation !== 'add' && (
+                    <Select
+                      aria-label={renaming ? 'Tag to rename' : 'Tag to remove'}
+                      value={sourceTag}
+                      searchPlaceholder="Find selected tag"
+                      onChange={renaming ? setOriginal : setTag}
+                      options={[
+                        {
+                          value: '',
+                          label: renaming ? 'Tag to rename' : 'Tag to remove',
+                          disabled: true,
+                        },
+                        ...[...selectedTags.values()].map((name) => ({ value: name, label: name })),
+                      ]}
+                    />
+                  )}
+                  {operation !== 'remove' && (
+                    <TagInput
+                      label={renaming ? 'New tag name' : 'Tag to add'}
+                      options={tags}
+                      value={tag}
+                      set={setTag}
+                    />
+                  )}
+                  <button disabled={!canApply}>Apply</button>
                   <button type="button" onClick={() => setOperation('')}>
                     Cancel
                   </button>
@@ -204,6 +238,16 @@ export function ResultTable({
                         {path.name} {r.badge}
                         {path.folder && <small>{path.folder}</small>}
                       </button>
+                      {selectable && !privacy && !r.failure && r.status !== 'Skipped' && (
+                        <button
+                          className="edit-result"
+                          aria-label={'Edit result for ' + r.name}
+                          title="Edit result"
+                          onClick={() => open(r, true)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                      )}
                     </div>
                   </td>
                   <td>

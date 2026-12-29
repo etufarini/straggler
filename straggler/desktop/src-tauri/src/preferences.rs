@@ -13,8 +13,18 @@ pub enum Appearance {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BotProfile {
+    name: String,
+    avatar: String,
+    color: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UiPreferences {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot_profile: Option<BotProfile>,
     #[serde(default)]
     pub appearance: Appearance,
     #[serde(default = "default_formatting_toolbar_visible")]
@@ -60,6 +70,7 @@ fn is_false(value: &bool) -> bool {
 impl Default for UiPreferences {
     fn default() -> Self {
         Self {
+            bot_profile: None,
             appearance: Appearance::Dark,
             formatting_toolbar_visible: true,
             sidebar_collapsed: false,
@@ -87,7 +98,23 @@ impl UiPreferences {
         }
     }
 
-    fn validate_direct_engines(&self) -> Result<()> {
+    fn validate(&self) -> Result<()> {
+        if let Some(profile) = &self.bot_profile {
+            if profile.name.trim().is_empty()
+                || profile.name.chars().count() > 40
+                || profile.name.chars().any(char::is_control)
+                || !matches!(
+                    profile.avatar.as_str(),
+                    "Robot" | "Cat" | "Bird" | "Ghost" | "Orbit" | "Sprout"
+                )
+                || !matches!(
+                    profile.color.as_str(),
+                    "Theme" | "Blue" | "Mint" | "Violet" | "Rose" | "Amber"
+                )
+            {
+                return Err("Choose a valid assistant name, avatar and color.".into());
+            }
+        }
         if let Some(engines) = &self.direct_search_engines {
             direct::validate_engines(engines)?;
         }
@@ -125,7 +152,7 @@ impl Preferences {
                 if let Some(engines) = &mut preferences.direct_search_engines {
                     engines.retain(|engine| direct::supports_engine(*engine));
                 }
-                preferences.validate_direct_engines()?;
+                preferences.validate()?;
                 Ok(preferences)
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -136,7 +163,7 @@ impl Preferences {
     }
 
     pub fn save(&self, preferences: &UiPreferences) -> Result<()> {
-        preferences.validate_direct_engines()?;
+        preferences.validate()?;
         if !(1..=5).contains(&preferences.web_search_max_searches)
             || !crate::web_search::registry::providers()
                 .iter()
@@ -168,6 +195,34 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn assistant_profile_round_trips_and_invalid_edits_keep_the_original() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Preferences::new(directory.path().to_owned());
+        let prefs: UiPreferences = serde_json::from_str(
+            r#"{"botProfile":{"name":"Luna","avatar":"Orbit","color":"Mint"}}"#,
+        )
+        .unwrap();
+        store.save(&prefs).unwrap();
+        for (name, avatar, color) in [
+            (" ", "Orbit", "Mint"),
+            ("a\nb", "Orbit", "Mint"),
+            ("Luna", "../file", "Mint"),
+            ("Luna", "Orbit", "url(x)"),
+        ] {
+            let mut invalid = prefs.clone();
+            invalid.bot_profile = Some(BotProfile {
+                name: name.into(),
+                avatar: avatar.into(),
+                color: color.into(),
+            });
+            assert!(store.save(&invalid).is_err());
+            assert_eq!(store.read().unwrap(), prefs);
+        }
+        store.save(&UiPreferences::default()).unwrap();
+        assert_eq!(store.read().unwrap().bot_profile, None);
+    }
 
     #[test]
     fn appearance_defaults_to_dark_and_rejects_unknown_modes() {
