@@ -11,6 +11,7 @@ export function explore(
   linked: Set<string>,
 ) {
   const keys = topics.map(tagKey);
+  const available: Row[] = [];
   const buckets: Record<Category, Row[]> = {
     Analyzed: [],
     'Multiple topics': [],
@@ -25,6 +26,7 @@ export function explore(
       (row.failure && !row.groups.length && !row.answer)
     )
       continue;
+    available.push(row);
     const tags = rowTags(row);
     if (!keys.every((key) => tags.has(key))) continue;
     buckets.Analyzed.push(row);
@@ -33,8 +35,10 @@ export function explore(
     if (tags.size && !linked.has(row.id)) buckets.Unconnected.push(row);
   }
   const matches = buckets[category ?? 'Analyzed'];
-  const related = clusters(matches)
-    .filter((g) => !keys.includes(tagKey(g.name)))
-    .sort((a, b) => b.files.length - a.files.length || a.name.localeCompare(b.name));
-  return { buckets, matches, related };
+  // Order by the collection before intersection so toggling a topic never moves its button.
+  const ids = new Set(matches.map((row) => row.id));
+  const options = clusters(available)
+    .sort((a, b) => b.files.length - a.files.length || a.name.localeCompare(b.name))
+    .map(({ name, files }) => ({ name, count: files.filter((row) => ids.has(row.id)).length }));
+  return { buckets, matches, options };
 }

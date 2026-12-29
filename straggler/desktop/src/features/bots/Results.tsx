@@ -1,7 +1,5 @@
-import { RenameGroup } from './RenameGroup';
-import Select from '../../components/Select';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, PanelsTopLeft, List, Unlink, Undo2 } from 'lucide-react';
+import { BookOpen, PanelsTopLeft, PanelLeft, Unlink, Undo2 } from 'lucide-react';
 import { botService } from '../../services/desktop';
 import type { WorkspaceController } from '../../app/useWorkspace';
 import type { Conversation } from '../../domain/types';
@@ -13,9 +11,10 @@ import { Overview } from './Overview';
 import { exportOverview, markdownResults } from './markdown';
 import { Review, type SaveReview } from './Review';
 import { FileDetails } from './FileDetails';
-import { fileLabels, fileParts } from './fileNames';
+import { fileLabels } from './fileNames';
 import { ResultTable, useTableScroll } from './ResultTable';
 import { clusters, connectionsFor, rowTags, tagKey, coverage } from './network';
+import { countLabel } from '../../domain/text';
 import { Explore } from './Explore';
 import { explore, type Category } from './topicSummary';
 
@@ -69,20 +68,40 @@ export default function Results({
       (!status || resultStatus(r) === status) &&
       describe(r).toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const groups = clusters(filtered);
-  const active = groups.find((g) => tagKey(g.name) === tagKey(topics.at(-1) ?? ''));
   const allGroups = clusters(b.rows);
   const linked = coverage(b.rows, b.hidden);
   const reportVisible = !running && !reviewList && (!b.view || b.view === 'Overview');
-  // Keep the existing desktop view identifier for saved bots.
-  const exploring =
-    !reviewList &&
-    !reportVisible &&
-    (b.view && b.view !== 'Overview'
-      ? b.view === 'Graph'
-      : !['invoice', 'contract'].includes(b.kind) && linked.size > 0);
+  // Both legacy List and Graph preferences open the same workspace.
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [panelOverride, setPanelOverride] = useState<boolean>();
+  const hasResults = b.rows.length > 0;
+  useLayoutEffect(() => {
+    const element = workspaceRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasResults]);
+  const showTopics = panelOverride ?? width >= (selected ? 1080 : 720);
+  function toggleTopic(name: string) {
+    const key = tagKey(name);
+    setTopics((current) =>
+      current.some((topic) => tagKey(topic) === key)
+        ? current.filter((topic) => tagKey(topic) !== key)
+        : [...current, name],
+    );
+    select('');
+    if (width < 720) setPanelOverride(false);
+  }
+  function replaceTopic(from: string, into: string) {
+    setTopics((current) => {
+      const renamed = current.map((name) => (tagKey(name) === tagKey(from) ? into : name));
+      return [...new Map(renamed.map((name) => [tagKey(name), name])).values()];
+    });
+  }
   const summary = explore(filtered, topics, category, linked);
-  const rows = exploring || topics.length || category ? summary.matches : filtered;
+  const rows = topics.length || category ? summary.matches : filtered;
   const id = b.id;
   const saveReview: SaveReview | undefined =
     running || b.stale
@@ -135,11 +154,13 @@ export default function Results({
     });
   }
   function open(r: Row, edit = false) {
+    if (width < 720) setPanelOverride(false);
     if (edit || file !== r.id) setEditResult(edit);
     setLastHidden(undefined);
     expand(false);
     select(r.id);
     if (!filtered.includes(r)) {
+      setReviewIds(null);
       search('');
       filterStatus('');
     }
@@ -147,9 +168,9 @@ export default function Results({
     if (r.badge || unreadReview(r))
       void perform(() => botService.request({ action: 'seen', id, file: r.id }));
   }
-  function view(graph: boolean) {
+  function showResults() {
     setReviewIds(null);
-    void perform(() => botService.request({ action: 'view', id, graph }));
+    void perform(() => botService.request({ action: 'view', id, graph: true }));
   }
   useEffect(() => {
     function escape(e: KeyboardEvent) {
@@ -159,13 +180,14 @@ export default function Results({
         e.target.closest('details')?.removeAttribute('open');
         return;
       }
-      if (file && !exploring) select('');
+      if (reportVisible) return;
+      if (file) select('');
       else if (category) narrow(undefined);
       else setTopics((current) => current.slice(0, -1));
     }
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [file, exploring, category, c.confirmation]);
+  }, [file, reportVisible, category, c.confirmation]);
   const undoButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (undoTarget) undoButton.current?.focus({ preventScroll: true });
@@ -173,7 +195,6 @@ export default function Results({
   const tableScroll = useTableScroll(
     JSON.stringify([status, query, topics, category]),
     file,
-    exploring,
     reportVisible,
   );
   if (!b.rows.length && rebuilding)
@@ -191,7 +212,7 @@ export default function Results({
         perform(async () => {
           await botService.request({ action: 'mergeTags', id, from, into });
           notify('Tags saved');
-          if (!reportVisible) enter(into);
+          replaceTopic(from, into);
         }),
     });
   }
@@ -232,46 +253,44 @@ export default function Results({
   }
   const overview = (
     <section>
-      <div className="bot-counts" role="group" aria-label="Filter results by status">
-        {(['', 'Done', 'Reviewed', 'Needs review', 'Failed', 'Skipped', 'Excluded'] as const)
-          .filter(
-            (value) =>
-              !['Failed', 'Reviewed', 'Excluded'].includes(value) ||
-              status === value ||
-              b.rows.some((r) => resultStatus(r) === value),
-          )
-          .map((value) => (
-            <button
-              key={value}
-              aria-pressed={status === value}
-              onClick={() => {
-                if (
-                  reportVisible ||
-                  reviewList ||
-                  (exploring && (value === 'Skipped' || value === 'Failed' || value === 'Excluded'))
-                )
-                  view(false);
-                filterStatus(value);
-                enter('');
-                select('');
-              }}
-            >
-              {value || 'All files'}{' '}
-              <strong>
-                {value ? b.rows.filter((r) => resultStatus(r) === value).length : b.rows.length}
-              </strong>
-            </button>
-          ))}
-        <span>
-          {rebuilding
-            ? 'Rebuilding results as files finish'
-            : running
-              ? 'Showing saved results as files finish'
-              : b.issue
-                ? ''
-                : b.changes}
-        </span>
-      </div>
+      {!reportVisible && (
+        <div className="bot-counts" role="group" aria-label="Filter results by status">
+          {(['', 'Done', 'Reviewed', 'Needs review', 'Failed', 'Skipped', 'Excluded'] as const)
+            .filter(
+              (value) =>
+                !['Failed', 'Reviewed', 'Excluded'].includes(value) ||
+                status === value ||
+                b.rows.some((r) => resultStatus(r) === value),
+            )
+            .map((value) => (
+              <button
+                key={value}
+                aria-pressed={status === value}
+                onClick={() => {
+                  if (reviewList) showResults();
+                  filterStatus(value);
+                  enter('');
+                  select('');
+                }}
+              >
+                {value || 'All files'}{' '}
+                <strong>
+                  {value ? b.rows.filter((r) => resultStatus(r) === value).length : b.rows.length}
+                </strong>
+              </button>
+            ))}
+          <span>
+            {rebuilding
+              ? 'Rebuilding results as files finish'
+              : running
+                ? 'Showing saved results as files finish'
+                : b.issue
+                  ? ''
+                  : b.changes}
+          </span>
+        </div>
+      )}
+      {reportVisible && !b.issue && b.changes && <p>{b.changes}</p>}
       {!running && (refreshing || b.report?.queued) && (
         <p role="status">
           {b.report?.queued
@@ -305,27 +324,15 @@ export default function Results({
   );
   const explorer = (
     <>
-      {(topics.length > 0 || category || (!exploring && selected) || b.hidden.length > 0) && (
-        <nav className="bot-tools bot-path" aria-label="Results path">
-          <button
-            onClick={() => {
-              enter('');
-              select('');
-            }}
-          >
-            All tags
-          </button>
-          {topics.map((name, index) => (
+      {(topics.length > 0 || category || b.hidden.length > 0) && (
+        <div className="bot-tools bot-path" role="group" aria-label="Topic filters">
+          {topics.map((name) => (
             <button
               key={tagKey(name)}
-              title={name}
-              onClick={() => {
-                setTopics(topics.slice(0, index + 1));
-                narrow(undefined);
-                select('');
-              }}
+              aria-label={'Remove topic ' + name}
+              onClick={() => toggleTopic(name)}
             >
-              › {name}
+              {name} ×
             </button>
           ))}
           {category && (
@@ -335,11 +342,18 @@ export default function Results({
                 select('');
               }}
             >
-              {category} · {rows.length} ×
+              {category} ×
             </button>
           )}
-          {!exploring && selected && (
-            <span title={selected.name}>/ {fileParts(selected.name).name}</span>
+          {(topics.length > 0 || category) && (
+            <button
+              onClick={() => {
+                enter('');
+                select('');
+              }}
+            >
+              Clear topics
+            </button>
           )}
           {b.hidden.length > 0 && (
             <button
@@ -352,31 +366,35 @@ export default function Results({
               <span>Restore all connections</span>
             </button>
           )}
-        </nav>
+        </div>
       )}
       <div className="bot-explore">
+        {showTopics && (
+          <Explore
+            bot={b}
+            summary={summary}
+            groups={allGroups.map((group) => group.name)}
+            topics={topics}
+            category={category}
+            toggle={toggleTopic}
+            running={running}
+            merge={merge}
+            narrow={(value) => {
+              narrow(value);
+              select('');
+              if (width < 720) setPanelOverride(false);
+            }}
+            rename={async (from, into, count) => {
+              await botService.request({ action: 'renameGroup', id, from, into, count });
+              await perform(async () => {
+                replaceTopic(from, into);
+                notify('Group renamed');
+              });
+            }}
+          />
+        )}
         <div className="bot-data">
-          {exploring ? (
-            <Explore
-              summary={summary}
-              drill={topics.length > 0}
-              category={category}
-              narrow={(value) => {
-                narrow(value);
-                select('');
-              }}
-              choose={(name) => {
-                setTopics([...topics, name]);
-                select('');
-              }}
-              show={() => {
-                if (!topics.length && !category && rows.length !== filtered.length)
-                  narrow('Analyzed');
-                select('');
-                view(false);
-              }}
-            />
-          ) : !rows.length ? (
+          {!rows.length ? (
             <p>No matching files</p>
           ) : (
             <ResultTable
@@ -384,7 +402,7 @@ export default function Results({
               file={file}
               fields={fields}
               open={open}
-              active={active?.name}
+              topics={topics}
               saveReview={saveReview}
               privacy={b.kind === 'privacy'}
               tags={allGroups.map((g) => g.name)}
@@ -395,15 +413,11 @@ export default function Results({
                   : undefined
               }
               {...tableScroll}
-              onTag={(tag) => {
-                const name = groups.find((g) => tagKey(g.name) === tagKey(tag))?.name;
-                enter(name && name !== active?.name ? name : '');
-                select('');
-              }}
+              onTag={toggleTopic}
             />
           )}
         </div>
-        {!exploring && selected && selectedTags && (
+        {selected && selectedTags && (
           <aside key={file} className="bot-file-panel" aria-label="File details">
             <div className="bot-detail">
               <FileDetails
@@ -530,9 +544,12 @@ export default function Results({
     </>
   );
   const workspace = (
-    <div className={reportVisible ? 'bot-overview-workspace' : 'bot-workspace'}>
+    <div ref={workspaceRef} className={reportVisible ? 'bot-overview-workspace' : 'bot-workspace'}>
       {!reportVisible && (
         <div className="bot-tools bot-filters">
+          <button aria-expanded={showTopics} onClick={() => setPanelOverride(!showTopics)}>
+            <PanelLeft size={16} /> Topics
+          </button>
           <input
             type="search"
             aria-label="Search files and results"
@@ -543,56 +560,7 @@ export default function Results({
               select('');
             }}
           />
-          {groups.length > 0 && (
-            <Select
-              aria-label="Filter by tag"
-              value={active?.name ?? ''}
-              searchPlaceholder="Find a tag"
-              onChange={(name) => {
-                enter(name);
-                select('');
-              }}
-              options={[
-                { value: '', label: 'All tags' },
-                ...groups.map((g) => ({ value: g.name, label: g.name + ' · ' + g.files.length })),
-              ]}
-            />
-          )}
-          {exploring && active && b.kind !== 'privacy' && !running && !b.stale && (
-            <RenameGroup
-              key={active.name}
-              bot={b}
-              name={active.name}
-              rename={async (into, count) => {
-                await botService.request({
-                  action: 'renameGroup',
-                  id,
-                  from: active.name,
-                  into,
-                  count,
-                });
-                await perform(async () => {
-                  enter(into);
-                  notify('Group renamed');
-                });
-              }}
-            />
-          )}
-          {exploring && active && b.kind !== 'privacy' && allGroups.length > 1 && (
-            <Select
-              aria-label="Merge selected tag into"
-              disabled={running}
-              value=""
-              searchPlaceholder="Find a tag"
-              onChange={(into) => merge(active.name, into)}
-              options={[
-                { value: '', label: 'Merge tag into…', disabled: true },
-                ...allGroups
-                  .filter((g) => g.name !== active.name)
-                  .map((g) => ({ value: g.name, label: g.name })),
-              ]}
-            />
-          )}
+          <strong role="status">{countLabel(rows.length, 'file')}</strong>
         </div>
       )}
       {reportVisible ? (
@@ -610,14 +578,14 @@ export default function Results({
             search('');
             enter('');
             open(r);
-            view(false);
+            showResults();
           }}
           explore={(topic) => {
             search('');
             filterStatus('');
             enter(topic);
             select('');
-            view(true);
+            showResults();
           }}
         />
       ) : (
@@ -644,11 +612,13 @@ export default function Results({
           >
             <BookOpen size={16} /> Overview
           </button>
-          <button aria-pressed={exploring} onClick={() => view(true)}>
+          <button
+            aria-pressed={!reportVisible}
+            onClick={() => {
+              if (reportVisible) showResults();
+            }}
+          >
             <PanelsTopLeft size={16} /> Explore
-          </button>
-          <button aria-pressed={!reportVisible && !exploring} onClick={() => view(false)}>
-            <List size={16} /> List
           </button>
         </div>
         {output(reportVisible ? b.rows : rows, reportVisible)}

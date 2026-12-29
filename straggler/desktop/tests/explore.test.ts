@@ -14,7 +14,11 @@ test('intersections count files once and offer only additional topics', () => {
   const links = coverage(rows);
   const pair = explore(rows, ['foo', 'BAR'], undefined, links);
   expect(pair.matches).toEqual(rows.slice(0, 2));
-  expect(pair.related).toEqual([{ name: 'Baz', files: [rows[0]] }]);
+  expect(pair.options).toEqual([
+    { name: 'Foo', count: 2 },
+    { name: 'Bar', count: 2 },
+    { name: 'Baz', count: 1 },
+  ]);
   expect(explore(rows, ['foo', 'Bar', 'Baz'], undefined, links).matches).toEqual([rows[0]]);
   expect(explore(rows, ['missing'], undefined, links).matches).toEqual([]);
 });

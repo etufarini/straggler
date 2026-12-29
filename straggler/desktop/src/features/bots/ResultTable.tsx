@@ -12,7 +12,7 @@ type Props = {
   list: RefObject<HTMLDivElement | null>;
   rows: Row[];
   file: string;
-  active?: string;
+  topics: string[];
   fields: string[];
   onScroll: (top: number) => void;
   open: (row: Row, edit?: boolean) => void;
@@ -27,7 +27,7 @@ export function ResultTable({
   list,
   rows,
   file,
-  active,
+  topics,
   fields,
   onScroll,
   open,
@@ -290,7 +290,7 @@ export function ResultTable({
                         ? [...rowTags(r).values()].map((tag) => (
                             <button
                               key={tag}
-                              aria-pressed={!!active && tagKey(active) === tagKey(tag)}
+                              aria-pressed={topics.some((topic) => tagKey(topic) === tagKey(tag))}
                               onClick={() => onTag(tag)}
                             >
                               {tag}
@@ -320,12 +320,7 @@ export function ResultTable({
 }
 
 // Keep scroll memory in the parent when changing views unmounts the table.
-export function useTableScroll(
-  listKey: string,
-  file: string,
-  mapVisible: boolean,
-  reportVisible: boolean,
-) {
+export function useTableScroll(listKey: string, file: string, reportVisible: boolean) {
   const list = useRef<HTMLDivElement>(null);
   const previousFile = useRef('');
   const position = useRef({ key: '', top: 0 });
@@ -366,7 +361,7 @@ export function useTableScroll(
       window.removeEventListener('resize', onResize);
       observer.disconnect();
     };
-  }, [mapVisible, listKey, file, reportVisible]);
+  }, [listKey, file, reportVisible]);
   return {
     list,
     onScroll: (top: number) => {

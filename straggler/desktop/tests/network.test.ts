@@ -15,7 +15,10 @@ test('shared memberships count once and untagged files have no invented connecti
     { row: rows[1], shared: ['One'] },
   ]);
   const summary = explore(rows, ['One'], undefined, coverage(rows));
-  expect(summary.related).toEqual([{ name: 'two', files: [rows[0], rows[3]] }]);
+  expect(summary.options).toEqual([
+    { name: 'One', count: 3 },
+    { name: 'two', count: 2 },
+  ]);
   expect(explore(rows, [], undefined, coverage(rows)).buckets.Untagged).toEqual([rows[2]]);
 });
 test('298 results use separate buckets without reviving hidden links', () => {

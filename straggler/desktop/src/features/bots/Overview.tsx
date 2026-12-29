@@ -72,7 +72,7 @@ export function Overview({ bot, isolated, canRun, refreshing, refresh, open, exp
           <span>{item.label}</span>
           {sources(item)}
         </div>
-        {item.sources.length > 1 && bot.kind !== 'privacy' && (
+        {item.sources.length > 0 && bot.kind !== 'privacy' && (
           <button
             aria-label={'Explore ' + item.label}
             title="Explore topic"
