@@ -409,6 +409,13 @@ export default function Results({
               fields={fields}
               open={open}
               topics={topics}
+              matchingTopics={
+                new Set(
+                  summary.options
+                    .filter((option) => option.count > 0)
+                    .map(({ name }) => tagKey(name)),
+                )
+              }
               saveReview={saveReview}
               privacy={b.kind === 'privacy'}
               tags={groupNames}

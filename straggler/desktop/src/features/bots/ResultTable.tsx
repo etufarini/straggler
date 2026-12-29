@@ -13,6 +13,7 @@ type Props = {
   rows: Row[];
   file: string;
   topics: string[];
+  matchingTopics: ReadonlySet<string>;
   fields: string[];
   onScroll: (top: number) => void;
   open: (row: Row, edit?: boolean) => void;
@@ -28,6 +29,7 @@ export function ResultTable({
   rows,
   file,
   topics,
+  matchingTopics,
   fields,
   onScroll,
   open,
@@ -287,10 +289,11 @@ export function ResultTable({
                   <td>
                     <div className="bot-tags">
                       {r.groups.length
-                        ? [...rowTags(r).values()].map((tag) => (
+                        ? [...rowTags(r)].map(([key, tag]) => (
                             <button
-                              key={tag}
-                              aria-pressed={topics.some((topic) => tagKey(topic) === tagKey(tag))}
+                              key={key}
+                              disabled={!matchingTopics.has(key)}
+                              aria-pressed={topics.some((topic) => tagKey(topic) === key)}
                               onClick={() => onTag(tag)}
                             >
                               {tag}

@@ -596,10 +596,16 @@ test('Batch review applies tags and excludes or reopens only selected results', 
   await selectAll();
   await button('Exclude').click();
   await expect(button('Excluded 2')).toBeVisible();
+  await button('Excluded 2').click();
+  const topic = page.locator('tbody').getByRole('button', { name: 'Tools', exact: true });
+  await expect(topic).toBeDisabled();
+  await button('All files 2').click();
+  await expect(topic).toBeDisabled();
   await selectAll();
   await button('More selection actions').click();
   await page.getByRole('menuitem', { name: 'Move to review' }).click();
   await expect(button('Needs review 2')).toBeVisible();
+  await expect(topic).toBeEnabled();
   await selectAll();
   await button('Reviewed').click();
   await expect(button('Reviewed 2')).toBeVisible();

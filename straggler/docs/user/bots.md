@@ -311,7 +311,8 @@ result directly. Use **×** to remove any topic or **Clear topics** to remove
 all topic and coverage filters while keeping the search and status.
 
 Topic counts and bars show how many analyzed files in the current selection
-have each tag. A file can appear under several topics. The order stays fixed
+have each tag. Tags with no matching analyzed files stay visible but are
+disabled in the table. A file can appear under several topics. The order stays fixed
 while you add or remove topics. With more than ten topics, **Find a topic**
 searches the panel without filtering files. **Topics** hides or restores
 the panel. On narrow windows, open it to select a topic and return to the files.
