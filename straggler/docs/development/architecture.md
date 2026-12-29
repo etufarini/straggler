@@ -126,8 +126,11 @@ though the vector cache contains no document text.
 The [bot guide](../user/bots.md) covers operation. In `src/features/bots`,
 `useBots.ts` serializes snapshot reads for the sidebar and page. The editor
 owns preview selection. Results keeps selection and scroll memory across
-views. `network.ts` identifies tags consistently for the graph, table and
+views. `network.ts` identifies tags consistently for Explore, the table and
 file details. Connection coverage uses the whole run before applying filters.
+`explore.ts` computes topic intersections and coverage from filtered results.
+Explore keeps the stored `Graph` value and the desktop `graph` flag so existing
+view preferences work without a migration.
 
 Native code lives in `src-tauri/src/file_tools/bots`. The action dispatcher
 validates requests against saved state and picker grants. The runner publishes

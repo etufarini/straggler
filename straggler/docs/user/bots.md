@@ -211,7 +211,7 @@ you read it. Choose the **Needs review** count to include previously viewed find
 
 ### Correct a result
 
-Open a file in **List** or **Graph**. Choose **Mark as reviewed** to accept
+Open a file in **List**. Choose **Mark as reviewed** to accept
 the result, or **Edit result** to correct the answer, tags and available
 fields. In **List**, the pencil beside a file opens the editor directly.
 Type over a tag to rename it, then choose **Save changes**. A saved edit defaults to **Reviewed**. Choose **Needs review** to
@@ -220,7 +220,7 @@ model result** shows the saved analysis. **Restore original** asks for
 confirmation before discarding your changes.
 
 **Exclude** keeps the row in List, including filtered table exports, and
-omits it from the graph and report. **Reinclude** sends it back to review.
+omits it from Explore and the report. **Reinclude** sends it back to review.
 Privacy Check keeps masked text and fixed categories read-only. Failed and
 skipped results keep their technical state.
 
@@ -255,8 +255,8 @@ time includes pauses and waits for chat.
 
 An incremental **Run** keeps earlier results visible. A full rebuild starts
 with an empty list and a fresh tag vocabulary. Confirmed tag merges still
-apply. Files appear as they finish and the graph becomes available when
-two files share a tag. The new results replace the saved set only when
+apply. Files appear as they finish. Explore works from the first result.
+The new results replace the saved set only when
 the run finishes. If you stop the rebuild or close the app mid-analysis,
 the previous set remains available. Note updates wait until the end of a
 full rebuild. The final report counts unchanged files too.
@@ -264,8 +264,8 @@ full rebuild. The final report counts unchanged files too.
 ## Read the report
 
 **Overview** opens by default after processing. Straggler remembers an explicit
-choice of Overview, Graph or List for each bot. During a run you can follow
-the incoming files in Graph or List.
+choice of Overview, Explore or List for each bot. During a run you can follow
+the incoming files in Explore or List.
 
 The header distinguishes files with supporting passages from distinct files
 cited by the final report. One document can support multiple observations.
@@ -275,13 +275,13 @@ when present. Repeated text in a section shares a single list of sources.
 Copy and Markdown use the same groups and counts.
 
 Expand the source count below a finding to inspect saved passages and locations.
-Select a file name to open the result in List. Use the network button beside
-a shared topic to explore the group. Topic counts overlap. A shared topic
+Select a file name to open the result in List. Use the Explore button beside
+a shared topic to open that group. Topic counts overlap. A shared topic
 describes a classification, not proof that two documents refer to the same event.
 
 The local model uses short excerpts from saved answers, passages, tags and
 uncertainty notes. It combines related results in batches and can summarize
-those batches again. Files outside the connected graph participate. The
+those batches again. Files without connections participate. The
 coverage count excludes skipped files, technical failures and results without
 a supporting passage. A single eligible file uses its saved answer. Sources
 for a combined finding include the files cited by its supporting summaries.
@@ -298,53 +298,42 @@ again. Unchanged batches can reuse cached findings. Full rebuilds start fresh.
 
 ## Explore the results
 
-Use **List** to compare values, or **Graph** to explore shared groups.
-Select a status count or a tag to filter results. **List** always shows **Files**,
-**Status**, **Tags** and **Results**. Invoice and contract values appear in a
-consistent order inside **Results**. Open a file to see all saved values.
-A dash in **Select all** or **Select all unread** means that some of the
-eligible files in the current list are selected.
-Switching between views keeps the current filters and selection. The table
-scrolls independently. Returning to the same graph restores the last manual
-zoom and pan, adjusted if needed to reveal the selected file. Use **Copy
-relative path** beside the folder name to copy the path shown by the bot.
+Use **Explore** to see how topics overlap. **List** lets you read, compare
+and edit individual results. Search and status filters apply across both views.
+Choosing a status resets the topic path. Failed, skipped and excluded status
+buttons open List directly.
 
-In **Graph**, each circle represents a tag. Grey-blue dots belong to one tag.
-A larger cyan dot marks a file
-that appears in multiple groups. An arc between two circles means they
-share at least one file. The overall total includes each file once.
-Thicker arcs indicate more shared files. Select an arc to list those files.
-Zoom in to preview file names. Select a circle to see its complete membership.
+**Topics** shows the ten most frequent tags as tiles. Larger tiles represent
+more files, with space reserved for readable labels. Narrow windows stack the
+tiles. Expand **More topics** for the rest. A file can appear under several
+topics, but the file total counts it once.
 
-The coverage counts reflect active filters. A file stays connected when
-search hides its neighbours. **Unconnected** collects files with tags but
-no visible relationship in the run. **Untagged** collects analyzed files
-without topics. Select either dashed circle to list its files or use
-**Hide isolated files** to hide both. Skipped files and failed analyses
-without usable results stay in **List**. If no files share a tag, the
-list opens automatically.
+Select a tile to see **Related topics**. Each bar shows how many files in
+the current selection also have that tag. Select a bar to add another tag.
+For example, choosing Contracts, then Suppliers, then Invoices finds files
+with all three tags. Choose an earlier topic in the path to go back, or
+**All tags** to start over. **Esc** closes the file detail, clears a coverage
+filter or removes the last topic, one step at a time.
 
-Select a circle to see its files around the tag. Follow a file's line to
-another tag at the edge to see what the two groups share. Select a file to
-see its connections in the side panel, ordered by shared tag count. In groups
-of more than 12 files, dashed lines highlight up to six files that share
-an additional tag. Hover or focus another connected file to trace that
-relationship. Use **Show all** to expand the list beyond five connections.
-In **Graph**, use **×** to hide the panel while keeping the file selected.
-Choose **Show details** beside **Fit to view** to reopen it, or select a file
-node to show its details. Hiding and reopening the panel preserves manual
-zoom and pan. Press **Esc** to step back one level.
+**Topic coverage** counts files with multiple topics, one topic or no topics
+in the current topic path. Select a category to filter and select it again
+to clear it. **Unconnected** is a separate filter for tagged files without
+visible links to other files in the run. Searching for one file does not
+remove links to files outside the search. Hiding a link changes connectivity
+without changing topic membership. Explore omits excluded and skipped files
+and failures without usable results.
 
-Drag the background to pan. With a node focused, use the arrow keys to pan,
-**+** and **−** to zoom, and **Enter** or **Space** to select. **Fit to view**
-or **Home** shows the whole filtered network without closing the detail.
-Dense views show fewer labels. Tag names can wrap onto two lines. Hover
-or focus a node to read its full name in the graph toolbar. Zoom in to
-reveal more file labels.
+Choose **View … in List** to open the matching files. Switch back to
+**Explore** to continue with the same filters. In List, **Files**, **Status**,
+**Tags** and **Results** stay in a consistent order. Invoice and contract
+values appear in **Results**. Open a file to see all saved values. A dash in
+**Select all** or **Select all unread** means that some of the eligible files
+are selected. The table scrolls independently. Use **Copy relative path**
+beside the folder name to copy the path shown by the bot.
 
 ### Rename a group
 
-Select a tag in **List** or **Graph** and choose **Rename group**. The dialog
+Select a tag in **Explore** and choose **Rename group**. The dialog
 counts every file with that tag in this bot, including excluded and filtered
 files. Confirm to update the group and reuse its new name in future runs for
 this source. The report refreshes as it does after a merge. Existing notes
@@ -368,7 +357,7 @@ Under **Possible synonyms**, choose **Review** and expand either label
 to compare the files. **Keep separate** hides that pair across future
 runs, even if its order changes. Expand **Kept separate** to restore it.
 Choose **Keep name** and **Review merge** to check the direction before
-confirming. For a manual merge, select a tag in Graph or List and choose
+confirming. For a manual merge, select a tag in Explore and choose
 **Merge tag into…**.
 
 Confirmed merges update the topic counts immediately. Further merges within
@@ -383,9 +372,12 @@ clears group renames, merges and dismissed suggestions. Privacy Check uses fixed
 
 ### Hide or restore connections
 
-In **Connected to**, follow a shared topic or use the broken chain icon to hide the connection in both directions.
+Open a file in **List**. **Connected to** orders related files by the
+number of shared tags. Choose **Show all** to see more than five matches.
+Open a related file or use the broken chain icon to hide the connection in
+both directions.
 **Undo** reverses the last hide while that file is open. The files and
-their results stay in **List**, even if the last link disappears from Graph.
+their results stay in **List**, even if the last link is hidden.
 
 To recover an older connection, open either file and expand **Hidden
 connections**, then choose **Restore**. To clear all hidden links for this
@@ -404,10 +396,10 @@ independent copies and can contain private information.
 
 Use **Copy** for plain text or **Export Markdown** to save a report. In
 Overview both include the whole report and numbered sources, regardless
-of Graph or List filters. In Graph and List the toolbar includes all rows
-matching the current search, status and group, even those outside the visible
-area. In the detail panel, both actions apply only to the selected file.
-The Graph and List Markdown report
+of Explore or List filters. In Explore and List the toolbar exports the
+full set of filtered results, including matches outside the visible area.
+In the detail panel, both actions apply only to the selected file.
+The Explore and List Markdown report
 includes a summary, a comparison table and file details with available
 source passages and locations. Privacy Check keeps the displayed masking.
 Choose a new file name. Existing files are protected from replacement.

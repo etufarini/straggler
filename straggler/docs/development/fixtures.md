@@ -129,9 +129,10 @@ with in-memory rows and no access to the filesystem or inference. Full reruns
 simulate 900 ms snapshots to exercise the 700 ms polling interval and ensure
 slow progress updates reach the UI. The existing navigation case checks
 the empty preview, first result and first shared tag before completion.
-The dense Paper Digest case checks a multiword tag at real SVG text widths.
-Only the rendered view can reveal stale graph state during polling. The test also follows a shared file
-from the tag overview to the radial detail and verifies card actions. Repeated,
+The Paper Digest case checks a multiword topic in an uneven treemap and
+horizontal overflow on narrow windows. Only the rendered view can reveal
+stale topic counts during polling or a lost filter when opening an intersection
+in List. The test follows shared files into List and verifies file actions. Repeated,
 rare and long values check that extra details stay out of the four fixed columns. The
 existing navigation case checks both the table and page widths because a
 nested scrollbar can hide overflow from the page measurement. The native
@@ -187,12 +188,12 @@ request and targeted retry without touching unrelated results. The Security
 Review browser fixture includes isolated files, a skipped input and one
 retryable failure. It exercises the coverage counts, keyboard access to
 isolates, merge cancellation and retry controls. The Paper Digest fixture
-provides 48 synthetic files to check label density, link prioritization and
+provides 48 synthetic files to check topic intersections, file connections and
 scroll position when switching views. Its in-memory save event lets the
 browser test inspect the filtered Markdown payload without writing to disk.
 The hidden connection case checks keyboard undo, restoring from the other
-endpoint and canceling or confirming a bot-wide restore after Graph becomes
-unavailable. The runtime fixture reopens saved results without a model to
+endpoint and canceling or confirming a bot-wide restore after all links are
+hidden. The runtime fixture reopens saved results without a model to
 verify that restoring connections preserves every row.
 The bot browser cases also check focus, selection across views, responsive
 overflow and context confirmation in the rendered controls. They run with the
