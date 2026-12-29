@@ -130,8 +130,10 @@ New chat, another conversation, Settings and native window close ask before
 leaving. Choose to stay, **Save chat**, or erase the temporary conversation.
 Closing the application also confirms server shutdown and pauses downloads.
 
-The temporary local backend uses stricter cache and log settings, and Straggler
-stops that process when the private session ends. See
+A purple background, mask and highlighted message box indicate temporary mode.
+If a local model is running, **Preparing** means Straggler restarts it with backend
+logging and the RAM prompt cache disabled. Straggler stops that process when
+the temporary session ends and normally restarts the previous model. See
 [temporary backend behavior](../development/architecture.md#temporary-backend-lifecycle)
 for the flags and cleanup sequence. A [temporary cloud chat](cloud.md#use-an-optional-cloud-model)
 still sends its messages to the selected service.

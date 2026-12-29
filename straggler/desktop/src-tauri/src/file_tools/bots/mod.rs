@@ -57,6 +57,8 @@ pub struct Draft {
     name: String,
     task: String,
     kind: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon: Option<Kind>,
     source: Option<Uuid>,
     enhanced: Option<bool>,
     references: Option<Vec<knowledge::Selection>>,
@@ -114,6 +116,8 @@ struct Bot {
     name: String,
     task: String,
     kind: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon: Option<Kind>,
     source: Option<Source>,
     #[serde(default)]
     references: Vec<knowledge::Reference>,
@@ -168,7 +172,7 @@ impl Bot {
         };
         json!({
             "comparisonPending":self.comparison_pending, "overview":self.overview(), "report":self.public_report(), "next":self.next, "issueKind":issue_kind,
-            "id":self.id, "name":self.name, "task":self.task, "kind":self.kind,
+            "id":self.id, "name":self.name, "task":self.task, "kind":self.kind, "icon":self.icon,
             "online":self.online,"knowledgeStatus":self.cache.public(),
             "references":self.references.iter().map(knowledge::Reference::public).collect::<Vec<_>>(), "skippedReferences":self.skipped_references,"enhanced":self.enhanced,"searchUsed":self.search_used,
             "source":self.source.as_ref().map(Source::label),
@@ -234,6 +238,7 @@ impl State {
                 name: String::new(),
                 task: String::new(),
                 kind: d.kind.clone(),
+                icon: None,
                 source: None,
                 references: vec![],
                 skipped_references: 0,
@@ -307,6 +312,9 @@ impl State {
         }
         bot.stale |= (!bot.rows.is_empty() && bot.task != d.task)
             || (!bot.notes && d.notes && !bot.rows.is_empty());
+        if bot.kind == Kind::Custom {
+            bot.icon = d.icon;
+        }
         bot.name = d.name;
         bot.task = d.task;
         bot.schedule = d.schedule;
@@ -323,5 +331,25 @@ impl State {
         bot.effort = d.effort;
         bot.notes = d.notes;
         Ok(bot)
+    }
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::*;
+    #[test]
+    fn custom_icons_are_optional_and_do_not_change_the_bot_type() {
+        let mut input = json!({"name":"Example","task":"Read","kind":"custom","schedule":{"mode":"manual"},"notes":false});
+        let state = State::default();
+        let draft = |value: Value| serde_json::from_value::<Draft>(value);
+        let old = state.draft(draft(input.clone()).unwrap()).unwrap();
+        assert!(serde_json::to_value(old).unwrap().get("icon").is_none());
+        input["icon"] = json!("paper");
+        let bot = state.draft(draft(input.clone()).unwrap()).unwrap();
+        let saved: Bot = serde_json::from_value(serde_json::to_value(bot).unwrap()).unwrap();
+        assert_eq!(saved.public()["icon"], "paper");
+        assert_eq!(saved.kind, Kind::Custom);
+        input["icon"] = json!("../unknown");
+        assert!(draft(input).is_err());
     }
 }

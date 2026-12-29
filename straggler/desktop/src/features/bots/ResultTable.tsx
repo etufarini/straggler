@@ -1,3 +1,6 @@
+import ActionMenu from '../../components/ActionMenu';
+import { Pencil, Check, CircleMinus, RotateCcw, Undo2, X, Tags } from 'lucide-react';
+import Select from '../../components/Select';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { fileParts } from './fileNames';
 import { resultStatus, type Row } from './domain';
@@ -9,10 +12,11 @@ type Props = {
   list: RefObject<HTMLDivElement | null>;
   rows: Row[];
   file: string;
-  active?: string;
+  topics: string[];
+  matchingTopics: ReadonlySet<string>;
   fields: string[];
   onScroll: (top: number) => void;
-  open: (row: Row) => void;
+  open: (row: Row, edit?: boolean) => void;
   saveReview?: SaveReview;
   privacy: boolean;
   tags: string[];
@@ -24,7 +28,8 @@ export function ResultTable({
   list,
   rows,
   file,
-  active,
+  topics,
+  matchingTopics,
   fields,
   onScroll,
   open,
@@ -37,9 +42,18 @@ export function ResultTable({
   const [checked, check] = useState(new Set<string>());
   const unread = markRead ? rows.filter(unreadReview).map((r) => r.id) : [];
   const [operation, setOperation] = useState('');
+  const [original, setOriginal] = useState('');
   const [tag, setTag] = useState('');
   const available = saveReview ? rows.filter((r) => !r.failure && r.status !== 'Skipped') : [];
   const selected = available.filter((r) => checked.has(r.id));
+  const selectedTags = new Map(selected.flatMap((row) => [...rowTags(row)]));
+  const renaming = operation === 'rename';
+  const sourceTag = renaming ? original : tag;
+  const targets =
+    operation === 'rename' || operation === 'remove'
+      ? selected.filter((row) => rowTags(row).has(tagKey(sourceTag)))
+      : selected;
+  const canApply = !!tag.trim() && targets.length > 0 && (!renaming || tag.trim() !== original);
   const selectUnread = unread.length > 0;
   const ids = selectUnread ? unread : available.map((r) => r.id);
   const unreadSelected = selected.filter(unreadReview).map((r) => r.id);
@@ -54,24 +68,15 @@ export function ResultTable({
     const next = new Set(selected.map((r) => r.id));
     if (!next.delete(id)) next.add(id);
     check(next);
+    if (!next.size) setOperation('');
   }
-  function apply(action: string) {
-    if (!saveReview || !selected.length) return;
-    switch (action) {
-      case 'Reviewed':
-      case 'Excluded':
-      case 'Needs review':
-        saveReview(selected, { type: 'status', status: action }, clear);
-        break;
-      case 'reset':
-        saveReview(selected, { type: 'reset' }, clear);
-        break;
-      case 'add':
-      case 'remove':
-        setTag('');
-        setOperation(action);
-        break;
-    }
+  function chooseTagAction(action: string) {
+    setTag('');
+    setOriginal('');
+    setOperation(action);
+  }
+  function status(status: 'Reviewed' | 'Excluded' | 'Needs review') {
+    saveReview?.(selected, { type: 'status', status }, clear);
   }
   return (
     <div className="bot-table-layout">
@@ -109,51 +114,110 @@ export function ResultTable({
           )}
           {!!selected.length && (
             <>
-              <select
-                aria-label="Selected results"
-                value=""
-                onChange={(e) => apply(e.target.value)}
-              >
-                <option value="" disabled>
-                  {selected.length} selected
-                </option>
-                <option value="Reviewed">Mark as reviewed</option>
-                <option value="Needs review">Move to review</option>
-                <option value="Excluded">Exclude</option>
+              <div role="group" aria-label="Selected results" className="batch-actions">
+                <strong>{selected.length} selected</strong>
+                <button onClick={() => status('Reviewed')}>
+                  <Check size={16} />
+                  Reviewed
+                </button>
                 {!privacy && (
-                  <>
-                    <option value="add">Add tag</option>
-                    <option value="remove">Remove tag</option>
-                  </>
+                  <Select
+                    aria-label="Tags"
+                    value={operation}
+                    allowReselect
+                    displayValue={
+                      <>
+                        <Tags size={15} /> Tags
+                      </>
+                    }
+                    onChange={chooseTagAction}
+                    options={[
+                      { value: 'add', label: 'Add tag' },
+                      {
+                        value: 'rename',
+                        label: 'Rename in selection',
+                        disabled: !selectedTags.size,
+                      },
+                      { value: 'remove', label: 'Remove tag', disabled: !selectedTags.size },
+                    ]}
+                  />
                 )}
-                <option value="reset" disabled={!selected.every((r) => r.original)}>
-                  Restore originals
-                </option>
-              </select>
-              {operation && (
+                <button onClick={() => status('Excluded')}>
+                  <CircleMinus size={16} />
+                  Exclude
+                </button>
+                <ActionMenu
+                  label="More selection actions"
+                  title="More selection actions"
+                  controlId="button-result-actions"
+                  className="batch-more"
+                  items={[
+                    {
+                      label: 'Move to review',
+                      controlId: 'review-selected',
+                      icon: <Undo2 size={16} />,
+                      onSelect: () => status('Needs review'),
+                    },
+                    {
+                      label: 'Restore originals',
+                      controlId: 'restore-selected',
+                      icon: <RotateCcw size={16} />,
+                      disabled: !selected.every((row) => row.original),
+                      onSelect: () => saveReview?.(selected, { type: 'reset' }, clear),
+                    },
+                    {
+                      label: 'Clear selection',
+                      controlId: 'clear-selected',
+                      icon: <X size={16} />,
+                      onSelect: clear,
+                    },
+                  ]}
+                />
+              </div>
+              {operation && !privacy && (
                 <form
                   className="review-add"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (tag.trim())
+                    if (canApply)
                       saveReview?.(
-                        selected,
+                        targets,
                         {
                           type: 'tags',
-                          add: operation === 'add' ? [tag] : [],
-                          remove: operation === 'remove' ? [tag] : [],
+                          add: operation === 'remove' ? [] : [tag.trim()],
+                          remove: operation === 'add' ? [] : [sourceTag],
                         },
                         clear,
                       );
                   }}
                 >
-                  <TagInput
-                    label={operation === 'add' ? 'Tag to add' : 'Tag to remove'}
-                    options={tags}
-                    value={tag}
-                    set={setTag}
-                  />
-                  <button disabled={!tag.trim()}>Apply</button>
+                  {operation !== 'add' && (
+                    <Select
+                      aria-label={renaming ? 'Tag to rename' : 'Tag to remove'}
+                      value={sourceTag}
+                      searchPlaceholder="Find selected tag"
+                      onChange={renaming ? setOriginal : setTag}
+                      options={[
+                        {
+                          value: '',
+                          label: renaming ? 'Tag to rename' : 'Tag to remove',
+                          disabled: true,
+                        },
+                        ...[...selectedTags.values()].map((name) => ({ value: name, label: name })),
+                      ]}
+                    />
+                  )}
+                  {operation !== 'remove' && (
+                    <TagInput
+                      label={renaming ? 'New tag name' : 'Tag to add'}
+                      options={tags}
+                      value={tag}
+                      set={setTag}
+                    />
+                  )}
+                  <button className="primary-button" disabled={!canApply}>
+                    Apply
+                  </button>
                   <button type="button" onClick={() => setOperation('')}>
                     Cancel
                   </button>
@@ -204,6 +268,16 @@ export function ResultTable({
                         {path.name} {r.badge}
                         {path.folder && <small>{path.folder}</small>}
                       </button>
+                      {selectable && !privacy && !r.failure && r.status !== 'Skipped' && (
+                        <button
+                          className="edit-result"
+                          aria-label={'Edit result for ' + r.name}
+                          title="Edit result"
+                          onClick={() => open(r, true)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                      )}
                     </div>
                   </td>
                   <td>
@@ -215,10 +289,11 @@ export function ResultTable({
                   <td>
                     <div className="bot-tags">
                       {r.groups.length
-                        ? [...rowTags(r).values()].map((tag) => (
+                        ? [...rowTags(r)].map(([key, tag]) => (
                             <button
-                              key={tag}
-                              aria-pressed={!!active && tagKey(active) === tagKey(tag)}
+                              key={key}
+                              disabled={!matchingTopics.has(key)}
+                              aria-pressed={topics.some((topic) => tagKey(topic) === key)}
                               onClick={() => onTag(tag)}
                             >
                               {tag}
@@ -248,12 +323,7 @@ export function ResultTable({
 }
 
 // Keep scroll memory in the parent when changing views unmounts the table.
-export function useTableScroll(
-  listKey: string,
-  file: string,
-  mapVisible: boolean,
-  reportVisible: boolean,
-) {
+export function useTableScroll(listKey: string, file: string, reportVisible: boolean) {
   const list = useRef<HTMLDivElement>(null);
   const previousFile = useRef('');
   const position = useRef({ key: '', top: 0 });
@@ -279,9 +349,18 @@ export function useTableScroll(
       if (rect.top < top || rect.height > bottom - top) panel.scrollTop += rect.top - top;
       else if (rect.bottom > bottom) panel.scrollTop += rect.bottom - bottom;
     }
-    revealRow(panel, row);
+    // On return from Overview the outer page may have scrolled to the toolbar.
+    // Preserve the saved list offset until selection or panel dimensions change.
+    if (previous !== file || saved.key !== listKey) revealRow(panel, row);
     if (!file) return;
-    const observer = new ResizeObserver(() => revealRow(panel, row));
+    let width = panel.clientWidth;
+    let height = panel.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (width === panel.clientWidth && height === panel.clientHeight) return;
+      width = panel.clientWidth;
+      height = panel.clientHeight;
+      revealRow(panel, row);
+    });
     observer.observe(panel);
     const onResize = () => {
       // Stacking the detail pane above the list can push the entire list below
@@ -294,7 +373,7 @@ export function useTableScroll(
       window.removeEventListener('resize', onResize);
       observer.disconnect();
     };
-  }, [mapVisible, listKey, file, reportVisible]);
+  }, [listKey, file, reportVisible]);
   return {
     list,
     onScroll: (top: number) => {

@@ -35,6 +35,7 @@ export type Online = {
   manual: boolean;
 };
 export type Draft = {
+  icon?: Kind | null;
   enhanced?: boolean | null;
   online?: Online;
   references?: { key: string; source: Source }[];
@@ -148,6 +149,7 @@ export type Action =
   | { action: 'pause'; id: string; paused: boolean }
   | { action: 'readReviews'; id: string; files: string[] }
   | { action: 'open' | 'chat' | 'seen'; id: string; file: string }
+  | { action: 'renameGroup'; id: string; from: string; into: string; count: number }
   | { action: 'mergeTags'; id: string; from: string; into: string }
   | { action: 'hide' | 'restore'; id: string; pair: [string, string] }
   | { action: 'suggestion'; id: string; pair: [string, string]; restore: boolean }

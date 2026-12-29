@@ -54,6 +54,58 @@ impl Bot {
         if self.kind == Kind::Privacy || key(from) == key(into) || !exists(from) || !exists(into) {
             return Err("Choose two different existing tags.".into());
         }
+        self.redirect_tag(from, into);
+        Ok(())
+    }
+
+    pub(super) fn rename_group(&mut self, from: &str, into: &str, count: usize) -> Result<()> {
+        if self.kind == Kind::Privacy || self.stale {
+            return Err("Choose a current, editable group.".into());
+        }
+        review::validate_tag(into)?;
+        let name = label(into);
+        let source = key(from);
+        let target = key(&name);
+        let matches = self
+            .rows
+            .iter()
+            .filter(|r| r.row.groups.iter().any(|g| g == from))
+            .count();
+        if matches == 0 || matches != count || name == from {
+            return Err("Check the group and file count, then choose a new name.".into());
+        }
+        if target != source
+            && (self
+                .rows
+                .iter()
+                .any(|r| r.row.groups.iter().any(|g| key(g) == target))
+                || self
+                    .aliases
+                    .get(&target)
+                    .is_some_and(|existing| key(existing) != source)
+                || self
+                    .aliases
+                    .values()
+                    .any(|existing| key(existing) == target))
+        {
+            return Err(
+                "That name belongs to another group. Use Merge tag into… to combine groups.".into(),
+            );
+        }
+        // Keep the chosen spelling even if a future run emits a different case.
+        self.aliases.insert(target, name.clone());
+        for pair in &mut self.dismissed {
+            for tag in pair {
+                if key(tag) == source {
+                    tag.clone_from(&name);
+                }
+            }
+        }
+        self.redirect_tag(from, &name);
+        Ok(())
+    }
+
+    fn redirect_tag(&mut self, from: &str, into: &str) {
         let source = key(from);
         for target in self.aliases.values_mut() {
             if key(target) == source {
@@ -65,7 +117,6 @@ impl Bot {
             .retain(|pair| !pair.iter().any(|name| name == from));
         self.normalize_tags();
         self.queue_report(timestamp_millis());
-        Ok(())
     }
 
     pub(super) fn normalize_tags(&mut self) {
@@ -304,6 +355,63 @@ mod tests {
         assert!(suggestions(r#"{"pairs":[[1,1],[0,9]]}"#, &names).is_err());
         assert!(suggestions(r#"{"pairs":[]}"#, &names).unwrap().is_empty());
     }
+    #[test]
+    fn rename_applies_to_the_whole_group_and_future_runs_without_merging() {
+        let mut bot=State::default().draft(serde_json::from_value(json!({"name":"Example","task":"Summarize","kind":"custom","notes":false,"schedule":{"mode":"manual"}})).unwrap()).unwrap();
+        for status in ["Reviewed", "Excluded"] {
+            bot.rows.push(Record {
+                path: String::new(),
+                hash: String::new(),
+                context_hash: None,
+                knowledge_hash: None,
+                incomplete: false,
+                row: Row {
+                    status: status.into(),
+                    quote: "Evidence".into(),
+                    groups: vec!["Task Traking".into(), "Other".into()],
+                    ..Default::default()
+                },
+            });
+        }
+        bot.aliases.insert("legacy".into(), "Task Traking".into());
+        bot.aliases.insert("taken".into(), "Other".into());
+        bot.dismissed.push(["Task Traking".into(), "Other".into()]);
+        let before = serde_json::to_value(&bot).unwrap();
+        for name in [
+            " ",
+            "Task Traking",
+            "other",
+            "taken",
+            "a\nb",
+            &"é".repeat(51),
+        ] {
+            assert!(bot.rename_group("Task Traking", name, 2).is_err());
+        }
+        assert!(bot.rename_group("Task Traking", "Traking", 1).is_err());
+        assert!(bot.rename_group("missing", "Traking", 0).is_err());
+        assert_eq!(before, serde_json::to_value(&bot).unwrap());
+        bot.rename_group("Task Traking", "Traking", 2).unwrap();
+        assert_eq!(bot.dismissed[0][0], "Traking");
+        for record in &bot.rows {
+            assert_eq!(record.row.groups, ["Traking", "Other"]);
+            assert!(record.row.version.is_some());
+        }
+        assert_eq!(bot.rows[1].row.status, "Excluded");
+        assert!(bot.report.refresh_after.is_some());
+        bot.rename_group("Traking", "TRAKING", 2).unwrap();
+        let mut restored: Bot = serde_json::from_value(serde_json::to_value(bot).unwrap()).unwrap();
+        let mut row = Row {
+            groups: vec!["legacy".into(), "task traking".into(), "traking".into()],
+            ..Default::default()
+        };
+        Vocabulary::new(&restored).resolve(&restored, &mut row);
+        assert_eq!(row.groups, ["TRAKING"]);
+        restored.rename_group("TRAKING", "Task Traking", 2).unwrap();
+        assert_eq!(restored.rows[0].row.groups[0], "Task Traking");
+        restored.kind = Kind::Privacy;
+        assert!(restored.rename_group("Task Traking", "New", 2).is_err());
+    }
+
     #[test]
     fn aliases_are_transitive_and_privacy_categories_are_isolated() {
         let mut bot=State::default().draft(serde_json::from_value(json!({"name":"Example","task":"Summarize","kind":"custom","notes":false,"schedule":{"mode":"manual"}})).unwrap()).unwrap();

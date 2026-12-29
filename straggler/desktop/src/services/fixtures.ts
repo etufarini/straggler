@@ -711,6 +711,14 @@ export function createFixture(scenario: Scenario) {
             '{"sidebarCollapsed":false,"presenceExpanded":null}',
         );
       case 'preferences_save':
+        if (localStorage.getItem('straggler-fixture-pause-next-preferences-save')) {
+          localStorage.removeItem('straggler-fixture-pause-next-preferences-save');
+          await new Promise<void>((resolve) =>
+            window.addEventListener('straggler-fixture-resume-preferences-save', () => resolve(), {
+              once: true,
+            }),
+          );
+        }
         localStorage.setItem(
           'straggler-fixture-ui-preferences',
           JSON.stringify(args.preferences as UiPreferences),

@@ -72,7 +72,6 @@
 }
 .bots button,
 .bots input:where(:not([type='radio'], [type='checkbox'])),
-.bots select,
 .bots textarea {
   font: inherit;
   max-width: 100%;
@@ -315,7 +314,7 @@
   min-height: min-content;
 }
 .bot-workspace > .bot-filters {
-  margin-bottom: 4px;
+  margin: 6px 0 12px;
 }
 .bot-explore {
   display: flex;
@@ -324,18 +323,11 @@
   min-height: 340px;
 }
 .bot-path.bot-tools {
-  flex-wrap: nowrap;
+  margin: 4px 0 10px;
+}
+.bot-path button {
   min-width: 0;
-}
-.bot-path > span,
-.bot-path > button:not(:first-child) {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bot-path > button:first-child {
-  flex: none;
+  overflow-wrap: anywhere;
 }
 .bot-table-layout {
   height: 100%;
@@ -355,9 +347,35 @@
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
+.batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px;
+  background: var(--ui-elev-1);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+}
+.batch-actions strong {
+  padding-inline: 8px;
+  font-size: var(--ui-fs-label);
+}
+.batch-actions .ss-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bot-review-tools > .review-add {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+.bot-review-tools .review-add input {
+  max-width: 320px;
+}
 .bot-table-layout:has(.bot-review-tools) .bot-file-label {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr) auto;
 }
 .bot-file-label .bot-filename {
   grid-column: 2;
@@ -371,8 +389,7 @@
   scrollbar-gutter: stable;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .bot-list,
-  .bot-data .bot-network {
+  .bot-list {
     animation: bot-view-in 150ms ease-out;
   }
   @keyframes bot-view-in {
@@ -408,6 +425,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+.bot-detail > strong {
+  display: block;
+  margin-top: 12px;
 }
 .bot-detail-heading h3 {
   flex: 1;
@@ -520,17 +541,6 @@
   }
 }
 
-.bots select {
-  appearance: none;
-  padding-right: 28px;
-  background:
-    linear-gradient(45deg, transparent 50%, currentColor 50%) right 15px center/5px 5px no-repeat,
-    linear-gradient(135deg, currentColor 50%, transparent 50%) right 10px center/5px 5px no-repeat,
-    var(--ui-surface);
-}
-.bots select option {
-  background: var(--ui-surface);
-}
 .bot-card span {
   margin-bottom: 0;
 }
@@ -577,7 +587,7 @@
 }
 .bot-source button,
 .bot-counts > span,
-.bot-filters > .bot-tools {
+.bot-navigation > .bot-tools {
   margin-left: auto;
 }
 .bot-preview {
@@ -599,7 +609,7 @@
   flex: 1 1 270px;
   min-width: 0;
 }
-.bot-preview select {
+.bot-preview .ss {
   flex: 1;
   min-width: min(165px, 100%);
 }
@@ -619,7 +629,7 @@
 .bot-management,
 .bot-run,
 .bot-heading > .bot-tools,
-.bot-filters > .bot-tools {
+.bot-navigation > .bot-tools {
   margin-block: 0;
 }
 .bot-management button,
@@ -648,7 +658,7 @@
 }
 .bot-counts {
   gap: 6px;
-  margin: 22px 0 16px;
+  margin: 8px 0;
   border-bottom: 1px solid var(--ui-border);
   padding-bottom: 12px;
 }
@@ -661,26 +671,14 @@
 }
 .bot-filters {
   gap: 12px;
-  margin-bottom: 18px;
 }
 .bot-filters input[type='search'] {
   flex: 1 1 220px;
   min-width: 0;
 }
-.bot-filters > label,
-.bot-filters > select {
-  min-width: 0;
-  max-width: min(240px, 100%);
-}
-.bot-filters > label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-.bot-filters select {
-  min-width: 0;
-  text-overflow: ellipsis;
+.bot-navigation {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ui-border);
 }
 .bot-switch {
   gap: 0;
@@ -856,6 +854,7 @@
 }
 .review-controls,
 .review-add {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -863,7 +862,7 @@
 }
 .review-add input {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 155px;
 }
 .review-fields,
 .review-form label {
@@ -898,7 +897,7 @@
     flex: 1;
   }
 }
-.review-form :is(textarea, input, select) {
+.review-form :is(textarea, input, .ss) {
   width: 100%;
   min-width: 0;
 }
@@ -915,10 +914,6 @@
   color: var(--ui-accent-text);
 }
 
-.bot-editor {
-  max-width: 980px;
-  margin-inline: auto;
-}
 .bot-editor summary {
   cursor: pointer;
   color: var(--ui-muted);
@@ -929,4 +924,149 @@
   font-size: 1.22em;
   font-weight: 600;
   cursor: pointer;
+}
+
+.assistant-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.assistant-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.sidebar .nav-item .assistant-avatar svg {
+  color: inherit;
+}
+.sidebar [data-control-id='button-bots'] .sidebar-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bots .assistant-heading button {
+  padding: 8px;
+  min-height: 40px;
+  min-width: 40px;
+}
+.bots .assistant-heading .edit-avatar {
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+.bots .edit-avatar:hover {
+  box-shadow: 0 0 0 3px var(--ui-border);
+}
+.bots .assistant-profile {
+  width: 492px;
+  padding: 0;
+  border-radius: var(--ui-radius-xl);
+  max-height: 90vh;
+}
+.assistant-profile form {
+  padding: 0 22px 18px;
+}
+.profile-preview {
+  margin: 0 -22px;
+  padding: 20px 24px 12px;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  font-size: 1.35em;
+}
+.assistant-profile input {
+  display: block;
+  width: 100%;
+  margin: 6px 0 0;
+}
+.assistant-profile fieldset {
+  padding: 0;
+  border: none;
+  min-width: 0;
+  margin: 16px 0 0;
+}
+.assistant-profile legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+.avatar-options,
+.color-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(38px, 1fr));
+  gap: 6px;
+}
+.color-options {
+  grid-template-columns: repeat(auto-fit, minmax(46px, 1fr));
+}
+.bots .assistant-profile fieldset button {
+  padding: 0;
+  height: 38px;
+  color: var(--ui-text);
+  border-color: transparent;
+  background: var(--ui-elev-1);
+}
+.assistant-profile .color-options .assistant-avatar {
+  width: 26px;
+  height: 26px;
+}
+.bots .assistant-profile fieldset button:hover,
+.bots .assistant-profile fieldset [aria-pressed='true'] {
+  border-color: var(--ui-accent-text);
+  background: var(--ui-chip-active);
+}
+.assistant-profile form > .bot-tools {
+  justify-content: flex-end;
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-border);
+}
+.assistant-profile form > .bot-tools button:first-child {
+  margin-right: auto;
+  border-color: transparent;
+  background: transparent;
+}
+
+.bots :where(.ss) {
+  max-width: 100%;
+}
+.bots .ss-button {
+  justify-content: space-between;
+  white-space: nowrap;
+}
+.bots .ss-button,
+.bots .bot-tools > button,
+.bots .bot-review-tools button,
+.bots .review-controls button,
+.bots .bot-switch button,
+.bots .review-add input,
+.bots .bot-filters > input {
+  min-height: 40px;
+}
+.bots td .edit-result {
+  padding: 6px;
+  color: var(--ui-accent-text);
+}
+.review-tag {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 155px;
+  gap: 4px;
+}
+
+.bots .rename-group {
+  width: 410px;
+  padding: 22px;
+}
+.rename-group input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.rename-group .bot-tools {
+  justify-content: flex-end;
+  margin-bottom: 0;
 }

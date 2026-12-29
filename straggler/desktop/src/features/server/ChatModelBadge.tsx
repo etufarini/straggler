@@ -16,8 +16,9 @@ export default function ChatModelBadge({
   const shortcut = active ? 'Stop server' : 'Launch server';
   const running = destination ? !!cloud.active : active;
   const phase = destination ? (running ? 'ready' : 'stopped') : server.phase;
+  const starting = controller.temporary ? 'Preparing' : 'Starting';
   const status =
-    phase === 'ready' ? 'Running' : phase === 'loading' ? 'Starting' : statusLabel[phase];
+    phase === 'ready' ? 'Running' : phase === 'loading' ? starting : statusLabel[phase];
   const portBlocked = config && !active && config.portStatus.includes('IN USE');
   const restartRequired =
     active &&
@@ -55,7 +56,9 @@ export default function ChatModelBadge({
               <span>Cloud · {destination.providerName}</span>
             </>
           ) : controller.fileSearch.status?.settings.model ? (
-            <>Chat · {phase === 'loading' ? 'Starting' : statusLabel[phase]}</>
+            <>Chat · {phase === 'loading' ? starting : statusLabel[phase]}</>
+          ) : controller.temporary && phase === 'loading' ? (
+            starting
           ) : (
             statusLabel[phase]
           )

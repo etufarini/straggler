@@ -9,8 +9,15 @@
 [Starter behavior and sharing](#starter-behavior-and-sharing) ·
 [Troubleshooting](troubleshooting.md#resolve-bot-issues)
 
+Select the assistant’s avatar to edit the name and choose from 30 monochrome icons
+and 16 background colors. Saved emoji choices now display as line icons.
+Preview changes before choosing **Save profile**. **Reset to default** restores the
+original appearance when saved. The profile stays on this device and does not change
+individual bots or their exports.
+
 Filter saved bots by **Scheduled** or expand **Templates** to see six starters.
-Choose **New bot** or a starter. In **Overview**, select the files and preview a
+Choose **New bot** or a starter. For a custom bot, select the icon beside its name
+to choose a local icon. This does not change its behavior or exported template. In **Overview**, select the files and preview a
 sample. Use **Knowledge** for references and **Schedule** for folder runs.
 Switching tabs keeps your draft. **Save bot** applies all tabs together.
 The bot detail shows the last run and the next planned run when available.
@@ -204,20 +211,26 @@ you read it. Choose the **Needs review** count to include previously viewed find
 
 ### Correct a result
 
-Open a file in **List** or **Graph**. Choose **Mark as reviewed** to accept
+Open a file in **Explore**. Choose **Mark as reviewed** to accept
 the result, or **Edit result** to correct the answer, tags and available
-fields. A saved edit defaults to **Reviewed**. Choose **Needs review** to
+fields. In **Explore**, the pencil beside a file opens the editor directly.
+Type over a tag to rename it, then choose **Save changes**. A saved edit defaults to **Reviewed**. Choose **Needs review** to
 keep it open. The source passage and location stay read-only. **Original
 model result** shows the saved analysis. **Restore original** asks for
 confirmation before discarding your changes.
 
-**Exclude** keeps the row in List, including filtered table exports, and
-omits it from the graph and report. **Reinclude** sends it back to review.
+**Exclude** keeps the row in the table and matching exports, and
+omits it from topic counts and the report. **Reinclude** sends it back to review.
 Privacy Check keeps masked text and fixed categories read-only. Failed and
 skipped results keep their technical state.
 
-In List, check files and open the selection menu to change their status,
-add or remove a tag, or restore originals. Changes apply together. Tags
+In **Explore**, check files to show the selection bar. Use **Reviewed** or
+**Exclude** directly. **More selection actions** lets you move files back to
+review, restore originals or clear the selection. Under **Tags**, add or
+remove a tag. For **Rename in selection**, choose
+the existing tag, type the new name and choose **Apply**. Only selected files
+with that tag change. This does not create a merge rule for future runs.
+Changes apply together. Tags
 are limited to 12 per result and 100 UTF-8 bytes each. A report refresh
 can run when a local model is available. Editing does not rewrite files
 or previously generated notes.
@@ -242,8 +255,8 @@ time includes pauses and waits for chat.
 
 An incremental **Run** keeps earlier results visible. A full rebuild starts
 with an empty list and a fresh tag vocabulary. Confirmed tag merges still
-apply. Files appear as they finish and the graph becomes available when
-two files share a tag. The new results replace the saved set only when
+apply. Files appear as they finish. Explore works from the first result.
+The new results replace the saved set only when
 the run finishes. If you stop the rebuild or close the app mid-analysis,
 the previous set remains available. Note updates wait until the end of a
 full rebuild. The final report counts unchanged files too.
@@ -251,8 +264,8 @@ full rebuild. The final report counts unchanged files too.
 ## Read the report
 
 **Overview** opens by default after processing. Straggler remembers an explicit
-choice of Overview, Graph or List for each bot. During a run you can follow
-the incoming files in Graph or List.
+choice of Overview or Explore for each bot. During a run you can follow
+incoming files in Explore. Older Graph and List preferences both open Explore.
 
 The header distinguishes files with supporting passages from distinct files
 cited by the final report. One document can support multiple observations.
@@ -262,13 +275,13 @@ when present. Repeated text in a section shares a single list of sources.
 Copy and Markdown use the same groups and counts.
 
 Expand the source count below a finding to inspect saved passages and locations.
-Select a file name to open the result in List. Use the network button beside
-a shared topic to explore the group. Topic counts overlap. A shared topic
+Select a file name to open the result in Explore. Use the Explore button beside
+a shared topic to open that group. Topic counts overlap. A shared topic
 describes a classification, not proof that two documents refer to the same event.
 
 The local model uses short excerpts from saved answers, passages, tags and
 uncertainty notes. It combines related results in batches and can summarize
-those batches again. Files outside the connected graph participate. The
+those batches again. Files without connections participate. The
 coverage count excludes skipped files, technical failures and results without
 a supporting passage. A single eligible file uses its saved answer. Sources
 for a combined finding include the files cited by its supporting summaries.
@@ -285,49 +298,51 @@ again. Unchanged batches can reuse cached findings. Full rebuilds start fresh.
 
 ## Explore the results
 
-Use **List** to compare values, or **Graph** to explore shared groups.
-Select a status count or a tag to filter results. **List** always shows **Files**,
-**Status**, **Tags** and **Results**. Invoice and contract values appear in a
-consistent order inside **Results**. Open a file to see all saved values.
-A dash in **Select all** or **Select all unread** means that some of the
-eligible files in the current list are selected.
-Switching between views keeps the current filters and selection. The table
-scrolls independently. Returning to the same graph restores the last manual
-zoom and pan, adjusted if needed to reveal the selected file. Use **Copy
-relative path** beside the folder name to copy the path shown by the bot.
+**Explore** shows files and their results alongside topic filters. Search
+file names and results or choose a status to narrow the table. Choosing a
+status clears topic and coverage filters. Use **All files** and clear the
+search to see every result, including skipped, failed and excluded files.
 
-In **Graph**, each circle represents a tag. Grey-blue dots belong to one tag.
-A larger cyan dot marks a file
-that appears in multiple groups. An arc between two circles means they
-share at least one file. The overall total includes each file once.
-Thicker arcs indicate more shared files. Select an arc to list those files.
-Zoom in to preview file names. Select a circle to see its complete membership.
+Select a topic in the side panel or a tag in the table. The table immediately
+shows files with that topic. Add more topics to find files that have all of
+them. For example, selecting Design, Maintenance and SVG leaves only files
+with all three tags. Even when a single file remains, its name opens the
+result directly. Use **×** to remove any topic or **Clear topics** to remove
+all topic and coverage filters while keeping the search and status.
 
-The coverage counts reflect active filters. A file stays connected when
-search hides its neighbours. **Unconnected** collects files with tags but
-no visible relationship in the run. **Untagged** collects analyzed files
-without topics. Select either dashed circle to list its files or use
-**Hide isolated files** to hide both. Skipped files and failed analyses
-without usable results stay in **List**. If no files share a tag, the
-list opens automatically.
+Topic counts and bars show how many analyzed files in the current selection
+have each tag. Tags with no matching analyzed files stay visible but are
+disabled in the table. A file can appear under several topics. The order stays fixed
+while you add or remove topics. With more than ten topics, **Find a topic**
+searches the panel without filtering files. **Topics** hides or restores
+the panel. On narrow windows, open it to select a topic and return to the files.
 
-Select a circle to see its files around the tag. Follow a file's line to
-another tag at the edge to see what the two groups share. Select a file to
-see its connections in the side panel, ordered by shared tag count. In groups
-of more than 12 files, dashed lines highlight up to six files that share
-an additional tag. Hover or focus another connected file to trace that
-relationship. Use **Show all** to expand the list beyond five connections.
-In **Graph**, use **×** to hide the panel while keeping the file selected.
-Choose **Show details** beside **Fit to view** to reopen it, or select a file
-node to show its details. Hiding and reopening the panel preserves manual
-zoom and pan. Press **Esc** to step back one level.
+Expand **Topic coverage** to filter by the number of topics assigned to
+each file. **Analyzed** includes untagged results and omits skipped and
+excluded files and failures without usable results. **Unconnected** finds
+tagged files without visible links to other files in the run. Searching for
+one file does not remove links to files outside the search. Hiding a link
+changes connectivity without changing topic membership.
 
-Drag the background to pan. With a node focused, use the arrow keys to pan,
-**+** and **−** to zoom, and **Enter** or **Space** to select. **Fit to view**
-or **Home** shows the whole filtered network without closing the detail.
-Dense views show fewer labels. Tag names can wrap onto two lines. Hover
-or focus a node to read its full name in the graph toolbar. Zoom in to
-reveal more file labels.
+Open a file to read its details. In either search box, **Esc** clears the
+search text first. Otherwise, **Esc** closes the detail, clears a coverage
+filter or removes the last topic, one step at a time. Switch to **Overview**
+and back to resume browsing with the same filters and selected file.
+
+**Files**, **Status**, **Tags** and **Results** stay in a consistent order. Invoice and contract
+values appear in **Results**. Open a file to see all saved values. A dash in
+**Select all** or **Select all unread** means that some of the eligible files
+are selected. The table scrolls independently. Use **Copy relative path**
+beside the folder name to copy the path shown by the bot.
+
+### Rename a group
+
+In **Explore**, open **…** beside the topic and choose **Rename group**. The dialog
+counts every file with that tag in this bot, including excluded and filtered
+files. Confirm to update the group and reuse its new name in future runs for
+this source. The report refreshes as it does after a merge. Existing notes
+stay unchanged. To combine two existing groups, use **Merge tag into…**.
+Privacy Check categories are fixed.
 
 ### Compare and merge tags
 
@@ -346,7 +361,7 @@ Under **Possible synonyms**, choose **Review** and expand either label
 to compare the files. **Keep separate** hides that pair across future
 runs, even if its order changes. Expand **Kept separate** to restore it.
 Choose **Keep name** and **Review merge** to check the direction before
-confirming. For a manual merge, select a tag in Graph or List and choose
+confirming. For a manual merge, open **…** beside the topic in Explore and choose
 **Merge tag into…**.
 
 Confirmed merges update the topic counts immediately. Further merges within
@@ -357,17 +372,20 @@ merge cancels a summary in progress and queues the updated one. Use **Build
 report** if a refresh was stopped or failed. The merge applies to existing
 results and future runs for this source.
 It cannot be undone. It leaves existing notes alone. Changing the source
-clears merges and dismissed suggestions. Privacy Check uses fixed categories.
+clears group renames, merges and dismissed suggestions. Privacy Check uses fixed categories.
 
 ### Hide or restore connections
 
-In **Connected to**, follow a shared topic or use the broken chain icon to hide the connection in both directions.
+Open a file in **Explore**. **Connected to** orders related files by the
+number of shared tags. Choose **Show all** to see more than five matches.
+Open a related file or use the broken chain icon to hide the connection in
+both directions.
 **Undo** reverses the last hide while that file is open. The files and
-their results stay in **List**, even if the last link disappears from Graph.
+their results stay in **Explore**, even if the last link is hidden.
 
 To recover an older connection, open either file and expand **Hidden
 connections**, then choose **Restore**. To clear all hidden links for this
-bot, select **Restore all connections** at the right of the results path
+bot, select **Restore all connections** beside the topic filters
 and confirm. Narrow windows show a curved arrow there. This includes links
 outside the current filters. Only files that still share a tag will appear
 connected. Neither action requires a model or another run.
@@ -382,10 +400,10 @@ independent copies and can contain private information.
 
 Use **Copy** for plain text or **Export Markdown** to save a report. In
 Overview both include the whole report and numbered sources, regardless
-of Graph or List filters. In Graph and List the toolbar includes all rows
-matching the current search, status and group, even those outside the visible
-area. In the detail panel, both actions apply only to the selected file.
-The Graph and List Markdown report
+of Explore filters. In Explore the toolbar exports the
+full set of filtered results, including matches outside the visible area.
+In the detail panel, both actions apply only to the selected file.
+The Explore Markdown report
 includes a summary, a comparison table and file details with available
 source passages and locations. Privacy Check keeps the displayed masking.
 Choose a new file name. Existing files are protected from replacement.

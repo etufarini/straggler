@@ -1,3 +1,5 @@
+import Select from '../../components/Select';
+import { BotIconPicker, icons } from './BotIcon';
 import { SectionTabs } from '../../components/SectionTabs';
 import { Knowledge } from './Knowledge';
 import { ReasoningControl } from '../chat/ReasoningMenu';
@@ -14,23 +16,24 @@ function Timing({ value, change }: { value: Schedule; change: (s: Schedule) => v
   return (
     <>
       <div className="bot-tools">
-        <select
+        <Select
           aria-label="Run frequency"
           value={value.mode}
-          onChange={(e) =>
+          options={[
+            { value: 'manual', label: 'Only when I choose' },
+            { value: 'hours', label: 'Every few hours' },
+            { value: 'days', label: 'On chosen days' },
+          ]}
+          onChange={(mode) =>
             change(
-              e.target.value === 'days'
-                ? { mode: 'days', days: [1], time: '09:00' }
-                : e.target.value === 'hours'
-                  ? { mode: 'hours', hours: 4 }
+              mode === 'days'
+                ? { mode, days: [1], time: '09:00' }
+                : mode === 'hours'
+                  ? { mode, hours: 4 }
                   : { mode: 'manual' },
             )
           }
-        >
-          <option value="manual">Only when I choose</option>
-          <option value="hours">Every few hours</option>
-          <option value="days">On chosen days</option>
-        </select>
+        />
         {value.mode === 'hours' && (
           <label>
             Hours{' '}
@@ -91,6 +94,7 @@ export function BotEditor({
 }) {
   const { bots, edit, select, perform, job } = s;
   const { draft: d, source, sample, attempted } = editor;
+  const [choosingIcon, setChoosingIcon] = useState(false);
   const [picking, setPicking] = useState(false);
   const [trying, setTrying] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -194,20 +198,35 @@ export function BotEditor({
     edit(null);
     select(id);
   }
+  const Icon = icons[d.icon ?? d.kind];
   return (
     <div className="bot-editor">
       <div className="bot-heading">
-        <label className="bot-title">
-          <input
-            id="bot-name"
-            aria-label="Bot name"
-            placeholder="New bot"
-            maxLength={100}
-            value={d.name}
-            onChange={(e) => change({ name: e.target.value })}
-          />
-          <Pencil size={16} aria-hidden="true" />
-        </label>
+        <div className="assistant-heading">
+          {d.kind === 'custom' ? (
+            <button
+              aria-label="Choose bot icon"
+              title="Choose bot icon"
+              aria-expanded={choosingIcon}
+              onClick={() => setChoosingIcon(!choosingIcon)}
+            >
+              <Icon size={23} />
+            </button>
+          ) : (
+            <Icon size={24} aria-hidden="true" />
+          )}
+          <label className="bot-title">
+            <input
+              id="bot-name"
+              aria-label="Bot name"
+              placeholder="New bot"
+              maxLength={100}
+              value={d.name}
+              onChange={(e) => change({ name: e.target.value })}
+            />
+            <Pencil size={16} aria-hidden="true" />
+          </label>
+        </div>
         <div className="bot-tools">
           <button
             className="primary-button"
@@ -228,6 +247,15 @@ export function BotEditor({
           </button>
         </div>
       </div>
+      {choosingIcon && d.kind === 'custom' && (
+        <BotIconPicker
+          value={d.icon ?? 'custom'}
+          choose={(icon) => {
+            change({ icon });
+            setChoosingIcon(false);
+          }}
+        />
+      )}
       {trying && job && (
         <div role="status">
           Reading sample…{' '}
@@ -306,20 +334,17 @@ export function BotEditor({
                       ) : samples.length ? (
                         <label>
                           Sample file
-                          <select
+                          <Select
+                            aria-label="Sample file"
                             disabled={trying}
                             value={sampleKey}
-                            onChange={(event) => {
-                              chooseSample(event.target.value);
+                            searchPlaceholder="Find a sample file"
+                            options={samples.map((item) => ({ value: item.key, label: item.name }))}
+                            onChange={(key) => {
+                              chooseSample(key);
                               edit({ draft: d, source });
                             }}
-                          >
-                            {samples.map((item) => (
-                              <option key={item.key} value={item.key}>
-                                {item.name}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </label>
                       ) : (
                         <p>Looking for a readable file…</p>

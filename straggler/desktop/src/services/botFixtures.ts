@@ -160,7 +160,10 @@ export function botFixture() {
             ...rows[0],
             id: String(i),
             name: 'papers/volume-' + (i % 4) + '/research-paper-' + i + '.md',
-            groups: i % 8 === 0 ? ['Research', 'Inventory Management'] : ['Research'],
+            groups:
+              i % 8 === 0
+                ? ['Research', 'Inventory Management']
+                : ['Research', 'Study ' + (i % 11)],
             values: {},
             answer: 'Study ' + i + ' describes the findings of a synthetic experiment.',
           }));
@@ -267,7 +270,12 @@ export function botFixture() {
         if (row.status === 'Needs review' && !row.failure) row.reviewSeen = true;
       }
       if (request.action === 'open') return 'Hardware';
-      if (request.action === 'mergeTags') {
+      if (request.action === 'mergeTags' || request.action === 'renameGroup') {
+        if (
+          request.action === 'renameGroup' &&
+          b.rows.filter((r) => r.groups.includes(request.from)).length !== request.count
+        )
+          throw new Error('Group changed.');
         b.suggestions = [];
         if (b.report) b.report = { ...b.report, pending: true, queued: true, findings: [] };
         for (const row of b.rows)

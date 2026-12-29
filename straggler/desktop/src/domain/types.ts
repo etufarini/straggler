@@ -328,7 +328,59 @@ export function requestMessages(messages: Message[], reasoningProviderId?: strin
   return result;
 }
 
+export interface BotProfile {
+  name: string;
+  avatar:
+    | 'Robot'
+    | 'Cat'
+    | 'Bird'
+    | 'Ghost'
+    | 'Orbit'
+    | 'Sprout'
+    | 'Fox'
+    | 'Panda'
+    | 'Owl'
+    | 'Whale'
+    | 'Octopus'
+    | 'Penguin'
+    | 'Frog'
+    | 'Tiger'
+    | 'Unicorn'
+    | 'Dragon'
+    | 'Bee'
+    | 'Butterfly'
+    | 'Rocket'
+    | 'Planet'
+    | 'Star'
+    | 'Moon'
+    | 'Sun'
+    | 'Rainbow'
+    | 'Fire'
+    | 'Bolt'
+    | 'Gem'
+    | 'Compass'
+    | 'Coffee'
+    | 'Books';
+  color:
+    | 'Theme'
+    | 'Blue'
+    | 'Mint'
+    | 'Violet'
+    | 'Rose'
+    | 'Amber'
+    | 'Sky'
+    | 'Teal'
+    | 'Lime'
+    | 'Lemon'
+    | 'Peach'
+    | 'Coral'
+    | 'Pink'
+    | 'Lilac'
+    | 'Lavender'
+    | 'Silver';
+}
 export interface UiPreferences {
+  botProfile?: BotProfile | null;
   appearance?: 'dark' | 'light' | 'system';
   formattingToolbarVisible?: boolean;
   sidebarCollapsed: boolean;
