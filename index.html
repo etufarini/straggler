@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Chat with local AI models on macOS and Ubuntu. Straggler manages llama.cpp from a native desktop app."
+      content="Chat with local AI models and analyze folders with Straggler Bot. Straggler manages llama.cpp on macOS and Ubuntu."
     />
+    <meta name="color-scheme" content="light dark" />
+    <script src="appearance.js"></script>
     <script defer src="downloads.js"></script>
     <title>Straggler — Local AI chat</title>
     <link rel="icon" href="assets/icon.png" type="image/png" />
@@ -61,6 +63,36 @@
               />
             </svg>
           </a>
+          <label class="appearance" hidden>
+            <select id="appearance" aria-label="Appearance" title="Appearance">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="system" selected>System</option>
+            </select>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <g class="light-icon">
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
+                />
+              </g>
+              <path
+                class="dark-icon"
+                d="M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z"
+              />
+              <path class="system-icon" d="M3 4h18v13H3zM12 17v4m-4 0h8" />
+            </svg>
+          </label>
         </nav>
       </div>
     </header>
@@ -87,14 +119,25 @@
         <p class="hero-note">
           Free and open source · <a href="#download">System requirements</a>
         </p>
-        <div class="app-window">
-          <img
-            src="assets/desktop-chat.png"
-            width="2400"
-            height="1640"
-            alt="Straggler chat with the local test backend ready and Chat details closed."
-          />
-        </div>
+        <figure>
+          <picture class="chat-preview">
+            <source
+              media="(prefers-color-scheme: light)"
+              srcset="assets/desktop-chat-light.png"
+            />
+            <img
+              class="app-window"
+              src="assets/desktop-chat.png"
+              width="2400"
+              height="1640"
+              alt="New chat with the local test backend ready and three draft suggestions to explore an idea, understand a topic or write something."
+            />
+          </picture>
+          <figcaption class="hero-note">
+            Development build. The local test backend reported Ready. No
+            inference was run.
+          </figcaption>
+        </figure>
       </section>
 
       <section class="section site-width" aria-labelledby="features-title">
@@ -102,9 +145,11 @@
           A desktop app for the models you already have.
         </h2>
         <p class="section-intro">
-          <a href="https://github.com/etufarini/straggler/releases/tag/straggler-v1.3.0">New in 1.3.0</a>
-          · Review file changes in chat, edit configurations in groups and run
-          Bash commands in an isolated environment with local models.
+          <a href="https://github.com/etufarini/straggler/releases/tag/straggler-v1.5.0">New in 1.5.0</a> ·
+          Try <strong>Straggler Bot</strong> on one file, then run the same task
+          across a folder. Filter results by topic in <strong>Explore</strong>
+          and open individual documents to check the sources.
+          <a href="https://github.com/etufarini/straggler/blob/straggler-v1.5.0/straggler/docs/user/bots.md">Set up a bot or schedule a scan</a>.
         </p>
         <div class="features">
           <div class="feature">
@@ -124,8 +169,8 @@
           <div class="feature">
             <h3>llama.cpp, managed</h3>
             <p>
-              Choose a GGUF model or relaunch your last configuration. Check
-              memory estimates before starting the server.
+              Choose a GGUF model and launch the server from the app. You decide
+              when it starts and stops, and its log is one click away.
             </p>
           </div>
         </div>
@@ -157,8 +202,7 @@
         <h2 id="download-title">Download Straggler</h2>
         <p class="section-intro">
           Choose one package. Each includes llama.cpp. Download GGUF models
-          separately. On Ubuntu, the optional Run Bash feature requires
-          access to KVM. Bash starts disabled.
+          separately.
         </p>
         <div class="packages">
           <div class="package">
@@ -223,7 +267,7 @@
       >
         <a
           href="https://github.com/etufarini/straggler/blob/main/straggler/docs/guide.md"
-          >User guide</a
+          >Documentation</a
         >
         <a href="https://github.com/etufarini/straggler/blob/main/LICENSE"
           >Apache 2.0 license</a
