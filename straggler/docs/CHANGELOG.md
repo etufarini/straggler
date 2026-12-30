@@ -5,6 +5,17 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
+## 1.5.0
+
+- [Straggler Bot](user/bots.md) runs a task across files with a local model.
+  Choose one of six starters or create a bot, try it on one file and review
+  the report in **Overview**. Use **Explore** to filter results by topic
+  and check individual documents. Folder runs can be scheduled while the app
+  is open and the local model is ready.
+- Customize the assistant's name, icon and background color on this device.
+  Existing emoji choices appear as line icons.
+- The bundled llama.cpp backend remains at `b13710`.
+
 - Search mode can include whole documents alongside excerpts. It prioritizes
   named files and uses recent questions to interpret short follow-ups.
 - Chat details shows first-token latency, prefill speed and processed and
