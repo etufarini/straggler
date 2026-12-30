@@ -194,10 +194,8 @@ fn operations<'a>(
                     .and_then(|name| codecs.get(name))
                     .and_then(|key| cache.get(key))
             }
-            "Tm" | "T*" | "Td" | "TD" | "ET" => {
-                if !out.text.ends_with(['\n', '\x0c']) {
-                    out.text.push('\n');
-                }
+            "Tm" | "T*" | "Td" | "TD" | "ET" if !out.text.ends_with(['\n', '\x0c']) => {
+                out.text.push('\n');
             }
             "Tj" | "TJ" | "'" | "\"" => {
                 if matches!(op.operator.as_str(), "'" | "\"") {
