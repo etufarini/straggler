@@ -4,8 +4,6 @@
 
 ## Search attachments and project files
 
-For the released search behavior, see the [1.4.0 file guide](https://github.com/etufarini/Straggler/blob/straggler-v1.4.0/straggler/docs/files-and-projects.md#search-attachments-and-project-files).
-
 When all included text files and instructions fit within 75% of a known context
 window, Straggler sends them in full. Above that allowance, **Search mode**
 keeps instructions intact if they fit. It uses up to half of the remaining
