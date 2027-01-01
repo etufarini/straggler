@@ -1331,3 +1331,63 @@ async fn deepseek_tool_rounds_replay_all_reasoning_from_history() {
         .unwrap();
     assert_eq!(tool_turn["reasoning_content"], "Tool reasoning");
 }
+
+#[tokio::test]
+async fn bot_cloud_requires_distinct_recipient_consent_and_verified_context() {
+    let root = tempfile::tempdir().unwrap();
+    let fixture = HttpFixture::new();
+    let runtime = runtime(root.path(), &fixture);
+    let selection = configured(&runtime.cloud, "openrouter").await;
+    let active = runtime
+        .choose_cloud_model(selection.clone())
+        .unwrap()
+        .active
+        .unwrap();
+    let folder = root.path().join("workspace");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("fixture.txt"), "Synthetic private contents").unwrap();
+    let pick = runtime.bot_pick(vec![folder], true).unwrap();
+    let call = |action| runtime.bot_action(serde_json::from_value(action).unwrap());
+    let draft = json!({"name":"Example","task":"Describe this document","kind":"custom","source":pick["key"],"notes":false,"schedule":{"mode":"manual"}});
+    let preview = || call(json!({"action":"try","draft":draft}));
+    let before = fixture.count();
+    assert!(preview().await.unwrap_err().contains("64K"));
+    assert_eq!(fixture.count(), before);
+    fixture.respond(
+        200,
+        "",
+        r#"{"data":[{"id":"example","context_length":65536}]}"#,
+    );
+    runtime.cloud.refresh("openrouter").await.unwrap();
+    let mut prefs = runtime.preferences.read().unwrap();
+    prefs
+        .cloud_file_notice_seen
+        .insert("openrouter".into(), active.base_url.clone());
+    prefs
+        .cloud_notice_seen
+        .insert("openrouter".into(), active.base_url.clone());
+    prefs
+        .cloud_bot_notice_seen
+        .insert("openrouter".into(), "https://other.invalid".into());
+    runtime.preferences.save(&prefs).unwrap();
+    let before = fixture.count();
+    assert!(preview().await.unwrap_err().contains("sharing notice"));
+    assert_eq!(fixture.count(), before);
+    prefs
+        .cloud_bot_notice_seen
+        .insert("openrouter".into(), active.base_url);
+    runtime.preferences.save(&prefs).unwrap();
+    fixture.respond(200,"", &json!({"choices":[{"finish_reason":"stop","message":{"content":json!({"assessment":"supported","answer":"Synthetic","quote":"Synthetic private contents","uncertain":"","tags":[]}).to_string()}}]}).to_string());
+    let row = preview().await.unwrap();
+    assert!(row.to_string().contains("Synthetic"), "{row}");
+    let requests = fixture.requests.lock().unwrap();
+    let (path, body) = requests.last().unwrap();
+    assert!(path.contains("chat/completions"));
+    assert_eq!(body["model"], "example");
+    assert_eq!(body["stream"], false);
+    assert!(body.get("tools").is_none());
+    assert!(body.get("chat_template_kwargs").is_none());
+    assert!(body["messages"]
+        .to_string()
+        .contains("Synthetic private contents"));
+}

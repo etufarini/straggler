@@ -144,6 +144,17 @@ impl Store {
         state.revision += 1;
         Ok(())
     }
+    // Switching to cloud stops the owned server. Serialize that transition with job admission.
+    pub(crate) fn switch_to_cloud(&self, switch: impl FnOnce() -> Result<()>) -> Result<()> {
+        let state = self.state.lock().map_err(|e| e.to_string())?;
+        if state.job.as_ref().is_some_and(|job| job.cloud.is_none()) {
+            return Err(
+                "Wait for the local bot run to finish or stop it before switching models.".into(),
+            );
+        }
+        switch()
+    }
+
     pub(crate) fn interrupt(&self, stop: bool) {
         if let Ok(mut state) = self.state.lock() {
             if let Some(job) = state.job.as_mut() {

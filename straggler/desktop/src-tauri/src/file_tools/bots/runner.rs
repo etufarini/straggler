@@ -126,6 +126,7 @@ impl Runtime {
         }
         let ready = self.server.lock().map_err(|e| e.to_string())?.phase == "ready";
         let mut state = self.bots.lock()?;
+        let ready = ready || state.job.as_ref().is_some_and(|job| job.cloud.is_some());
         state.job = None;
         let preview = state.preview.take();
         if preview.is_some() {

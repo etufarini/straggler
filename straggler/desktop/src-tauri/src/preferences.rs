@@ -48,6 +48,10 @@ pub struct UiPreferences {
     pub cloud_notice_seen: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub cloud_file_notice_seen: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub cloud_automatic_bot_notice_seen: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub cloud_bot_notice_seen: std::collections::BTreeMap<String, String>,
     #[serde(default = "default_search_limit")]
     pub web_search_max_searches: u8,
     #[serde(default = "crate::web_search::registry::tavily_provider")]
@@ -83,6 +87,8 @@ impl Default for UiPreferences {
             direct_search_engines: None,
             cloud_notice_seen: Default::default(),
             cloud_file_notice_seen: Default::default(),
+            cloud_automatic_bot_notice_seen: Default::default(),
+            cloud_bot_notice_seen: Default::default(),
             web_search_max_searches: default_search_limit(),
             web_search_provider: crate::web_search::registry::tavily_provider(),
         }

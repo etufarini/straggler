@@ -185,6 +185,8 @@ impl Bot {
 }
 
 struct Job {
+    cloud: Option<crate::cloud::ActiveCloud>,
+    scheduled: bool,
     network: bool,
     report_only: bool,
     started: std::time::Instant,
