@@ -526,6 +526,12 @@ impl CloudService {
             .active()?
             .filter(|active| &active.selection == selection)
             .ok_or("Choose this cloud model before sending.")?;
+        self.pinned_destination(active).await
+    }
+
+    // A bot can span multiple requests. Keep its original recipient but never cache a key.
+    pub(crate) async fn pinned_destination(&self, active: ActiveCloud) -> Result<CloudDestination> {
+        let selection = &active.selection;
         self.check_rate_limit(&selection.provider_id)?;
         let key = self
             .read_key(&selection.provider_id)
@@ -602,12 +608,15 @@ impl crate::Runtime {
             return Err("Stop the response before changing models.".into());
         }
         let chosen = self.cloud.choose(&selection)?;
-        self.stop()?;
-        if let Some(session) = self.temporary.lock().map_err(|e| e.to_string())?.as_mut() {
-            session.resume_model = None;
-            session.slot = None;
-        }
-        *self.cloud.active.lock().map_err(|e| e.to_string())? = Some(chosen);
+        self.bots.switch_to_cloud(|| {
+            Self::stop_owned(&self.server)?;
+            if let Some(session) = self.temporary.lock().map_err(|e| e.to_string())?.as_mut() {
+                session.resume_model = None;
+                session.slot = None;
+            }
+            *self.cloud.active.lock().map_err(|e| e.to_string())? = Some(chosen);
+            Ok(())
+        })?;
         self.cloud.status()
     }
 }

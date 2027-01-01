@@ -134,9 +134,59 @@ export default function BotsPage({
   const unsupported = !!max && max < s.minimum;
   const required = s.minimum % 1024 === 0 ? s.minimum / 1024 + 'K' : s.minimum + ' tokens';
   const choose = <button onClick={() => c.setPanel('models')}>Choose another model</button>;
+  const cloud = c.cloud.selected;
+  function permission(automatic: boolean) {
+    if (!cloud) return null;
+    const id = cloud.selection.providerId;
+    const label = automatic ? 'Allow automatic runs' : 'Allow manual runs';
+    return (
+      <button
+        onClick={() =>
+          confirm(
+            label + '?',
+            `All bots can send instructions, file contents, Knowledge excerpts and prior results to ${cloud.providerName} (${cloud.baseUrl}) for runs started with this provider. Changing models does not redirect an active run. API charges may apply. ` +
+              (automatic
+                ? 'Scheduled runs and report updates can start without another prompt, including pending work and newly added files.'
+                : 'This covers previews, manual runs, retries and report requests. Automatic runs require separate permission.'),
+            label,
+            () =>
+              c.savePreferences(
+                automatic
+                  ? {
+                      cloudAutomaticBotNoticeSeen: {
+                        ...c.preferences.cloudAutomaticBotNoticeSeen,
+                        [id]: cloud.baseUrl,
+                      },
+                    }
+                  : {
+                      cloudBotNoticeSeen: {
+                        ...c.preferences.cloudBotNoticeSeen,
+                        [id]: cloud.baseUrl,
+                      },
+                    },
+              ),
+          )
+        }
+      >
+        {label}
+      </button>
+    );
+  }
   const gate = ready ? null : (
     <div className="bot-warning bot-tools">
-      {s.loading ? (
+      {cloud ? (
+        !c.cloud.active ? (
+          <>Activate the selected cloud model to run bots. {choose}</>
+        ) : !s.compatible ? (
+          <>
+            Choose a cloud model with a verified context of at least {required}. {choose}
+          </>
+        ) : (
+          <>
+            Review file sharing with {cloud.providerName}. {permission(false)}
+          </>
+        )
+      ) : s.loading ? (
         c.server.phase === 'loading' ? (
           'Loading the local model…'
         ) : (
@@ -347,6 +397,12 @@ export default function BotsPage({
             <ArrowLeft size={16} /> {profile.name}
           </button>
         )}
+        {cloud && ready && !s.automatic && (
+          <div className="bot-tools bot-warning">
+            Scheduled runs and automatic report updates need permission for {cloud.providerName}.{' '}
+            {permission(true)}
+          </div>
+        )}
         {s.error && (editor || bot?.issue !== s.error) && (
           <div role="alert" className="bot-warning">
             {s.error}{' '}
@@ -372,6 +428,7 @@ export default function BotsPage({
             </div>
             <div className="bot-overview">
               <div className="bot-meta">
+                {bot.model && <span>Last analysis · {bot.model}</span>}
                 {bot.source && (
                   <span>
                     {bot.source.folder ? <Folder size={16} /> : <Paperclip size={16} />}{' '}
@@ -392,7 +449,7 @@ export default function BotsPage({
               {controls(bot)}
             </div>
             {gate}
-            {c.cloud.active && <p>Bots only use a local model. Cloud chat is separate.</p>}
+
             {!bot.source && (
               <div className="bot-tools">
                 Choose files before running.{' '}
@@ -447,6 +504,30 @@ export default function BotsPage({
             <div className="bot-heading">
               <AssistantProfile controller={c} />
               <div className="bot-tools">
+                {cloud && s.allowed && (
+                  <button
+                    disabled={!!job}
+                    onClick={() =>
+                      confirm(
+                        'Revoke bot access?',
+                        `All bots will need permission again before sending data to ${cloud.providerName} (${cloud.baseUrl}). This includes scheduled runs. Chat permissions stay unchanged.`,
+                        'Revoke access',
+                        () => {
+                          const manual = { ...c.preferences.cloudBotNoticeSeen };
+                          const automatic = { ...c.preferences.cloudAutomaticBotNoticeSeen };
+                          delete manual[cloud.selection.providerId];
+                          delete automatic[cloud.selection.providerId];
+                          return c.savePreferences({
+                            cloudBotNoticeSeen: manual,
+                            cloudAutomaticBotNoticeSeen: automatic,
+                          });
+                        },
+                      )
+                    }
+                  >
+                    Revoke bot access
+                  </button>
+                )}
                 <button onClick={importBot}>
                   <Import size={16} /> Import bot
                 </button>
@@ -458,13 +539,16 @@ export default function BotsPage({
             {s.overview.waiting.length > 0 && (
               <div className="bot-waiting">
                 <strong>
-                  {s.overview.waiting.length === 1
-                    ? '1 bot needs a local model'
-                    : s.overview.waiting.length + ' bots need a local model'}
+                  {cloud
+                    ? s.blockedLabel
+                    : s.overview.waiting.length === 1
+                      ? '1 bot needs a local model'
+                      : s.overview.waiting.length + ' bots need a local model'}
                 </strong>
                 {s.overview.attention.some((card) => card.blocked && card.scheduled) && (
                   <p>
-                    Pending scheduled runs start automatically when a compatible model is ready.
+                    Pending scheduled runs start automatically when a compatible model is ready and
+                    authorized.
                   </p>
                 )}
                 {s.overview.attention.some((card) => card.blocked && card.needsRun) && (

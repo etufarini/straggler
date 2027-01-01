@@ -21,11 +21,31 @@ export function useBots(c: WorkspaceController) {
   const [editor, edit] = useState<Editor | null>(null);
   const revision = useRef<number | undefined>(undefined);
   const polling = useRef<Promise<void> | null>(null);
-  const context =
-    c.localServerDetails?.runId === c.server.runId ? c.localServerDetails?.contextSize : null;
+  const cloud = c.cloud.selected;
+  const allowed =
+    !cloud || c.preferences.cloudBotNoticeSeen?.[cloud.selection.providerId] === cloud.baseUrl;
+  const automatic =
+    !cloud ||
+    (allowed &&
+      c.preferences.cloudAutomaticBotNoticeSeen?.[cloud.selection.providerId] === cloud.baseUrl);
+  const context = cloud
+    ? cloud.model.details.contextSize
+    : c.localServerDetails?.runId === c.server.runId
+      ? c.localServerDetails?.contextSize
+      : null;
   const minimum = c.config?.fileToolMinimumContext ?? 65536;
-  const ready = !c.temporary && c.server.phase === 'ready' && !!context && context >= minimum;
-  const loading = c.server.phase === 'loading' || c.server.phase === 'stopping';
+  const compatible =
+    !c.temporary &&
+    (cloud ? !!c.cloud.active : c.server.phase === 'ready') &&
+    !!context &&
+    context >= minimum;
+  const ready = compatible && allowed;
+  const loading = !cloud && (c.server.phase === 'loading' || c.server.phase === 'stopping');
+  const blockedLabel = cloud
+    ? compatible
+      ? 'Cloud permission required'
+      : 'Cloud model required'
+    : 'Local model required';
   async function refresh() {
     // User actions need a fresh snapshot after any in-flight read.
     while (polling.current) await polling.current.catch(() => {});
@@ -75,8 +95,8 @@ export function useBots(c: WorkspaceController) {
     return () => clearInterval(timer);
   }, [native, running, visible]);
   const overview = useMemo(
-    () => botOverview(bots, job, due, ready, loading),
-    [bots, job, due, ready, loading],
+    () => botOverview(bots, job, due, ready, loading, automatic, blockedLabel),
+    [bots, job, due, ready, loading, automatic, blockedLabel],
   );
   return {
     bots,
@@ -88,6 +108,10 @@ export function useBots(c: WorkspaceController) {
     editor,
     edit,
     ready,
+    allowed,
+    automatic,
+    blockedLabel,
+    compatible,
     context,
     overview,
     minimum,

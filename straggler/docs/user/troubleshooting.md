@@ -13,7 +13,7 @@ log when a fallback or restart needs more context.
 | **Incomplete analysis** | Expand **Show details** and use **Retry** for failed files. If a citation still fails, inspect the [source passage and table format](bots.md#verify-a-source-passage). Keep the original file available. |
 | A result still needs review | Read the quoted passage. A missing date convention or conflicting sources may require your judgment even after successful processing. |
 | Tag comparison did not finish | Existing tags are safe. The next **Run** retries [comparison](bots.md#compare-and-merge-tags) without a settings change. |
-| A merged tag appears before the report changes | Allow the [queued update](bots.md#compare-and-merge-tags) to finish with a local model ready. |
+| A merged tag appears before the report changes | Allow the [queued update](bots.md#compare-and-merge-tags) to finish with an authorized model ready. |
 | The summary is missing | Select **Overview**. Check [report coverage](bots.md#read-the-report) and use **Build report** if available. |
 
 ## Resolve an occupied port

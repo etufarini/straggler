@@ -3,7 +3,47 @@ use super::*;
 use std::time::Duration;
 
 impl Runtime {
+    pub(super) fn check_bot_cloud(
+        &self,
+        active: &crate::cloud::ActiveCloud,
+        scheduled: bool,
+    ) -> Result<()> {
+        if self.temporary.lock().map_err(|e| e.to_string())?.is_some() {
+            return Err("Leave temporary chat before running bots.".into());
+        }
+        if active.model.details.context_size.unwrap_or_default() < MIN_CONTEXT {
+            return Err("Choose a cloud model with a verified context of at least 64K.".into());
+        }
+        let preferences = self.preferences.read()?;
+        let id = &active.selection.provider_id;
+        if preferences.cloud_bot_notice_seen.get(id) != Some(&active.base_url)
+            || (scheduled
+                && preferences.cloud_automatic_bot_notice_seen.get(id) != Some(&active.base_url))
+        {
+            return Err("Review the cloud sharing notice in Straggler Bot first.".into());
+        }
+        self.cloud.check_rate_limit(id)
+    }
+
+    fn bot_cloud(&self) -> Result<Option<crate::cloud::ActiveCloud>> {
+        let state = self.bots.lock()?;
+        let Some(job) = &state.job else {
+            return Ok(None);
+        };
+        if let Some(active) = &job.cloud {
+            self.check_bot_cloud(active, job.scheduled)?;
+        }
+        Ok(job.cloud.clone())
+    }
+
     pub(super) async fn bot_model(&self) -> Result<(crate::model::ServerDetails, String, String)> {
+        if let Some(active) = self.bot_cloud()? {
+            let label = format!(
+                "Cloud · {} · {}",
+                active.provider_name, active.selection.model_id
+            );
+            return Ok((active.model.details, active.base_url, label));
+        }
         let details = self
             .server_details()
             .await
@@ -93,36 +133,68 @@ impl Runtime {
             if let Some(level) = &bot.effort {
                 settings.chat_reasoning_effort.clone_from(level);
             }
-            let mut body =
-                Value::Object(crate::generation::parameters(&settings, None, None, None)?);
+            let cloud = match self.bot_cloud()? {
+                Some(active) => Some(self.cloud.pinned_destination(active).await?),
+                None => None,
+            };
+            let mut body = Value::Object(crate::generation::parameters(
+                &settings,
+                cloud.as_ref().map(|d| d.active.kind),
+                cloud
+                    .as_ref()
+                    .and_then(|d| d.active.model.supported_parameters.as_deref()),
+                None,
+            )?);
             body["messages"] = json!([{"role":"user","content":prompt}]);
             body["stream"] = json!(false);
-            body["response_format"] = json!({"type":"json_object"});
-            if let Some(schema) = schema {
-                body["response_format"]["schema"] = schema.clone();
-            }
-            // Use only effort levels advertised by the active local model.
-            if details.reasoning_supported == Some(true) {
-                let effort = if details
-                    .effort_levels
-                    .contains(&settings.chat_reasoning_effort)
-                {
-                    settings.chat_reasoning_effort.as_str()
-                } else {
-                    "auto"
-                };
-                crate::model::apply_local_reasoning(&mut body, &settings.chat_reasoning, effort);
+            if let Some(destination) = &cloud {
+                body["model"] = json!(destination.active.selection.model_id);
+                crate::cloud::requests::reasoning(
+                    &mut body,
+                    destination,
+                    &settings.chat_reasoning,
+                    &settings.chat_reasoning_effort,
+                )?;
+                body = crate::cloud::requests::wire_body(&body, destination);
+            } else {
+                body["response_format"] = json!({"type":"json_object"});
+                if let Some(schema) = schema {
+                    body["response_format"]["schema"] = schema.clone();
+                }
+                // Use only effort levels advertised by the active local model.
+                if details.reasoning_supported == Some(true) {
+                    let effort = if details
+                        .effort_levels
+                        .contains(&settings.chat_reasoning_effort)
+                    {
+                        settings.chat_reasoning_effort.as_str()
+                    } else {
+                        "auto"
+                    };
+                    crate::model::apply_local_reasoning(
+                        &mut body,
+                        &settings.chat_reasoning,
+                        effort,
+                    );
+                }
             }
             let request = async {
-                let mut response = self
-                    .client
-                    .post(format!("{url}/v1/chat/completions"))
+                let builder = match &cloud {
+                    Some(destination) => self.cloud.chat_request(destination)?,
+                    None => self.client.post(format!("{url}/v1/chat/completions")),
+                };
+                let mut response = builder
                     .timeout(Duration::from_secs(300))
                     .json(&body)
                     .send()
                     .await
-                    .map_err(|_| "The local model did not respond.")?;
+                    .map_err(|_| "The model did not respond.")?;
                 if !response.status().is_success() {
+                    if let Some(destination) = &cloud {
+                        return Err(self
+                            .cloud
+                            .http_error(&destination.active.selection.provider_id, &response)?);
+                    }
                     return Err(format!(
                         "Local model returned HTTP {}.",
                         response.status().as_u16()
@@ -132,22 +204,22 @@ impl Runtime {
                 while let Some(chunk) = response
                     .chunk()
                     .await
-                    .map_err(|_| "Incomplete local response.")?
+                    .map_err(|_| "Incomplete model response.")?
                 {
                     if bytes.len() + chunk.len() > 1024 * 1024 {
-                        return Err("Local response exceeded the size limit.".into());
+                        return Err("Model response exceeded the size limit.".into());
                     }
                     bytes.extend(chunk);
                 }
                 let value: Value =
-                    serde_json::from_slice(&bytes).map_err(|_| "Invalid local response.")?;
+                    serde_json::from_slice(&bytes).map_err(|_| "Invalid model response.")?;
                 if value["choices"][0]["finish_reason"] == "length" {
                     return Err("Model output was cut short.".into());
                 }
                 value["choices"][0]["message"]["content"]
                     .as_str()
                     .map(str::to_owned)
-                    .ok_or("Missing local answer.".into())
+                    .ok_or("Missing model answer.".into())
             };
             tokio::select! {biased; _=token.cancelled()=>continue,result=request=>return result}
         }

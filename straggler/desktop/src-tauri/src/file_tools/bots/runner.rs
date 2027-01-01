@@ -126,6 +126,7 @@ impl Runtime {
         }
         let ready = self.server.lock().map_err(|e| e.to_string())?.phase == "ready";
         let mut state = self.bots.lock()?;
+        let ready = ready || state.job.as_ref().is_some_and(|job| job.cloud.is_some());
         state.job = None;
         let preview = state.preview.take();
         if preview.is_some() {
@@ -164,6 +165,17 @@ impl Runtime {
             .ok_or("Choose a folder or attach files in Edit.")?;
         let (details, _, model) = self.bot_model().await?;
         let run = details.run_id;
+        let result_model = if self
+            .bots
+            .lock()?
+            .job
+            .as_ref()
+            .is_some_and(|job| job.cloud.is_some())
+        {
+            model.clone()
+        } else {
+            format!("Local · {model}")
+        };
         self.bot_stage("Scanning files")?;
         let mut inputs = if trial {
             source
@@ -320,6 +332,7 @@ impl Runtime {
                 let mut interrupted = None;
                 match extracted.unwrap_or_else(|| bytes.and_then(|b| extract(&input.name, &b))) {
                     Ok(text) => {
+                        row.model = Some(result_model.clone());
                         if let Err(reason) = self
                             .analyze(bot, run, &text, &mut row, &input.name, &context.prompts)
                             .await

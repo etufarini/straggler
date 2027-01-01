@@ -122,7 +122,7 @@ impl Runtime {
                 return Ok(());
             }
         }
-        if self.bot_model().await.is_ok() {
+        if self.cloud.active()?.is_some() || self.bot_model().await.is_ok() {
             self.bot_action(Action::Tick).await?;
         }
         Ok(())
@@ -437,6 +437,16 @@ impl Runtime {
             if state.job.is_some() {
                 return Err("Another bot is running. Wait for it or stop it first.".into());
             }
+            let cloud = if refresh { None } else { self.cloud.active()? };
+            if let Some(active) = &cloud {
+                if let Err(error) = self.check_bot_cloud(active, scheduled) {
+                    if scheduled {
+                        // Leave both the deadline and any queued report untouched.
+                        return Ok(Value::Null);
+                    }
+                    return Err(error);
+                }
+            }
             if bot.stale && !all && !refresh {
                 return Err("The task changed. Confirm Run again on all files.".into());
             }
@@ -456,6 +466,8 @@ impl Runtime {
                 self.bots.save(&mut state, bot.clone())?;
             }
             state.job = Some(Job {
+                cloud,
+                scheduled,
                 network: !trial
                     && !retry
                     && !bot.online.manual

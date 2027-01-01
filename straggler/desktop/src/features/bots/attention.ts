@@ -109,26 +109,32 @@ export function botOverview(
   dueIds: string[],
   ready: boolean,
   loading: boolean,
+  automatic = true,
+  blockedLabel = 'Local model required',
 ) {
   const due = new Set(dueIds);
   const waiting: Bot[] = [];
   const actions: { name: string; label: string }[] = [];
   const cards = bots.map((bot) => {
     const active = job?.id === bot.id ? job : null;
-    const scheduled = !active && due.has(bot.id);
+    const scheduled = !active && (due.has(bot.id) || (!automatic && !!bot.report?.queued));
     const counts = resultCounts(bot.rows);
     const info = cardStatus(bot, active, scheduled, counts);
     const needsRun = info.action === 'refresh' || info.action === 'retry' || info.action === 'run';
-    const blocked = !ready && (scheduled || needsRun);
+    const blocked = (!ready && (scheduled || needsRun)) || (scheduled && !automatic);
     if (blocked) waiting.push(bot);
-    if (scheduled && !info.action && !ready)
-      info.status = loading ? 'Loading model' : 'Waiting for model';
+    if (scheduled && !info.action && blocked)
+      info.status = loading
+        ? 'Loading model'
+        : ready
+          ? 'Waiting for permission'
+          : 'Waiting for model';
     const action = needsRun && (blocked || job) ? undefined : info.action;
     if (action && info.label) actions.push({ name: bot.name, label: info.label });
     return { bot, ...info, summary: counts.summary, action, blocked, scheduled, needsRun };
   });
   if (waiting.length && !loading)
-    actions.unshift({ name: waiting.map((b) => b.name).join(', '), label: 'Local model required' });
+    actions.unshift({ name: waiting.map((b) => b.name).join(', '), label: blockedLabel });
   const count = actions.length;
   const progress =
     job && !job.paused

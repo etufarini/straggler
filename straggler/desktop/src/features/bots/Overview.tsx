@@ -114,9 +114,7 @@ export function Overview({ bot, isolated, canRun, refreshing, refresh, open, exp
                 <button disabled={!canRun} onClick={refresh}>
                   Build report
                 </button>
-                {!canRun && (
-                  <small>Start a local model and wait for any active run to finish.</small>
-                )}
+                {!canRun && <small>Start a model and wait for any active run to finish.</small>}
               </>
             ) : !groups.length ? (
               <p>No supported passages available for a summary.</p>

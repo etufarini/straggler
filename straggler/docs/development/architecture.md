@@ -135,8 +135,12 @@ and saves `Graph` through the existing desktop `graph` flag. No migration is nee
 Native code lives in `src-tauri/src/file_tools/bots`. The action dispatcher
 validates requests against saved state and picker grants. The runner publishes
 full rebuilds through a temporary preview. The store commits results atomically.
-The local model adapter sends generation requests. It checks the active
-server identity and handles pauses and cancellation. Inference validates
+The adapter checks local server identity or pins the active cloud selection
+at job admission. Cloud requests reuse chat credentials and provider parameters.
+The native dispatcher checks bot permissions against the provider ID and base
+URL before consuming scheduled work. The adapter rechecks permissions before
+requests. Automatic work requires a separate grant. Both destinations support
+pause and cancellation. Inference validates
 evidence against extracted text. Numbered lines and logical table cells have
 separate recovery paths because a quoted cell can span physical lines.
 
@@ -172,7 +176,7 @@ current reviewable rows before one atomic save. Duplicate, missing and failed
 files, stale results and active runs are rejected. The stored status and
 evidence remain unchanged. Legacy records without the flag start unread.
 
-The local bot prompt separates document evidence, untrusted references and
+The bot prompt separates document evidence, untrusted references and
 the model's assessment. Supported results and clear negative findings still
 require a source quote. Ambiguity and cross-file dependencies trigger review.
 Older replies can supply a free-text reason. Only complete, recognized

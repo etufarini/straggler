@@ -71,6 +71,8 @@ pub struct Draft {
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 struct Row {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
     id: Uuid,
     name: String,
     status: String,
@@ -185,6 +187,8 @@ impl Bot {
 }
 
 struct Job {
+    cloud: Option<crate::cloud::ActiveCloud>,
+    scheduled: bool,
     network: bool,
     report_only: bool,
     started: std::time::Instant,

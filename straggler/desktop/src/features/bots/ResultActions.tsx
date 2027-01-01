@@ -82,7 +82,7 @@ export function ResultActions({ bot, canRetry, retry, review, merge, decide }: P
               <RotateCw size={16} />
               Retry {countLabel(failed.length, 'file')}
             </button>
-            {!canRetry && <small>Wait for an available local model.</small>}
+            {!canRetry && <small>Wait for an available model.</small>}
             <details>
               <summary>Show details</summary>
               {failed.map((row) => (

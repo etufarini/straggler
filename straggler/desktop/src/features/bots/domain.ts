@@ -69,6 +69,7 @@ export type ReviewChange =
   | { type: 'tags'; add: string[]; remove: string[] }
   | { type: 'reset' };
 export type Row = ReviewText & {
+  model?: string;
   version?: string;
   original?: ReviewText;
   previous?: ReviewText;

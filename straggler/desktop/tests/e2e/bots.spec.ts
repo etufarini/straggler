@@ -737,3 +737,40 @@ test('Saved emoji profiles keep their icon selection and color during a name edi
     ),
   ).toEqual({ name: 'Scout', avatar: 'Fox', color: 'Mint' });
 });
+
+test('Bots follow cloud selection and distinguish manual and automatic permission', async ({
+  page,
+}) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.goto('/?scenario=cloud-ready');
+  await button('Straggler Bot').click();
+  await expect(page.locator('body')).toHaveAttribute('data-model', 'cloud');
+  await button('New bot').click();
+  await button('Choose folder').click();
+  await expect(page.locator('.bot-warning')).toContainText('verified context of at least 64K');
+  await expect(button('Launch model')).toHaveCount(0);
+  await page.goto('/?scenario=cloud-deepseek-tools');
+  await button('Straggler Bot').click();
+  await button('New bot').click();
+  await button('Choose folder').click();
+  await button('Allow manual runs').click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('https://api.deepseek.com');
+  await expect(dialog).toContainText('API charges');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(button('Try on one file')).toHaveCount(0);
+  await button('Allow manual runs').click();
+  await dialog.getByRole('button', { name: 'Allow manual runs' }).click();
+  await expect(button('Try on one file')).toBeVisible();
+  await button('Allow automatic runs').click();
+  await expect(dialog).toContainText('newly added files');
+  await dialog.getByRole('button', { name: 'Allow automatic runs' }).click();
+  await expect(button('Allow automatic runs')).toHaveCount(0);
+  await page.locator('.bot-back').click();
+  await button('Revoke bot access').click();
+  await dialog.getByRole('button', { name: 'Revoke access' }).click();
+  await expect(button('Revoke bot access')).toHaveCount(0);
+  await button('New bot').click();
+  await button('Choose folder').click();
+  await expect(button('Allow manual runs')).toBeVisible();
+});
