@@ -40,6 +40,7 @@ export function FileDetails({
         </span>
       </p>
       {children}
+      {selected.model && <small>{selected.model}</small>}
       {selected.reason && <p className="bot-reason">{selected.reason}</p>}
       {selected.answer && (
         <>

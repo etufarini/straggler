@@ -307,7 +307,7 @@ export default function Results({
       {!running && (refreshing || b.report?.queued) && (
         <p role="status">
           {b.report?.queued
-            ? 'The report will update automatically when a local model is available.'
+            ? 'The report will update automatically when the selected model is available and authorized.'
             : 'Updating the report from saved results…'}
         </p>
       )}

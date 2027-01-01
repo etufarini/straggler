@@ -74,8 +74,8 @@ function Timing({ value, change }: { value: Schedule; change: (s: Schedule) => v
         )}
       </div>
       <p>
-        {frequency(value)}. Scheduled bots run only while Straggler is open and a local model is
-        ready. Missed runs are combined into one.
+        {frequency(value)}. Scheduled bots run only while Straggler is open and the selected model
+        is ready. Missed runs are combined into one.
       </p>
     </>
   );
@@ -421,7 +421,7 @@ export function BotEditor({
                       },
                       c.config?.settings,
                     )}
-                    serverDetails={c.localServerDetails}
+                    serverDetails={c.serverDetails}
                     disabled={trying}
                     inherited={d.reasoning == null && d.effort == null}
                     update={({ reasoning = d.reasoning, effort = d.effort }) =>

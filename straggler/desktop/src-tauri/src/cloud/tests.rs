@@ -1379,7 +1379,8 @@ async fn bot_cloud_requires_distinct_recipient_consent_and_verified_context() {
     runtime.preferences.save(&prefs).unwrap();
     fixture.respond(200,"", &json!({"choices":[{"finish_reason":"stop","message":{"content":json!({"assessment":"supported","answer":"Synthetic","quote":"Synthetic private contents","uncertain":"","tags":[]}).to_string()}}]}).to_string());
     let row = preview().await.unwrap();
-    assert!(row.to_string().contains("Synthetic"), "{row}");
+    assert_eq!(row["quote"], "Synthetic private contents", "{row}");
+    assert_eq!(row["model"], "Cloud · OpenRouter · example");
     let requests = fixture.requests.lock().unwrap();
     let (path, body) = requests.last().unwrap();
     assert!(path.contains("chat/completions"));
@@ -1390,4 +1391,77 @@ async fn bot_cloud_requires_distinct_recipient_consent_and_verified_context() {
     assert!(body["messages"]
         .to_string()
         .contains("Synthetic private contents"));
+}
+
+#[tokio::test]
+async fn bot_schedule_waits_for_automatic_consent_and_keeps_the_original_recipient() {
+    let root = tempfile::tempdir().unwrap();
+    let fixture = HttpFixture::new();
+    let folder = root.path().join("inputs");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("input.md"), "Synthetic private contents").unwrap();
+    let id = {
+        let runtime = runtime(root.path(), &fixture);
+        let pick = runtime.bot_pick(vec![folder], true).unwrap();
+        let draft = json!({"name":"Example","task":"Describe","kind":"custom","source":pick["key"],"notes":false,"schedule":{"mode":"hours","hours":2}});
+        runtime
+            .bot_action(serde_json::from_value(json!({"action":"save","draft":draft})).unwrap())
+            .await
+            .unwrap()
+    };
+    let path = root
+        .path()
+        .join("data/bots")
+        .join(format!("{}.json", id.as_str().unwrap()));
+    let mut data: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    data["next"] = json!(1);
+    std::fs::write(&path, serde_json::to_vec(&data).unwrap()).unwrap();
+    let runtime = runtime(root.path(), &fixture);
+    fixture.respond(
+        200,
+        "",
+        r#"{"data":[{"id":"example","context_length":65536}]}"#,
+    );
+    let selection = configured(&runtime.cloud, "openrouter").await;
+    let active = runtime
+        .choose_cloud_model(selection.clone())
+        .unwrap()
+        .active
+        .unwrap();
+    let mut prefs = runtime.preferences.read().unwrap();
+    prefs
+        .cloud_bot_notice_seen
+        .insert("openrouter".into(), active.base_url.clone());
+    runtime.preferences.save(&prefs).unwrap();
+    let before = fixture.count();
+    runtime.scheduled_bot().await.unwrap();
+    assert_eq!(fixture.count(), before);
+    let list = || runtime.bot_action(serde_json::from_value(json!({"action":"list"})).unwrap());
+    assert_eq!(list().await.unwrap()["due"], json!([id]));
+    prefs
+        .cloud_automatic_bot_notice_seen
+        .insert("openrouter".into(), active.base_url);
+    runtime.preferences.save(&prefs).unwrap();
+    fixture.respond(200, "X-Fixture-Hold: yes\r\n", "private upstream body");
+    let switch = async {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while fixture.count() == before {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        runtime.stop_cloud_model(selection).unwrap();
+        assert_eq!(list().await.unwrap()["job"]["id"], id);
+        runtime
+            .bot_action(serde_json::from_value(json!({"action":"stop","id":id})).unwrap())
+            .await
+            .unwrap();
+    };
+    let (result, ()) = tokio::join!(runtime.scheduled_bot(), switch);
+    assert!(!result.unwrap_err().contains("private upstream body"));
+    let snapshot = list().await.unwrap();
+    assert!(snapshot["job"].is_null());
+    assert_eq!(snapshot["due"], json!([]));
+    assert_eq!(fixture.count(), before + 1);
 }

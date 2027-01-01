@@ -392,6 +392,8 @@ export interface UiPreferences {
   directSearchParallel?: boolean;
   directSearchEngines?: string[] | null;
   cloudNoticeSeen?: Record<string, string>;
+  cloudBotNoticeSeen?: Record<string, string>;
+  cloudAutomaticBotNoticeSeen?: Record<string, string>;
   cloudFileNoticeSeen?: Record<string, string>;
   webSearchMaxSearches?: number;
   webSearchProvider?: string;

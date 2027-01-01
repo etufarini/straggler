@@ -83,7 +83,7 @@ export default function App() {
             ? 'temporary'
             : 'chat';
   const inChat = area === 'chat' || area === 'temporary';
-  const cloudPalette = !!controller.cloud.selected && area !== 'settings' && area !== 'bots';
+  const cloudPalette = !!controller.cloud.selected && area !== 'settings';
   useLayoutEffect(() => {
     document.body.dataset.area = area;
     if (cloudPalette) document.body.dataset.model = 'cloud';
