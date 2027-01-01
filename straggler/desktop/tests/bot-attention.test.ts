@@ -43,6 +43,19 @@ test('only due runs prompt for a model, with one action per shared prerequisite'
   expect(blocked.attention.every((c) => c.status === 'Waiting for model')).toBe(true);
   expect(botOverview(bots, null, due, false, true).sidebar.count).toBe(0);
   expect(botOverview(bots, null, due, true, false).sidebar.count).toBe(0);
+  const queued = { ...bot, report: { eligible: 2, queued: true, pending: true, findings: [] } };
+  const permission = botOverview(
+    [queued, bots[1]],
+    null,
+    ['b'],
+    true,
+    false,
+    false,
+    'Cloud permission required',
+  );
+  expect(permission.sidebar.label).toBe('Cloud permission required');
+  expect(permission.waiting).toEqual([queued, bots[1]]);
+  expect(permission.attention.every((card) => card.status === 'Waiting for permission')).toBe(true);
 });
 
 test('viewing a doubt clears the prompt without hiding a failed analysis', () => {

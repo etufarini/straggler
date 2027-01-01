@@ -108,6 +108,7 @@ export function useBots(c: WorkspaceController) {
     editor,
     edit,
     ready,
+    allowed,
     automatic,
     blockedLabel,
     compatible,

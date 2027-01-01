@@ -144,7 +144,7 @@ export default function BotsPage({
         onClick={() =>
           confirm(
             label + '?',
-            `All bots can send instructions, file contents, Knowledge excerpts and prior results to ${cloud.providerName} (${cloud.baseUrl}) while this provider is selected. API charges may apply. ` +
+            `All bots can send instructions, file contents, Knowledge excerpts and prior results to ${cloud.providerName} (${cloud.baseUrl}) for runs started with this provider. Changing models does not redirect an active run. API charges may apply. ` +
               (automatic
                 ? 'Scheduled runs and report updates can start without another prompt, including pending work and newly added files.'
                 : 'This covers previews, manual runs, retries and report requests. Automatic runs require separate permission.'),
@@ -504,6 +504,30 @@ export default function BotsPage({
             <div className="bot-heading">
               <AssistantProfile controller={c} />
               <div className="bot-tools">
+                {cloud && s.allowed && (
+                  <button
+                    disabled={!!job}
+                    onClick={() =>
+                      confirm(
+                        'Revoke bot access?',
+                        `All bots will need permission again before sending data to ${cloud.providerName} (${cloud.baseUrl}). This includes scheduled runs. Chat permissions stay unchanged.`,
+                        'Revoke access',
+                        () => {
+                          const manual = { ...c.preferences.cloudBotNoticeSeen };
+                          const automatic = { ...c.preferences.cloudAutomaticBotNoticeSeen };
+                          delete manual[cloud.selection.providerId];
+                          delete automatic[cloud.selection.providerId];
+                          return c.savePreferences({
+                            cloudBotNoticeSeen: manual,
+                            cloudAutomaticBotNoticeSeen: automatic,
+                          });
+                        },
+                      )
+                    }
+                  >
+                    Revoke bot access
+                  </button>
+                )}
                 <button onClick={importBot}>
                   <Import size={16} /> Import bot
                 </button>

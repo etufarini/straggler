@@ -117,7 +117,7 @@ export function botOverview(
   const actions: { name: string; label: string }[] = [];
   const cards = bots.map((bot) => {
     const active = job?.id === bot.id ? job : null;
-    const scheduled = !active && due.has(bot.id);
+    const scheduled = !active && (due.has(bot.id) || (!automatic && !!bot.report?.queued));
     const counts = resultCounts(bot.rows);
     const info = cardStatus(bot, active, scheduled, counts);
     const needsRun = info.action === 'refresh' || info.action === 'retry' || info.action === 'run';

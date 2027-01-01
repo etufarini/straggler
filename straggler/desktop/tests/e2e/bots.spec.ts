@@ -766,4 +766,11 @@ test('Bots follow cloud selection and distinguish manual and automatic permissio
   await expect(dialog).toContainText('newly added files');
   await dialog.getByRole('button', { name: 'Allow automatic runs' }).click();
   await expect(button('Allow automatic runs')).toHaveCount(0);
+  await page.locator('.bot-back').click();
+  await button('Revoke bot access').click();
+  await dialog.getByRole('button', { name: 'Revoke access' }).click();
+  await expect(button('Revoke bot access')).toHaveCount(0);
+  await button('New bot').click();
+  await button('Choose folder').click();
+  await expect(button('Allow manual runs')).toBeVisible();
 });

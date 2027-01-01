@@ -153,6 +153,8 @@ and previous results. Each part, correction or report can incur API charges.
 Choose a local model for files that must stay on this computer. Knowledge
 updates have separate permissions. Switching the selection during a cloud run
 leaves that run with its original provider. Stop the job to cancel it.
+Permissions persist across restarts. On the main bot page, choose **Revoke bot access**
+to clear both bot permissions for the selected provider after active work finishes.
 Changing models does not reprocess unchanged files. Open a file result to see
 the model used for that analysis when recorded.
 
