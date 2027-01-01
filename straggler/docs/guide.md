@@ -88,7 +88,7 @@ setting, or work on the app and its packages.
 Choose **Appearance** in the top bar to switch between **Light**, **Dark** and **System**.
 Straggler starts in Dark until you choose a mode. System follows changes to the operating
 system appearance. The desktop app saves the choice with your other interface preferences.
-Blue identifies local chats and bots, purple identifies cloud chats, and teal identifies settings.
+Chat and Straggler Bot use blue for local models and purple for cloud models. Settings use teal.
 Temporary chats keep the destination colour and add a dashed top border and a Temporary label.
 
 The top of chat keeps the model selector, server status and server controls

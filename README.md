@@ -119,7 +119,9 @@ Open **Straggler Bot** next to Settings. Choose a starter or **New bot**, descri
 what you want to learn and select a folder or attach files. Under
 [Knowledge](straggler/docs/user/bots.md#add-knowledge), optionally add
 reference files, public pages or search topics for this bot. **Try on one file**
-and **Run** require a local model running with at least 65,536 tokens of context.
+and **Run** use the selected chat model and require at least 65,536 tokens of context.
+With a cloud model, [review sharing permissions](straggler/docs/user/bots.md#run-and-review)
+before sending file contents to the provider. API charges may apply.
 After a run, open **Overview** for the report and its sources. Use **Explore**
 to filter files by topic, read results and review individual documents.
 See [Straggler Bot](straggler/docs/user/bots.md) for

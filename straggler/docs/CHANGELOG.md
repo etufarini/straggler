@@ -5,6 +5,10 @@ published targets. **Unreleased** records changes awaiting a desktop release.
 
 ## Unreleased
 
+- [Straggler Bot](user/bots.md#run-and-review) follows the chat model and color.
+  Cloud providers require separate permissions for manual and automatic work.
+  New file results identify the model used for analysis.
+
 ## 1.5.0
 
 - [Straggler Bot](user/bots.md) runs a task across files with a local model.

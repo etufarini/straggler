@@ -24,18 +24,18 @@ The bot detail shows the last run and the next planned run when available.
 
 Edit the title directly to name
 the bot and describe what you want to learn. For example, ask it to identify
-each paper’s main finding and compare the conclusions. The supervised local
+each paper’s main finding and compare the conclusions. The selected
 model analyzes each document independently. Straggler then prepares a report
 from the saved results. Ambiguity or missing context marks the individual
 result **Needs review** and processing continues. Standard and Enhanced
 both finish without asking you to approve individual results.
 
-Previews and runs use the local chat defaults for sampling, supported reasoning
+Previews and runs use chat defaults for supported sampling and reasoning
 controls and **Longest reply (tokens)**. **Auto** leaves the reply limit to the
 server. Use **Advanced → Reasoning** in the editor to override the mode or effort for
 this bot's previews and future runs, including scheduled runs. **Reset** restores
-inheritance from local chat defaults. Available controls depend on the loaded model.
-A positive value sets a limit, `-1` requests no explicit limit and `0`
+inheritance from chat defaults. Available controls depend on the loaded model.
+For local models, a positive value sets a limit, `-1` requests no explicit limit and `0`
 evaluates the prompt without generating an answer. The model's context still
 applies. Bots use their own task and do not inherit chat history or system prompts.
 
@@ -64,7 +64,7 @@ Use **Files** for the material you want to review and **Knowledge** for the
 references that help the bot interpret it. For example, choose a folder of
 drafts under **Files** and add your editorial guide under **Knowledge**.
 Keep the guide outside the folder of drafts if you want to exclude it from the
-report. Each bot has its own references, permissions and saved web excerpts.
+report. Each bot has its own references, web source permissions and saved web excerpts.
 
 Under **Knowledge**, keep **Use global setting** or choose **Standard** or
 **Enhanced** for this bot. Bots can share a running [embedding model](file-search.md#enhanced-file-search).
@@ -96,7 +96,7 @@ A schedule never starts the embedding model.
 
 Search providers receive the topics you type. They may retain queries or
 charge credits. Websites receive requests for the pages you add. Keep private
-data out of both fields. Straggler never builds online requests from your task,
+data out of both fields. Straggler never builds search queries from your task,
 files or model replies. The chat search toggle is independent. After changing
 search services or engines, review the recipients in **Edit** and approve
 the new selection before the bot can send queries there.
@@ -109,7 +109,7 @@ combined. Results last a day and empty searches last 30 minutes. On failure,
 Straggler shows a warning and keeps available excerpts. **Update options**
 lets you restrict updates to **Refresh knowledge** or explicitly permit
 automatic online updates during scheduled runs. Previews and retries use
-local files and previously saved online excerpts without contacting the web.
+local files and previously saved online excerpts without refreshing those sources.
 
 Under **Update options**, set **Searches per update** to 1–5. The bot tries
 missing topics first, followed by the oldest saved searches. Enter up to
@@ -133,11 +133,28 @@ and existing notes remain.
 
 ## Run and review
 
-**Launch model** starts the selected local model only on request. The active
-context must be at least 64K. Review the memory warning before confirming a
-context change and restart. Choose a different model if necessary.
-Bots use the local model without chat tools or cloud inference. Only the
-separate knowledge update can contact approved online sources.
+Bots use the same model as chat. Blue indicates local inference and purple
+indicates a cloud provider. Each run needs a verified context of at least
+64K. Bots never switch to a different destination on failure or use chat tools.
+
+- **Local** — Choose **Launch model** to start the server. Review the memory
+  warning before increasing the context and restarting. Finish or stop an active
+  local bot before switching to cloud, since that switch shuts down the server.
+- **Cloud** — Choose a [cloud model](cloud.md) that advertises enough context.
+  No local inference server is needed. **Allow manual runs** covers previews,
+  manual analyses, retries and requested reports for all bots at that provider
+  and service address. Chat permissions are separate.
+- **Allow automatic runs** also permits scheduled analyses and queued report
+  updates. Pending work may start immediately, including files added since the
+  last run. Without permission, due analyses wait under **Needs attention**.
+
+Cloud requests can include instructions, document contents, Knowledge excerpts
+and previous results. Each part, correction or report can incur API charges.
+Choose a local model for files that must stay on this computer. Knowledge
+updates have separate permissions. Switching the selection during a cloud run
+leaves that run with its original provider. Stop the job to cancel it.
+Changing models does not reprocess unchanged files. Open a file result to see
+the model used for that analysis when recorded.
 
 The sidebar shows the next action under **Straggler Bot**, or the number of
 actions when there are several. The collapsed sidebar shows the count. Hover
@@ -167,7 +184,7 @@ above the other cards. Opening the page does not run a bot.
 Select a saved bot card to open results. The card shows the source,
 schedule, latest run, result counts and any issue. Use **Run** for a manual pass.
 For folders, choose an interval of 1–24 hours or specific days and a local time.
-Straggler must be open with a ready local model.
+Straggler must be open with a ready, authorized model.
 One run catches up after missed periods. Chat takes priority. **Pause** keeps
 the job open. During an incremental run, **Stop** keeps completed results.
 Run again to pick up remaining changes. Only one bot runs at a time.
@@ -186,7 +203,7 @@ even when an older saved result or export groups them under **Needs review**.
 
 For a malformed or incomplete finding, the bot requests a correction for the
 affected part. For ordinary text, it can then make up to four additional
-local requests per file using smaller groups of numbered lines. Each group
+model requests per file using smaller groups of numbered lines. Each group
 needs a matching quotation on the selected line.
 
 **CSV and TSV** use logical records for recovery. A quoted field may contain
@@ -232,7 +249,7 @@ the existing tag, type the new name and choose **Apply**. Only selected files
 with that tag change. This does not create a merge rule for future runs.
 Changes apply together. Tags
 are limited to 12 per result and 100 UTF-8 bytes each. A report refresh
-can run when a local model is available. Editing does not rewrite files
+can run when an authorized model is available. Editing does not rewrite files
 or previously generated notes.
 
 Unchanged files keep their corrections on an incremental run. When a file
@@ -279,7 +296,7 @@ Select a file name to open the result in Explore. Use the Explore button beside
 a shared topic to open that group. Topic counts overlap. A shared topic
 describes a classification, not proof that two documents refer to the same event.
 
-The local model uses short excerpts from saved answers, passages, tags and
+The selected model uses short excerpts from saved answers, passages, tags and
 uncertainty notes. It combines related results in batches and can summarize
 those batches again. Files without connections participate. The
 coverage count excludes skipped files, technical failures and results without
@@ -290,7 +307,7 @@ against the original documents, especially for possible conflicts, omissions
 and actions. Short excerpts can miss details.
 
 Saved reports remain readable with the server off. Older bots can show
-topics immediately. Choose **Build report** with a local model ready to
+topics immediately. Choose **Build report** with an authorized model ready to
 synthesize saved evidence without scanning files or changing the schedule.
 A malformed response gets one correction. If the summary remains incomplete,
 counts, sources and individual results stay available. The next **Run** tries
@@ -350,7 +367,7 @@ The model can reuse up to 20 suggested tags from this bot, ranked by matching
 words and frequency. It can still miss a synonym or suggest an unrelated tag.
 Classification concerns the document subject even when the task finds
 nothing to report. Case, spacing and typographic hyphens are normalized
-automatically. After processing files the local model checks batches of up
+automatically. After processing files the selected model checks batches of up
 to 64 labels for synonyms. If the reply has the wrong format, Straggler
 requests a correction and can split the batch into smaller groups.
 Equivalents across groups can be missed. If a check remains incomplete,
@@ -366,7 +383,7 @@ confirming. For a manual merge, open **…** beside the topic in Explore and cho
 
 Confirmed merges update the topic counts immediately. Further merges within
 eight seconds reset the wait. The native scheduler checks every 15 seconds
-and refreshes the summary from saved results when a local model is available.
+and refreshes the summary from saved results when an authorized model is available.
 The queue survives a restart. You can continue exploring and merging. A new
 merge cancels a summary in progress and queues the updated one. Use **Build
 report** if a refresh was stopped or failed. The merge applies to existing
